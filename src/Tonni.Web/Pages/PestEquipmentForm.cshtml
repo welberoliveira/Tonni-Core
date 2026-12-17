@@ -1,0 +1,27 @@
+@page
+@model PestEquipmentFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Novo equipamento ou EPI" : "Editar equipamento ou EPI"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Cadastre os itens de campo e o responsável pela guarda.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.Source is { } order)
+        { <p class="wide">Ao salvar, o item fica em uso na ordem <a href="@Model.Back">@order.Number · @order.Title</a>.</p> }
+        <label>Identificação<input asp-for="Input.Identification" maxlength="120" required></label>
+        @if (Model.Detail is { } item)
+        { <input type="hidden" asp-for="Input.Kind"><label>Tipo<input value="@item.Item.Record.Kind" readonly></label> }
+        else
+        {
+            <label>Tipo<select asp-for="Input.Kind" required><option value="">Selecione</option>
+                @foreach (var kind in PestEquipmentService.Kinds) { <option>@kind</option> }
+            </select></label>
+        }
+        <label>Responsável<select asp-for="Input.Responsible" required><option value="">Selecione</option>
+            @foreach (var person in Model.Technicians) { <option value="@person.Id">@person.Name</option> }
+        </select></label>
+        <label>Próxima revisão<input asp-for="Input.NextReview" type="date"></label>
+        <label class="wide">Observações<textarea asp-for="Input.Notes" maxlength="1500" rows="3"></textarea></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

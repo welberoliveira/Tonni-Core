@@ -1,0 +1,8 @@
+@model SolarPremiseValues
+<dl class="info wide">
+    <dt>Consumo médio mensal</dt><dd>@SolarNumber.Format(Model.MonthlyUsage) kWh</dd>
+    <dt>Tarifa por kWh</dt><dd>R$ @SolarNumber.Format(Model.Tariff) · @Model.TariffDay.ToString("dd/MM/yyyy")</dd>
+    <dt>Período de referência</dt><dd>@Model.ReferenceFrom.ToString("dd/MM/yyyy") a @Model.ReferenceUntil.ToString("dd/MM/yyyy")</dd>
+    <dt>Meta de compensação</dt><dd>@SolarNumber.Format(Model.TargetPercent)% · @SolarNumber.Format(Model.TargetUsage) kWh/mês</dd>
+    <dt>Custo mensal estimado de energia</dt><dd>@Ui.Money(Model.EnergyCost)</dd>
+</dl>

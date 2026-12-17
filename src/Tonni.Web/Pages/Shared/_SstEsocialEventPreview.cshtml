@@ -1,0 +1,22 @@
+@model EsocialEventPreview
+<section class="panel" aria-labelledby="previa-esocial"><h2 id="previa-esocial">Prévia para conferência</h2>
+    <dl class="detail-grid">
+        <div><dt>Empregador e estabelecimento</dt><dd>@Model.Employer · @Model.Source.Establishment</dd></div>
+        <div><dt>Origem e revisão</dt><dd>@Model.Source.Reference · @Model.Source.Version</dd></div>
+        <div><dt>Trabalhador</dt><dd>@Model.Source.Worker · Matrícula @Model.Source.Registration · CPF @Model.WorkerDocument</dd></div>
+        <div><dt>Data de referência</dt><dd>@Model.Source.EventDay.ToString("dd/MM/yyyy")</dd></div>
+        @if (Model.Deadline is { } deadline) { <partial name="_SstEsocialDeadline" model="deadline" /> }
+        @if (Model.Source.ValidUntil is DateOnly validUntil) { <div><dt>Vencimento do ASO</dt><dd>@validUntil.ToString("dd/MM/yyyy")</dd></div> }
+        @if (Model.Source.AbsenceThrough is DateOnly through) { <div><dt>Último dia no atestado</dt><dd>@through.ToString("dd/MM/yyyy")</dd></div> }
+        @if (Model.Source.AbsenceEnding is { } ending)
+        {
+            <div><dt>Último dia comunicado</dt><dd>@ending.Day.ToString("dd/MM/yyyy")</dd></div>
+            <div><dt>Recibo do início aceito</dt><dd>@ending.StartCode · @ending.StartReceipt</dd></div>
+        }
+        @if (Model.Source.AccidentType is { } type) { <div><dt>Tipo de ocorrência</dt><dd>@type</dd></div> }
+        <div><dt>Ambiente</dt><dd>@Model.Environment</dd></div>
+        <div><dt>Revisor</dt><dd>@Model.Reviewer</dd></div>
+        @if (Model.XmlId is not null) { <div><dt>XML validado localmente</dt><dd>@Model.XmlId</dd></div> }
+        @if (Model.PreviousReceipt.Length > 0) { <div><dt>Recibo a retificar</dt><dd>@Model.PreviousReceipt</dd></div> }
+    </dl>
+</section>

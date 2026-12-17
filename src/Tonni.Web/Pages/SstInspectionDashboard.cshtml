@@ -1,0 +1,37 @@
+@page
+@model SstInspectionDashboardModel
+@{ ViewData["Title"] = "Painel de inspeções"; }
+<div class="page-heading"><div><h1>Painel de inspeções</h1><p>Inspeções ativas da filial em uso por tipo e situação.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Model.List()">Ver inspeções do recorte</a>
+        <a class="button secondary" asp-page="/SstInspectionReport" asp-route-pai="@Model.Parent" asp-route-de="@Model.From?.ToString("yyyy-MM-dd")" asp-route-ate="@Model.To?.ToString("yyyy-MM-dd")">Relatório de inspeções</a>
+    </div>
+</div>
+<section class="panel">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    <form method="get" class="filters">
+        <label>Estabelecimento<select name="pai"><option value="">Todos</option>
+            @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(Model.Parent == site.Id)">@site.Label</option> }
+        </select></label>
+        <label>Inspeções de<input type="date" name="de" value="@Model.From?.ToString("yyyy-MM-dd")"></label>
+        <label>Até<input type="date" name="ate" value="@Model.To?.ToString("yyyy-MM-dd")"></label>
+        <button class="button primary">Consultar</button>
+    </form>
+</section>
+@if (Model.Error is null)
+{
+    <section class="panel"><h2>Totais por tipo</h2>
+        <p class="muted">Programadas são inspeções em aberto com data posterior a hoje.</p>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Tipo</th><th scope="col">Total</th><th scope="col">Em aberto</th>
+            <th scope="col">Programadas</th><th scope="col">Com desvio</th><th scope="col">Concluídas sem desvio</th></tr></thead><tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr><th scope="row">@row.Kind</th><td><a href="@Model.List(row.Kind)">@row.Total</a></td>
+                    <td><a href="@Model.List(row.Kind, "em-andamento")">@row.Open</a></td>
+                    <td><a href="@Model.List(row.Kind, SstInspections.ScheduledFilter)">@row.Scheduled</a></td>
+                    <td><a href="@Model.List(row.Kind, "desvios")">@row.Deviations</a></td>
+                    <td><a href="@Model.List(row.Kind, "sem-desvio")">@row.Clear</a></td></tr>
+            }
+        </tbody></table></div>
+    </section>
+}

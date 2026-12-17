@@ -1,0 +1,25 @@
+@page
+@model ClimateWarrantyPoliciesModel
+@{ ViewData["Title"] = "Regras de emissão de garantia"; }
+<div class="page-heading">
+    <div><h1>Regras de emissão de garantia</h1><p>Defina o prazo e as condições por tipo de visita da filial.</p></div>
+    <div class="row-actions">
+        <a class="button primary" href="@Model.BasePath/nova">Nova regra</a>
+        <a class="button secondary" href="@Request.PathBase/garantias">Voltar às garantias</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+<section class="panel">
+    @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma regra de emissão nesta filial.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Tipo de visita</th><th scope="col">Prazo em dias</th><th scope="col">Emissão automática</th><th scope="col">Ações</th></tr></thead>
+            <tbody>@foreach (var row in Model.Rows)
+            {
+                <tr><th scope="row">@row.Kind</th><td>@row.Days</td><td>@(row.Enabled ? "Ativada" : "Desativada")</td>
+                    <td><a class="button secondary" href="@Model.BasePath/@row.Id/editar">Editar</a></td></tr>
+            }</tbody>
+        </table></div>
+    }
+</section>

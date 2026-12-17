@@ -1,0 +1,37 @@
+@page
+@model ClimateSitradPointFormModel
+@{
+    ViewData["Title"] = Model.Sensor.HasValue ? "Editar ponto Sitrad" : "Vincular sensor";
+    var back = Model.Back;
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@Model.Detail?.Connection.Name</p></div></div>
+<section class="panel stack">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    @if (Model.Sensors.Count == 0)
+    {
+        <p class="empty-state">Cadastre um sensor com origem Sitrad para criar o vínculo.</p>
+        <a href="@Request.PathBase/sensores/novo">Cadastrar sensor</a>
+        <a href="@Model.Back">Voltar à conexão</a>
+    }
+    else
+    {
+        <form method="post" action="@Model.Action" asp-antiforgery="true" class="form-grid">
+            <input type="hidden" asp-for="Input.Version">
+            @if (Model.Sensor.HasValue)
+            {
+                <input type="hidden" asp-for="Input.Sensor">
+                <p>Sensor <strong>@Model.Sensors[0].Name</strong></p>
+            }
+            else
+            {
+                <label>Sensor<select asp-for="Input.Sensor" required>
+                    <option value="">Selecione</option>
+                    @foreach (var sensor in Model.Sensors) { <option value="@sensor.Id">@sensor.Name</option> }
+                </select></label>
+            }
+            <label>Identificador do instrumento<input asp-for="Input.Instrument" type="number" min="1" required></label>
+            <label>Código do canal<input asp-for="Input.Channel" maxlength="60" required></label>
+            <partial name="_FormActions" model="back" />
+        </form>
+    }
+</section>

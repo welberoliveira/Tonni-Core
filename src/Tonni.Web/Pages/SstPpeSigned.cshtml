@@ -1,0 +1,30 @@
+@page "/epis/assinaturas"
+@model SstPpeSignedModel
+@{ ViewData["Title"] = "Fichas assinadas de EPIs"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Entregas e kits assinados na filial em uso.</p></div>
+    <a class="button secondary" href="@Request.PathBase/epis">Voltar às entregas</a>
+</div>
+<section class="panel">
+    <form class="filters" method="get" action="@Model.BasePath">
+        <label>Trabalhador<select name="trabalhador"><option value="">Todos da filial</option>
+            @foreach (var worker in Model.Workers) { <option value="@worker.Id" selected="@(worker.Id == Model.Worker)">@worker.Label</option> }
+        </select></label>
+        <button type="submit" class="button primary">Consultar</button>
+    </form>
+    @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma ficha assinada no recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr><th>Ficha</th><th>Trabalhador</th><th>Assinada em</th><th>Protocolo</th></tr></thead>
+            <tbody>@foreach (var row in Model.Rows)
+            { <tr><th scope="row">@row.Code</th><td>@row.Signer</td><td>@Ui.Date(row.SignedAt)</td>
+                <td><a href="@(Model.BasePath + $"?handler=Protocolo&assinatura={row.Id:D}")">Baixar protocolo</a></td></tr> }
+            </tbody></table></div>
+    }
+    @if (Model.Index > 1 || Model.Rows.Count == SstPpe.PageSize)
+    {
+        <nav class="row-actions" aria-label="Páginas de fichas assinadas">
+            @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(Model.Index - 1)">Anterior</a> }
+            @if (Model.Rows.Count == SstPpe.PageSize) { <a class="button secondary" href="@Model.Link(Model.Index + 1)">Próxima</a> }
+        </nav>
+    }
+</section>

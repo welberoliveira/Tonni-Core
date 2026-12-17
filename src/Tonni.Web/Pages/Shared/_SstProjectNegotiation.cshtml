@@ -1,0 +1,57 @@
+@model SstProjectDirectoryModel
+@{
+    var detail = Model.Detail!;
+    var row = detail.Record;
+    var pending = Model.PendingNegotiation;
+    var allowed = SstRelationships.NextNegotiationStages(row.NegotiationStage);
+}
+<section class="panel">
+    <div class="section-title"><h2>Negociação comercial</h2><span class="pill">@(row.NegotiationStage ?? SstRelationships.NegotiationPreparing)</span></div>
+    @if (row.FollowUpOn is { } followUp) { <p>Próximo contato em @SstAgendaPage.Display(followUp).</p> }
+    @if (row.Status == SstRelationships.Proposal)
+    {
+        @if (row.TermsLocked) { <p>Para alterar a proposta aceita, registre a reabertura na etapa Em preparação.</p> }
+        <form method="post" action="@Model.Link($"/{row.Id:D}", handler: "Negociacao")" asp-antiforgery="true" class="form-grid">
+            <input type="hidden" name="Operation" value="@(pending?.Operation ?? Guid.NewGuid())"><input type="hidden" name="Version" value="@row.Version">
+            <label>Etapa comercial<select name="Stage" required><option value="">Selecione</option>
+                @foreach (var stage in allowed) { <option selected="@(pending?.Stage == stage)">@stage</option> }
+            </select></label>
+            <label>Canal<select name="Channel" required><option value="">Selecione</option>
+                @foreach (var channel in SstRelationships.NegotiationChannels) { <option selected="@(pending?.Channel == channel)">@channel</option> }
+            </select></label>
+            <label>Próximo contato<input name="FollowUpOn" type="date" min="@SstTrainings.Today.ToString("yyyy-MM-dd")" value="@pending?.FollowUpOn?.ToString("yyyy-MM-dd")"></label>
+            <label class="wide">Registro da negociação<textarea name="Notes" rows="3" maxlength="800" required>@pending?.Notes</textarea></label>
+            <div class="row-actions wide"><button class="button primary">Registrar negociação</button></div>
+        </form>
+    }
+    @if (detail.Negotiations.Count > 0)
+    {
+        <div class="table-scroll"><table>
+            <caption>Histórico comercial</caption>
+            <thead><tr><th scope="col">Data e hora</th><th scope="col">Autor</th><th scope="col">Etapa e canal</th><th scope="col">Registro</th><th scope="col">Próximo contato</th></tr></thead>
+            <tbody>
+            @foreach (var entry in detail.Negotiations)
+            {
+                <tr>
+                    <td>@Ui.Date(entry.Created)</td><td>@entry.Author</td><th scope="row">@entry.Stage · @entry.Channel</th>
+                    <td><span class="preline">@entry.Notes</span>
+                    @if (entry.AcceptedTerms is { } terms)
+                    {
+                        <details><summary>Proposta aceita · versão @entry.ProposalVersion</summary>
+                            <dl class="info">
+                                <dt>Projeto</dt><dd>@terms.Project</dd><dt>Serviços</dt><dd class="preline">@terms.Services</dd>
+                                <dt>Empregador</dt><dd>@terms.Employer</dd>
+                                @if (terms.Establishment.Length > 0) { <dt>Estabelecimento</dt><dd>@terms.Establishment</dd> }
+                                <dt>Responsável</dt><dd>@terms.Responsible</dd>
+                                <dt>Vigência</dt><dd>@SstAgendaPage.Display(terms.StartsOn) a @SstAgendaPage.Display(terms.EndsOn)</dd>
+                                <dt>Mensalidade</dt><dd>@Ui.Money(terms.MonthlyFee)</dd>
+                            </dl>
+                        </details>
+                    }
+                    </td><td>@SstAgendaPage.Display(entry.FollowUpOn)</td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+</section>

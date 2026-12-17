@@ -1,0 +1,561 @@
+@page "/ordens/{id:guid?}"
+@model OrdersModel
+@{ ViewData["Title"] = Model.Detail?.Order.Number ?? (Model.IsWater ? WaterOrderAgenda.Title : Model.Product.CaseName); }
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } work)
+{
+    <div class="page-heading"><div><div class="eyebrow">@work.Order.Number</div><h1>@work.Order.Title</h1><p>@work.Client · Prazo @WorkService.DueDay(work.Order.Due).ToString("dd/MM/yyyy")
+        @if (Model.IsWater && work.Order.WaterScheduledAt is { } scheduled) { <span> · Agendamento @Ui.Date(scheduled)</span> }
+        </p></div>
+        <div class="row-actions">
+            @if (Model.Product.Slug == "locacao" && Model.MayCreate)
+            { <a class="button secondary" href="@Request.PathBase/locacoes">Locações e orçamentos</a> }
+            @if (Model.Product.Slug == "climatizacao")
+            {
+                <a class="button secondary" href="@($"{Request.PathBase}/ordens/{work.Order.Id:D}/pecas")">
+                    @(work.ClimatePartsWaiting > 0 ? $"Peças da ordem ({work.ClimatePartsWaiting} pendentes)" : ClimateOrderParts.Title)
+                </a>
+            }
+            @if (Model.MayViewDocuments) { <a class="button secondary" href="@Request.PathBase/ordens/@work.Order.Id/documentos">Documentos da operação</a> }
+            @if (Model.Product.Slug == "extintores" && Model.MayCreate)
+            { <a class="button secondary" href="@(Request.PathBase + OrderAttachments.Path + $"?ordem={work.Order.Id:D}")">Anexos da ordem</a> }
+            @if (Model.MayReadClimateQr && work.ClimateQrRequest is { } source)
+            { <a class="button secondary" href="@Request.PathBase/atendimento-qr/@source.Id">Solicitação @source.Code</a> }
+            @if (Model.MayViewWorkshopBilling) { <a class="button secondary" asp-page="/OperationStage" asp-route-etapa="cobranca" asp-route-id="@work.Order.Id">Consultar cobrança</a> }
+            @if (Model.SecurityCharge is Guid charge) { <a class="button secondary" href="@Request.PathBase/contas-a-receber/@charge">Consultar cobrança da ordem</a> }
+            else if (Model.MayCreateSecurityCharge) { <a class="button secondary" href="@Request.PathBase/contas-a-receber/nova?origem=ordem:@work.Order.Id">Cadastrar cobrança da ordem</a> }
+            @if (Model.Product.Slug == "agua-e-gas")
+            {
+                @if (Model.MayCreate)
+                { <a class="button secondary" href="@(Request.PathBase + OrderAttachments.Path + $"?ordem={work.Order.Id:D}")">Anexos da ordem</a> }
+                <a class="button secondary" href="@Model.WaterLink($"/{work.Order.Id:D}", handler: "FichaOs")">PDF da OS</a>
+                @if (Model.MaySendWaterOrder && !work.Order.Archived)
+                { <a class="button secondary" asp-page="/WaterDocumentDispatch" asp-route-tipo="@WaterDocumentDeliveries.Order" asp-route-id="@work.Order.Id">Enviar OS</a> }
+                <a class="button secondary" href="@Request.PathBase/estoque?ordem=@work.Order.Id">Movimentos de estoque do pedido</a>
+                <a class="button secondary" href="@Request.PathBase/vasilhames?ordem=@work.Order.Id">Vasilhames do pedido</a>
+                @if (Model.MayViewWaterContract && work.WaterSupply is { } contract)
+                { <a class="button secondary" href="@Request.PathBase/contratos/@contract.Id">Contrato @contract.Code</a> }
+                @if (Model.MayViewWaterPublicRequest && work.WaterPublicOrder is { } publicOrder)
+                { <a class="button secondary" href="@Request.PathBase/link-pedido/solicitacoes/@publicOrder.Id">Pedido público @publicOrder.Code</a> }
+                @if (work.WaterDeliveryRoute is { } deliveryRoute && (deliveryRoute.Status != WaterDeliveryRouting.Planned || Model.MayAssign))
+                { <a class="button secondary" href="@Request.PathBase/rotas/@deliveryRoute.Id">Rota @deliveryRoute.Code · parada @deliveryRoute.Position</a> }
+            }
+            @if (Model.Product.Slug == "dedetizacao")
+            {
+                <a class="button secondary" href="@Request.PathBase/mip?ordem=@work.Order.Id">Inspeções de manejo da ordem</a>
+                <a class="button secondary" href="@Request.PathBase/visitas?ordem=@work.Order.Id">Visitas e retornos da ordem</a>
+                @if (Model.MayCreate && PestRecurringContracts.HasRecurringContract(work))
+                { <a class="button secondary" href="@(Request.PathBase + PestRecurringContracts.Path + $"/{work.Order.Id:D}")">Recorrência do contrato</a> }
+                <a class="button secondary" href="@Request.PathBase/equipamentos/ordem/@work.Order.Id">Equipamentos e EPIs da ordem</a>
+                <a class="button secondary" href="@Request.PathBase/laudos?ordem=@work.Order.Id">Central de documentos da ordem</a>
+                @if (Model.MayViewPestReports)
+                { <a class="button secondary" href="@Request.PathBase/relatorios/atendimento?ordem=@work.Order.Id">Relatório de atendimento da ordem</a> }
+                @if (Model.MayViewPestExpenses)
+                {
+                    <a class="button secondary" href="@Request.PathBase/financeiro?ordem=@work.Order.Id&voltar=ordem">Despesas da ordem</a>
+                    @if (Model.MayAssign && !work.Order.Archived)
+                    { <a class="button secondary" href="@Request.PathBase/financeiro/novo?ordem=@work.Order.Id&voltar=ordem">Nova despesa da ordem</a> }
+                }
+                @if (!work.Order.Archived) { <a class="button secondary" href="@Request.PathBase/mip/novo?ordem=@work.Order.Id">Registrar inspeção de manejo</a> }
+                @if (Model.MayManagePestVisits && !work.Order.Archived && work.History.Any(row => row.Stage == "certificados" && !row.Held))
+                { <a class="button secondary" href="@Request.PathBase/retornos/novo?ordem=@work.Order.Id">Programar retorno</a> }
+            }
+            @if (Model.MayPrepareWaterFiscal)
+            { <a class="button secondary" href="@Request.PathBase/fiscal/novo?origem=pedido:@work.Order.Id">Preparar documento fiscal</a> }
+            @if (Model.WorkshopCharge is Guid workshopCharge)
+            { <a class="button secondary" href="@Request.PathBase/fiscal/novo?origem=cobranca:@workshopCharge">Preparar NFS-e da cobrança</a> }
+            <a class="button secondary" href="@(Model.IsSecurity ? Model.SecurityLink() : Model.IsClimate ? Model.ClimateLink() : Model.IsWorkshop ? Model.WorkshopLink() : Model.IsWater ? Model.WaterLink() : RecordForm.DirectoryAddress(Request, "/ordens", null, Model.Search, Model.PageNumber, Model.Archived))">Voltar à lista</a>
+        </div></div>
+    @if (work.WorkshopOpening is { } workshopOpening)
+    {
+        <section class="panel"><h2>Dados de abertura</h2>
+            <dl class="info">
+                @if (!string.IsNullOrEmpty(workshopOpening.Description))
+                { <dt>Detalhes do serviço</dt><dd class="preserve-lines">@workshopOpening.Description</dd> }
+                <dt>Prazo prometido</dt><dd>@WorkService.DueDay(work.Order.Due).ToString("dd/MM/yyyy")
+                    @if (workshopOpening.PromisedAt is TimeOnly promised) { <span>às @promised.ToString("HH:mm")</span> }
+                </dd>
+                @if (!string.IsNullOrEmpty(workshopOpening.Address))
+                { <dt>Endereço de atendimento</dt><dd>@workshopOpening.Address</dd> }
+                @if (workshopOpening.EstimatedAmount is decimal estimate)
+                { <dt>Valor previsto</dt><dd>@Ui.Money(estimate)</dd> }
+            </dl>
+        </section>
+    }
+    @if (work.ClimateRecord is { Repair: { } repair } recorded)
+    {
+        <section class="panel"><h2>Conserto realizado</h2>
+            <dl class="info">
+                <dt>Data do serviço</dt><dd>@recorded.Day.ToString("dd/MM/yyyy") · @recorded.TimeLabel</dd>
+                <dt>Responsável</dt><dd>@recorded.Performer</dd>
+                <dt>Causa do defeito</dt><dd>@repair.Cause</dd>
+                <dt>O que foi feito</dt><dd>@recorded.Service</dd>
+            </dl>
+            <a class="button secondary" href="@($"{Request.PathBase}/visitas/{work.Order.Id:D}")">Ficha do conserto</a>
+        </section>
+    }
+    @if (Model.IsSecurity)
+    {
+        <section class="panel">
+            <div class="section-title"><h2>Atendimento</h2>
+                @if (Model.MayStartSecurityExecution)
+                {
+                    <form method="post" action="@Model.OrderHandler(work.Order.Id, "IniciarExecucao")" asp-antiforgery="true">
+                        <input type="hidden" name="version" value="@work.Order.Version">
+                        <button class="button primary">Iniciar execução</button>
+                    </form>
+                }
+            </div>
+            @if (Model.ExecutionError is { } error) { <p class="record-form-error" role="alert">@error</p> }
+            <dl class="info">
+                <dt>Situação</dt><dd><span class="pill">@SecurityOrderReports.Statuses[SecurityOrderExecution.StatusOf(work.Order)]</span></dd>
+                @if (work.Order.SecurityExecutionStartedAt is { } executionStarted)
+                { <dt>Início registrado</dt><dd>@Ui.Date(executionStarted)</dd> }
+                @if (work.Order.SecurityRequestedAt is { } requested) { <dt>Solicitação</dt><dd>@Ui.Date(requested)</dd> }
+                @if (work.SecurityAppointment is { Cancelled: null } appointment)
+                { <dt>Agendado com o cliente</dt><dd>@Ui.Date(appointment.Starts) até @Ui.Date(appointment.Ends)</dd> }
+                else if (work.SecurityAppointment is { Cancelled: not null }) { <dt>Agendamento</dt><dd>Cancelado</dd> }
+                @if (work.Order.SecurityEstimatedMinutes is int minutes) { <dt>Duração prevista</dt><dd>@minutes min</dd> }
+                @if (work.Order.SecurityInternalNotes is { } notes) { <dt>Observações internas</dt><dd class="preserve-lines">@notes</dd> }
+            </dl>
+        </section>
+    }
+    @if (work.SecurityEquipment is { } securityEquipment && (securityEquipment.Primary is not null || securityEquipment.Additional.Length > 0))
+    {
+        <section class="panel"><h2>Equipamentos da ordem</h2>
+            <ul>
+                @if (securityEquipment.Primary is { } primary) { <li>@primary.Label · Principal</li> }
+                @foreach (var asset in securityEquipment.Additional) { <li>@asset.Label @if (asset.Serial is not null) { <span>· Série @asset.Serial</span> }</li> }
+            </ul>
+        </section>
+    }
+    @if (work.SecurityEquipment?.ServiceWithoutEquipment == true)
+    {
+        <section class="panel"><h2>Serviço sem equipamento</h2><p>O atendimento tem serviços previstos sem equipamento vinculado.</p></section>
+    }
+    @if (work.SecurityItems is { } securityItems && (securityItems.Services.Length > 0 || securityItems.CheckItems.Length > 0))
+    {
+        <section class="panel">
+            @if (securityItems.Services.Length > 0)
+            {
+                <h2>Serviços do atendimento</h2>
+                <ul>@foreach (var service in securityItems.Services) { <li>@service.Code · @service.Name</li> }</ul>
+            }
+            @if (securityItems.CheckItems.Length > 0)
+            {
+                <h2>Itens avulsos do checklist</h2>
+                <ul>@foreach (var item in securityItems.CheckItems) { <li>@item.Question · @(item.Required ? "Obrigatório" : "Opcional")</li> }</ul>
+            }
+        </section>
+    }
+    @if (work.ClimateWarranty is { } warranty) { <partial name="_ClimateWarrantyNotice" model="warranty" /> }
+    @if (work.ClimateQrRequest is { } qrRequest)
+    {
+        <section class="panel">
+            <h2>Solicitação de atendimento @qrRequest.Code</h2>
+            <p style="white-space: pre-wrap">@qrRequest.Description</p>
+        </section>
+    }
+    <div class="detail-grid">
+        <div class="stack">
+        @if (work.Order.Archived)
+        {
+            <section class="panel"><h2>Operação arquivada</h2><p>Histórico disponível para consulta.</p>
+                @if (work.Order.Closed.HasValue) { <a class="button secondary" asp-page-handler="Documento" asp-route-id="@work.Order.Id">Baixar documento final</a> }
+            </section>
+        }
+        else if (work.Next is { } stage)
+        {
+            <section class="panel">
+                <h2>@stage.Title</h2>
+                @if (Model.StageError is not null) { <p class="record-form-error" role="alert">@Model.StageError</p> }
+                @if (work.Executor is not null && work.Executor != StageTransitions.Authorized) { <p>Responsável pela etapa · @work.Executor</p> }
+                @if (stage.Key == "checklists" && work.Checklist is { } checklist)
+                {
+                    <p>@checklist.Name · revisão @checklist.Revision</p>
+                    @if (checklist.Description is { } description) { <p class="preserve-lines">@description</p> }
+                }
+                @if (stage.Key == "ordens" && work.ClimateProcedure is { } procedure)
+                { <p style="white-space: pre-wrap">@procedure.Summary</p> }
+                @if (work.CanAdvance)
+                {
+                    <p><a asp-page="/OperationStage" asp-route-etapa="@stage.Key" asp-route-id="@work.Order.Id">Abrir página da etapa</a></p>
+                    @if (!stage.PhotoRequired && !stage.SignatureRequired && !Model.UseDedicatedStage)
+                    {
+                    var linkedLocation = Model.IsClimate && stage.Key == "locais" && work.ClimateOpening is { } linkedOpening
+                        ? WorkService.ClimateFields(stage.Key, null, null, opening: linkedOpening.Location)
+                            .ToDictionary(item => item.Key, item => item.Value)
+                        : null;
+                    <form method="post" enctype="multipart/form-data" action="@Model.OrderHandler(work.Order.Id, "Advance")" asp-antiforgery="true" class="form-grid">
+                        <input type="hidden" name="version" value="@work.Order.Version"><input type="hidden" name="stage" value="@stage.Key">
+                        <input type="hidden" name="operation" value="@Guid.NewGuid()">
+                        @foreach (var field in stage.Fields.Where(field => !field.Calculated))
+                        {
+                            <partial name="_StageField" model="field" view-data="@(new Microsoft.AspNetCore.Mvc.ViewFeatures.ViewDataDictionary(ViewData) {
+                                ["CatalogList"] = Model.Suggestions.Count > 0 && Model.SuggestionField == field.Key ? "codigos-cadastrados" : null,
+                                ["FieldValue"] = linkedLocation?.GetValueOrDefault(field.Key) ?? Model.StageValues.GetValueOrDefault(field.Key),
+                                ["ReadOnly"] = linkedLocation?.ContainsKey(field.Key) == true })" />
+                        }
+                        @if (Model.Suggestions.Count > 0)
+                        {
+                            <datalist id="codigos-cadastrados">
+                                @foreach (var item in Model.Suggestions) { <option value="@item.Code">@item.Name</option> }
+                            </datalist>
+                        }
+                        <button class="button primary">Registrar etapa</button>
+                    </form>
+                    }
+                    @if (stage.FieldWork) { <p><a asp-page="/Field">Usar modo de campo para registrar evidências</a></p> }
+                    @if (stage.Key == "eventos-esocial" && Model.MayUseEsocial)
+                    { <p><a asp-page="/Esocial" asp-route-id="@work.Order.Id">Enviar ou consultar lote do eSocial</a></p> }
+                }
+                else if (work.Approvals?.Any(item => item.Pending) == true) { <p class="empty-state">A etapa aguarda uma decisão de aprovação.</p> }
+                else { <p class="empty-state">Esta etapa requer autorização específica ou aprovação de um administrador.</p> }
+            </section>
+        }
+        else
+        {
+            <section class="panel"><h2>Operação concluída</h2><p>Conclusão registrada em @Ui.Date(work.Order.Closed!.Value).</p>
+                <a class="button primary" asp-page-handler="Documento" asp-route-id="@work.Order.Id">Baixar documento final</a>
+                @if (Model.MayUseEsocial) { <a class="button secondary" asp-page="/Esocial" asp-route-id="@work.Order.Id">Histórico eSocial</a> }
+            </section>
+        }
+        <partial name="_OrderApprovals" model="work" />
+        @if (work.SecurityQuote is { } quote)
+        {
+            <section class="panel"><h2>Escopo aprovado</h2>
+                <dl class="info"><dt>Orçamento de origem</dt><dd>
+                    @if (Model.MayViewSecurityQuote) { <a href="@Request.PathBase/orcamentos/@quote.Id">@quote.Code</a> }
+                    else { @quote.Code }
+                </dd><dt>Unidade</dt><dd>@quote.Site · @quote.Address</dd><dt>Serviços e itens</dt><dd>@quote.Services</dd>
+                @if (quote.Equipment.Count > 0) { <dt>Equipamentos</dt><dd>@string.Join(", ", quote.Equipment.Select(item => item.Name + " · " + item.Kind))</dd> }
+                </dl>
+            </section>
+        }
+        @if (Model.Product.Slug == "extintores" && (Model.Appointments.Count > 0 || Model.MayAssign && work.Order.Closed is null && !work.Order.Archived))
+        {
+            <section class="panel" id="compromissos-oficina"><div class="section-title"><h2>Agenda da ordem</h2>
+                <a class="button secondary" href="@($"{Request.PathBase}/ordens/{work.Order.Id:D}/tentativas-agenda")">Tentativas de agendamento</a>
+                @if (Model.MayAssign && work.Order.Closed is null && !work.Order.Archived)
+                {
+                    var kind = work.Next?.Key switch { "expedicao" => "Entrega", "recargas" => "Recarga", _ => "Coleta" };
+                    <a class="button secondary" href="@($"{Request.PathBase}/agenda/novo?ordem={work.Order.Id:D}&tipo={kind}")">Agendar compromisso</a>
+                }
+            </div>
+            @foreach (var item in Model.Appointments)
+            {
+                <p><a asp-page="/ExtinguisherAgenda" asp-route-id="@item.Appointment.Id">@item.Appointment.Kind · @ExtinguisherValidityModel.Day(item.Appointment.Day)</a>
+                    · @ExtinguisherAgendaModel.Time(item.Appointment.StartMinute) · @item.Status</p>
+            }
+            </section>
+        }
+        @if (Model.Product.Slug == "seguranca")
+        {
+            <section class="panel"><div class="section-title"><h2>Peças e materiais</h2>
+                <a class="button secondary" asp-page="/SecurityParts" asp-route-ordem="@work.Order.Id">Abrir estoque da ordem</a></div>
+                <partial name="_SecurityPartMovements" model="Model.PartMovements" />
+            </section>
+        }
+        @if (Model.Fleet is { } fleet && (fleet.State.Available || fleet.Uses.Length != 0))
+        {
+            <section class="panel" id="deslocamentos-frota">
+                <div class="section-title"><h2>Deslocamentos da Frota</h2>
+                    @if (fleet.CanStart)
+                    {
+                        <a class="button secondary" href="@Model.StartFleetUse(work.Order.Id)">Registrar deslocamento</a>
+                    }
+                </div>
+                <p>Distância em usos encerrados · @fleet.TotalKm km</p>
+                <partial name="_SecurityFleetUses" model="fleet.Uses" />
+            </section>
+        }
+        <section class="panel" id="historico-da-ordem"><h2>Histórico</h2>
+            @if (work.History.Count == 0) { <p class="empty-state">A primeira etapa aguarda registro.</p> }
+            <ol class="messages">@foreach (var entry in work.History)
+            {
+                var definition = work.StageDefinitions?.GetValueOrDefault(entry.Stage);
+                <li class="message">
+                    <header><strong>@(definition?.Title ?? "Etapa registrada")</strong><time datetime="@entry.Created.ToString("O")">@Ui.Date(entry.Created)</time></header>
+                    @if (entry.Held && FieldReportInput.Read(entry.Evidence)?.IsProgress != true) { <span class="pill">Permaneceu na etapa</span> }
+                    <dl class="info">@foreach (var value in WorkService.DisplayValues(entry.Values))
+                    {
+                        var field = definition?.Fields.FirstOrDefault(field => field.Key == value.Key);
+                        if (entry.Stage == "equipamentos" && value.Key == WorkService.SecurityServiceWithoutEquipmentField.Key)
+                            field = WorkService.SecurityServiceWithoutEquipmentField;
+                        <dt>@(field?.DisplayLabel ?? "Informação registrada")</dt><dd><partial name="_WorkValue" model="@((field, value.Value, work.Order.Id, entry.Id))" /></dd>
+                    }</dl>
+                    <partial name="_FieldEvidence" model="entry.Evidence" />
+                </li>
+            }</ol>
+        </section>
+        </div>
+        <aside class="panel">
+            @if (Model.MayViewClimateStock)
+            { <p><a href="@($"{Request.PathBase}/estoque?ordem={work.Order.Id:D}#movimentos")">Peças e movimentos desta ordem</a></p> }
+            @if (Model.MayRegisterClimateOpportunity)
+            { <p><a href="@($"{Request.PathBase}/oportunidades/novo?ordem={work.Order.Id:D}")">Registrar oportunidade desta ordem</a></p> }
+            @if (Model.ClimateAlarm?.Diagnosis is { } diagnosis)
+            {
+                <div class="compact-card"><h3>Diagnóstico automático</h3><p>@diagnosis</p></div>
+            }
+            @if (Model.ClimateAlarm?.Id is Guid climateAlarm)
+            { <p><a href="@($"{Request.PathBase}/alarmes/{climateAlarm:D}")">Abrir alarme de origem</a></p> }
+            @if (work.SolarSource is { } solar)
+            {
+                <h2>Origem comercial</h2>
+                @if (solar.CanOpenOpportunity) { <p><a href="@Request.PathBase/oportunidades/@solar.Opportunity">Abrir oportunidade de origem</a></p> }
+                <p><a href="@Request.PathBase/unidades/@solar.Snapshot.Unit">Unidade @solar.Snapshot.Code</a> · @solar.Snapshot.City</p>
+                @if (solar.Snapshot.Premise is { } premise)
+                { <p>Premissas registradas · @premise.Code · revisão @premise.Version</p> }
+                @if (solar.Sizing is { } sizing)
+                {
+                    <p><a href="@Request.PathBase/dimensionamento/@sizing.Id">Dimensionamento @sizing.Code · revisão @sizing.Version</a></p>
+                    @if (solar.Layout is { } arrangement) { <p><a href="@Request.PathBase/projeto-tecnico/@arrangement.Id">Arranjo @arrangement.Reference</a></p> }
+                    else if (work.History.Any(entry => entry.Stage == "dimensionamento" && !entry.Held))
+                    { <p><a href="@Request.PathBase/projeto-tecnico?ordem=@work.Order.Id">Preparar arranjo do sistema</a></p> }
+                }
+                else { <p><a href="@Request.PathBase/dimensionamento?ordem=@work.Order.Id">Cenários de dimensionamento</a></p> }
+                @if (solar.Comparison is { } comparison)
+                {
+                    if (Model.MayViewSolarComparison)
+                    { <p><a href="@Request.PathBase/cenarios/@comparison.Id">Comparativo @comparison.Code · revisão @comparison.Version</a></p> }
+                    else { <p>Comparativo @comparison.Code · revisão @comparison.Version</p> }
+                }
+                else if (Model.MayViewSolarComparison)
+                { <p><a href="@Request.PathBase/cenarios?ordem=@work.Order.Id">Comparar cenários de dimensionamento</a></p> }
+                @if (solar.Proposal is { } proposal)
+                { <p><a href="@Request.PathBase/propostas/@proposal.Id">Proposta @proposal.Code · revisão @proposal.Revision</a></p> }
+                else if (Model.MayViewSolarProposal && solar.Layout is not null)
+                { <p><a href="@Request.PathBase/propostas?ordem=@work.Order.Id">Propostas e versões da operação</a></p> }
+                @if (solar.Acceptance is { } acceptance)
+                { <p><a href="@Request.PathBase/aceite/@acceptance.Id">Aceite @acceptance.Code</a></p> }
+                @if (solar.Project is { } project)
+                { <p><a href="@Request.PathBase/projetos/@project.Id">Projeto @project.Reference</a></p> }
+            }
+            @if (work.ClimateQuote is { } climateQuote)
+            {
+                <h2>Orçamento de origem</h2>
+                @if (Model.MayReadClimateQuote) { <p><a href="@Request.PathBase/orcamentos/@climateQuote.Id">@climateQuote.Code · @climateQuote.Title</a></p> }
+                else { <p>@climateQuote.Code · @climateQuote.Title</p> }
+                @if (climateQuote.Location is { } quotePlace) { <p>Local aprovado · @quotePlace.Place</p> }
+                @if (climateQuote.ExecutionDay is DateOnly expected)
+                { <p>Previsão do orçamento · @ClimateCommercial.FormatExecution(expected, climateQuote.ExecutionTime)</p> }
+                @if (!string.IsNullOrEmpty(climateQuote.Scope)) { <p style="white-space: pre-wrap">@climateQuote.Scope</p> }
+                @if (climateQuote.PlannedItems is { Count: > 0 } items)
+                {
+                    <ul>@foreach (var item in items)
+                    { <li>@item.Kind · @(item.StockCode is { } code ? code + " · " : "")@item.Description · @item.Quantity.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) @item.PricingUnit</li> }</ul>
+                }
+            }
+            @if (Model.MayViewClimateExecution)
+            {
+                <p><a href="@($"{Request.PathBase}/visitas/{work.Order.Id:D}")">Consultar visita realizada</a></p>
+                <p><a href="@($"{Request.PathBase}/historico/{work.Order.Id:D}")">Abrir histórico de manutenção</a></p>
+            }
+            @if (Model.MayViewClimateBilling)
+            {
+                <p><a href="@($"{Request.PathBase}/custos?ordem={work.Order.Id:D}")">Custos desta ordem</a></p>
+                <p><a href="@($"{Request.PathBase}/recebimentos?ordem={work.Order.Id:D}")">Lançamentos desta ordem</a></p>
+                @if (Model.ClimateBill is Guid bill)
+                { <p><a href="@($"{Request.PathBase}/recebimentos/{bill:D}")">Abrir cobrança vinculada</a></p> }
+                else if (Model.MayAssign && Model.MayCloseClimateOrders && work.Order.Closed.HasValue && work.Order.Amount > 0 && work.History.Any(entry => entry.Stage == "recebimentos" && !entry.Held))
+                {
+                    if (Model.ClimateDeferred)
+                    { <p><a href="@($"{Request.PathBase}{ClimateBilling.ClosingPath}?periodo=qualquer&cliente={work.Order.ClientUnitId:D}&selecionada={work.Order.Id:D}")">Incluir no fechamento do mês</a></p> }
+                    else
+                    {
+                        <form method="post" action="@($"{Request.PathBase}/recebimentos?handler=Ordem")">
+                            @Html.AntiForgeryToken()<input type="hidden" name="ordem" value="@work.Order.Id">
+                            <button class="button secondary">Vincular cobrança anterior</button>
+                        </form>
+                    }
+                }
+                @if (Model.MayAssign && Model.MayCloseClimateOrders)
+                { <p><a href="@($"{Request.PathBase}/recebimentos/novo?ordem={work.Order.Id:D}")">Registrar despesa desta ordem</a></p> }
+                @if (Model.MayPrepareClimateFiscal)
+                {
+                    var climateFiscalSource = Model.ClimateClosingBill is Guid closing
+                        ? $"{FiscalDocuments.ClimateClosingSource}:{closing:D}" : $"{FiscalDocuments.ClimateOrderSource}:{work.Order.Id:D}";
+                    <p><a href="@($"{Request.PathBase}/fiscal/novo?origem={climateFiscalSource}")">Preparar NFS-e da cobrança</a></p>
+                }
+            }
+            @if (work.ClimateOpening is { } opening)
+            {
+                <h2>Dados da abertura</h2>
+                <dl class="detail-list">
+                    <dt>Local</dt><dd>@opening.Location.Place</dd>
+                    @if (opening.Location.Room is string room)
+                    { <dt>Ambiente</dt><dd>@room</dd> }
+                    @if (opening.ServiceAddress is { } serviceAddress)
+                    {
+                        <dt>Endereço de atendimento</dt>
+                        <dd>@serviceAddress.Text <a href="@serviceAddress.MapUrl" target="_blank" rel="noopener noreferrer">Abrir no mapa</a></dd>
+                    }
+                    <dt>Categoria</dt><dd>@opening.Category</dd>
+                    <dt>Prioridade</dt><dd>@opening.Priority</dd>
+                    <dt>Descrição do problema</dt><dd>@opening.Problem</dd>
+                    @if (opening.CustomerNotes is { } customerNotes)
+                    { <dt>Observação visível ao cliente</dt><dd>@customerNotes</dd> }
+                    @if (opening.Notes.Length > 0)
+                    { <dt>Observação interna</dt><dd>@opening.Notes</dd> }
+                </dl>
+                @if (opening.Items is { Count: > 0 } items)
+                {
+                    var prices = items.Any(item => item.UnitPrice.HasValue);
+                    <h3>Itens e serviços previstos</h3>
+                    <div class="table-scroll">
+                        <table>
+                            <thead><tr><th>Tipo</th><th>Item</th><th>Quantidade</th>@if (prices) { <th>Preço unitário</th><th>Total</th> }</tr></thead>
+                            <tbody>
+                                @foreach (var item in items)
+                                {
+                                    <tr><td>@item.Kind</td><td>@(item.Code is null ? item.Description : $"{item.Code} · {item.Description}")</td>
+                                        <td>@item.Quantity.ToString("0.###") @item.Unit</td>
+                                        @if (prices) { <td>@(item.UnitPrice?.ToString("C2") ?? "—")</td><td>@(item.Total?.ToString("C2") ?? "—")</td> }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    @if (prices) { <p>Total previsto <strong>@items.Sum(item => item.Total ?? 0m).ToString("C2")</strong></p> }
+                }
+                @if (work.ClimateRecord is not null)
+                { <p><a href="@($"{Request.PathBase}/visitas/{work.Order.Id:D}")">Consultar atendimento realizado</a></p> }
+            }
+            @if (work.ClimateTiming is { } timing)
+            {
+                <h2>Prazos de atendimento</h2>
+                @if (Model.ExecutionError is { } timingError) { <p class="record-form-error" role="alert">@timingError</p> }
+                <dl class="detail-list">
+                    <dt>Prioridade do prazo</dt><dd>@timing.Priority</dd>
+                    <dt>Prazo de chegada</dt><dd>@ClimateOrderTiming.Stamp(timing.ArrivalDue) · @timing.ArrivalStatus</dd>
+                    <dt>Chegada registrada</dt><dd>@ClimateOrderTiming.Stamp(timing.ArrivedAt)</dd>
+                    <dt>Prazo de resolução</dt><dd>@ClimateOrderTiming.Stamp(timing.ResolutionDue) · @timing.ResolutionStatus</dd>
+                    <dt>Resolução registrada</dt><dd>@ClimateOrderTiming.Stamp(timing.ResolvedAt)</dd>
+                </dl>
+                @if (Model.MayRegisterClimateArrival)
+                {
+                    <form method="post" action="@Model.OrderHandler(work.Order.Id, "ChegadaClima")" asp-antiforgery="true">
+                        <input type="hidden" name="version" value="@work.Order.Version">
+                        <button class="button secondary">Registrar chegada</button>
+                    </form>
+                }
+            }
+            @if (work.ClimateVisit is { } climateVisit)
+            {
+                <h2>Visita técnica</h2>
+                <p>
+                    @if (Model.MayViewClimateAgenda)
+                    { <a href="@($"{Request.PathBase}{climateVisit.Route}/{climateVisit.Id:D}")">@climateVisit.Day.ToString("dd/MM/yyyy") · @climateVisit.Window</a> }
+                    else { <span>@climateVisit.Day.ToString("dd/MM/yyyy") · @climateVisit.Window</span> }
+                    · @climateVisit.Kind
+                </p>
+            }
+            else if (Model.MayBookClimate)
+            { <p><a href="@($"{Request.PathBase}/agenda/novo?ordem={work.Order.Id:D}")">Agendar visita desta ordem</a></p> }
+            @if (work.SstExposure is { } exposure)
+            {
+                <dt>Trabalhador</dt><dd><a href="@($"{Request.PathBase}/trabalhadores/{exposure.WorkerId:D}")">@exposure.Registration · @exposure.Worker</a></dd>
+                <dt>Estabelecimento e função</dt><dd>@exposure.Establishment · @exposure.Sector · @exposure.Role</dd>
+                <dt>Grupo de exposição</dt><dd><a href="@($"{Request.PathBase}/ghe/{exposure.GroupId:D}")">@exposure.GroupCode · @exposure.Group</a></dd>
+            }
+            @if (work.ClimateEquipment is { } equipment)
+            {
+                <h2>Equipamento da ordem</h2>
+                <p><a href="@($"{Request.PathBase}/equipamentos/{equipment.EquipmentId:D}")">@equipment.Code · @equipment.Model</a></p>
+                @if (equipment.ModelCode is not null) { <p>Código do modelo: @equipment.ModelCode</p> }
+                <p>@equipment.Place · @equipment.Room · @equipment.Capacity BTU/h</p>
+            }
+            @if (work.ClimateRoutine is { } routine)
+            {
+                <h2>Rotina da ordem</h2>
+                <p>@routine.Name · @routine.PlannedDay.ToString("dd/MM/yyyy") @if (routine.Automatic) { <span>· Ordem gerada automaticamente</span> }</p>
+                @if (routine.Contract is not null) { <p>Contrato · @routine.Contract</p> }
+                <p>@routine.Procedure</p>
+                @if (Model.MayAssign) { <p><a href="@($"{Request.PathBase}/rotinas/{routine.RoutineId:D}")">Consultar ciclos da rotina</a></p> }
+            }
+            @if (Model.Occurrence is Guid occurrence) { <p><a asp-page="/SecurityOccurrences" asp-route-id="@occurrence">Abrir ocorrência vinculada</a></p> }
+            @if (work.VisitId is Guid visit) { <p><a asp-page="/SecurityAgenda" asp-route-id="@visit">@(work.SecurityAppointment?.Cancelled is null ? "Abrir visita agendada" : "Consultar visita cancelada")</a></p> }
+            @if (Model.MayEdit && !work.Order.Archived && work.Order.Closed is null)
+            {
+                <a class="button secondary" href="@(Model.IsSecurity ? Model.SecurityLink($"/{work.Order.Id:D}/editar") : Model.IsClimate ? Model.ClimateLink($"/{work.Order.Id:D}/editar")
+                    : Model.IsWorkshop ? Model.WorkshopLink($"/{work.Order.Id:D}/editar") : Model.IsWater ? Model.WaterLink($"/{work.Order.Id:D}/editar") : RecordForm.Address(Request, "ordens", work.Order.Id, Model.Search, Model.PageNumber, Model.Archived))">Editar operação</a>
+            }
+            @if (Model.MayAssignClimate)
+            {
+                <form method="post" action="@Model.OrderHandler(work.Order.Id, "AtribuirClima")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@work.Order.Version">
+                    <label>Técnico<select name="technician">
+                        <option value="">Sem técnico</option>
+                        @foreach (var technician in Model.ClimateTechnicians)
+                        { <option value="@technician.Account" selected="@(technician.Account == work.Order.AssignedId)">@technician.Name</option> }
+                    </select></label>
+                    <button class="button secondary">Atribuir técnico</button>
+                </form>
+            }
+            @if (Model.MayArchive && (work.Order.Archived || work.Order.Closed.HasValue
+                || work.Order.Step == 0 && !work.Order.SecurityExecutionStartedAt.HasValue))
+            {
+                <form method="post" action="@Model.OrderHandler(work.Order.Id, "Arquivar")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@work.Order.Version">
+                    <input type="hidden" name="archived" value="@((!work.Order.Archived).ToString().ToLowerInvariant())">
+                    <button class="button secondary">@(work.Order.Archived ? "Restaurar operação" : "Arquivar operação")</button>
+                </form>
+            }
+            <h2>Etapas</h2><ol class="steps">
+            @{ var workflow = work.Workflow ?? []; }
+            @for (var i = 0; i < workflow.Count; i++)
+            {
+                var phase = workflow[i];
+                var status = !phase.Accessible ? "Acesso restrito" : i < work.Order.Step
+                    ? work.History.Any(entry => entry.Stage == phase.Key && !entry.Held) ? "Concluída" : "Não se aplica"
+                    : i == work.Order.Step ? "Em andamento" : "Pendente";
+                <li class="@(i == work.Order.Step ? "current" : "")">@phase.Title <small>@status</small></li>
+            }
+        </ol></aside>
+    </div>
+}
+else if (Model.IsSecurity)
+{
+    <partial name="_SecurityOrderDirectory" model="Model" />
+}
+else if (Model.IsClimate)
+{
+    <partial name="_ClimateOrderDirectory" model="Model" />
+}
+else if (Model.IsWorkshop)
+{
+    <partial name="_ExtinguisherOrderDirectory" model="Model" />
+}
+else if (Model.IsWater)
+{
+    <partial name="_WaterOrderAgenda" model="Model" />
+}
+else
+{
+    <div class="page-heading"><div><div class="eyebrow">@Model.Product.Name</div><h1>@Model.Product.CaseName</h1><p>Acompanhe as etapas e os registros da filial.</p></div>
+        <div class="row-actions">
+            @if (Model.MayCreate && !Model.Archived) { <a class="button primary" href="@RecordForm.Address(Request, "ordens", null, Model.Search, Model.PageNumber, Model.Archived)">Iniciar operação</a> }
+        </div>
+    </div>
+    <section class="panel">
+        <form class="filters" method="get"><label>Código, assunto ou cliente<input name="q" type="search" value="@Model.Search"></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativas</option><option value="true" selected="@Model.Archived">Arquivadas</option></select></label>
+            <button class="button secondary">Buscar</button></form>
+        <div class="table-scroll"><table><thead><tr><th>Registro</th><th>Assunto</th><th>Cliente</th><th>Progresso</th><th>Situação</th></tr></thead><tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr><th scope="row"><a asp-page="/Orders" asp-route-id="@row.Id" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber">@row.Number</a></th><td>@row.Title</td><td>@row.Client</td><td>@row.Step de @row.Total etapas</td><td><span class="pill">@(Model.Archived ? "Arquivada" : row.Closed.HasValue ? "Concluída" : "Em andamento")</span></td></tr>
+            }
+        </tbody></table></div>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma operação neste recorte.</p> }
+        <div class="pagination">
+            @if (Model.PageNumber > 1) { <a class="button secondary" asp-page="/Orders" asp-route-q="@Model.Search" asp-route-arquivados="@Model.Archived" asp-route-p="@(Model.PageNumber - 1)">Anterior</a> }
+            @if (Model.Rows.Count == OrdersModel.PageSize) { <a class="button secondary" asp-page="/Orders" asp-route-q="@Model.Search" asp-route-arquivados="@Model.Archived" asp-route-p="@(Model.PageNumber + 1)">Próxima</a> }
+        </div>
+    </section>
+}
+@section Scripts {
+    @if (Model.ClimateDirectory is not null)
+    { <script src="~/js/climate-order-directory.js" asp-append-version="true" type="module"></script> }
+}

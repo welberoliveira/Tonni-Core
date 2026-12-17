@@ -1,0 +1,14 @@
+@page
+@model SstPpeStockMoveModel
+@{ ViewData["Title"] = "Movimentar estoque de EPI"; var lot = Model.Detail!.Record; }
+<div class="page-heading"><div><h1>Movimentar estoque de EPI</h1><p>@SstPpePage.Code(lot) · @lot.Name · Saldo atual de @lot.Balance unidades</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.Operation">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Tipo de movimento<select asp-for="Outgoing"><option value="false">Entrada</option><option value="true">Ajuste de saída</option></select></label>
+        <label>Quantidade<input asp-for="Input.Quantity" type="number" min="1" max="9999" required></label>
+        <label class="wide">Motivo ou referência<textarea asp-for="Input.Note" maxlength="400" required></textarea></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

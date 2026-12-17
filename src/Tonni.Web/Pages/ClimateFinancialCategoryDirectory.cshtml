@@ -1,0 +1,62 @@
+@page
+@model ClimateFinancialCategoryDirectoryModel
+@{ ViewData["Title"] = Model.Detail?.Name ?? ClimateFinancialCategories.Title; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1></div>
+    <div class="row-actions">
+        @if (Model.Detail is null)
+        { <a class="button secondary" href="@Request.PathBase/recebimentos">Lançamentos</a> }
+        else
+        { <a class="button secondary" href="@Model.Link()">Voltar às categorias</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Detail is { } row)
+{
+    <section class="panel">
+        <dl class="info">
+            <dt>Tipo</dt><dd>@row.KindLabel</dd>
+            <dt>Situação</dt><dd>@(row.Active ? "Ativa" : "Arquivada")</dd>
+        </dl>
+        <div class="row-actions">
+            <a class="button secondary" href="@Request.PathBase/recebimentos?categoria=@row.Id">Ver lançamentos da categoria</a>
+            @if (Model.MayManage)
+            {
+                <a class="button secondary" href="@Model.FormLink(row.Id)">Editar categoria</a>
+                <form method="post" asp-antiforgery="true" action="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.Link(row.Id), "handler", "Situacao")">
+                    <input type="hidden" name="version" value="@row.Version">
+                    <input type="hidden" name="active" value="@(row.Active ? "false" : "true")">
+                    <button class="button secondary">@(row.Active ? "Arquivar categoria" : "Restaurar categoria")</button>
+                </form>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" action="@Model.Root" class="filters">
+            <input type="hidden" name="arquivados" value="@Model.Archived.ToString().ToLowerInvariant()">
+            <label>Buscar categoria<input type="search" name="q" value="@Model.Search" maxlength="80"></label>
+            <button class="button secondary" type="submit">Buscar</button>
+            <a class="button secondary" href="@Model.Link(archived: !Model.Archived)">@(Model.Archived ? "Ver ativas" : "Ver arquivadas")</a>
+        </form>
+    </section>
+    <div class="settings-grid">
+        @foreach (var (kind, label, action) in new[] { (ClimateBilling.Income, "Receitas", "Adicionar receita"), (ClimateBilling.Expense, "Despesas", "Adicionar despesa") })
+        {
+            var rows = Model.Rows.Where(item => item.Kind == kind).ToArray();
+            <section class="panel">
+                <div class="section-title"><h2>@label</h2>
+                    @if (Model.MayManage && !Model.Archived) { <a class="button primary" href="@Model.FormLink(kind: kind)">@action</a> }
+                </div>
+                @if (rows.Length == 0) { <p class="empty-state">Nenhuma categoria neste recorte.</p> }
+                else
+                {
+                    <ul>@foreach (var item in rows) { <li><a href="@Model.Link(item.Id)">@item.Name</a></li> }</ul>
+                }
+            </section>
+        }
+    </div>
+}

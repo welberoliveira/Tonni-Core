@@ -1,0 +1,10 @@
+@model SstQuestionnairePageModel
+<label>Empregador<select name="empregador"><option value="">Todos</option>
+    @foreach (var item in Model.Assessments.DistinctBy(row => row.EmployerId)) { <option value="@item.EmployerId" selected="@(item.EmployerId == Model.Employer)">@item.Employer</option> }
+</select></label>
+<label>Estabelecimento<select name="estabelecimento"><option value="">Todos</option>
+    @foreach (var item in Model.Assessments.DistinctBy(row => row.SiteId)) { <option value="@item.SiteId" selected="@(item.SiteId == Model.Site)">@item.Employer · @item.Site</option> }
+</select></label>
+<label>Grupo de exposição<select name="grupo"><option value="">Todos</option>
+    @foreach (var item in Model.Assessments.DistinctBy(row => row.GroupId)) { <option value="@item.GroupId" selected="@(item.GroupId == Model.Group)">@item.Employer · @item.Site · @item.Group</option> }
+</select></label>

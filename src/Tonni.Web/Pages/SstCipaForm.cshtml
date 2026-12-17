@@ -1,0 +1,30 @@
+@page
+@model SstCipaFormModel
+@{ ViewData["Title"] = Model.Editing ? "Editar ciclo da CIPA" : "Abrir ciclo da CIPA"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Defina o estabelecimento, a comissão eleitoral e o calendário da eleição.</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar</a>
+</div>
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel">
+    <form class="form-grid" method="post" action="@Model.FormAddress" enctype="multipart/form-data" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        <label class="wide">Descrição do ciclo<input asp-for="Input.Title" maxlength="150" required></label>
+        <label class="wide">Estabelecimento<select asp-for="Input.Establishment" required disabled="@Model.Editing"><option value="">Selecione</option>
+            @foreach (var site in Model.Sites) { <option value="@site.Id">@site.Employer · @site.Name</option> }
+        </select></label>
+        @if (Model.Editing) { <input type="hidden" name="Input.Establishment" value="@Model.Input.Establishment"> }
+        <label class="wide">Comissão eleitoral<textarea asp-for="Input.Commission" maxlength="500" rows="2" required></textarea></label>
+        <label class="wide">Referência da comunicação prévia ao sindicato<input asp-for="Input.UnionNotice" maxlength="160"></label>
+        <label>Data do edital<input asp-for="Input.NoticeDay" type="date" required></label>
+        <label>Término do mandato anterior<input asp-for="Input.PreviousMandateEnd" type="date"></label>
+        <label>Início das inscrições<input asp-for="Input.RegistrationStart" type="date" required></label>
+        <label>Fim das inscrições<input asp-for="Input.RegistrationEnd" type="date" required></label>
+        <label>Data da eleição<input asp-for="Input.ElectionDay" type="date" required></label>
+        <label>Início da votação (Brasília)<input asp-for="Input.Opens" type="time" required></label>
+        <label>Encerramento da votação (Brasília)<input asp-for="Input.Closes" type="time" required></label>
+        <label>Vagas titulares dos empregados<input asp-for="Input.Seats" type="number" min="1" max="100" required></label>
+        <label>Vagas suplentes dos empregados<input asp-for="Input.Alternates" type="number" min="0" max="100" required></label>
+        <label class="wide">Anexar edital (até 3 MB)<input asp-for="Documento" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv"></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

@@ -1,0 +1,96 @@
+@page "/horas-exposicao/novo"
+@model SstExposureFormModel
+@{
+    var current = Model.Detail?.Current;
+    var pt = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    ViewData["Title"] = Model.ShowingDetail ? "Apuração de horas de exposição" : current is null ? "Registrar horas de exposição" : "Editar apuração de horas";
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Registre a apuração do estabelecimento para calcular as taxas de acidentes do trabalho.</p></div>
+    <a class="button secondary" href="@Model.PanelLink">Voltar ao painel</a>
+</div>
+@if (Model.ShowingDetail && current is not null)
+{
+    <section class="panel">
+        <div class="section-title">
+            <h2>@current.Site</h2>
+            @if (Model.MayManage)
+            {
+                <a class="button secondary" href="@Model.RecordLink(current.Id, edit: true)">Editar apuração</a>
+            }
+        </div>
+        <dl class="info">
+            <dt>Período</dt><dd>@SstAgendaPage.Display(current.From) a @SstAgendaPage.Display(current.Through)</dd>
+            <dt>Horas de exposição</dt><dd>@current.Hours.ToString("N2", pt)</dd>
+            <dt>Referência da apuração</dt><dd>@current.Reference</dd>
+            <dt>Situação</dt><dd>@(current.Archived ? "Arquivada" : "Ativa")</dd>
+            @if (Model.Clinical)
+            {
+                <dt>Dias perdidos</dt><dd>@(current.LostDays?.ToString(pt) ?? "A apurar")</dd>
+                <dt>Dias debitados</dt><dd>@(current.DebitedDays?.ToString(pt) ?? "A apurar")</dd>
+            }
+        </dl>
+    </section>
+    <section class="panel">
+        <h2>Histórico de revisões</h2>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Revisão</th><th scope="col">Data e hora</th><th scope="col">Horas</th><th scope="col">Situação</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Detail!.History)
+            {
+                <tr><th scope="row">@row.Version</th><td>@Ui.Date(row.Created)</td><td>@row.Hours.ToString("N2", pt)</td>
+                    <td>@(row.Archived ? "Arquivada" : "Ativa")</td></tr>
+            }
+            </tbody>
+        </table></div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+        <form method="post" class="record-form stack" asp-antiforgery="true">
+            <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Company" type="hidden">
+            <input asp-for="Input.Branch" type="hidden"><input asp-for="Input.Version" type="hidden">
+            <div class="form-grid">
+                @if (current is not null)
+                {
+                    <label>Estabelecimento<input value="@current.Site" readonly></label>
+                    <input asp-for="Input.Establishment" type="hidden">
+                }
+                else
+                {
+                    <label>Estabelecimento<select asp-for="Input.Establishment" required>
+                        <option value="">Selecione</option>
+                        @foreach (var site in Model.Sites)
+                        {
+                            <option value="@site.Id">@site.Employer · @site.Name</option>
+                        }
+                    </select></label>
+                }
+                <label>Data inicial<input asp-for="Input.From" type="date" readonly="@(current is not null)" required></label>
+                <label>Data final<input asp-for="Input.Through" type="date" readonly="@(current is not null)" max="@SstAgendaPage.Iso(SstEsocialProfiles.Today)" required></label>
+                <label>Total de horas de exposição<input asp-for="Input.Hours" inputmode="decimal" maxlength="16" placeholder="8000,50" required></label>
+                <label>Referência da apuração<input asp-for="Input.Reference" maxlength="200" placeholder="Ex.: controle de jornada de março" required></label>
+                @if (Model.Clinical)
+                {
+                    <label>Dias perdidos<input asp-for="Input.LostDays" type="number" min="0" step="1" aria-describedby="criterio-dias"></label>
+                    <label>Dias debitados<input asp-for="Input.DebitedDays" type="number" min="0" step="1" aria-describedby="criterio-dias"></label>
+                }
+                @if (current is not null)
+                {
+                    <label class="check"><input asp-for="Input.Archived"> Arquivar esta apuração</label>
+                }
+            </div>
+            <p>Informe as horas efetivamente apuradas para os trabalhadores do estabelecimento. Identifique o documento de origem sem incluir dados pessoais na referência.</p>
+            @if (Model.Clinical)
+            {
+                <p id="criterio-dias">Informe os dias perdidos e os debitados relativos às ocorrências típicas e doenças ocupacionais do período. Registre zero quando a apuração confirmar que não houve dias. Deixe ambos em branco se a apuração estiver pendente.</p>
+            }
+            <div class="row-actions">
+                <button class="button primary" disabled="@Model.ScopeChanged">Salvar</button>
+                <a class="button secondary" href="@(current is null ? Model.PanelLink : Model.RecordLink(current.Id))">Cancelar</a>
+            </div>
+        </form>
+    </section>
+}

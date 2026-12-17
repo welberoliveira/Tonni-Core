@@ -1,0 +1,200 @@
+@page "/lembretes/{id:guid?}"
+@model RentalRemindersModel
+@{ ViewData["Title"] = RentalReminders.Title; }
+<div class="page-heading">
+    <div><h1>@RentalReminders.Title</h1><p>Acompanhe avisos e arquivos dos clientes desta filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null || Model.FileDetail is not null)
+        { <a class="button secondary" href="@Model.Back">Voltar à lista</a> }
+        else if (Model.Manage && !Model.ChannelsTab)
+        {
+            <a class="button primary" href="@Model.New(Model.DocumentsTab)">@(Model.DocumentsTab ? "Anexar documento" : "Novo lembrete")</a>
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var row = detail.Row;
+    var path = $"{Model.Base}/{row.Id:D}";
+    <section class="panel stack">
+        <div class="section-title"><h2>@row.Number · @row.Subject</h2><span class="pill">@row.Status</span></div>
+        <dl class="info">
+            <dt>Cliente</dt><dd>@row.Client</dd>
+            <dt>Data e horário</dt><dd>@Ui.Date(row.Due)</dd>
+            <dt>Canal</dt><dd>@row.Channel</dd>
+            @if (row.Automatic) { <dt>Origem</dt><dd>Programação diária de vencimentos</dd> }
+            @if (row.OrderId is Guid order)
+            { <dt>Contrato ou ordem</dt><dd><a asp-page="/Orders" asp-route-id="@order">Consultar operação</a></dd> }
+            @if (row.ReceivableId is Guid receivable)
+            { <dt>Cobrança</dt><dd><a href="@Request.PathBase/contas-a-receber/@receivable">Consultar cobrança</a></dd> }
+            @if (detail.Attachment is Guid attachment)
+            { <dt>Documento</dt><dd><a href="@Model.Open($"/documentos/{attachment:D}")">Abrir arquivo vinculado</a></dd> }
+            @if (detail.Issued is Guid issued && row.OrderId is Guid issuedOrder)
+            { <dt>Documento</dt><dd><a href="@Request.PathBase/api/v1/ordens/@issuedOrder/documentos/@issued/pdf">Baixar documento emitido</a></dd> }
+            @if (detail.Delivered is DateTimeOffset sent) { <dt>Enviado em</dt><dd>@Ui.Date(sent)</dd> }
+            @if (detail.Completed is DateTimeOffset done) { <dt>Concluído em</dt><dd>@Ui.Date(done)</dd> }
+            @if (detail.Cancelled is DateTimeOffset cancelled) { <dt>Cancelado em</dt><dd>@Ui.Date(cancelled)</dd> }
+            @if (detail.Delivery is { } delivery)
+            {
+                <dt>Tentativas na fila</dt><dd>@delivery.Attempts</dd>
+                @if (delivery.NextAttempt is DateTimeOffset next) { <dt>Próxima tentativa</dt><dd>@Ui.Date(next)</dd> }
+                @if (delivery.FailedAt is DateTimeOffset failed) { <dt>Falha definitiva em</dt><dd>@Ui.Date(failed)</dd> }
+            }
+        </dl>
+        @if (detail.Note.Length > 0) { <p class="preserve-lines">@detail.Note</p> }
+        @if (row.Status == RentalReminders.Failed)
+        {
+            <p>@(row.Automatic ? "Confira o canal e o contato. Se necessário, crie um lembrete individual para este vencimento."
+                : "Confira o canal e o contato. Salve o lembrete para programar uma nova tentativa.")</p>
+        }
+        @if (Model.Manage && detail.Completed is null && detail.Cancelled is null)
+        {
+            <div class="row-actions">
+                @if (detail.Delivered is null && !row.Automatic)
+                { <a class="button secondary" href="@Model.Edit($"/{row.Id:D}")">Editar lembrete</a> }
+                <form method="post" action="@(Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(path, "handler", "Situacao"))" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="voltar" value="@Model.Back">
+                    <button class="button primary" name="complete" value="true">Marcar como concluído</button>
+                    @if (detail.Delivered is null) { <button class="button secondary" name="complete" value="false">Cancelar lembrete</button> }
+                </form>
+            </div>
+        }
+    </section>
+    @if (detail.History.Count != 0)
+    {
+        <section class="panel stack"><h2>Histórico recente do lembrete</h2>
+            <ul>@foreach (var activity in detail.History)
+                { <li>@activity.Action · @Ui.Date(activity.At)</li> }</ul>
+        </section>
+    }
+}
+else if (Model.FileDetail is { } file)
+{
+    var row = file.Row;
+    <section class="panel stack">
+        <div class="section-title"><h2>@row.Number · @row.Title</h2><span class="pill">@(row.Archived ? "Arquivado" : "Disponível")</span></div>
+        <dl class="info"><dt>Cliente</dt><dd>@row.Client</dd><dt>Tipo</dt><dd>@row.Kind</dd><dt>Arquivo</dt><dd>@file.Name</dd><dt>Cadastro</dt><dd>@Ui.Date(row.Created)</dd>
+            @if (row.OrderId is Guid order) { <dt>Contrato ou ordem</dt><dd><a asp-page="/Orders" asp-route-id="@order">Consultar operação</a></dd> }
+        </dl>
+        <div class="row-actions">
+            <a class="button primary" href="@Request.PathBase/api/v1/lembretes/documentos/@row.Id/arquivo">Baixar arquivo</a>
+            @if (Model.Manage)
+            {
+                @if (!row.Archived) { <a class="button secondary" href="@Model.Edit($"/documentos/{row.Id:D}")">Editar documento</a> }
+                <form method="post" action="@($"{Model.Base}/documentos/{row.Id:D}?handler=ArquivoSituacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@file.Version"><input type="hidden" name="voltar" value="@Model.Back">
+                    <button class="button secondary" name="active" value="@(row.Archived ? "true" : "false")">@(row.Archived ? "Restaurar" : "Arquivar")</button>
+                </form>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel stack">
+        <nav class="row-actions" aria-label="Lembretes e documentos">
+            <a class="button secondary" href="@Model.List(false)" aria-current="@(!Model.DocumentsTab && !Model.ChannelsTab ? "page" : null)">Lembretes</a>
+            <a class="button secondary" href="@Model.List(true)" aria-current="@(Model.DocumentsTab ? "page" : null)">Documentos</a>
+            @if (Model.Manage)
+            {
+                <a class="button secondary" href="@Model.ChannelConfiguration" aria-current="@(Model.ChannelsTab ? "page" : null)">Configuração de canais</a>
+                <a class="button secondary" href="@(Request.PathBase + RentalReminders.DailyPath)">@RentalReminders.DailyTitle</a>
+            }
+        </nav>
+        @if (Model.ChannelsTab)
+        {
+            <h2>Canais de avisos da filial</h2>
+            <dl class="info">
+                @foreach (var channel in Model.ChannelStatuses)
+                { <dt>@channel.Channel</dt><dd>@(channel.Available ? "Disponível" : "Requer configuração no servidor")</dd> }
+            </dl>
+        }
+        else
+        {
+        @if (Model.Counts is { } counts)
+        {
+            var metrics = new (string? Status, string Label, int Count)[]
+            {
+                (null, "Total", counts.Total), (RentalReminders.SentHistory, "Enviados", counts.Sent),
+                (RentalReminders.PendingDelivery, "Pendentes", counts.Pending), (RentalReminders.Failed, "Com falha", counts.Failed)
+            };
+            <nav class="metrics filter-metrics" aria-label="Indicadores de avisos" data-reminder-metrics>
+                @foreach (var metric in metrics)
+                {
+                    var current = metric.Status is null ? string.IsNullOrWhiteSpace(Model.Status) : Model.Status == metric.Status;
+                    <a class="product-card" aria-current="@(current ? "true" : null)" href="@Model.Metric(metric.Status)">
+                        <strong>@metric.Count</strong><span>@metric.Label</span>
+                    </a>
+                }
+            </nav>
+        }
+        <form method="get" action="@Model.Base" class="filters">
+            <input type="hidden" name="cliente" value="@Model.Client"><input type="hidden" name="ordem" value="@Model.Order">
+            @if (Model.DocumentsTab) { <input type="hidden" name="guia" value="documentos"> }
+            <label>Buscar por assunto, cliente ou contrato<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            @if (Model.DocumentsTab)
+            {
+                <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Disponíveis</option>
+                    <option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+            }
+            else
+            {
+                <label>Situação<select name="situacao"><option value="">Todas</option>
+                    <option value="@RentalReminders.PendingDelivery" selected="@(Model.Status == RentalReminders.PendingDelivery)">Pendentes</option>
+                    <option value="@RentalReminders.SentHistory" selected="@(Model.Status == RentalReminders.SentHistory)">Enviados, incluindo concluídos</option>
+                    <option value="@RentalReminders.HistoryFilter" selected="@(Model.Status == RentalReminders.HistoryFilter)">Histórico</option>
+                    @foreach (var status in RentalReminders.Statuses) { <option selected="@(Model.Status == status)">@status</option> }
+                </select></label>
+                <label>Canal<select name="canal"><option value="">Todos</option>
+                    @foreach (var channel in RentalReminders.ChannelNames) { <option selected="@(Model.Channel == channel)">@channel</option> }
+                </select></label>
+                <label>Programado desde<input type="date" name="inicio" value="@WorkshopReceivablePage.Iso(Model.From)"></label>
+                <label>Programado até<input type="date" name="fim" value="@WorkshopReceivablePage.Iso(Model.To)"></label>
+            }
+            <button class="button primary">Consultar</button>
+            @if (!Model.DocumentsTab && Model.HasReminderFilters) { <a class="button secondary" href="@Model.Base">Limpar filtros</a> }
+        </form>
+        @if (!Model.DocumentsTab)
+        {
+            <div class="row-actions">
+                <a class="button secondary" href="@Model.Metric(RentalReminders.HistoryFilter)" aria-current="@(Model.Status == RentalReminders.HistoryFilter ? "true" : null)">Histórico</a>
+                <a class="button secondary" href="@Model.List(false, Model.CurrentPage)">Atualizar</a>
+            </div>
+        }
+        @if (Model.DocumentsTab)
+        {
+            @if (Model.Documents.Rows.Count == 0) { <p class="empty-state">Nenhum documento neste recorte.</p> }
+            else
+            {
+                <div class="table-scroll"><table><thead><tr><th>Documento</th><th>Cliente</th><th>Ordem</th><th>Tipo</th><th>Origem</th><th>Data</th></tr></thead>
+                    <tbody>@foreach (var row in Model.Documents.Rows)
+                    {
+                        var link = row.Issued ? $"{Request.PathBase}/api/v1/ordens/{row.OrderId:D}/documentos/{row.Id:D}/pdf"
+                            : Model.Open($"/documentos/{row.Id:D}");
+                        <tr><th scope="row"><a href="@link">@row.Title</a></th><td>@row.Client</td><td>@row.Order</td><td>@row.Kind</td>
+                            <td>@(row.Issued ? "Emitido na ordem" : "Arquivo recebido")</td><td>@Ui.Date(row.Created)</td></tr>
+                    }</tbody></table></div>
+            }
+        }
+        else
+        {
+            @if (Model.Reminders.Rows.Count == 0) { <p class="empty-state">Nenhum lembrete neste recorte.</p> }
+            else
+            {
+                <div class="table-scroll"><table><thead><tr><th>Lembrete</th><th>Cliente</th><th>Data e horário</th><th>Canal</th><th>Situação</th></tr></thead>
+                    <tbody>@foreach (var row in Model.Reminders.Rows)
+                    {
+                        <tr><th scope="row"><a href="@Model.Open($"/{row.Id:D}")">@row.Number · @row.Subject</a></th>
+                            <td>@row.Client</td><td>@Ui.Date(row.Due)</td><td>@row.Channel</td><td>@row.Status</td></tr>
+                    }</tbody></table></div>
+            }
+        }
+        <div class="pagination">
+            @if (Model.CurrentPage > 1) { <a href="@Model.List(Model.DocumentsTab, Model.CurrentPage - 1)">Anterior</a> }
+            @if (Model.DocumentsTab ? Model.Documents.More : Model.Reminders.More) { <a href="@Model.List(Model.DocumentsTab, Model.CurrentPage + 1)">Próxima</a> }
+        </div>
+        }
+    </section>
+}

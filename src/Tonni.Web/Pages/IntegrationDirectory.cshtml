@@ -1,0 +1,89 @@
+@page
+@model IntegrationDirectoryModel
+@{ ViewData["Title"] = "Integrações da empresa"; }
+<div class="page-heading">
+    <div><h1>Integrações da empresa</h1><p>Configuração e histórico de verificações por unidade.</p></div>
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar aos conectores</a> }
+    else { <a class="button primary" href="@Model.Link("/novo")">Configurar integração</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Directory is { } directory)
+{
+    <section class="panel">
+        <form method="get" action="@Model.Root" class="filters">
+            <label>Unidade autorizada<select name="filial">
+                @foreach (var unit in Model.Units)
+                { <option value="@unit.BranchId" selected="@(unit.BranchId == directory.Unit.BranchId)">@unit.Branch</option> }
+            </select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Conector</th><th scope="col">Unidade</th>
+            <th scope="col">Ambiente</th><th scope="col">Última atividade</th><th scope="col">Situação</th><th scope="col">Ação</th>
+        </tr></thead><tbody>
+        @foreach (var connector in directory.Catalog)
+        {
+            var item = directory.Rows.FirstOrDefault(row => row.Connector.Key == connector.Key);
+            var stamp = item?.Latest?.Finished ?? item?.Latest?.Requested ?? item?.Record.Updated;
+            <tr><th scope="row">@connector.Name</th><td>@directory.Unit.Branch</td><td>@(item?.Record.Environment ?? "—")</td>
+                <td>@(stamp is DateTimeOffset updated ? Ui.Date(updated) : "—")</td><td>@(item?.Status ?? "Aguardando configuração")</td>
+                <td>@if (item is not null) { <a href="@Model.Link($"/{item.Record.Id:D}")">Abrir ficha</a> }
+                    else { <a href="@Model.Link("/novo", connector: connector.Key)">Configurar @connector.Name</a> }</td>
+            </tr>
+        }
+        </tbody></table></div>
+    </section>
+}
+else if (Model.Detail is { } detail)
+{
+    var entry = detail.Item.Record;
+    var path = $"/{entry.Id:D}";
+    <section class="panel">
+        <div class="section-title"><h2>@detail.Item.Connector.Name</h2><span class="pill">@detail.Item.Status</span></div>
+        <p>@detail.Item.Connector.Purpose</p>
+        <dl class="info"><dt>Unidade autorizada</dt><dd>@detail.Unit.Branch</dd><dt>Ambiente</dt><dd>@entry.Environment</dd>
+            <dt>Revisão</dt><dd>@entry.Version</dd><dt>Atualizada em</dt><dd>@Ui.Date(entry.Updated)</dd>
+            @if (entry.Reference.Length > 0) { <dt>Referência</dt><dd>@entry.Reference</dd> }
+        </dl>
+        <div class="row-actions">
+            @if (entry.Active) { <a class="button secondary" href="@Model.Link(path + "/editar")">Editar integração</a> }
+            @if (Model.CanUseTools && detail.Item.Connector.Path is string connectorPath)
+            { <a class="button secondary" href="@(Request.PathBase + connectorPath)">Abrir ferramenta do segmento</a> }
+            @if (Model.CanCheck)
+            {
+                <form method="post" action="@Model.Link(path, handler: "Verificar")" asp-antiforgery="true">
+                    <input type="hidden" name="operation" value="@Guid.NewGuid()"><input type="hidden" name="version" value="@entry.Version">
+                    <button class="button primary">Solicitar verificação</button>
+                </form>
+            }
+            <form method="post" action="@Model.Link(path, handler: "Situacao")" asp-antiforgery="true">
+                <input type="hidden" name="active" value="@(entry.Active ? "false" : "true")"><input type="hidden" name="version" value="@entry.Version">
+                <button class="button secondary">@(entry.Active ? "Arquivar configuração" : "Restaurar configuração")</button>
+            </form>
+        </div>
+    </section>
+    @if (Model.History is not null) { <partial name="_IntegrationAttempts" model="Model" /> }
+    <section class="panel">
+        <h2>Histórico de verificações</h2>
+        @if (detail.Checks.Count == 0) { <p class="empty-state">Nenhuma verificação registrada.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Solicitação</th><th scope="col">Responsável</th>
+                <th scope="col">Ambiente</th><th scope="col">Revisão</th><th scope="col">Resultado</th><th scope="col">Ação</th>
+            </tr></thead><tbody>
+                @foreach (var check in detail.Checks)
+                {
+                    <tr><th scope="row">@Ui.Date(check.Requested)</th><td>@check.Actor</td><td>@check.Environment</td>
+                        <td>@check.Version</td><td>@check.Result</td><td><a href="@Model.Link(path, check: check.Id, page: Model.Index)">Ver retorno da verificação</a></td></tr>
+                }
+            </tbody></table></div>
+        }
+        @if (Model.Index > 1 || detail.HasNext)
+        {
+            <nav class="pagination" aria-label="Páginas do histórico">
+                @if (Model.Index > 1) { <a href="@Model.Link(path, page: Model.Index - 1)">Anterior</a> }
+                @if (detail.HasNext) { <a href="@Model.Link(path, page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

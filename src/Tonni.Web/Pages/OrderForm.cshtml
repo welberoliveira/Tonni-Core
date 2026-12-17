@@ -1,0 +1,256 @@
+@page "/ordens/{id:guid}/editar"
+@model OrderFormModel
+@{
+    var heading = Model.IsClimate || Model.IsWorkshop ? (Model.Detail is null ? "Nova ordem de serviço" : "Editar ordem de serviço")
+        : (Model.Detail is null ? "Iniciar operação" : "Editar operação");
+    ViewData["Title"] = heading;
+    var back = Model.Supply is { } supplySource ? $"{Request.PathBase}/contratos/{supplySource.Id:D}"
+        : Model.Detail is null && Model.Equipment is { } source ? $"{Request.PathBase}/equipamentos/{source.EquipmentId:D}"
+        : Model.Detail is null && Model.Exposure is { } exposureSource ? $"{Request.PathBase}/ghe/{exposureSource.GroupId:D}"
+        : Model.SecurityBack ?? Model.ClimateBack ?? Model.WorkshopBack ?? Model.WaterBack ?? RecordForm.DirectoryAddress(Request, "/ordens", Model.Detail?.Order.Id,
+            Model.Search, Model.PageNumber, Model.Archived);
+}
+<div class="page-heading"><div><h1>@heading</h1><p>Dados da operação na filial em uso.</p></div>
+    @if (Model.MayChooseWorker) { <a class="button secondary" href="@Request.PathBase/trabalhadores">Escolher trabalhador cadastrado</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+<section class="panel">
+    <form method="post" asp-antiforgery="true" class="form-grid" data-security-sites="@(Model.MayScheduleSecurity ? "" : null)"
+          data-climate-intake="@(Model.IsClimate && Model.Detail is null ? "" : null)">
+        <partial name="_RecordFormContext" />
+        <input type="hidden" name="version" value="@Model.Version">
+        @if (Model.Detail is null && Model.EquipmentId is Guid equipmentId) { <input type="hidden" name="equipamento" value="@equipmentId"> }
+        @if (Model.Supply is { } supply)
+        {
+            <input type="hidden" name="contrato" value="@supply.Id">
+            <p class="wide">Contrato @supply.Code · Vigência de @supply.StartsOn.ToString("dd/MM/yyyy") a @supply.EndsOn.ToString("dd/MM/yyyy")</p>
+        }
+        @if (Model.Detail is null && Model.Exposure is { } selected)
+        {
+            <input type="hidden" name="trabalhador" value="@selected.WorkerId"><input type="hidden" name="ghe" value="@selected.GroupId">
+        }
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.Occurrence is Guid occurrence)
+        { <p class="wide">Cliente, responsável e prazo são definidos no atendimento. <a asp-page="/SecurityOccurrences" asp-route-id="@occurrence">Abrir ocorrência</a></p> }
+        @if (Model.Detail is { VisitId: Guid visit, SecurityAppointment: null })
+        { <p class="wide">Cliente, responsável e prazo foram definidos na agenda. <a asp-page="/SecurityAgenda" asp-route-id="@visit">Abrir visita</a></p> }
+        @if (Model.Equipment is { } equipment)
+        { <p class="wide">Equipamento @equipment.Code · @equipment.Place · @equipment.Room</p> }
+        @if (Model.Detail?.ClimateProcedure is { } procedure)
+        { <p class="wide">Procedimento @procedure.Name · revisão @procedure.Revision</p> }
+        @if (Model.Exposure is { } exposure)
+        { <p class="wide">@exposure.Worker · @exposure.Registration · @exposure.Establishment · @exposure.GroupCode</p> }
+        @if (Model.Detail is null && Model.MaySelectClient && Model.Clients.Count == 0)
+        {
+            <p class="wide">É preciso ter um cliente ativo nesta filial.</p>
+        }
+        <label class="wide">@(Model.IsClimate ? "Título" : "Assunto")<input name="title" required maxlength="180" value="@Model.Subject"></label>
+        @if (Model.MayChooseProcedure)
+        {
+            <label class="wide" data-climate-planned>Procedimento de manutenção<select asp-for="ProcedureId"><option value="">Sem procedimento vinculado</option>
+                @foreach (var item in Model.Procedures) { <option value="@item.Id">@item.Name · @item.Kind</option> }
+            </select></label>
+        }
+        @if (Model.MaySelectClient)
+        {
+            <div class="order-client-field">
+                <label>Cliente<select name="client" required data-client-filter>
+                    <option value="">Selecione</option>
+                    @if (Model.Detail is { } detail && Model.Client == detail.Order.ClientUnitId && !Model.Clients.Any(item => item.LocalId == Model.Client))
+                    { <option value="@Model.Client" selected>@detail.Client @(Model.ShowSecurityItems ? "(inativo)" : "(arquivado)")</option> }
+                    @foreach (var client in Model.Clients) { <option value="@client.LocalId" selected="@(client.LocalId == Model.Client)">@client.Name</option> }
+                </select></label>
+                @if (Model.IsClimate || Model.ShowSecurityItems)
+                {
+                    <button type="button" class="button secondary" aria-haspopup="dialog" aria-controls="selecionar-cliente-ordem"
+                            data-open-order-client-picker hidden>Pesquisar cliente</button>
+                }
+            </div>
+        }
+        else
+        {
+            <label>@(Model.Exposure is null ? "Cliente" : "Empregador")<input readonly value="@(Model.Equipment?.Client ?? Model.Exposure?.Employer ?? Model.Supply?.Client ?? Model.Detail?.Client)"></label>
+            @if (Model.ShowSecurityItems || Model.IsClimate || Model.IsWorkshop)
+            { <input type="hidden" name="client" value="@(Model.Equipment?.ClientUnitId ?? Model.Client)" data-client-filter> }
+        }
+        @if (Model.ShowClimateFields)
+        {
+            <partial name="_ClimateOrderFields" model="Model" />
+            <partial name="_ClimateOrderAddress" model="Model" />
+            @if (Model.MayEditOpeningItems) { <partial name="_ClimateOpeningItems" model="Model" /> }
+        }
+        @if (Model.MaySetSecurityDetails)
+        {
+            <label>Tipo de ordem<select asp-for="SecurityKind" required="@(Model.Detail is null)">
+                <option value="">@(Model.Detail is null ? "Selecione" : "Sem classificação")</option>
+                @foreach (var kind in SecurityOrderReports.Kinds) { <option value="@kind">@kind</option> }
+            </select></label>
+            @if (Model.Detail is null)
+            {
+                <label>Situação inicial<select asp-for="SecurityInitialStatus">
+                    <option value="@SecurityOrderExecution.Pending">Pendente</option>
+                    <option value="@SecurityOrderExecution.InProgress">Em execução</option>
+                </select></label>
+            }
+            else
+            {
+                <label>Situação<input readonly value="@SecurityOrderReports.Statuses[SecurityOrderExecution.StatusOf(Model.Detail.Order)]"></label>
+            }
+            @if (Model.MayEditPrimaryAsset)
+            {
+                <label class="wide">Equipamento principal<select asp-for="SecurityAssetId" data-order-equipment>
+                    <option value="">Sem equipamento principal</option>
+                    @foreach (var asset in Model.SecurityEquipment) { <option value="@asset.Id" data-client="@asset.ClientId">@asset.Label</option> }
+                </select></label>
+            }
+        }
+        <label data-climate-planned="@(Model.IsClimate && Model.Detail is null ? "" : null)">@(Model.Supply is not null || Model.Detail?.WaterSupply is not null ? "Data da entrega" : "Prazo")
+            <input name="due" type="date" required="@(!Model.IsClimate || Model.Detail is not null)"
+                   readonly="@(Model.FixedContext || Model.Detail?.WaterSupply is not null || Model.IsClimate && (Model.Detail?.ClimateVisit is not null || Model.Detail?.ClimateRecord is not null))" value="@Model.Due">
+            @if (Model.IsClimate && Model.Detail is null) { <small>Quando omitido, usa a data agendada ou a data de hoje.</small> }
+        </label>
+        @if (Model.IsWater)
+        {
+            <fieldset class="wide">
+                <legend>Agendamento da ordem</legend>
+                <input type="hidden" name="WaterAppointmentSubmitted" value="true">
+                <div class="form-grid">
+                    <label>Data<input name="WaterDay" type="date" value="@Model.WaterDay"></label>
+                    <label>Horário de Brasília<input name="WaterTime" type="time" value="@Model.WaterTime"></label>
+                </div>
+                <small>Para deixar a ordem a agendar, mantenha os dois campos vazios.</small>
+            </fieldset>
+        }
+        @if (Model.IsWorkshop) { <partial name="_ExtinguisherOrderOpening" model="Model" /> }
+        @if (Model.MayAssign)
+        {
+            <label class="wide">Responsável<select name="assigned"><option value="">@(Model.IsClimate && Model.Detail is not null ? "Sem responsável" : "Definir depois")</option>
+                @if (Model.Detail?.Order.AssignedId is Guid current && Model.Assigned == current && !Model.Team.Any(item => item.Account == current))
+                { <option value="@current" selected>Responsável atual indisponível</option> }
+                @foreach (var person in Model.Team)
+                { <option value="@person.Account" selected="@(person.Account == Model.Assigned)">@person.Name</option> }
+            </select></label>
+        }
+        @if (Model.MaySetSecurityDetails)
+        {
+            <fieldset class="form-grid stage-field-group wide">
+                <legend>Planejamento do atendimento</legend>
+                <label>Data e hora da solicitação<input type="datetime-local" asp-for="Planning.RequestedAt" asp-format="{0:yyyy-MM-ddTHH:mm}"></label>
+                <label>Duração prevista (min)<input type="number" asp-for="Planning.EstimatedMinutes" min="15" max="480"
+                    readonly="@(!Model.MayScheduleSecurity && Model.Detail?.SecurityAppointment is { Cancelled: null })"></label>
+                @if (Model.MayScheduleSecurity)
+                {
+                    <label>Data e hora agendadas com o cliente<input type="datetime-local" asp-for="Planning.ScheduledStart" asp-format="{0:yyyy-MM-ddTHH:mm}"></label>
+                    <label>Unidade monitorada<select asp-for="Planning.Site" data-site><option value="">Selecione</option>
+                        @foreach (var site in Model.SecuritySites) { <option value="@site.Id" data-customer="@site.ParentId">@site.Name</option> }
+                    </select></label>
+                    <label>Sistema instalado<select asp-for="Planning.System" data-system><option value="">Usar o sistema do equipamento ou deixar sem vínculo</option>
+                        @foreach (var system in Model.SecuritySystems) { <option value="@system.Id" data-unit="@system.ParentId">@system.Name</option> }
+                    </select></label>
+                    <label>Modelo de checklist<select asp-for="Planning.Checklist"><option value="">Sem modelo vinculado</option>
+                        @foreach (var template in Model.SecurityTemplates)
+                        { <option value="@template.Id">@template.Name · @template.SystemKind @(!template.Active ? "(arquivado)" : "")</option> }
+                    </select></label>
+                    <p class="wide">Para agendar, informe responsável, unidade monitorada e duração. Os horários seguem o fuso da agenda.</p>
+                    @if (Model.Detail?.SecurityAppointment is { Cancelled: null } current)
+                    {
+                        <p class="wide"><a asp-page="/SecurityAgenda" asp-route-id="@current.Id">Consultar o agendamento atual</a></p>
+                        <label class="check wide"><input asp-for="Planning.CancelAppointment">Cancelar o agendamento ao salvar</label>
+                    }
+                }
+                <label class="wide">Observações internas<textarea asp-for="Planning.InternalNotes" rows="3" maxlength="2000"></textarea></label>
+            </fieldset>
+        }
+        @if (Model.ShowSecurityItems)
+        {
+            <fieldset class="form-grid stage-field-group wide">
+                <legend>Equipamentos adicionais</legend>
+                @if (Model.MayEditAssets)
+                {
+                    <div class="wide form-grid" data-order-assets data-fixed-site="@(Model.MayScheduleSecurity ? null : Model.Detail?.SecurityEquipment?.SiteId)">
+                        <input type="hidden" name="AdditionalAssetsSubmitted" value="true">
+                        <p class="wide">Selecione os demais equipamentos do cliente atendidos nesta ordem.</p>
+                        @foreach (var asset in Model.SecurityEquipment.Where(asset => asset.Id != Model.Detail?.SecurityEquipment?.Primary?.Id || Model.MayEditPrimaryAsset))
+                        {
+                            <label class="check" data-client="@asset.ClientId" data-site="@asset.SiteId">
+                                <input type="checkbox" name="AdditionalAssets" value="@asset.Id" checked="@Model.AdditionalAssets.Contains(asset.Id)">
+                                @asset.Label
+                            </label>
+                        }
+                    </div>
+                }
+                else if (Model.Detail?.SecurityEquipment?.Additional is { Length: > 0 } registered)
+                {
+                    <ul class="wide">@foreach (var asset in registered) { <li>@asset.Label</li> }</ul>
+                }
+                else { <p class="wide">Nenhum equipamento adicional registrado.</p> }
+            </fieldset>
+            <input type="hidden" name="SecurityItemsSubmitted" value="true">
+            <fieldset class="form-grid stage-field-group wide">
+                <legend>Serviços do atendimento</legend>
+                @if (Model.ServiceOptions.Count > 0 || Model.Detail?.SecurityQuote is not null)
+                {
+                    <p class="wide">@(Model.AllowsServicesWithoutEquipment
+                        ? "A ordem pode registrar serviços sem equipamento vinculado."
+                        : "Os serviços desta ordem exigem pelo menos um equipamento vinculado.")</p>
+                }
+                @if (Model.ServiceOptions.Count == 0) { <p class="wide">Nenhum serviço disponível no catálogo desta filial.</p> }
+                @foreach (var service in Model.ServiceOptions)
+                {
+                    <label class="check"><input type="checkbox" name="ServiceIds" value="@service.Id" checked="@Model.ServiceIds.Contains(service.Id)">
+                        @service.Code · @service.Name @(!service.Active ? "(arquivado)" : "")</label>
+                }
+            </fieldset>
+            <fieldset class="form-grid stage-field-group wide" data-order-checks="@(Model.MayEditCheckItems ? "" : null)">
+                <legend>Itens avulsos do checklist</legend>
+                @if (Model.MayEditCheckItems)
+                {
+                    <p class="wide">Acrescente verificações específicas desta ordem. O técnico responde Sim, Não ou Não se aplica durante a visita.</p>
+                    <div class="wide" data-order-check-list>
+                        @for (var index = 0; index < Model.CheckItems.Count; index++)
+                        {
+                            <partial name="_SecurityOrderCheckItem" model="@(new SecurityOrderCheckEditorRow(Model.CheckItems[index], index))" />
+                        }
+                    </div>
+                    <button type="button" class="button secondary" data-order-check-add>Adicionar item avulso</button>
+                    <template><partial name="_SecurityOrderCheckItem" model="@(new SecurityOrderCheckEditorRow(new(), null))" /></template>
+                }
+                else if (Model.Detail?.SecurityItems?.CheckItems is { Length: > 0 } savedChecks)
+                {
+                    <ul class="wide">@foreach (var item in savedChecks) { <li>@item.Question · @(item.Required ? "Obrigatório" : "Opcional")</li> }</ul>
+                }
+                else { <p class="wide">O checklist desta ordem já foi confirmado.</p> }
+            </fieldset>
+        }
+        <partial name="_FormActions" model="back" />
+        @if (Model.IsClimate && Model.Detail is null)
+        {
+            <div class="row-actions wide">
+                <button type="submit" class="button secondary" formaction="@Model.SaveDraftAction" formnovalidate>Salvar rascunho</button>
+                <a class="button secondary" href="@(Request.PathBase + ClimateOrderDrafts.Path)">Meus rascunhos</a>
+            </div>
+        }
+        @if (Model.IsClimate && Model.Detail is null)
+        { <noscript><p class="wide">Preencha apenas os campos referentes à situação do serviço selecionada.</p></noscript> }
+        @if (Model.MayRegisterClient)
+        {
+            <div class="row-actions wide">
+                <button class="button secondary" type="submit" formaction="@Model.NewClientAction" formnovalidate>Cadastrar cliente</button>
+            </div>
+        }
+    </form>
+</section>
+@if ((Model.IsClimate || Model.ShowSecurityItems) && Model.MaySelectClient)
+{
+    <partial name="_OrderClientPicker" model="Model" />
+    <script src="@Url.Content("~/js/order-client-picker.js")" asp-append-version="true" defer></script>
+}
+@if (Model.MayEditWorkshopLinks) { <script src="@Url.Content("~/js/extinguisher-order-opening.js")" asp-append-version="true" defer></script> }
+@if (Model.MayEditAssets) { <script src="@Url.Content("~/js/security-order-assets.js")" asp-append-version="true" defer></script> }
+@if (Model.MayEditCheckItems) { <script src="@Url.Content("~/js/security-order-checks.js")" asp-append-version="true" defer></script> }
+@if (Model.IsClimate && Model.Detail is null)
+{ <script src="@Url.Content("~/js/climate-order-intake.js")" asp-append-version="true" defer></script> }
+@if (Model.MayEditOpeningItems)
+{ <script src="@Url.Content("~/js/climate-opening-items.js")" asp-append-version="true" defer></script> }
+@if (Model.ShowClimateFields)
+{ <script src="@Url.Content("~/js/climate-order-address.js")" asp-append-version="true" defer></script> }

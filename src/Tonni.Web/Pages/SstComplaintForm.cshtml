@@ -1,0 +1,34 @@
+@page
+@model SstComplaintFormModel
+@{ ViewData["Title"] = Model.Editing ? "Editar classificação" : "Novo registro reservado"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Registre o relato ou revise a classificação antes de iniciar a apuração.</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar</a>
+</div>
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" class="form-grid" enctype="multipart/form-data" asp-antiforgery="true" data-complaint-form autocomplete="off">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        <label>Categoria<select asp-for="Input.Category" required data-complaint-category><option value="">Selecione</option>
+            @foreach (var category in SstComplaints.Categories) { <option>@category</option> }
+        </select></label>
+        <label>Estabelecimento<select asp-for="Input.Establishment"><option value="">Não informado</option>
+            @foreach (var site in Model.Sites) { <option value="@site.Id">@site.Name</option> }
+        </select></label>
+        @if (Model.Editing)
+        {
+            <label class="wide">Relato original<textarea rows="6" readonly data-complaint-statement>@Model.OriginalStatement</textarea></label>
+        }
+        else
+        {
+            <label class="wide">Relato reservado<textarea asp-for="Input.Statement" required rows="6" maxlength="6000" data-complaint-statement></textarea></label>
+            <label class="wide">Evidência (PDF ou imagem, até 3 MB)<input asp-for="Evidencia" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp"></label>
+        }
+        <div class="row-actions wide"><button class="button secondary" type="button" data-complaint-review>Prévia de registro reservado</button></div>
+        <section class="wide" data-complaint-preview hidden>
+            <h2>Conferência do registro</h2><p data-complaint-preview-category></p><p class="preserve-lines" data-complaint-preview-text></p>
+        </section>
+        <label class="check wide"><input asp-for="Input.Confirmed" required> Confirmo os dados do registro reservado.</label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@section Scripts { <script src="@Url.Content("~/js/sst-complaint.js")" defer></script> }

@@ -1,0 +1,60 @@
+@page "/ajustes/locais-e-galpoes/{id:guid?}"
+@model RentalLocationDirectoryModel
+@{ ViewData["Title"] = Model.Detail?.Name ?? RentalLocations.Title; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Endereços de retirada e devolução da filial</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null)
+        {
+            <a class="button primary" href="@Model.Editor()">Novo local</a>
+            <a class="button secondary" asp-page="/RentalSettings">Voltar aos ajustes</a>
+        }
+        else { <a class="button secondary" href="@Model.Link()">Voltar aos locais</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Detail is { } detail)
+{
+    <section class="panel stack">
+        <dl class="info">
+            <dt>Endereço operacional</dt><dd>@detail.Address</dd>
+            <dt>Uso</dt><dd>@detail.Use</dd>
+            <dt>Situação</dt><dd>@(detail.Active ? "Ativo" : "Arquivado")</dd>
+        </dl>
+        @if (!detail.Active) { <p>As retiradas e devoluções já registradas mantêm o endereço usado na época.</p> }
+        <div class="row-actions">
+            <a class="button primary" href="@Model.Editor(detail.Id)">Editar local</a>
+            <form method="post" asp-page-handler="Situacao" asp-route-id="@detail.Id" asp-route-q="@Model.Search"
+                  asp-route-p="@Model.PageNumber" asp-route-arquivados="@Model.Archived">
+                <input type="hidden" name="version" value="@detail.Version">
+                <input type="hidden" name="active" value="@(!detail.Active ? "true" : "false")">
+                <button class="button secondary">@(detail.Active ? "Arquivar local" : "Restaurar local")</button>
+            </form>
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel stack">
+        <form method="get" class="filters">
+            <label>Buscar locais<input type="search" name="q" value="@Model.Search" maxlength="120"></label>
+            <label class="check"><input type="checkbox" name="arquivados" value="true" checked="@Model.Archived"> Arquivados</label>
+            <button class="button secondary">Filtrar</button>
+        </form>
+        @if (Model.Rows.Count == 0) { <p>Nenhum local no recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Local</th><th scope="col">Endereço</th><th scope="col">Uso</th></tr></thead>
+                <tbody>@foreach (var row in Model.Rows)
+                    { <tr><th scope="row"><a href="@Model.Link(row.Id)">@row.Name</a></th><td>@row.Address</td><td>@row.Use</td></tr> }
+                </tbody>
+            </table></div>
+        }
+        <nav class="pagination" aria-label="Páginas de locais">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (Model.HasNext) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </nav>
+    </section>
+}

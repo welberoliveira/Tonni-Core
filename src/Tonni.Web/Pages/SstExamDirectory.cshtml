@@ -1,0 +1,59 @@
+@page
+@model SstExamDirectoryModel
+@{ ViewData["Title"] = Model.Detail is null ? "Exames, convocações e audiometria" : "Exame ocupacional"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Acompanhe o agendamento, a convocação e a realização do exame.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null)
+        {
+            <a class="button primary" href="@Model.Link("/novo")">Agendar exame</a>
+            <a class="button secondary" href="@Model.Link(page: 1, state: SstExams.Pending)">Exames pendentes</a>
+            <a class="button secondary" href="@Model.ActivityLink(page: 1, state: SstExams.ActivityAll)">Exames realizados</a>
+            <a class="button secondary" href="@Request.PathBase/agenda?tipo=Exame%20ocupacional">Agenda de exames</a>
+            <a class="button secondary" href="@Request.PathBase/pcmso/protocolos">Protocolos de exames</a>
+        }
+        else { <a class="button secondary" href="@(Model.ActivityOrigin ? Model.ActivityLink() : Model.Link())">Voltar à lista</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is not null) { <partial name="_SstExamDetail" model="Model" /> }
+else if (Model.Results is { } result)
+{
+    <section class="panel">
+        <form action="@Model.BasePath" method="get" class="filters">
+            @if (Model.Worker.HasValue) { <input type="hidden" name="trabalhador" value="@Model.Worker"> }
+            @if (Model.Order.HasValue) { <input type="hidden" name="ordem" value="@Model.Order"> }
+            <label>Busca<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Trabalhador, matrícula ou protocolo"></label>
+            <label>Estabelecimento<select name="pai"><option value="">Todos</option>
+                @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(Model.Site == site.Id)">@site.Employer · @site.Establishment</option> }
+            </select></label>
+            <label>Grupo de exposição<select name="ghe"><option value="">Todos</option>
+                @foreach (var group in Model.Groups) { <option value="@group.Id" selected="@(Model.Group == group.Id)">@group.Label</option> }
+            </select></label>
+            <label>Tipo de exame<select name="tipo"><option value="">Todos</option>
+                @foreach (var kind in SstExams.Kinds) { <option selected="@(Model.Kind == kind)">@kind</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                <option value="@SstExams.Pending" selected="@(Model.State == SstExams.Pending)">Pendentes</option>
+                @foreach (var state in SstExams.Statuses) { <option selected="@(Model.State == state)">@state</option> }
+            </select></label>
+            <label>De<input type="date" name="de" value="@SstAgendaPage.Iso(Model.From)"></label>
+            <label>Até<input type="date" name="ate" value="@SstAgendaPage.Iso(Model.To)"></label>
+            <button class="button primary">Consultar</button>
+        </form>
+    </section>
+    <section class="panel">
+        @if (result.Rows.Count == 0) { <p class="empty-state">Nenhum exame neste recorte.</p> }
+        else
+        {
+            <partial name="_SstExamListTable" model="@(new SstExamListTable(result.Rows, Model.DetailsLink))" />
+        }
+        @if (Model.Index > 1 || result.HasNext)
+        {
+            <nav class="row-actions" aria-label="Páginas de exames">
+                @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+                @if (result.HasNext) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

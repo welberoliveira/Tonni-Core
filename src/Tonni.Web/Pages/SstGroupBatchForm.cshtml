@@ -1,0 +1,68 @@
+@page "/ghe/acoes-em-massa"
+@model SstGroupBatchFormModel
+@{ ViewData["Title"] = "Ações em massa de GHE"; }
+<div class="page-heading">
+    <div><h1>Ações em massa de GHE</h1><p>Confira os grupos e os vínculos antes de aplicar a operação.</p></div>
+    <a href="@Model.ReturnUrl" class="button secondary">Voltar aos grupos</a>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Options is { } options)
+{
+    <section class="panel">
+        <h2>Grupos selecionados</h2>
+        <ul>
+            @foreach (var group in options.Groups) { <li>@group.Label</li> }
+        </ul>
+        <form method="get" asp-page="/SstGroupBatchForm" class="filters">
+            @foreach (var group in Model.Groups) { <input type="hidden" name="grupos" value="@group"> }
+            <input type="hidden" name="voltar" value="@Model.Back">
+            <label>Ação<select asp-for="ActionKey" name="acao">
+                @foreach (var action in Model.Actions) { <option value="@action.Key">@action.Value</option> }
+            </select></label>
+            @if (Model.ActionKey == SstGroupBatches.AddRisks)
+            { <label>Buscar no inventário<input type="search" name="q" value="@Model.Search" maxlength="150"></label> }
+            <button class="button secondary">Consultar opções</button>
+        </form>
+        @if (Model.ActionKey == SstGroupBatches.Copy)
+        { <p>A cópia leva ambientes, funções e riscos para até @SstGroupBatches.MaxDestinations estabelecimentos da filial. A alocação de trabalhadores e os documentos históricos ficam na origem.</p> }
+        @if (Model.ActionKey == SstGroupBatches.AddRisks)
+        { <p>Selecione avaliações do inventário da filial. Os grupos que já possuem o risco mantêm sua avaliação.</p> }
+        @if (Model.ActionKey == SstGroupBatches.RemoveRisks)
+        { <p>A lista mostra riscos comuns a todos os grupos selecionados. O arquivamento preserva o histórico.</p> }
+        @if (Model.ActionKey == SstGroupBatches.RemoveRoles)
+        { <p>A lista mostra funções comuns a todos os grupos selecionados. Cada grupo precisa manter suas alocações e pelo menos uma função.</p> }
+        @if (options.Items.Count == 0)
+        { <p class="empty-state">Nenhuma opção disponível para esta seleção.</p> }
+        else
+        {
+            <form method="post" asp-page-handler="Verificar" class="form-grid">
+                @foreach (var group in Model.Groups) { <input type="hidden" name="grupos" value="@group"> }
+                <input type="hidden" name="voltar" value="@Model.Back">
+                <input type="hidden" name="acao" value="@Model.ActionKey">
+                <input type="hidden" name="q" value="@Model.Search">
+                <fieldset class="wide"><legend>@Model.Actions[Model.ActionKey!]</legend>
+                    @foreach (var option in options.Items)
+                    { <label><span><input type="checkbox" name="Items" value="@option.Id" checked="@Model.Items.Contains(option.Id)"> @option.Label</span></label> }
+                </fieldset>
+                <div class="row-actions wide"><button class="button primary">Verificar alterações</button></div>
+            </form>
+        }
+    </section>
+}
+@if (Model.Preview is { } preview)
+{
+    <section class="panel">
+        <h2>Prévia da ação em massa</h2>
+        <div class="table-scroll"><table><thead><tr><th scope="col">GHE</th><th scope="col">Estabelecimento</th><th scope="col">Alterações</th></tr></thead><tbody>
+            @foreach (var change in preview.Changes)
+            {
+                <tr><th scope="row">@change.Group</th><td>@change.Establishment</td><td>@change.Change</td></tr>
+            }
+        </tbody></table></div>
+        <form method="post" asp-page-handler="Confirmar" class="row-actions">
+            <input type="hidden" name="previa" value="@preview.Token">
+            <input type="hidden" name="voltar" value="@Model.Back">
+            <button class="button primary">Confirmar ação em massa</button>
+        </form>
+    </section>
+}

@@ -1,0 +1,61 @@
+@page
+@model PestVisitFormModel
+@{ ViewData["Title"] = Model.Detail is not null ? "Editar visita" : Model.Origin is not null ? "Agendar próxima visita" : Model.Returns ? "Programar retorno" : "Agendar visita"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Organize o atendimento no calendário da filial.</p></div></div>
+<section class="panel">
+    @if (Model.SelectOrigin)
+    {
+        <form method="get" action="@Model.BasePath/novo" class="filters">
+            <label>Buscar ordem por protocolo ou assunto<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <button class="button secondary">Buscar</button>
+        </form>
+        <form method="get" action="@Model.BasePath/novo" class="form-grid">
+            <label class="wide">Ordem atendida<select name="ordem" required><option value="">Selecione</option>
+                @foreach (var order in Model.Orders) { <option value="@order.Id">@order.Name</option> }
+            </select></label>
+            @if (Model.Orders.Count == 0) { <p class="wide empty-state">Nenhuma ordem com certificado registrado neste recorte.</p> }
+            <div class="row-actions wide"><button class="button primary">Continuar</button><a class="button secondary" href="@Model.Back">Cancelar</a></div>
+        </form>
+    }
+    else
+    {
+        <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true">
+            <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+            <input type="hidden" asp-for="Input.Order"><input type="hidden" asp-for="Input.Kind"><input type="hidden" asp-for="Input.Previous">
+            @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+            @if (Model.Source is { } source)
+            {
+                <input type="hidden" asp-for="Input.Client">
+                <div class="wide">
+                    <p><strong>@source.Customer</strong> · <a href="@Request.PathBase/ordens/@source.Id">@source.Code</a></p>
+                    @if (source.Contract.Length > 0) { <p>Contrato @source.Contract @if (source.Interval is int days) { <span>· a cada @days @(days == 1 ? "dia" : "dias")</span> }</p> }
+                </div>
+            }
+            else
+            {
+                <label>Cliente<select asp-for="Input.Client" required><option value="">Selecione</option>
+                    @foreach (var client in Model.Clients) { <option value="@client.Id">@client.Name</option> }
+                </select></label>
+            }
+            <partial name="_PestServicePlace" model="new PestPlaceEditor(Model.Addresses, Model.Input.AddressId, Model.Input.Site, 300)" />
+            <label>Técnico responsável<select asp-for="Input.Technician" required><option value="">Selecione</option>
+                @foreach (var person in Model.Technicians) { <option value="@person.Id">@person.Name</option> }
+            </select></label>
+            <label>Data da visita<input type="date" asp-for="Input.Day" min="@PestVisitPageModel.Iso(PestMonitoring.Today)"
+                max="@(Model.Input.Kind == PestVisits.Recurring && Model.Source?.RecurringThrough is DateOnly last ? PestVisitPageModel.Iso(last) : null)" required></label>
+            <label>Horário<input type="time" asp-for="Input.Time" asp-format="{0:HH:mm}" required></label>
+            <label>Duração em minutos<input type="number" asp-for="Input.Minutes" min="15" max="480" required></label>
+            <label class="wide">Motivo ou serviço<input asp-for="Input.Reason" maxlength="400" required></label>
+            <label class="wide">Resultado anterior<textarea asp-for="Input.PreviousResult" maxlength="3000" rows="3"></textarea></label>
+            @if (Model.Source is { } connected)
+            {
+                <label class="wide">Inspeção de manejo relacionada<select asp-for="Input.Inspection"><option value="">Nenhuma</option>
+                    @foreach (var inspection in connected.Inspections) { <option value="@inspection.Id">@inspection.Name</option> }
+                </select></label>
+                @if (connected.Inspections.Count > 0) { <p class="wide">Para usar o resultado preservado da inspeção, selecione-a e deixe o resultado anterior em branco.</p> }
+            }
+            <partial name="_FormActions" model="Model.Back" />
+        </form>
+    }
+</section>
+@section Scripts { <script defer src="@Request.PathBase/js/pest-place.js"></script> }

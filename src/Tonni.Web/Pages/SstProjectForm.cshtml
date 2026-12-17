@@ -1,0 +1,33 @@
+@page
+@model SstProjectFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Novo contrato de SST" : "Editar contrato de SST"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Identifique o projeto, os serviços, a vigência e quem responde pelo atendimento.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" enctype="multipart/form-data" class="form-grid" data-sst-structure>
+        <input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.Operation">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Empregador<select asp-for="Input.Employer" data-sst-employer-parent required disabled="@Model.FreezeScope"><option value="">Selecione</option>
+            @foreach (var item in Model.Employers) { <option value="@item.Id">@item.Name</option> }
+        </select></label>
+        <label>Estabelecimento<select asp-for="Input.Site" data-sst-employer-choices disabled="@Model.FreezeScope"><option value="">Sem estabelecimento específico</option>
+            @foreach (var site in Model.Sites) { <option value="@site.Id" data-employer="@site.EmployerId">@site.Employer · @site.Establishment</option> }
+        </select></label>
+        @if (Model.FreezeScope) { <input type="hidden" name="Input.Employer" value="@Model.Detail!.Record.EmployerId"><input type="hidden" name="Input.Site" value="@Model.Detail.Record.Site"> }
+        <label class="wide">Nome do projeto<input asp-for="Input.Name" maxlength="150" required></label>
+        <label>Vigência inicial<input asp-for="Input.StartsOn" type="date" required="@Model.FreezeScope"></label>
+        <label>Vigência final<input asp-for="Input.EndsOn" type="date"></label>
+        <label>Profissional responsável<select asp-for="Input.Professional" data-sst-employer-choices><option value="">Informar outro responsável</option>
+            @foreach (var person in Model.People) { <option value="@person.Id" data-employer="@(person.Employer?.ToString("D") ?? "")">@person.Name · @person.Category</option> }
+        </select></label>
+        <label>Nome do responsável, se não estiver cadastrado<input asp-for="Input.Responsible" maxlength="150"></label>
+        <label class="wide">Serviços incluídos<textarea asp-for="Input.Services" maxlength="2000" rows="4"></textarea></label>
+        @if (Model.Finance) { <label>Mensalidade em reais<input asp-for="Monthly" inputmode="decimal" maxlength="16"></label> }
+        @if (Model.Reports)
+        {
+            <label>Documento do contrato em PDF de até 3 MB<input asp-for="Document" type="file" accept=".pdf,application/pdf"></label>
+            <label>Foto do projeto de até 3 MB<input asp-for="Photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+        }
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@section Scripts { <script defer src="@Request.PathBase/js/sst-structure.js"></script> }

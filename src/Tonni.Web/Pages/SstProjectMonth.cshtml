@@ -1,0 +1,138 @@
+@page
+@model SstProjectMonthModel
+@{
+    ViewData["Title"] = Model.Closing ? SstProjectProduction.Closing : SstProjectProduction.Title;
+    var root = Request.PathBase;
+    var month = Model.Selected.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+    var period = Model.Selected.ToString("MM/yyyy");
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Confira os contratos da filial por competência.</p></div>
+    <div class="row-actions">
+        @if (Model.Record is { } entry)
+        { <a class="button secondary" href="@Model.Link()">Voltar à lista</a><a class="button secondary" href="@Model.ContractAddress/@entry.Project">Abrir contrato</a> }
+        else { <a class="button secondary" href="@Model.ContractAddress">Contratos e projetos</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Results is { } result)
+{
+    <section class="panel">
+        <form class="filters" method="get" action="@Request.PathBase@Request.Path">
+            <label>Competência<input type="month" name="competencia" value="@month" required></label>
+            <label>Busca<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Contrato ou empregador"></label>
+            <label class="check"><input type="checkbox" name="pendentes" value="true" checked="@Model.Pending"> Apenas pendentes</label>
+            <button type="submit" class="button primary">Consultar</button>
+        </form>
+    </section>
+    <section class="panel">
+        <h2>Competência @period</h2>
+        <dl class="info">
+            <dt>@(Model.Closing ? "Mensalidades sem lançar" : "Produções a conferir")</dt><dd>@result.Pending</dd>
+            @if (result.Balance.HasValue) { <dt>Saldo a receber no recorte</dt><dd>@Ui.Money(result.Balance.Value)</dd> }
+        </dl>
+        @if (result.Rows.Count == 0) { <p class="empty-state">Nenhum contrato neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Contrato</th><th scope="col">Empregador</th><th scope="col">Produção</th>
+                    @if (Model.Closing) { <th scope="col">Mensalidade</th><th scope="col">Recebível</th><th scope="col">Saldo</th> }
+                </tr></thead>
+                <tbody>
+                @foreach (var row in result.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Link(row.Project)">@row.Code · @row.Name</a></th><td>@row.Employer</td>
+                        <td>@(row.Registered ? "Conferida" : "Pendente")</td>
+                        @if (Model.Closing)
+                        {
+                            <td>@(row.Fee.HasValue ? Ui.Money(row.Fee.Value) : "—")</td>
+                            <td>@if (row.Bill is { } bill) { <a href="@root/contas-a-receber/@bill.Id">@bill.Code</a> @if (bill.Cancelled) { <span>Cancelada</span> } }
+                                else { <span>Sem lançamento</span> }</td>
+                            <td>@(row.Bill is null ? "—" : Ui.Money(row.Bill.Balance))</td>
+                        }
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <nav class="row-actions" aria-label="Páginas da competência">
+            @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (result.More) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </nav>
+    </section>
+}
+@if (Model.Record is { } record)
+{
+    <section class="panel">
+        <h2>@record.Code · @record.Name</h2>
+        <form class="filters" method="get" action="@Request.PathBase@Request.Path">
+            <label>Competência<input type="month" name="competencia" value="@month" required></label>
+            @if (Model.Search is not null) { <input type="hidden" name="q" value="@Model.Search"> }
+            @if (Model.Pending) { <input type="hidden" name="pendentes" value="true"> }
+            @if (Model.Index > 1) { <input type="hidden" name="p" value="@Model.Index"> }
+            <button class="button secondary">Consultar competência</button>
+        </form>
+        <dl class="info"><dt>Competência</dt><dd>@period</dd><dt>Produção</dt>
+            <dd>@(record.Registered.HasValue ? $"Conferida em {SstWorkPermits.DisplayTime(record.Registered.Value)}" : "Pendente de conferência")</dd>
+            @if (Model.Closing && record.MonthlyFee.HasValue) { <dt>Mensalidade</dt><dd>@Ui.Money(record.MonthlyFee.Value)</dd> }
+        </dl>
+        @if (!Model.Closing && record.MayRegister)
+        {
+            <form method="post" asp-antiforgery="true" action="@Model.Link(record.Project, Model.Preview is null ? "Previa" : "Conferir")">
+                <input asp-for="Production.Operation" type="hidden"><input asp-for="Production.Version" type="hidden">
+                <input type="hidden" name="Production.Period" value="@SstAgendaPage.Iso(Model.Selected)">
+                @if (Model.Preview is not null) { <input asp-for="Fingerprint" type="hidden"> }
+                <button class="button primary">@(Model.Preview is null ? "Gerar prévia da produção" : "Confirmar produção da competência")</button>
+            </form>
+        }
+        @if (Model.Closing && record.Registered is null)
+        {
+            <p>Confirme a produção da competência antes de gerar a mensalidade.</p>
+            @if (record.MayRegister) { <a href="@root/contratos/@record.Project/producao?competencia=@month">Conferir produção</a> }
+        }
+    </section>
+    @if (!Model.Closing && Model.Snapshot is { } data)
+    {
+        <section class="panel" aria-labelledby="resumo-producao">
+            <h2 id="resumo-producao">@(Model.Preview is null ? "Produção conferida" : "Prévia da produção")</h2>
+            <dl class="info">
+                <dt>Empregador</dt><dd>@data.Employer</dd><dt>Estabelecimento</dt><dd>@data.Site</dd>
+                <dt>Período de atividade</dt><dd>@SstAgendaPage.Display(data.From) a @SstAgendaPage.Display(data.To)</dd>
+                <dt>Exames realizados</dt><dd>@data.Exams</dd><dt>Treinamentos realizados</dt><dd>@data.Trainings</dd>
+                <dt>Inspeções concluídas</dt><dd>@data.Inspections</dd><dt>Laudos publicados</dt><dd>@data.Reports</dd>
+            </dl>
+            @if (record.Archive is Guid document)
+            { <a class="button secondary" href="@root/arquivo-digital/@document">Abrir no Arquivo digital SST</a> }
+            else if (record.MayPublish)
+            {
+                <form method="post" asp-antiforgery="true" action="@Model.Link(record.Project, "Publicar")">
+                    <button class="button primary">Publicar relatório no arquivo digital</button>
+                </form>
+            }
+        </section>
+    }
+    @if (Model.Closing && record.Bill is { } charge)
+    {
+        <section class="panel">
+            <h2>Conta a receber</h2>
+            <dl class="info"><dt>Valor</dt><dd>@Ui.Money(charge.Amount)</dd><dt>Recebido</dt><dd>@Ui.Money(charge.Received)</dd>
+                <dt>Saldo</dt><dd>@Ui.Money(charge.Balance)</dd><dt>Vencimento</dt><dd>@SstAgendaPage.Display(charge.Due)</dd>
+                @if (charge.Cancelled) { <dt>Situação</dt><dd>Cancelada</dd> }
+            </dl>
+            <a class="button secondary" href="@root/contas-a-receber/@charge.Id">Abrir cobrança @charge.Code</a>
+        </section>
+    }
+    else if (Model.Closing && record.MayBill)
+    {
+        <section class="panel">
+            <h2>Gerar mensalidade</h2>
+            <form class="form-grid" method="post" asp-antiforgery="true" action="@Model.Link(record.Project, "Gerar")">
+                <input type="hidden" asp-for="Billing.Operation">
+                <input type="hidden" asp-for="Billing.ExpectedAmount">
+                <label>Vencimento<input type="date" asp-for="Billing.Due" asp-format="{0:yyyy-MM-dd}" required></label>
+                <div class="row-actions wide"><button class="button primary">Gerar conta a receber</button></div>
+            </form>
+        </section>
+    }
+}

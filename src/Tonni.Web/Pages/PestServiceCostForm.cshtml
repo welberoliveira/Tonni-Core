@@ -1,0 +1,14 @@
+@page
+@model PestServiceCostFormModel
+@{ ViewData["Title"] = Model.Selected.HasValue ? "Editar referência" : "Cadastrar referência"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Referência de custo de produtos para um serviço da filial.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Serviço<input asp-for="Service" maxlength="150" required></label>
+        <label>Mínimo por visita em reais<input asp-for="Minimum" inputmode="decimal" maxlength="16" required></label>
+        <label>Referência por m² em reais<input asp-for="PerArea" inputmode="decimal" maxlength="16" required></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

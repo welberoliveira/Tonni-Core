@@ -1,0 +1,54 @@
+@page
+@model RentalQuoteFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar orçamento de locação" : "Novo orçamento de locação"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<div class="stack"><section class="panel">
+    @if (Model.Source is { } source) { <p>Origem · <a href="@Request.PathBase/operacao/orcamentos/@source.Order">@source.Code · @source.Title</a></p> }
+    @if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+    @if (Model.Assets.Count == 0) { <p><a href="@Request.PathBase/cadastros/novo">Cadastrar equipamento</a> para preparar o orçamento.</p> }
+    <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.PricingProof">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label class="wide">Título<input asp-for="Input.Title" maxlength="150" required></label>
+        @if (Model.Source is not null) { <input type="hidden" asp-for="Input.Client" id="origin-client"> }
+        <label>Cliente<select asp-for="Input.Client" disabled="@(Model.Source is not null)" required><option value="">Selecione</option>
+            @foreach (var client in Model.Clients) { <option value="@client.LocalId">@client.Name</option> }
+        </select></label>
+        @if (Model.CanAddClient)
+        {
+            <div class="row-actions">
+                <button type="submit" class="button secondary" formaction="@Model.NewClientAddress" formnovalidate>Cadastrar cliente</button>
+            </div>
+        }
+        <label>Local da obra<input asp-for="Input.Site" maxlength="300" required></label>
+        <label>Início<input type="date" asp-for="Input.From" asp-format="{0:yyyy-MM-dd}" min="2000-01-01" max="2100-12-31" required></label>
+        <label>Devolução<input type="date" asp-for="Input.Until" asp-format="{0:yyyy-MM-dd}" min="2000-01-01" max="2100-12-31" required></label>
+        @if (Model.Source is { } origin)
+        {
+            @foreach (var id in origin.Assets) { <input type="hidden" name="Input.Assets" value="@id"> }
+        }
+        <label class="wide">Equipamentos<select asp-for="Input.Assets" multiple size="5" disabled="@(Model.Source is not null)" required aria-describedby="quantidade-equipamentos">
+            @foreach (var asset in Model.Assets) { <option value="@asset.Id">@asset.Label</option> }
+        </select></label>
+        <p id="quantidade-equipamentos" class="wide">Cada código selecionado corresponde a uma unidade. Para selecionar várias em um computador, use Ctrl ou ⌘.</p>
+        <label>Frete (R$)<input asp-for="Input.Freight" inputmode="decimal" maxlength="16" placeholder="Usar valor sugerido pela tabela"></label>
+        <label>Tipo de desconto<select asp-for="Input.DiscountMode"><option>@RentalQuotes.FixedDiscount</option><option>@RentalQuotes.PercentDiscount</option></select></label>
+        <label>Desconto<input asp-for="Input.Discount" inputmode="decimal" maxlength="16"></label>
+        <label class="toggle-row"><input asp-for="Input.Invoice"> Nota fiscal solicitada</label>
+        <label class="wide">Observações<textarea asp-for="Input.Notes" rows="4" maxlength="1000"></textarea></label>
+        <div class="row-actions wide"><button type="submit" class="button primary">Salvar</button>
+            <button type="submit" class="button secondary" formaction="@Model.PreviewAddress">Prévia do orçamento</button>
+            <a class="button secondary" href="@Model.Back">Cancelar</a></div>
+    </form>
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel" aria-label="Prévia do orçamento"><h2>Prévia do orçamento</h2>
+        <partial name="_RentalQuoteValues" model="preview.Snapshot" />
+        @if (preview.Conflicts.Count > 0)
+        {
+            <h3>Conflitos para reserva</h3><ul>@foreach (var conflict in preview.Conflicts) { <li>@conflict</li> }</ul>
+        }
+    </section>
+}
+</div>

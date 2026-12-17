@@ -1,0 +1,29 @@
+@model SecurityInitialEquipmentForm
+@{
+    var fields = (SecurityAssetFieldConfiguration)ViewData["EquipmentFields"]!;
+}
+<fieldset class="form-grid stage-field-group wide" data-equipment-row>
+    <legend>Equipamento @ViewData["Number"]</legend>
+    <label>Sistema<select asp-for="SystemKind" required>
+        <option value="">Selecione</option>
+        @foreach (var kind in SecurityOperations.Kinds) { <option>@kind</option> }
+    </select></label>
+    <label>Endereço da instalação<select asp-for="UseClientAddress" data-installation-mode>
+        <option value="true">Usar endereço do cliente</option>
+        <option value="false">Informar outro endereço</option>
+    </select></label>
+    <fieldset class="form-grid stage-field-group wide" data-installation-address hidden="@Model.UseClientAddress" disabled="@Model.UseClientAddress">
+        <legend>Outro endereço da instalação</legend>
+        <label>CEP<input asp-for="Address.PostalCode" inputmode="numeric" maxlength="9" required></label>
+        <label>Logradouro<input asp-for="Address.Street" maxlength="150"></label>
+        <label>Número<input asp-for="Address.Number" maxlength="10" required></label>
+        <label>Complemento<input asp-for="Address.Complement" maxlength="100"></label>
+        <label>Bairro<input asp-for="Address.District" maxlength="100"></label>
+        <label>Cidade<input asp-for="Address.City" maxlength="100"></label>
+        <label>UF<select asp-for="Address.State"><option value="">Selecione</option>
+            @foreach (var state in SecuritySiteLocations.States) { <option>@state</option> }
+        </select></label>
+    </fieldset>
+    <partial name="_SecurityAssetFields" model="new SecurityAssetFormFields(Model.Input, fields)" />
+    <div class="wide"><button type="button" class="button secondary" data-remove-equipment>Remover equipamento</button></div>
+</fieldset>

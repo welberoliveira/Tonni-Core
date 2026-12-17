@@ -1,0 +1,44 @@
+@page
+@model SstClinicalFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Nova autorização clínica" : "Editar autorização clínica"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Vincule a credencial profissional à conta já cadastrada na filial.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.ReviewAddress" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.Operation">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Conta da equipe<select asp-for="Input.Account" required disabled="@(Model.Detail is not null)"><option value="">Selecione</option>
+            @foreach (var account in Model.Accounts) { <option value="@account.Id">@account.Name</option> }
+        </select></label>
+        @if (Model.Detail is not null) { <input type="hidden" name="Input.Account" value="@Model.Detail.Record.Grant.AccountId"> }
+        <label>Profissional de Medicina<select asp-for="Input.Professional" required disabled="@Model.FromProfessional.HasValue"><option value="">Selecione</option>
+            @foreach (var person in Model.Professionals) { <option value="@person.Id">@person.Name · @person.Credential</option> }
+        </select></label>
+        @if (Model.FromProfessional.HasValue) { <input type="hidden" name="Input.Professional" value="@Model.FromProfessional"> }
+        <label>Fim da vigência<input asp-for="Input.ExpiresOn" type="date" required></label>
+        <label>Responsável pela validação<input value="@Model.Validator" readonly></label>
+        <label class="wide">Escopo clínico<textarea asp-for="Input.Scope" maxlength="400" rows="4" required></textarea></label>
+        <p class="wide">A autorização habilita as rotinas clínicas da filial. No escopo, registre as responsabilidades autorizadas. Use um profissional cadastrado para atender toda a filial.</p>
+        <div class="row-actions wide"><button class="button primary">Revisar autorização</button><a class="button secondary" href="@Model.Back">Cancelar</a></div>
+    </form>
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel" id="revisao-clinica" aria-labelledby="titulo-revisao-clinica">
+        <h2 id="titulo-revisao-clinica">Prévia de concessão</h2>
+        <dl class="info">
+            <dt>Conta da equipe</dt><dd>@preview.Account</dd>
+            <dt>Profissional</dt><dd>@preview.Professional</dd>
+            <dt>Referência de credencial</dt><dd>@preview.Credential</dd>
+            <dt>Escopo clínico</dt><dd>@preview.Scope</dd>
+            <dt>Vigência até</dt><dd>@SstAgendaPage.Display(preview.ExpiresOn)</dd>
+            <dt>Responsável pela validação</dt><dd>@preview.Validator</dd>
+        </dl>
+        <form method="post" action="@Model.ConfirmAddress" asp-antiforgery="true">
+            <input type="hidden" name="Proof" value="@preview.Proof">
+            <input type="hidden" name="Input.Account" value="@Model.Input.Account"><input type="hidden" name="Input.Professional" value="@Model.Input.Professional">
+            <input type="hidden" name="Input.Scope" value="@Model.Input.Scope"><input type="hidden" name="Input.ExpiresOn" value="@SstAgendaPage.Iso(Model.Input.ExpiresOn)">
+            <input type="hidden" name="Input.Version" value="@Model.Input.Version"><input type="hidden" name="Input.Operation" value="@Model.Input.Operation">
+            <button class="button primary">Confirmar os dados da prévia</button>
+        </form>
+    </section>
+}

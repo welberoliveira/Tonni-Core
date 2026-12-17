@@ -1,0 +1,19 @@
+@page "/equipe/tecnicos/{id:guid}/editar"
+@model SecurityTechnicianFormModel
+@{ ViewData["Title"] = "Editar técnico"; }
+<div class="page-heading"><div><h1>Editar técnico</h1><p>@Model.Technician.Name · @Model.Technician.Unit</p></div></div>
+<section class="panel">
+    <form method="post" class="form-grid" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Version">
+        <input type="hidden" name="voltarTecnicos" value="@Model.Back">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Nome<input value="@Model.Technician.Name" readonly></label>
+        <label>Login<input value="@(Model.Technician.Login ?? "Não definido")" readonly></label>
+        <label>Celular<input asp-for="Input.Mobile" type="tel" maxlength="30"><small>Informe DDD ou código internacional.</small></label>
+        <label>CPF atual<input value="@(Model.Technician.Cpf ?? "Não informado")" readonly></label>
+        <label>Novo CPF<input name="Input.Cpf" inputmode="numeric" autocomplete="off" maxlength="14"><small>Deixe em branco para manter o CPF atual.</small></label>
+        @if (Model.Technician.Cpf is not null)
+        { <label class="check"><input asp-for="Input.ClearCpf">Remover CPF cadastrado</label> }
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

@@ -1,0 +1,39 @@
+@page
+@model RentalAmendmentFormModel
+@{
+    ViewData["Title"] = Model.Id.HasValue ? "Editar alteração de contrato" : "Nova alteração de contrato";
+    var editing = Model.Existing is not null;
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Confira o efeito da alteração antes de confirmar no contrato.</p></div></div>
+<div class="stack">
+    <section class="panel">
+        @if (Model.Contracts.Count == 0) { <p>Registre um contrato de locação para iniciar uma alteração.</p> }
+        <form method="post" action="@Model.FormAddress" data-rental-amendment class="form-grid" asp-antiforgery="true">
+            <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+            @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+            @if (editing) { <input type="hidden" asp-for="Input.Order" id="contract-amendment-order"> }
+            <label>Contrato<select asp-for="Input.Order" disabled="@editing" required><option value="">Selecione</option>
+                @foreach (var row in Model.Contracts) { <option value="@row.Order">@row.Code · @row.Client · até @row.Ends.ToString("dd/MM/yyyy")</option> }
+            </select></label>
+            <label>Tipo<select asp-for="Input.Kind" required><option value="">Selecione</option>
+                @if (Model.CanExtend) { <option value="@RentalAmendments.Extension">Prorrogação</option> }
+                <option value="@RentalAmendments.Cancellation">Cancelamento</option>
+            </select></label>
+            @if (Model.CanExtend)
+            {
+                <label data-extension-field>Nova data<input type="date" asp-for="Input.NewEnd" asp-format="{0:yyyy-MM-dd}" min="2000-01-01" max="2100-12-31"></label>
+                <label data-extension-field>Valor acordado da prorrogação (R$)<input asp-for="Input.Extra" inputmode="decimal" maxlength="16"
+                    aria-describedby="amendment-extra-help"></label>
+                <p class="wide" id="amendment-extra-help" data-extension-field>Informe zero quando o novo período for concedido sem acréscimo.</p>
+            }
+            <label class="wide">Motivo<textarea asp-for="Input.Reason" maxlength="500" rows="3" required></textarea></label>
+            <div class="row-actions wide">
+                <button class="button primary" type="submit" disabled="@(Model.Contracts.Count == 0)">Salvar rascunho</button>
+                <button class="button secondary" type="submit" formaction="@Model.PreviewAddress" disabled="@(Model.Contracts.Count == 0)">Prévia de alteração</button>
+                <a class="button secondary" href="@Model.Back">Voltar</a>
+            </div>
+        </form>
+    </section>
+    @if (Model.Preview is { } preview) { <partial name="_RentalAmendmentPreview" model="preview" /> }
+</div>
+@section Scripts { <script src="~/js/rental-amendment.js" asp-append-version="true" defer></script> }

@@ -1,0 +1,71 @@
+@using System.Globalization
+@model IndexModel
+@{
+    var current = Model.WorkshopDashboard!;
+    var root = Context.Request.PathBase;
+    var pt = CultureInfo.GetCultureInfo("pt-BR");
+    string Percentage(decimal? value) => value?.ToString("P1", pt) ?? "—";
+}
+<div data-extinguisher-dashboard>
+    <partial name="_ExtinguisherPeriodDashboard" model="Model" />
+    @if (current.Finance is { } finance)
+    {
+        <div class="extinguisher-dashboard-grid">
+            <partial name="_DashboardBillingChart" model="@(new DashboardBillingChartModel("extintores-cobrancas", current.Today, finance.Months))" />
+            <section class="panel" aria-labelledby="extintores-financeiro">
+                <h2 id="extintores-financeiro">Resumo financeiro da filial</h2>
+                <p>@current.Today.ToString("MMMM yyyy", pt)</p>
+                <dl class="extinguisher-dashboard-values">
+                    <div><dt>Recebido</dt><dd>@Ui.Money(finance.Received)</dd></div>
+                    <div><dt>A pagar até o fim do mês</dt><dd>@Ui.Money(finance.DueToPay)</dd></div>
+                    <div><dt>Recebimento médio</dt><dd>@Ui.Money(finance.AverageReceipt)</dd></div>
+                    <div><dt>Variação até o dia @current.Today.Day</dt><dd>@Percentage(finance.Growth)</dd></div>
+                    @if (finance.Result.HasValue)
+                    {
+                        <div><dt>Resultado gerencial registrado</dt><dd>@Ui.Money(finance.Result)</dd></div>
+                        <div><dt>Margem gerencial</dt><dd>@Percentage(finance.Margin)</dd></div>
+                    }
+                </dl>
+                @if (finance.HasUncostedMaterial)
+                { <p class="empty-state">Há materiais sem custo registrado no DRE do período.</p> }
+                <p><small>Recebimentos consideram baixas, balcão e estornos. A variação compara com os recebimentos até @finance.ComparisonEnd.ToString("dd/MM") no mês anterior.</small></p>
+            </section>
+        </div>
+    }
+    @if (current.Clients is { } clients)
+    {
+        <section class="panel" aria-labelledby="extintores-carteira">
+            <h2 id="extintores-carteira">Situação dos clientes</h2>
+            <dl class="extinguisher-dashboard-values extinguisher-client-statuses">
+                <div><dt>Total</dt><dd>@clients.Total</dd></div>
+                <div><dt>Ativos</dt><dd>@clients.Active</dd></div>
+                @if (clients.Waiting is int waiting)
+                { <div><dt>Em espera</dt><dd>@waiting</dd></div> }
+                <div><dt>Inativos</dt><dd>@clients.Inactive</dd></div>
+            </dl>
+            @if (clients.Waiting.HasValue)
+            { <p><small>Em espera indica cliente ativo com tentativa de agendamento em aberto nas ordens visíveis.</small></p> }
+            <div class="row-actions">
+                <a class="button secondary" href="@root/clientes">Consultar clientes</a>
+                <a class="button secondary" href="@root/clientes?arquivados=true">Consultar inativos</a>
+            </div>
+        </section>
+    }
+    @if (Model.WorkshopShortcuts.Count > 0)
+    {
+        <section class="panel" aria-labelledby="extintores-atalhos">
+            <h2 id="extintores-atalhos">Acesso rápido</h2>
+            @foreach (var group in Model.WorkshopShortcuts)
+            {
+                <div class="extinguisher-shortcut-group">
+                    <h3>@group.Label</h3>
+                    <div class="quick-links">
+                        @foreach (var link in group.Links)
+                        { <a class="button secondary" href="@(root + link.Path)">@link.Label</a> }
+                    </div>
+                </div>
+            }
+        </section>
+    }
+    <partial name="_WorkshopSupportHelp" model="ExtinguisherDashboard.DashboardHelp" />
+</div>

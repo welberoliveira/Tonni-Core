@@ -1,0 +1,7 @@
+@model string
+<section class="panel" aria-label="Link para o cliente">
+    <h2>Link para o cliente</h2>
+    <p>Copie o endereço agora. Quem tiver este link poderá baixar o PDF durante a validade.</p>
+    <label>Endereço de acesso<input type="url" readonly autocomplete="off" value="@Model"></label>
+    <p><a class="button secondary" href="@Model" target="_blank" rel="noopener noreferrer">Abrir visão do cliente</a></p>
+</section>

@@ -1,0 +1,113 @@
+@page
+@model DepositorPortalModel
+@using System.Globalization
+@{
+    Layout=null;
+    var route=Model.Request.PathBase+"/depositante";
+    var br=CultureInfo.GetCultureInfo("pt-BR");
+    var filter=Model.Selection;
+}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="robots" content="noindex,nofollow,noarchive">
+    <meta name="referrer" content="no-referrer">
+    <title>Portal do depositante · Tonni Logística</title>
+    <link rel="stylesheet" href="@Url.Content("~/css/depositor-portal.css")" asp-append-version="true">
+    <script src="@Url.Content("~/js/depositor-portal.js")" asp-append-version="true" defer></script>
+</head>
+<body class="dp-public">
+<header><div class="dp-width"><strong>tonni<span>.</span></strong> Logística
+@if(Model.Portal!=null){<a href="@route">Sair do portal</a>}</div></header>
+<main class="dp-width">
+@if(Model.Portal is not {} portal)
+{
+    <section class="dp-panel dp-entry">
+        <small>ACESSO DO CLIENTE</small>
+        <h1>Portal do depositante</h1>
+        @if(Model.Unavailable){<p role="alert">Este acesso está indisponível. Solicite um novo link ao armazém.</p>}
+        <form method="post" data-dp-enter autocomplete="off">
+            <label>Link recebido do armazém<input type="password" name="acesso" required maxlength="1000" autocomplete="off"></label>
+            <button>Acessar meu estoque</button>
+        </form>
+    </section>
+}
+else
+{
+    var orders=portal.Section is "pedidos" or "solicitacoes";
+    <div class="dp-heading"><div><small>PORTAL DO DEPOSITANTE</small><h1>@portal.Owner</h1></div>
+        <span>Válido até @portal.Expiration</span></div>
+    <section class="dp-metrics" aria-label="Resumo geral">
+    @foreach(var metric in new (string,decimal)[]{("Saldo livre",portal.Physical-portal.Reserved),("Reservado",portal.Reserved),
+        ("Pedidos abertos",portal.OpenOrders),("Em rota",portal.Shipped),("Em análise",portal.Requests)})
+    { <div>@metric.Item1<strong>@metric.Item2.ToString("N0",br)</strong></div> }
+    </section>
+    <form method="post" class="dp-tabs" aria-label="Consultas">
+        <input type="hidden" name="acesso" value="@Model.Ticket">
+        @foreach(var item in portal.Sections)
+        {
+            <button name="secao" value="@item.Key" aria-current="@(item.Key==portal.Section?"page":null)">@item.Value</button>
+        }
+    </form>
+    @if(Model.Error!=null){<p role="alert">@Model.Error</p>}
+    @if(Model.Submitted){<p role="status">@(portal.Accepted>0?$"{portal.Accepted} solicitação(ões) enviada(s) ao armazém.":"As solicitações já haviam sido recebidas. Nenhuma foi duplicada.")</p>}
+    @if(portal.Section=="solicitacoes")
+    {
+        <details class="dp-panel" data-dp-new open="@(Model.Error!=null)">
+            <summary>Solicitar pedido ou importar planilha</summary>
+            <p>A equipe revisa as solicitações antes da separação. A reserva ocorre na separação ou na liberação da onda.</p>
+            <form method="post" class="dp-form">
+                <input type="hidden" name="acesso" value="@Model.Ticket"><input type="hidden" name="secao" value="solicitacoes">
+                <label>Referência<input required maxlength="120" name="referencia" value="@Model.Draft?.Reference"></label>
+                <label>Produto e lote<select name="lote" aria-describedby="dp-stock" required><option value="">Escolha um lote</option>
+                    @foreach(var stock in portal.Stock)
+                    { <option value="@stock.Key" selected="@(Model.Draft?.Lot==stock.Key)">@stock.Name · @stock.Batch · livre @stock.Free.ToString("N0",br)</option> }
+                </select></label>
+                <label>Entrega pedida<input type="date" required name="data" value="@Model.Draft?.Date"></label>
+                <label>Quantidade<input type="number" required min="1" max="99999999" name="quantidade" value="@Model.Draft?.Quantity"></label>
+                <label>Destinatário<input required maxlength="180" name="destinatario" value="@Model.Draft?.Receiver"></label>
+                <output id="dp-stock" hidden></output>
+                <button name="acao" value="solicitar">Enviar para análise</button>
+            </form>
+            <p>CSV com até 50 linhas e 96 KB. Use a data no formato AAAA-MM-DD e o número do lote. <a href="@route?handler=Modelo">Baixar modelo CSV</a></p>
+            <form method="post" enctype="multipart/form-data" class="dp-form">
+                <input type="hidden" name="acesso" value="@Model.Ticket"><input type="hidden" name="secao" value="solicitacoes">
+                <label>Planilha de pedidos<input type="file" name="planilha" accept=".csv" required></label>
+                <button name="acao" value="importar">Enviar planilha</button>
+            </form>
+        </details>
+    }
+    <section class="dp-panel">
+        <h2>@portal.Sections[portal.Section]</h2>
+        <form method="post" class="dp-form" data-dp-filter>
+            <input type="hidden" name="acesso" value="@Model.Ticket"><input type="hidden" name="secao" value="@portal.Section">
+            <label>Pesquisar<input type="search" name="q" maxlength="120" value="@filter.Search"></label>
+            @if(portal.Section!="produtos"){
+                <label>De<input type="date" name="de" value="@filter.From"></label><label>Até<input type="date" name="ate" value="@filter.To"></label>
+            }
+            @if(orders){
+                <label><input type="checkbox" name="pendentes" value="1" checked="@filter.Pending"> Só em aberto</label>
+                <label><input type="checkbox" name="atrasados" value="1" checked="@filter.Late"> Só atrasados</label>
+            }
+            <button name="acao" value="filtrar">Consultar</button>
+            <button name="acao" value="csv" class="dp-secondary">Exportar CSV</button>
+            <div class="dp-count">
+                <span>@portal.Count registro(s)</span>
+                @if(portal.Page>1){<button name="pagina" value="@(portal.Page-1)">Anterior</button>}
+                @if(portal.Page*DepositorPortal.PageSize<portal.Count){<button name="pagina" value="@(portal.Page+1)">Próxima</button>}
+            </div>
+        </form>
+        @if(portal.Count>0)
+        {
+            <table data-dp-lines><thead><tr>@foreach(var col in portal.Columns){<th>@col</th>}</tr></thead>
+            <tbody>@foreach(var row in portal.Rows)
+            {<tr>@for(int i=0;i<row.Cells.Length;i++){<td data-label="@portal.Columns[i]">@(row.Cells[i].Length>0?row.Cells[i]:"—")</td>}</tr>}</tbody></table>
+        }
+        else {<p>Nenhum registro encontrado nesta consulta.</p>}
+    </section>
+}
+</main>
+</body>
+</html>

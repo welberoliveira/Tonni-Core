@@ -1,0 +1,70 @@
+@page
+@model SstPcmsoSurveillanceFormModel
+@{
+    var editing = Model.EditId.HasValue;
+    ViewData["Title"] = Model.Cases ? (editing ? "Editar caso confirmado" : "Registrar caso confirmado")
+        : (editing ? "Editar período de acompanhamento" : "Novo período de acompanhamento");
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>@Model.ProgramInfo.Site · @Model.ProgramInfo.Scope</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar à lista</a>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (!editing)
+{
+    <section class="panel"><form method="get" action="@Model.FormPath" class="filters">
+        <label>Nome ou matrícula<input type="search" name="q" value="@Model.Search" maxlength="120"></label>
+        <button class="button secondary">Buscar trabalhador</button>
+    </form></section>
+}
+<section class="panel">
+    <form class="form-grid" method="post" action="@Model.FormPath" asp-antiforgery="true">
+    @if (Model.Cases)
+    {
+        <input type="hidden" asp-for="Disease.Operation"><input type="hidden" asp-for="Disease.Version">
+        @if (Model.DiseaseRecord is { } saved)
+        {
+            <input type="hidden" asp-for="Disease.Worker">
+            <label>Trabalhador<input readonly value="@saved.Worker · @saved.Registration"></label>
+        }
+        else
+        {
+            <label>Trabalhador<select asp-for="Disease.Worker" required><option value="">Selecione</option>
+                @foreach (var person in Model.Options.Workers) { <option value="@person.Id">@person.Label</option> }
+            </select></label>
+        }
+        <label>Data de confirmação<input type="date" asp-for="Disease.ConfirmedOn" required></label>
+        <label>CID registrado<input asp-for="Disease.Cid" maxlength="5" autocomplete="off" required></label>
+        <label>Primeiro dia sem a doença ativa<input type="date" asp-for="Disease.EndedOn"></label>
+        @if (!editing)
+        {
+            <label class="wide"><input type="checkbox" asp-for="Disease.Confirmed" required> O prontuário revisado confirma a doença relacionada ao trabalho.</label>
+        }
+    }
+    else
+    {
+        <input type="hidden" asp-for="Followup.Operation"><input type="hidden" asp-for="Followup.Version">
+        @if (Model.FollowupRecord is { } saved)
+        {
+            <input type="hidden" asp-for="Followup.Worker">
+            <label>Trabalhador<input readonly value="@saved.Worker · @saved.Registration"></label>
+        }
+        else
+        {
+            <label>Trabalhador<select asp-for="Followup.Worker" required><option value="">Selecione</option>
+                @foreach (var person in Model.Options.Workers) { <option value="@person.Id">@person.Label</option> }
+            </select></label>
+        }
+        <label>Setor e função<select asp-for="Followup.Role" required><option value="">Selecione</option>
+            @foreach (var role in Model.Options.Roles) { <option value="@role.Id">@role.Label</option> }
+        </select></label>
+        <label>Grupo de exposição<select asp-for="Followup.Group" required="@Model.Options.FixedGroup.HasValue">
+            @if (!Model.Options.FixedGroup.HasValue) { <option value="">Sem grupo informado</option> }
+            @foreach (var group in Model.Options.Groups) { <option value="@group.Id">@group.Label</option> }
+        </select></label>
+        <label>Início do acompanhamento<input type="date" asp-for="Followup.From" required></label>
+        <label>Último dia acompanhado<input type="date" asp-for="Followup.Through"><small>Deixe em branco enquanto o acompanhamento continuar.</small></label>
+    }
+        <div class="row-actions wide"><button type="submit" class="button primary">Salvar registro</button></div>
+    </form>
+</section>

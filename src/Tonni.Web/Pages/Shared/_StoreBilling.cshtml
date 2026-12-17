@@ -1,0 +1,104 @@
+@model Tonni.Web.Pages.ExpansionModel
+@using System.Globalization
+@{
+    var billing = Model.Billing!;
+    var root = Context.Request.PathBase + "/gestao";
+    var path = root + "/" + StoreBilling.Key;
+    var br = CultureInfo.GetCultureInfo("pt-BR");
+}
+<section class="store-office" data-store-pix>
+    <div class="page-heading"><div><div class="eyebrow">@Model.Store</div><h1>Régua de cobrança Pix</h1></div>
+        <a class="button secondary" href="@root/receber">Contas a receber</a></div>
+    @if(Model.StoreError != null) { <p role="alert" data-pix-error>@Model.StoreError</p> }
+    @if(billing.Selected is { Payload: not null } detail)
+    {
+        <section class="panel expansion-panel store-preview" data-store-charge>
+            <div>
+                <div class="eyebrow">Lembrete individual</div>
+                <h2>@detail.Client</h2>
+                <p>@detail.Name · @detail.Balance.ToString("C2",br) · Vencimento em @detail.Due.ToString("dd/MM/yyyy")</p>
+                <label>Mensagem com Pix Copia e Cola<textarea readonly rows="6" data-store-message>@detail.Message</textarea></label>
+                <label>Pix Copia e Cola<textarea readonly rows="4" data-store-payload>@detail.Payload</textarea></label>
+                <p>Confira o recebedor e o saldo. Os códigos estáticos já compartilhados continuam fora do controle do Tonni.</p>
+                @if (detail.Phone != null)
+                {
+                    <a class="button secondary" rel="noreferrer noopener" target="_blank"
+                        href="@("https://wa.me/"+detail.Phone+"?text="+Uri.EscapeDataString(detail.Message!))">Preparar no WhatsApp</a>
+                }
+                else { <p>Cadastre um celular brasileiro para preparar a mensagem no WhatsApp.</p> }
+            </div>
+            <div class="store-qr">
+                <img src="@QrLabel.Render(detail.Payload)" width="240" height="240" alt="QR Pix do saldo da conta">
+                <strong>@billing.Receiver · @billing.City</strong>
+                <form method="post" asp-page-handler="Loja" asp-route-resource="@StoreBilling.Key" asp-route-aviso="@detail.Id" data-store-finish>
+                    <partial name="_StoreOfficeScope" model="Model" />
+                    <input type="hidden" name="f.revisao" value="@detail.Version">
+                    <button class="button primary" name="modo" value="concluir">Marcar como tratado</button>
+                    <button class="button secondary" name="modo" value="ignorar">Ignorar lembrete</button>
+                    <a href="@path">Voltar à fila</a>
+                </form>
+            </div>
+        </section>
+    }
+    <section class="panel expansion-panel">
+        <div class="store-toolbar">
+            <h2 data-billing-state>@(billing.Enabled ? "Régua ativa" : "Régua desligada")</h2>
+            @if (billing.Enabled)
+            {
+                <form method="post" asp-page-handler="Loja" asp-route-resource="@StoreBilling.Key" data-store-run>
+                    <partial name="_StoreOfficeScope" model="Model" />
+                    <button class="button primary" name="modo" value="rodar">Rodar agora</button>
+                </form>
+            }
+        </div>
+        <p>Prepara até 100 lembretes por execução, começando pelos vencimentos mais antigos. Só entram contas com saldo e cliente ativo. O envio é individual. Tratar um lembrete não registra pagamento.</p>
+        @if (billing.Enabled)
+        {
+            <div class="store-summary">
+                <div>Contas no período <strong>@billing.Due</strong></div>
+                <div>A preparar <strong data-store-waiting>@billing.Waiting</strong></div>
+                <div>Pendentes <strong>@billing.Queue.Count(l => l.Status=="Pendente")</strong></div>
+            </div>
+        }
+        <details open="@(!billing.Enabled)" data-billing-settings>
+            <summary>Configuração da loja</summary>
+            <form method="post" asp-page-handler="Loja" asp-route-resource="@StoreBilling.Key" data-store-settings autocomplete="off">
+                <partial name="_StoreOfficeScope" model="Model" />
+                <div class="store-fields">
+                    <label>Tipo de chave<select name="f.tipo" required>
+                        @foreach(var type in ReceivablePix.KeyTypes)
+                        { <option value="@type.Key" selected="@(billing.KeyType==type.Key)">@type.Value</option> }
+                    </select></label>
+                    <label>Chave Pix<input name="f.chave" maxlength="77" autocomplete="off" required="@(!billing.Enabled)"
+                        placeholder="@(billing.Enabled ? "Em branco para manter" : "Informe a chave")"></label>
+                    <label>Recebedor<input name="f.recebedor" maxlength="25" value="@billing.Receiver" required></label>
+                    <label>Cidade<input name="f.cidade" maxlength="15" value="@billing.City" required></label>
+                    <label>Dias antes do vencimento<input name="f.dias" type="number" min="0" max="30" value="@billing.Days" required></label>
+                </div>
+                <p>Zero inclui os vencidos e os que vencem hoje. Salvar substitui a fila atual. A próxima execução usa as novas condições.</p>
+                <button class="button primary" name="modo" value="salvar">@(billing.Enabled ? "Salvar configuração" : "Ativar régua")</button>
+            </form>
+            @if (billing.Enabled)
+            {
+                <form method="post" asp-page-handler="Loja" asp-route-resource="@StoreBilling.Key" data-store-disable>
+                    <partial name="_StoreOfficeScope" model="Model" />
+                    <button class="button secondary" name="modo" value="desativar">Desativar e remover chave</button>
+                </form>
+            }
+        </details>
+    </section>
+    <section class="panel expansion-panel">
+        <h2>Fila de lembretes</h2>
+        @if (billing.Queue.Length == 0) { <p>Nenhum lembrete nesta configuração.</p> }
+        @foreach (var row in billing.Queue)
+        {
+            <div class="store-item" data-store-entry>
+                <div><a href="@root/receber/@row.Title">@row.Name</a><small>@row.Client</small></div>
+                <div><strong>@row.Balance.ToString("C2",br)</strong><small>@row.Due.ToString("dd/MM/yyyy")</small></div>
+                @if (row.Status == "Pendente")
+                { <a class="button secondary" href="@path?aviso=@row.Id">Abrir lembrete</a> }
+                else { <strong>@row.Status</strong> }
+            </div>
+        }
+    </section>
+</section>

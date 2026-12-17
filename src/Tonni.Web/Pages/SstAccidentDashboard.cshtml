@@ -1,0 +1,25 @@
+@page
+@model SstAccidentDashboardModel
+@{ ViewData["Title"] = "Painel de acidentes"; }
+<div class="page-heading"><div><h1>Painel de acidentes</h1><p>Ocorrências ativas da filial em uso por situação da investigação.</p></div></div>
+<section class="panel">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    <form method="get" class="filters" data-sst-employer-scope>
+        <partial name="_SstEmployerScopeFilters" model="Model.ScopeFields" />
+        <label>Ocorrências de<input type="date" name="de" value="@Model.FirstDay"></label>
+        <label>Até<input type="date" name="ate" value="@Model.LastDay"></label>
+        <button class="button primary">Consultar</button>
+    </form>
+</section>
+@if (Model.Error is null)
+{
+    @if (Model.Total == 0) { <p class="empty-state">Nenhuma ocorrência ativa neste recorte.</p> }
+    <section class="metrics" aria-label="Totais de ocorrências por situação">
+        <article><span>Total de ocorrências</span><strong>@Model.Total</strong><a href="@Model.Occurrences()">Ver todas as ocorrências do recorte</a></article>
+        @foreach (var item in Model.Counts)
+        {
+            <article><span>@item.Status</span><strong>@item.Count</strong><a href="@Model.Occurrences(item.Status)">Ver: @item.Status</a></article>
+        }
+    </section>
+}
+@section Scripts { <script src="@Request.PathBase/js/sst-employer-scope.js" defer></script> }

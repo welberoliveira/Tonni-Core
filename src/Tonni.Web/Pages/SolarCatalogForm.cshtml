@@ -1,0 +1,20 @@
+@page
+@model SolarCatalogFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar item do projeto" : "Cadastrar item do projeto"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel"><form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true" data-solar-fields>
+    <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+    @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+    <label class="wide">Nome<input asp-for="Input.Name" maxlength="150" required></label>
+    <label>Categoria<select asp-for="Input.Category" data-solar-selector>
+        @foreach (var category in SolarEngineering.Categories) { <option>@category</option> }
+    </select></label>
+    <label>Fabricante<input asp-for="Input.Manufacturer" maxlength="100"></label>
+    <label>Modelo<input asp-for="Input.Model" maxlength="100"></label>
+    <label>Fornecedor<input asp-for="Input.Supplier" maxlength="150"></label>
+    <label data-solar-options="Módulo|Inversor">Potência nominal (W)<input asp-for="Input.Power" inputmode="decimal" maxlength="16" data-solar-required></label>
+    <label data-solar-options="Módulo">Área de um módulo (m²)<input asp-for="Input.Area" inputmode="decimal" maxlength="16" data-solar-required></label>
+    @if (Model.Finance) { <label>Preço de referência (R$)<input asp-for="Input.Price" inputmode="decimal" maxlength="16"></label> }
+    <partial name="_FormActions" model="Model.Back" />
+</form></section>
+@section Scripts { <script src="@Request.PathBase/js/solar-engineering.js" defer></script> }

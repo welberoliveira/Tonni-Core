@@ -1,0 +1,107 @@
+@page
+@model SolarTeamUserFormModel
+@{
+    var title = Model.Existing is null ? "Cadastrar usuário" : Model.ReadOnly ? "Ficha de usuário" : "Editar usuário";
+    ViewData["Title"] = title;
+    var summary = Model.Existing is { } existing ? $"Equipe de Energia Solar · {existing.Member.Unit}" : "Equipe de Energia Solar";
+    var action = Request.PathBase.Add(Request.Path).ToUriComponent();
+}
+<div class="page-heading">
+    <div><h1>@title</h1><p>@summary</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar à equipe</a>
+</div>
+<section class="panel">
+    <nav class="row-actions" aria-label="Seções da ficha">
+        <a class="button secondary" href="#perfil">Perfil</a>
+        <a class="button secondary" href="#endereco">Endereço</a>
+        <a class="button secondary" href="#acesso">Acesso</a>
+    </nav>
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    <form method="post" action="@action" asp-antiforgery="true" enctype="multipart/form-data" class="form-grid">
+        @if (Model.ReturnToTeam is not null) { <input name="voltarEquipe" type="hidden" value="@Model.ReturnToTeam"> }
+        <input asp-for="Input.Operation" type="hidden">
+        <input asp-for="Version" type="hidden">
+        <fieldset id="perfil" class="wide form-grid" disabled="@Model.ReadOnly">
+            <legend>Perfil</legend>
+            @if (Model.Existing is { HasAvatar: true } photo)
+            {
+                <div class="wide"><img src="@Request.PathBase/api/v1/equipe/usuarios/@photo.Member.Id/foto"
+                    width="112" height="112" alt="Foto do membro da equipe" class="solar-team-avatar"></div>
+            }
+            @if (!Model.ReadOnly)
+            {
+                <label class="wide">Foto<input asp-for="Photo" type="file" accept="image/png,image/jpeg" aria-describedby="foto-ajuda"></label>
+                <small class="wide" id="foto-ajuda">PNG ou JPEG, até 1 MB.</small>
+                @if (Model.Existing is { HasAvatar: true })
+                { <label class="wide check"><input asp-for="RemovePhoto"> Remover foto atual</label> }
+            }
+            <label class="wide">Nome completo<input asp-for="Input.Name" maxlength="150" required></label>
+            <label>Cargo ou função<input asp-for="Profile.JobTitle" maxlength="90"></label>
+            <label>Data de nascimento<input asp-for="Profile.BirthDate" asp-format="{0:yyyy-MM-dd}" type="date"></label>
+            @if (Model.Existing?.CpfEnding is { } ending)
+            { <p class="wide">CPF cadastrado com final @ending.</p> }
+            <label>CPF<input name="Profile.Cpf" id="Profile_Cpf" maxlength="14" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00"></label>
+            @if (Model.Existing?.CpfEnding is not null)
+            { <label class="check"><input asp-for="Profile.RemoveCpf"> Remover CPF cadastrado</label> }
+            <label>Telefone<input asp-for="Profile.Phone" type="tel" maxlength="31"></label>
+            <label>Celular ou WhatsApp<input asp-for="Profile.Mobile" type="tel" maxlength="31"></label>
+            <label class="wide">Sobre<textarea asp-for="Profile.About" rows="3" maxlength="1200"></textarea></label>
+            <label class="wide check"><input asp-for="Profile.Engineer"> Engenheiro</label>
+            <label>Número do CREA<input asp-for="Profile.Crea" maxlength="28"></label>
+            <label>UF do CREA<select asp-for="Profile.CreaState">
+                <option value="">Selecione</option>
+                @foreach(var state in TeamAdministration.SolarStates) { <option value="@state">@state</option> }
+            </select></label>
+            <small class="wide">Informe o número e a UF do CREA ao identificar o usuário como engenheiro.</small>
+        </fieldset>
+        <fieldset id="endereco" class="wide form-grid" disabled="@Model.ReadOnly">
+            <legend>Endereço</legend>
+            <label>CEP<input asp-for="Profile.Address!.PostalCode" inputmode="numeric" maxlength="9"></label>
+            <label class="wide">Logradouro<input asp-for="Profile.Address!.Street" maxlength="130"></label>
+            <label>Número<input asp-for="Profile.Address!.Number" maxlength="18"></label>
+            <label>Complemento<input asp-for="Profile.Address!.Complement" maxlength="80"></label>
+            <label>Bairro<input asp-for="Profile.Address!.Neighborhood" maxlength="100"></label>
+            <label>Cidade<input asp-for="Profile.Address!.City" maxlength="100"></label>
+            <label>UF<select asp-for="Profile.Address!.State">
+                <option value="">Selecione</option>
+                @foreach(var state in TeamAdministration.SolarStates) { <option value="@state">@state</option> }
+            </select></label>
+        </fieldset>
+        <fieldset id="acesso" class="wide form-grid" disabled="@Model.ReadOnly">
+            <legend>Acesso</legend>
+            @if (Model.Existing is { } user)
+            {
+                <p class="wide">@user.Member.Email · @user.Member.Unit</p>
+            }
+            else
+            {
+                <label>E-mail para o convite<input asp-for="Input.Email" type="email" maxlength="254" required></label>
+                <div class="wide">
+                    <h3>Unidades autorizadas</h3>
+                    @foreach (var unit in Model.Units)
+                    {
+                        <label class="check"><input type="checkbox" name="Input.Branches" value="@unit.Id" checked="@(Model.Input.Branches?.Contains(unit.Id) == true)">@unit.Name</label>
+                    }
+                </div>
+            }
+            <label>Perfil<select asp-for="Input.Role" required>
+                @foreach (var role in TeamAdministration.RolesAvailable) { <option>@role</option> }
+            </select></label>
+            <label class="check"><input asp-for="Active"> Acesso ativo</label>
+            <partial name="_TeamPermissions" model="@(new TeamPermissionFields(Permission.Standard, Model.Input.Permissions))" />
+            @if (!Model.ReadOnly)
+            {
+                <label class="wide">@(Model.Existing is null ? "Mensagem do convite" : "Observação sobre a alteração de acesso")
+                    <textarea asp-for="Input.Message" maxlength="@(Model.Existing is null ? 1000 : 500)" rows="3"></textarea>
+                </label>
+                @if (Model.Existing is null)
+                { <small class="wide">O usuário recebe um link para ativar a conta. O acesso às unidades segue a situação selecionada acima.</small> }
+            }
+        </fieldset>
+        <div class="wide record-form-actions">
+            @if (!Model.ReadOnly)
+            { <button type="submit" class="button primary">@(Model.Existing is null ? "Cadastrar e enviar convite" : "Salvar alterações")</button> }
+            <a class="button secondary" href="@Model.Back">@(Model.ReadOnly ? "Voltar" : "Cancelar")</a>
+        </div>
+    </form>
+</section>

@@ -1,0 +1,106 @@
+@page "/estrutura-ocupacional/{visao:regex(^(arvore|mapa)$)}"
+@model SstOccupationalOverviewModel
+@{ ViewData["Title"] = Model.Title; var root = Request.PathBase; }
+<link rel="stylesheet" href="@root/css/sst-occupational.css">
+<div class="page-heading">
+    <div><h1>@Model.Title</h1><p>Grupos, funções, alocações e inventário de riscos do estabelecimento.</p></div>
+    <nav class="row-actions" aria-label="Visão da estrutura ocupacional">
+        <a class="button @(Model.IsMap ? "secondary" : "primary")" href="@Model.Link(false)" aria-current="@(!Model.IsMap ? "page" : null)">Árvore</a>
+        <a class="button @(Model.IsMap ? "primary" : "secondary")" href="@Model.Link(true)" aria-current="@(Model.IsMap ? "page" : null)">Mapa</a>
+    </nav>
+</div>
+<section class="panel">
+    <form method="get" class="filters" data-occupational-filter>
+        <label>Grupo do empregador<select name="grupo">
+            <option value="">Todos</option>
+            @foreach (var group in Model.Options.Groups) { <option selected="@(Model.Filter.Group == group)">@group</option> }
+        </select></label>
+        <label>Empregador<select name="empregador" required>
+            <option value="">Selecione</option>
+            @foreach (var item in Model.Options.Employers) { <option value="@item.Id" selected="@(Model.Filter.Employer == item.Id)">@item.Label</option> }
+        </select></label>
+        <label>Estabelecimento<select name="estabelecimento" required disabled="@(!Model.Filter.Employer.HasValue)">
+            <option value="">Selecione</option>
+            @foreach (var item in Model.Options.Sites) { <option value="@item.Id" selected="@(Model.Filter.Site == item.Id)">@item.Label</option> }
+        </select></label>
+        <label>Ambiente externo<select name="ambienteExterno" disabled="@(Model.Options.ExternalEnvironments.Count == 0)">
+            <option value="">Todos</option>
+            @foreach (var item in Model.Options.ExternalEnvironments) { <option value="@item.Id" selected="@(Model.Filter.ExternalEnvironment == item.Id)">@item.Label</option> }
+        </select></label>
+        <button class="button primary">@(Model.IsMap ? "Gerar mapa" : "Buscar estrutura")</button>
+        <button class="button secondary" name="opcoes" value="true" formnovalidate>Atualizar opções</button>
+    </form>
+</section>
+@if (Model.Results is not { } result)
+{
+    <section class="panel"><p class="empty-state">Selecione um empregador e um estabelecimento para consultar a estrutura.</p></section>
+}
+else
+{
+    <section class="panel occupational-board @(Model.IsMap ? "occupational-map" : "occupational-tree")">
+        <div class="section-title occupational-site">
+            <div><small>@result.Employer.Label@if (result.EmployerGroup is { } employerCategory) { <text> · @employerCategory</text> }</small>
+                <h2>@result.Site.Label</h2>
+                @if (result.ExternalEnvironment is { } selectedEnvironment)
+                { <a href="@root/ambientes-externos/@selectedEnvironment.Id">@selectedEnvironment.Label</a> }
+            </div>
+            <div class="row-actions">
+                @if (Model.MayReadClient) { <a class="button secondary" href="@root/clientes?id=@result.Employer.Id">Ficha do empregador</a> }
+                <a class="button secondary" href="@root/empregadores/@result.Site.Id">Ficha do estabelecimento</a>
+            </div>
+        </div>
+        <div class="row-actions occupational-totals" aria-label="Totais da estrutura">
+            <span class="pill">GHEs <strong>@result.Groups.Count</strong></span>
+            <span class="pill">Trabalhadores <strong>@result.WorkerCount</strong></span>
+            <span class="pill">Riscos <strong>@result.RiskCount</strong></span>
+        </div>
+        @if (result.Groups.Count == 0 && result.UnassignedRoles.Count == 0)
+        { <p class="empty-state">Nenhum grupo ou função ativa neste recorte.</p> }
+        @foreach (var group in result.Groups)
+        {
+            <details class="occupational-group" open="@Model.IsMap">
+                <summary><strong>@group.Code · @group.Name</strong> <small>@group.Environment</small></summary>
+                <div class="occupational-content">
+                    <div class="row-actions">
+                        <a href="@root/ghe/@group.Id">Ficha do GHE</a>
+                        @if (group.ExternalEnvironment is { } external)
+                        { <a href="@root/ambientes-externos/@external.Id">@external.Label</a> }
+                    </div>
+                    <partial name="_SstOccupationalRoles" model="@(new SstOccupationalRolesPanel(group.Roles, Model.IsMap))" />
+                    <section class="occupational-risks">
+                        <h3>Riscos do GHE</h3>
+                        @if (group.Risks.Count == 0) { <p>Sem riscos ativos no inventário.</p> }
+                        else
+                        {
+                            <ul>@foreach (var risk in group.Risks)
+                            { <li><a href="@root/inventario-riscos/@risk.Id">@risk.Code · @risk.Name</a> <small>@risk.Category</small></li> }</ul>
+                        }
+                    </section>
+                </div>
+            </details>
+        }
+        @if (result.UnassignedRoles.Count > 0)
+        {
+            <details class="occupational-group occupational-unassigned" open="@Model.IsMap">
+                <summary><strong>Funções ou trabalhadores sem GHE ativo</strong></summary>
+                <div class="occupational-content">
+                    <partial name="_SstOccupationalRoles" model="@(new SstOccupationalRolesPanel(result.UnassignedRoles, Model.IsMap))" />
+                </div>
+            </details>
+        }
+    </section>
+    @if (Model.MayExport)
+    {
+        <details class="panel occupational-json" data-occupational-json>
+            <summary>Dados da estrutura (JSON)</summary>
+            <div class="row-actions">
+                <label>Registro<select data-occupational-record disabled><option>Estrutura inteira</option></select></label>
+                <button type="button" class="button secondary" data-occupational-copy disabled>Copiar JSON</button>
+                <a class="button secondary" data-occupational-download href="@Model.Link(Model.IsMap, "Dados")">Baixar JSON</a>
+            </div>
+            <p role="status" data-occupational-status></p>
+            <pre tabindex="0" data-occupational-data></pre>
+        </details>
+    }
+}
+@section Scripts { <script src="@root/js/sst-occupational.js" defer></script> }

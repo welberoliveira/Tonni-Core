@@ -1,0 +1,91 @@
+@model SstPcmsoDirectoryModel
+@{
+    var detail = Model.Detail!;
+    var published = detail.Published;
+    var draft = detail.Draft;
+    var path = $"/{detail.Id:D}";
+    var hasDraft = draft is not null && (published is null || draft.Version != published.SourceVersion);
+    var protocols = SstPcmso.Protocols(published?.Protocols ?? draft?.Protocols ?? "[]");
+}
+<section class="panel">
+    <div class="section-title"><h2>@detail.Code · @detail.Title</h2><span class="pill">@detail.Status</span></div>
+    <dl class="info">
+        <dt>Empregador e estabelecimento</dt><dd>@detail.Employer · @detail.Site</dd>
+        <dt>Grupo ou função</dt><dd>@detail.Scope</dd>
+        <dt>Médico responsável</dt><dd>@detail.Doctor</dd>
+        <dt>Vigência</dt><dd>@SstAgendaPage.Display(published?.StartsOn ?? draft?.StartsOn) a @SstAgendaPage.Display(published?.EndsOn ?? draft?.EndsOn)</dd>
+        <dt>Trabalhadores no recorte atual</dt><dd>@detail.WorkerCount</dd>
+        @if (draft is not null) { <dt>Capa do rascunho</dt><dd>@(draft.CoverName ?? "Sem imagem")</dd> }
+        @if (published is not null) { <dt>Última publicação</dt><dd>Revisão @published.Number · @published.Author · @Ui.Date(published.Created)</dd> }
+    </dl>
+    @if (hasDraft && published is not null) { <p>Existe um rascunho com alterações para publicar.</p> }
+    <div class="row-actions">
+        @if (detail.Active && draft is not null)
+        {
+            <a class="button secondary" href="@Model.Link(path + "/editar")">Editar PCMSO</a>
+            @if (Model.MayReport)
+            {
+                <a class="button primary" href="@Model.Link(path, handler: "Conferir")">Prévia do PCMSO</a>
+            }
+        }
+        @if (published is not null && Model.MayReport)
+        { <a class="button secondary" href="@Model.Link(path + "/relatorio-anual")">Relatório anual</a> }
+        @if (published is not null && Model.MayUseCats)
+        {
+            <a class="button secondary" href="@Model.Link(path + "/cat")">CATs emitidas</a>
+            <a class="button secondary" href="@Model.Link(path + "/acompanhamento")">Acompanhamento ocupacional</a>
+        }
+        @if (detail.Active && published is not null)
+        { <a class="button secondary" href="@Context.Request.PathBase/agenda/obrigacoes?pai=@detail.SiteId&amp;tipo=Revis%C3%A3o%20do%20PCMSO">Ver vencimento na agenda</a> }
+    </div>
+</section>
+<section class="panel">
+    <h2>@(published is null ? "Protocolos em rascunho" : "Protocolos publicados")</h2>
+    <div class="table-scroll"><table>
+        <thead><tr><th scope="col">Tipo de exame</th><th scope="col">Procedimento</th><th scope="col">Periodicidade</th><th scope="col">Agendamento</th></tr></thead>
+        <tbody>@for (var i = 0; i < protocols.Count; i++)
+        {
+            var rule = protocols[i];
+            <tr><th scope="row">@rule.Kind</th><td>@rule.Procedure</td><td>@(rule.IntervalMonths is int interval ? $"{interval} meses" : "—")
+                @if (rule.AgeBands is { Length: > 0 } bands) { <small>@string.Join(" · ", bands.Select(band => band.Description))</small> }
+            </td><td>
+                @if (Model.MayManage && detail.Active && published is not null && published.EndsOn >= SstTrainings.Today)
+                { <a href="@Model.Link(path + "/agendar", revision: published.Id)&amp;protocolo=@(i + 1)">Planejar exames</a> }
+                else { <span>—</span> }
+            </td></tr>
+        }</tbody>
+    </table></div>
+</section>
+@if (detail.Revisions.Count > 0)
+{
+    <section class="panel">
+        <h2>Revisões publicadas</h2>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Revisão</th><th scope="col">Descrição</th><th scope="col">Vigência</th><th scope="col">Publicação</th><th scope="col">Documento</th></tr></thead>
+            <tbody>@foreach (var item in detail.Revisions)
+            { <tr><th scope="row">@item.Number</th><td>@item.RevisionNote</td><td>@SstAgendaPage.Display(item.StartsOn) a @SstAgendaPage.Display(item.EndsOn)</td>
+                <td>@item.Author · @Ui.Date(item.Created)</td><td>
+                    @if (Model.MayReport)
+                    {
+                        var download = Model.Link(path, handler: "Revisao", revision: item.Id);
+                        <a href="@download">Baixar revisão @item.Number em PDF</a>
+                        @if (item.HasWord) { <span> · </span><a href="@(download + "&word=true")">Baixar revisão @item.Number em Word</a> }
+                    }
+                    else { <span>—</span> }
+                </td></tr> }
+            </tbody>
+        </table></div>
+    </section>
+}
+<section class="panel">
+    <h2>Histórico do programa</h2>
+    <ul>@foreach (var item in detail.History)
+    { <li>@Ui.AuditAction(Products.Find("sst")!, item.Action) · @item.Actor · @Ui.Date(item.At) @if (item.Detail is not null) { <span>· @item.Detail</span> }</li> }</ul>
+    @if (draft is not null)
+    {
+        <form method="post" action="@Model.Link(path, handler: "Situacao")" asp-antiforgery="true">
+            <input type="hidden" name="Version" value="@draft.Version">
+            <button class="button secondary" name="Active" value="@(detail.Active ? "false" : "true")">@(detail.Active ? "Arquivar programa" : "Restaurar programa")</button>
+        </form>
+    }
+</section>

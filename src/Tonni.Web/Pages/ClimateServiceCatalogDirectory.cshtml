@@ -1,0 +1,81 @@
+@page
+@model ClimateServiceCatalogDirectoryModel
+@{ ViewData["Title"] = Model.Detail?.Name ?? ClimateServiceCatalog.Title; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1></div>
+    <div class="row-actions">
+        @if (Model.Detail is { } detail)
+        {
+            <a class="button secondary" href="@Model.Link()">Voltar ao catálogo</a>
+            @if (Model.MayManage)
+            { <a class="button primary" href="@Model.Link($"/{detail.Id:D}/editar")">Editar serviço</a> }
+        }
+        else if (Model.MayManage)
+        { <a class="button primary" href="@Model.Link("/novo")">Novo serviço</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } row)
+{
+    <section class="panel">
+        <dl class="info">
+            <dt>Código</dt><dd>@row.Code</dd>
+            <dt>Cobrado por</dt><dd>@row.Unit</dd>
+            @if (Model.MayReadPrices)
+            { <dt>Valor padrão</dt><dd>@(row.DefaultPrice is decimal price ? Ui.Money(price) : "A definir no orçamento")</dd> }
+            <dt>Situação</dt><dd>@(row.Active ? "Ativo" : "Inativo")</dd>
+        </dl>
+    </section>
+}
+else if (Model.Directory is { } directory)
+{
+    <section class="panel">
+        <nav class="row-actions" aria-label="Situação dos serviços">
+            @foreach (var (state, label, count) in new[] { ("todos", "Todos", directory.Total), ("ativos", "Ativos", directory.Active), ("inativos", "Inativos", directory.Inactive) })
+            {
+                <a class="button @(directory.State == state ? "primary" : "secondary")" href="@Model.Link(state: state, page: 1)"
+                   aria-current="@(directory.State == state ? "true" : null)">@label (@count)</a>
+            }
+        </nav>
+        <form method="get" action="@Model.Root" class="filters">
+            <input type="hidden" name="situacao" value="@directory.State">
+            <label>Buscar serviço<input type="search" name="q" value="@Model.Search" maxlength="120" placeholder="Nome, código ou unidade"></label>
+            <label>Itens por página<select name="tamanho">
+                @foreach (var size in ClimateAssets.ReferencePageSizes)
+                { <option value="@size" selected="@(size == directory.Size)">@size</option> }
+            </select></label>
+            <button class="button secondary">Buscar</button>
+        </form>
+        @if (directory.Rows.Count == 0) { <p class="empty-state">Nenhum serviço encontrado.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Código</th><th scope="col">Serviço</th><th scope="col">Cobrado por</th>
+                    @if (Model.MayReadPrices) { <th scope="col">Valor padrão</th> }
+                    <th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
+                <tbody>
+                    @foreach (var item in directory.Rows)
+                    {
+                        <tr><td>@item.Code</td><th scope="row"><a href="@Model.Link($"/{item.Id:D}")">@item.Name</a></th><td>@item.Unit</td>
+                            @if (Model.MayReadPrices) { <td>@(item.DefaultPrice is decimal price ? Ui.Money(price) : "—")</td> }
+                            <td>@(item.Active ? "Ativo" : "Inativo")</td>
+                            <td>@if (Model.MayManage)
+                                { <a href="@Model.Link($"/{item.Id:D}/editar")" aria-label="Editar @item.Name">Editar</a> }
+                                else
+                                { <a href="@Model.Link($"/{item.Id:D}")" aria-label="Ver @item.Name">Ver</a> }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+        @if (directory.Pages > 1)
+        {
+            <nav class="pagination" aria-label="Páginas do catálogo">
+                @if (directory.Page > 1) { <a href="@Model.Link(page: directory.Page - 1)">Anterior</a> }
+                <span>Página @directory.Page de @directory.Pages</span>
+                @if (directory.Page < directory.Pages) { <a href="@Model.Link(page: directory.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

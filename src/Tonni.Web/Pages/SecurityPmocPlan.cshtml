@@ -1,0 +1,70 @@
+@page "/preventivas/{id:guid}/pmoc"
+@model SecurityPmocPlanModel
+@{
+    ViewData["Title"] = "PMOC do plano de manutenção";
+    var item = Model.Detail;
+}
+<div class="page-heading">
+    <div><h1>PMOC do plano de manutenção</h1><p>@item.Plan</p></div>
+    <a class="button secondary" href="@Model.PlanPath">Voltar ao plano</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is string error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel">
+    <h2>Dados técnicos</h2>
+    @if (!item.Enabled || !item.Active)
+    {
+        <p>@(!item.Enabled ? "O PMOC está desativado nas configurações da empresa." : "O plano está arquivado.")</p>
+    }
+    @if (item.ScopeChanged) { <p>A unidade ou o sistema do plano mudou. Confira e salve os dados técnicos antes de uma nova emissão.</p> }
+    @if (item.Draft is { } draft)
+    {
+        <dl class="info"><dt>Responsável técnico</dt><dd>@draft.Responsible</dd><dt>Registro profissional</dt><dd>@draft.Registration</dd>
+            <dt>ART</dt><dd>@draft.Art</dd><dt>Equipamentos</dt><dd>@draft.Equipment!.Count</dd></dl>
+    }
+    else { <p>Nenhum dado técnico cadastrado.</p> }
+    @if (item.Enabled && item.Active)
+    {
+        <div class="row-actions">
+            <a class="button secondary" href="@Model.DraftPath">@(item.Draft is null ? "Cadastrar dados técnicos" : "Editar dados técnicos")</a>
+            @if (item.Draft is not null && !item.ScopeChanged && Model.MayExport)
+            {
+                <a class="button primary" href="@(Model.Path + "?previa=true#previa-pmoc")">Conferir prévia</a>
+            }
+        </div>
+    }
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel" id="previa-pmoc">
+        <h2>Prévia do documento</h2>
+        @foreach (var line in preview.Lines) { if (!string.IsNullOrWhiteSpace(line)) { <p>@line</p> } }
+        <form method="post" action="@Model.Path" asp-antiforgery="true">
+            <input type="hidden" name="Confirmation.PlanVersion" value="@preview.Confirmation.PlanVersion">
+            <input type="hidden" name="Confirmation.Version" value="@preview.Confirmation.Version">
+            <input type="hidden" name="Confirmation.Fingerprint" value="@preview.Confirmation.Fingerprint">
+            <button class="button primary" type="submit">Confirmar emissão</button>
+        </form>
+    </section>
+}
+<section class="panel" id="emissoes-pmoc">
+    <h2>Histórico de emissões</h2>
+    @if (item.History.Count == 0) { <p class="empty-state">Nenhum PMOC emitido.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Documento</th><th scope="col">Autor</th><th scope="col">Data e hora</th><th scope="col">Arquivo</th></tr></thead>
+            <tbody>
+            @foreach (var entry in item.History)
+            {
+                <tr><th scope="row">@entry.Code</th><td>@entry.Author</td><td>@SecurityScheduling.LocalDateTime(entry.Issued).ToString("dd/MM/yyyy HH:mm")</td>
+                    <td>@if (Model.MayExport) { <a href="@(Model.Path + $"?handler=Arquivo&emissao={entry.Id:D}")">Baixar PDF @entry.Code</a> } else { <span>—</span> }</td></tr>
+            }
+            </tbody>
+        </table></div>
+        <div class="pagination">
+            @if (item.Page > 1) { <a href="@(Model.Path + $"?p={item.Page - 1}#emissoes-pmoc")">Anterior</a> }
+            @if (item.More) { <a href="@(Model.Path + $"?p={item.Page + 1}#emissoes-pmoc")">Próxima</a> }
+        </div>
+    }
+</section>

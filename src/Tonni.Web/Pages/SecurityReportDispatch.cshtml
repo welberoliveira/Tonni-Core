@@ -1,0 +1,90 @@
+@page "/ordens/{id:guid}/documentos/{documento:guid}/entrega"
+@model SecurityReportDispatchModel
+@{ ViewData["Title"] = "Entrega do relatório"; var panel = Model.Panel; }
+<div class="page-heading">
+    <div><h1>Entrega do relatório</h1><p>@panel.Order · @panel.Report · Emitido em @Ui.Date(panel.Issued)</p></div>
+    <a class="button secondary" href="@(Request.PathBase + $"/operacao/relatorio-visita/{Model.Order:D}/documentos")">Voltar ao relatório</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Preview is { } preview)
+{
+    <section class="panel">
+        <h2>Confira a entrega</h2>
+        <dl class="info"><dt>Documento</dt><dd>@preview.Report · @preview.Order</dd><dt>Canal</dt><dd>@preview.Channel</dd>
+            <dt>Destinatário</dt><dd>@preview.Recipient</dd></dl>
+        @if (preview.Channel == SecurityReportDeliveries.Email) { <p>O destinatário recebe um link com validade de sete dias.</p> }
+        <form method="post" action="@Model.Address("Confirmar", 1)" asp-antiforgery="true" class="row-actions">
+            <input type="hidden" name="Operacao" value="@Model.Operacao"><input type="hidden" name="Canal" value="@Model.Canal">
+            <input type="hidden" name="Destino" value="@Model.Destino"><input type="hidden" name="Recebedor" value="@Model.Recebedor">
+            <input type="hidden" name="Confirmacao" value="@preview.Confirmation">
+            <button class="button primary" type="submit">@(preview.Channel == SecurityReportDeliveries.Email ? "Confirmar envio" : "Confirmar entrega presencial")</button>
+            <a href="@Model.Address()" class="button secondary">Voltar</a>
+        </form>
+    </section>
+}
+else if (panel.MayRecord)
+{
+    <section class="panel">
+        <h2>Entrega presencial</h2>
+        <form method="post" action="@Model.Address("Prever", 1)" asp-antiforgery="true" class="form-grid">
+            <input type="hidden" name="Operacao" value="@Guid.NewGuid()"><input type="hidden" name="Canal" value="@SecurityReportDeliveries.InPerson">
+            <label>Nome de quem recebeu<input name="Recebedor" value="@Model.Recebedor" maxlength="150" required></label>
+            <div class="record-form-actions"><button class="button primary" type="submit">Prévia da entrega presencial</button></div>
+        </form>
+    </section>
+    @if (panel.MaySend)
+    {
+        <section class="panel">
+            <h2>Enviar por e-mail</h2>
+            @if (panel.Contacts.Count == 0) { <p class="empty-state">Cadastre um e-mail ativo para o cliente nesta filial.</p> }
+            else
+            {
+                <form method="post" action="@Model.Address("Prever", 1)" asp-antiforgery="true" class="form-grid">
+                    <input type="hidden" name="Operacao" value="@Guid.NewGuid()"><input type="hidden" name="Canal" value="@SecurityReportDeliveries.Email">
+                    <label>Destinatário por e-mail<select name="Destino" required>
+                        <option value="">Selecione o contato</option>
+                        @foreach (var contact in panel.Contacts)
+                        {
+                            var value = $"{contact.Id:D}/{contact.Version}";
+                            <option value="@value" selected="@(Model.Destino == value)">@contact.Name · @contact.Address</option>
+                        }
+                    </select></label>
+                    <div class="record-form-actions"><button class="button primary" type="submit">Prévia do envio</button></div>
+                </form>
+            }
+        </section>
+    }
+}
+else { <p class="empty-state">A ordem arquivada ou o cliente inativo impede novas entregas.</p> }
+<section class="panel">
+    <div class="section-title"><h2>Histórico de entregas</h2><a class="button secondary" href="@Model.Address()">Atualizar histórico</a></div>
+    @if (panel.History.Count == 0) { <p class="empty-state">Nenhuma entrega registrada.</p> }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr><th scope="col">Canal</th><th scope="col">Destinatário</th><th scope="col">Responsável</th>
+            <th scope="col">Registro</th><th scope="col">Envio</th><th scope="col">Validade</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
+            <tbody>
+            @foreach (var delivery in panel.History)
+            {
+                <tr><td>@delivery.Channel@(delivery.Automatic ? " · Automático" : "")</td><td>@delivery.Recipient</td><td>@delivery.Author</td>
+                    <td>@Ui.Date(delivery.Requested)</td><td>@(delivery.Sent is { } sent ? Ui.Date(sent) : "—")</td>
+                    <td>@(delivery.Expires is { } expiry ? Ui.Date(expiry) : "—")</td><td>@delivery.Status</td>
+                    <td>@if (delivery.MayRevoke)
+                        {
+                            <form method="post" action="@Model.Address("Revogar")" asp-antiforgery="true">
+                                <input type="hidden" name="entrega" value="@delivery.Id"><button class="button secondary" type="submit">Revogar link</button>
+                            </form>
+                        }</td></tr>
+            }
+            </tbody>
+        </table></div>
+    }
+    @if (Model.Index > 1 || panel.More)
+    {
+        <nav class="row-actions" aria-label="Páginas do histórico">
+            @if (Model.Index > 1) { <a class="button secondary" href="@Model.Address(page: Model.Index - 1)">Anterior</a> }
+            @if (panel.More) { <a class="button secondary" href="@Model.Address(page: Model.Index + 1)">Próxima</a> }
+        </nav>
+    }
+</section>

@@ -1,0 +1,38 @@
+@model OrderFormModel
+@{
+    var searchUrl = Model.Request.PathBase + "/api/v1/ordens/clientes/pesquisar";
+    var searchLabel = Model.MayOpenClients
+        ? (Model.IsClimate ? "Nome, CPF/CNPJ, e-mail ou telefone" : "Nome, razão social, CPF ou CNPJ")
+        : "Nome ou razão social";
+}
+<dialog class="modal order-client-picker" id="selecionar-cliente-ordem" aria-labelledby="titulo-cliente-ordem"
+        data-order-client-picker="@searchUrl" data-client-documents="@Model.MayOpenClients.ToString().ToLowerInvariant()"
+        data-client-cities="@Model.ShowSecurityItems.ToString().ToLowerInvariant()">
+    <header>
+        <h2 id="titulo-cliente-ordem">Selecionar cliente</h2>
+        <button type="button" class="text-button" data-close>Fechar</button>
+    </header>
+    <div class="modal-body">
+        <form class="filters">
+            <label>@searchLabel<input type="search" data-client-search maxlength="100" autofocus></label>
+            <button type="submit" class="button primary">Buscar</button>
+        </form>
+        <p class="scope" role="status" data-client-search-status></p>
+        <div class="table-scroll" tabindex="0" aria-label="Resultados da busca de clientes" data-client-results hidden>
+            <table>
+                <thead><tr>
+                    <th scope="col">Nome ou razão social</th>
+                    @if (Model.MayOpenClients) { <th scope="col">CPF ou CNPJ</th> }
+                    @if (Model.ShowSecurityItems) { <th scope="col">Cidade</th> }
+                    <th scope="col">Ação</th>
+                </tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+    <footer>
+        <button type="button" class="button secondary" data-client-previous disabled>Anterior</button>
+        <span data-client-page>Página 1</span>
+        <button type="button" class="button secondary" data-client-next disabled>Próxima</button>
+    </footer>
+</dialog>

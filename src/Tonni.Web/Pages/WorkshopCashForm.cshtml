@@ -1,0 +1,55 @@
+@page "/caixa/{id:guid}/editar"
+@model WorkshopCashFormModel
+@{ var title = Model.Detail is null ? "Cadastrar lançamento de caixa" : "Editar lançamento de caixa"; ViewData["Title"] = title; }
+<div class="page-heading"><div><h1>@title</h1><p>Registre entradas e saídas avulsas já realizadas pela filial.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Operation"><input type="hidden" asp-for="Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Tipo<select asp-for="Kind" required><option value="">Selecione</option>
+            @foreach (var kind in WorkshopCash.EntryKinds) { <option>@kind</option> }
+        </select></label>
+        <label>Data do movimento<input asp-for="Day" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+        <label>Valor em reais<input asp-for="Amount" inputmode="decimal" maxlength="20" required></label>
+        <label>Comprovante ou referência<input asp-for="Reference" maxlength="150"></label>
+        @if (Model.IsRental)
+        {
+            <label>Conta de caixa<select asp-for="CashAccountId" required>
+                @foreach (var account in Model.Accounts) { <option value="@account.Id">@account.Label</option> }
+            </select></label>
+            <label>Categoria<select asp-for="Category"><option value="">Usar categoria padrão</option>
+                @foreach (var group in Model.Categories.GroupBy(category => category.Kind))
+                {
+                    <optgroup label="@group.Key">
+                        @foreach (var category in group) { <option value="@category.Value">@category.Label</option> }
+                    </optgroup>
+                }
+            </select></label>
+            <label>Fornecedor da despesa<select asp-for="SupplierId"><option value="">Sem fornecedor vinculado</option>
+                @foreach (var supplier in Model.Suppliers) { <option value="@supplier.Id">@supplier.Name</option> }
+            </select></label>
+        }
+        <label class="wide">Descrição<input asp-for="Description" maxlength="250" required></label>
+        <div class="record-form-actions wide">
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+            <button class="button secondary" type="submit" formaction="@Model.PreviewAddress">Prévia do lançamento</button>
+            <button class="button primary" type="submit">Salvar</button>
+        </div>
+    </form>
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel" aria-labelledby="previa-avulso">
+        <h2 id="previa-avulso">Prévia do lançamento</h2>
+        <dl class="info">
+            <dt>Data do movimento</dt><dd>@ExtinguisherValidityModel.Day(preview.Day)</dd>
+            <dt>Tipo</dt><dd>@preview.Kind</dd>
+            @if (preview.Category is not null) { <dt>Categoria</dt><dd>@preview.Category</dd> }
+            @if (preview.Supplier is not null) { <dt>Fornecedor</dt><dd>@preview.Supplier</dd> }
+            @if (preview.CashAccount is not null) { <dt>Conta de caixa</dt><dd>@preview.CashAccount</dd> }
+            <dt>Descrição</dt><dd>@preview.Description</dd>
+            @if (preview.Reference.Length > 0) { <dt>Referência</dt><dd>@preview.Reference</dd> }
+            <dt>Movimento no caixa</dt><dd>@Ui.Money(preview.Amount)</dd>
+        </dl>
+    </section>
+}

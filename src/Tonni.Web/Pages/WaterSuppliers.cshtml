@@ -1,0 +1,80 @@
+@page
+@model WaterSuppliersModel
+@{ ViewData["Title"] = "Fornecedores"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Gerencie os fornecedores que podem ser vinculados às compras.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Request.PathBase/compras">Compras e fornecedores</a>
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar aos fornecedores</a> }
+        else if (Model.MayManage) { <a class="button primary" href="@Model.Link("/novo")">Novo fornecedor</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } supplier)
+{
+    <section class="panel">
+        <div class="section-title"><div><div class="eyebrow">@supplier.Code</div><h2>@supplier.Name</h2></div>
+            @if (supplier.Active && Model.MayManage)
+            { <a class="button secondary" href="@Model.Link($"/{supplier.Id:D}/editar")">Editar</a> }
+        </div>
+        <dl class="info">
+            <dt>CPF ou CNPJ</dt><dd>@(BrazilianTaxDocument.Format(supplier.TaxId) ?? "Não informado")</dd>
+            <dt>Telefone</dt><dd>@(supplier.Phone.Length > 0 ? supplier.Phone : "Não informado")</dd>
+            <dt>WhatsApp</dt><dd>@(supplier.WhatsApp ?? "Não informado")</dd>
+            <dt>Ramo de atuação</dt><dd>@(supplier.BusinessArea ?? "Não informado")</dd>
+            <dt>Situação</dt><dd>@(supplier.Active ? "Ativo" : "Arquivado")</dd>
+        </dl>
+        <div class="row-actions">
+            <a class="button secondary" href="@Request.PathBase/compras?fornecedor=@supplier.Id">Compras do fornecedor</a>
+            @if (supplier.Active && Model.MayManage)
+            { <a class="button secondary" href="@Request.PathBase/compras/novo?fornecedor=@supplier.Id">Cadastrar compra deste fornecedor</a> }
+        </div>
+        @if (Model.MayManage)
+        {
+            <form method="post" action="@Model.Link($"/{supplier.Id:D}", handler: "Situacao")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@supplier.Version">
+                <input type="hidden" name="active" value="@(supplier.Active ? "false" : "true")">
+                <button class="button secondary">@(supplier.Active ? "Arquivar fornecedor" : "Restaurar fornecedor")</button>
+            </form>
+        }
+    </section>
+}
+else if (Model.Results is { } results)
+{
+    const string help = "Busque pelo código, nome, CPF ou CNPJ, telefone, WhatsApp ou ramo de atuação. Abra o fornecedor para consultar seus dados e compras. Use Novo fornecedor para incluir uma ficha e a opção Arquivados para localizar fichas inativas.";
+    <partial name="_WorkshopSupportHelp" model="help" />
+    <section class="panel">
+        <form method="get" action="@Model.Root" class="filters">
+            <label>Buscar fornecedor<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Código, nome, documento, contato ou ramo"></label>
+            <label>Situação<select name="arquivados">
+                <option value="false" selected="@(!Model.Archived)">Ativos</option>
+                <option value="true" selected="@Model.Archived">Arquivados</option>
+            </select></label>
+            <button class="button secondary">Consultar</button>
+        </form>
+        <p class="muted" data-supplier-total="@results.Total">@(results.Total == 1 ? "1 fornecedor encontrado" : $"{results.Total} fornecedores encontrados")</p>
+        @if (results.Items.Count == 0) { <p class="empty-state">Nenhum fornecedor neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Código</th><th scope="col">Nome ou razão social</th><th scope="col">CPF ou CNPJ</th>
+                    <th scope="col">Telefone</th><th scope="col">WhatsApp</th><th scope="col">Ramo de atuação</th><th scope="col">Situação</th>
+                    @if (Model.MayManage && !Model.Archived) { <th scope="col">Ações</th> }
+                </tr></thead>
+                <tbody>@foreach (var row in results.Items)
+                {
+                    <tr><td>@row.Code</td><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@row.Name</a></th>
+                        <td>@BrazilianTaxDocument.Format(row.TaxId)</td><td>@row.Phone</td><td>@row.WhatsApp</td>
+                        <td>@row.BusinessArea</td><td>@(row.Active ? "Ativo" : "Arquivado")</td>
+                        @if (Model.MayManage && !Model.Archived) { <td><a href="@Model.Link($"/{row.Id:D}/editar")" aria-label="Editar fornecedor @row.Name">Editar</a></td> }
+                    </tr>
+                }</tbody>
+            </table></div>
+        }
+        <div class="pagination">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (results.More) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </div>
+    </section>
+    <script src="@Url.Content("~/js/workshop-support-help.js")" asp-append-version="true" defer></script>
+}

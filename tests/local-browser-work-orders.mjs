@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+
+export async function verifyWorkOrders(browser,controls,code,today,veiculo,trip,preview,fill){
+    const {js,until,screenshot}=browser;
+    const {session,root,navigate,size,fits,click,set,create,send,id,inspect,action,q}=controls;
+    const form="[data-expansion-form]";
+    const fields=async path=>(await inspect(path)).fields;
+    async function choose(key,value){
+        const control='[name="f.'+key+'"]';
+        await set(control,value);
+        await js("document.querySelector("+q(control)+").dispatchEvent(new Event('change',{bubbles:true}))");
+        assert.equal(await js("document.querySelector("+q(control)+").value"),value,key);
+    }
+    async function line(group,values){
+        const grid='[data-os-group="'+group+'"]';
+        await js("document.querySelector("+q(grid)+").open=true");
+        await click(grid+" [data-add-row]");
+        for (const [key,value] of Object.entries(values)){
+            const selector='[name="g.'+group+'.0.'+key+'"]';
+            await set(selector,value);
+            assert.equal(await js("document.querySelector("+q(selector)+").value"),value,selector);
+        }
+    }
+    const place="Garagem "+code;
+    const origemId=id(await create("locais-frota",{nome:place,endereco:"Avenida Central",status:"Ativo"}));
+    const motivoId=id(await create("motivos-frota",{nome:"Revisão "+code,status:"Ativo"}));
+    await navigate(root+"/modelos-rota/novo");
+    await choose("origemId",origemId);
+    await choose("motivoId",motivoId);
+    const model=await send(form,{nome:"Coleta "+code,destino:"Filial",hora:"08:00",estimativa:"30",duracao:"55",status:"Ativo"},"Ativo");
+    const route=await fields(model);
+    assert.equal(route.origem,place+" · Avenida Central");
+    assert.equal(route.motivo,"Revisão "+code);
+    const depositante=id(await create("depositantes",{nome:"Oficina "+code}));
+    const servico=id(await create("servicos-oficina",{nome:"Revisão "+code,codigo:code,area:"Ambas",categoria:"Mecânica",
+        unidade:"Hora",preco:"90",promocao:"75",ate:today,custo:"30",status:"Ativo"}));
+    const board=root+"/painel-ordens?q="+encodeURIComponent(code);
+    await navigate(board+"&area=servicos-oficina&modo=cartoes");
+    assert.equal(await js("document.querySelectorAll('[data-os-row]').length"),1);
+    assert.ok(await js("document.querySelector('[data-os-row]').innerText.includes('75,00')"));
+    await click("[data-os-indicator]");
+    assert.equal(await js("document.querySelector('[data-os-indicator] strong').innerText"),"••••");
+    await click("[data-os-indicator]");
+    await screenshot("ordem-catalogo");
+    console.log("Catálogo no Chrome · local e motivo da rota, promoção vigente, filtro por código e ocultação de indicador.");
+    const entrada=today+"T00:00";
+    await navigate(root+"/ordens-oficina/novo");
+    await fill({nome:"Ordem "+code,depositante,entrada,box:"Box 1",terceiros:"5",desconto:"7",acrescimo:"2",taxaComissao:"10"});
+    await choose("veiculo",veiculo);
+    await line("servicosOS",{servico,quantidade:"1.5",desconto:"2.5"});
+    await line("produtosOS",{tipo:"Peça",item:"Filtro",quantidade:"2",preco:"10",custo:"3"});
+    await line("checagemOS",{tipo:"Checklist",item:"Faróis",resultado:"Conforme"});
+    await preview("125,00");
+    await screenshot("ordem-composicao");
+    const order=await send(form,{},"Orçamento");
+    const saved=await fields(order);
+    assert.deepEqual(["valor","custo","comissao","margem"].map(k=>Number(saved[k])),[125,56,12.5,56.5]);
+    assert.ok(await js("document.querySelector('[data-os-total]').innerText.includes('125,00')"));
+    assert.ok(await js("document.querySelector('.os-record').innerText.includes('Faróis')"));
+    await action("enviar-os",{},"Aguardando aprovação");
+    await action("autorizar-os",{autorizacao:"Cliente"},"Aprovada");
+    await action("iniciar-os",{},"Em andamento");
+    const car=root+"/frota/"+veiculo;
+    assert.equal((await inspect(car)).record.state,"Na oficina");
+    await action("aguardar-os",{motivo:"Filtro em trânsito"},"Aguardando peças");
+    await screenshot("ordem-oficina");
+    await action("retomar-os",{},"Em andamento");
+    await action("finalizar-os",{executado:"Revisão concluída"},"Terminada");
+    assert.equal((await inspect(car)).record.state,"Disponível");
+    await action("entregar-os",{entrega:entrada,recebidoPor:"Cliente"},"Entregue");
+    await click("[data-os-bill]");
+    await until("document.querySelector('[name=\"f.depositante\"]')?.value==="+q(depositante)+" && document.readyState==='complete'","Faturar ordem");
+    await fill({vencimento:today});
+    await preview("125,00");
+    const invoice=await send(form,{},"Rascunho");
+    assert.equal(Number((await fields(invoice)).ordens),125);
+    await action("emitir-fatura",{},"Em aberto");
+    assert.equal((await fields(order)).fatura,id(invoice));
+    await screenshot("ordem-fatura");
+    await action("cancelar-fatura",{motivo:"Rever vencimento"},"Cancelada");
+    const restored=await inspect(order);
+    assert.equal(restored.record.state,"Entregue");
+    assert.equal(restored.fields.fatura,undefined);
+    await navigate(trip);
+    await click("[data-trip-os]");
+    await until("document.querySelector('[name=\"f.viagem\"]')?.value==="+q(id(trip))+" && document.readyState==='complete'","Viagem na ordem");
+    await line("servicosOS",{servico,quantidade:"2"});
+    const transport=await send(form,{nome:"Transporte "+code,depositante,entrada},"Orçamento");
+    const delivery=await fields(transport);
+    assert.equal(delivery.viagem,id(trip));
+    assert.equal(delivery.origem,"Contagem");
+    assert.equal(delivery.destino,"Uberaba");
+    await action("enviar-os",{},"Aguardando aprovação");
+    await action("recusar-os",{motivo:"Rever condição comercial"},"Reprovada");
+    await action("revisar-os",{motivo:"Atualizar proposta"},"Orçamento");
+    await screenshot("ordem-transporte");
+    const query=board+"&inicio="+today+"&fim="+today;
+    await navigate(query+"&modo=tabela");
+    assert.equal(await js("document.querySelectorAll('tr[data-os-row]').length"),2);
+    const csv=await session.request(query+"&area=ordens-oficina&csv=1");
+    assert.equal(csv.status,200);
+    assert.ok(csv.html.includes("Ordem "+code) && csv.html.includes("125,00") && !csv.html.includes("Transporte "+code));
+    await size(390,844);
+    await navigate(query+"&modo=kanban");
+    assert.equal(await js("document.querySelectorAll('a[data-os-row]').length"),2);
+    await click("[data-os-hide]");
+    await js("document.querySelector('[data-os-row]').scrollIntoView({block:'center',behavior:'instant'})");
+    assert.ok(await fits(),"Kanban da oficina em 390 px");
+    await screenshot("ordem-painel-celular");
+    await size(1450,1020);
+    await navigate(transport);
+    await action("cancelar-os",{motivo:"Proposta sem aceite"},"Cancelada");
+    console.log("Ordem no Chrome · serviços e peças, prévia e total de 125,00, checklist, box, espera, liberação, entrega, fatura, reversão, viagem, recusa, revisão, CSV e Kanban a 390 px.");
+}

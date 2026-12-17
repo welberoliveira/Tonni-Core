@@ -1,0 +1,43 @@
+@page "/loja-placas"
+@model ClimateHardwareShopModel
+@{ ViewData["Title"] = "Loja de placas"; }
+<div class="page-heading">
+    <div><h1>Loja de placas</h1><p>Placas para ampliar o monitoramento de Climatização.</p></div>
+    <a class="button secondary" href="@Model.OrdersPath">Meus pedidos</a>
+</div>
+<section class="panel">
+    <form class="filters" method="get" action="@Model.ShopPath">
+        <label>Placa ou código<input name="q" type="search" maxlength="120" value="@Model.Search"></label>
+        <button class="button secondary" type="submit">Buscar</button>
+    </form>
+    @if (Model.Result.Rows.Count == 0)
+    {
+        <p class="empty-state">@(string.IsNullOrWhiteSpace(Model.Search) ? "Nenhuma placa disponível para compra no momento." : "Nenhuma placa encontrada para esta busca.")</p>
+    }
+</section>
+@if (Model.Result.Rows.Count > 0)
+{
+    <div class="climate-shop-grid">
+        @foreach (var item in Model.Result.Rows)
+        {
+            <article class="compact-card climate-shop-product">
+                <header><small>@item.Sku</small><h2>@item.Name</h2></header>
+                @if (item.Description.Length > 0) { <p>@item.Description</p> }
+                <p><strong>@Ui.Money(item.Amount)</strong> por unidade</p>
+                <p>@(item.Available > 0 ? "Disponível" : "Esgotado")</p>
+                @if (Model.MayOrder && item.Available > 0)
+                {
+                    <a class="button primary" href="@Model.OrdersPath/novo?produto=@item.Id">Comprar</a>
+                }
+            </article>
+        }
+    </div>
+    @if (Model.Result.Page > 1 || Model.Result.Page * Model.Result.Size < Model.Result.Total)
+    {
+        <nav class="pagination" aria-label="Páginas do catálogo">
+            @if (Model.Result.Page > 1) { <a class="button secondary" href="@Model.PageUrl(Model.Result.Page - 1)">Anterior</a> }
+            <span>Página @Model.Result.Page</span>
+            @if (Model.Result.Page * Model.Result.Size < Model.Result.Total) { <a class="button secondary" href="@Model.PageUrl(Model.Result.Page + 1)">Próxima</a> }
+        </nav>
+    }
+}

@@ -1,0 +1,84 @@
+@model SstProjectDirectoryModel
+@inject Tonni.Application.Access Access
+@{ var detail = Model.Detail!; var row = detail.Record; var url = $"/{row.Id:D}"; var product = Products.Find("sst")!; }
+<section class="panel">
+    <div class="section-title"><h2>@row.Code · @row.Name</h2><span class="pill">@row.Validity</span></div>
+    <dl class="info">
+        <dt>Empregador</dt><dd>@row.Employer</dd>
+        @if (row.Site is Guid site) { <dt>Estabelecimento</dt><dd><a href="@Context.Request.PathBase/empregadores/@site">@row.Establishment</a></dd> }
+        <dt>Responsável</dt><dd>@if (row.ProfessionalId is Guid person) { <a href="@Context.Request.PathBase/profissionais/@person">@row.Responsible</a> } else { @row.Responsible }</dd>
+        <dt>Vigência</dt><dd>@SstAgendaPage.Display(row.StartsOn) a @SstAgendaPage.Display(row.EndsOn)</dd>
+        <dt>Serviços incluídos</dt><dd>@(row.Services.Length > 0 ? row.Services : "—")</dd>
+        @if (Model.Finance) { <dt>Mensalidade</dt><dd>@(row.MonthlyFee?.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) ?? "—")</dd> }
+    </dl>
+    <div class="row-actions">
+        @if (Model.Administrator && !row.TermsLocked && (row.Status is SstRelationships.Proposal or SstRelationships.Current))
+        { <a class="button secondary" href="@Model.Link(url + "/editar")">Editar contrato</a> }
+        <a class="button secondary" href="@Model.AgendaLink(row)">Consultar agenda do empregador</a>
+        @if (Model.Reports && row.Status != SstRelationships.Proposal)
+        { <a class="button secondary" href="@($"{Context.Request.PathBase}/epis/fichas?projeto={row.Id:D}")">Fichas de entrega do projeto</a> }
+        @if (Access.Unit.Can(Permission.Operations) && Access.Unit.Can(Permission.Clinical))
+        { <a class="button secondary" href="@($"{Context.Request.PathBase}{SstEsocialEvents.DashboardPath}?projeto={row.Id:D}")">Eventos do eSocial no projeto</a> }
+        @if (Model.Administrator && Model.Reports) { <a class="button secondary" href="@Model.Link(url + "/producao")">Produção do mês</a> }
+        @if (Model.Finance) { <a class="button secondary" href="@Model.Link(url + "/fechamento")">Fechamento e mensalidade</a> }
+        @if (Model.Reports)
+        { <a class="button secondary" href="@($"{Context.Request.PathBase}/arquivo-digital?empregador={row.EmployerId:D}")">Arquivo digital do empregador</a> }
+        @if (row.Site.HasValue && row.Status == SstRelationships.Current)
+        { <a class="button secondary" href="@Model.AgendaLink(row, create: true)">Agendar atividade no estabelecimento</a> }
+    </div>
+</section>
+@if (Model.Administrator && (row.Status is SstRelationships.Proposal or SstRelationships.Current))
+{
+    <section class="panel"><h2>Situação do contrato</h2>
+        @if (row.Status == SstRelationships.Proposal)
+        {
+            var ready = row.NegotiationStage is null or SstRelationships.NegotiationAccepted;
+            <form method="post" action="@Model.Link(url, handler: "Situacao")" asp-antiforgery="true">
+                <input type="hidden" name="Version" value="@row.Version"><input type="hidden" name="Status" value="@SstRelationships.Current">
+                <button class="button primary" disabled="@(!ready)">Ativar contrato</button>
+            </form>
+            @if (!ready) { <p>Registre o aceite da negociação para ativar o contrato.</p> }
+        }
+        <details open="@(Model.Error is not null && Model.Reason is not null)">
+            <summary>@(row.Status == SstRelationships.Current ? "Encerrar ou cancelar contrato" : "Cancelar proposta")</summary>
+            <form method="post" action="@Model.Link(url, handler: "Situacao")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" name="Version" value="@row.Version">
+                <label class="wide">Motivo<textarea name="Reason" maxlength="400" rows="3" required>@Model.Reason</textarea></label>
+                <div class="row-actions wide">
+                    @if (row.Status == SstRelationships.Current) { <button class="button secondary" name="Status" value="@SstRelationships.Closed">Encerrar contrato</button> }
+                    <button class="button secondary" name="Status" value="@SstRelationships.Canceled">Confirmar cancelamento</button>
+                </div>
+            </form>
+        </details>
+    </section>
+}
+@if (Model.MayNegotiate && (row.Status == SstRelationships.Proposal || detail.Negotiations.Count > 0))
+{
+    <partial name="_SstProjectNegotiation" model="Model" />
+}
+@if (Model.Reports)
+{
+    var documents = detail.Files.Where(file => !file.Photo).ToArray();
+    var photos = detail.Files.Where(file => file.Photo).Reverse().ToArray();
+    <section class="panel"><h2>Fotos do projeto</h2>
+        @if (row.PhotoId is Guid photo)
+        {
+            <img class="sst-project-picture" src="@Model.Link(url, handler: "Foto", file: photo)" alt="Foto principal de @row.Name">
+            <ul>@foreach (var file in photos)
+            { <li><a href="@Model.Link(url, handler: "Arquivo", file: file.Id)">@file.Name</a> · @file.Author · @Ui.Date(file.Created)</li> }</ul>
+        }
+        else { <p>Nenhuma foto cadastrada.</p> }
+    </section>
+    <section class="panel"><h2>Documentos do contrato</h2>
+        @if (documents.Length == 0) { <p>Nenhum PDF anexado.</p> }
+        else
+        {
+            <ul>@foreach (var file in documents)
+            { <li><a href="@Model.Link(url, handler: "Arquivo", file: file.Id)">@file.Name</a> · @file.Author · @Ui.Date(file.Created)</li> }</ul>
+        }
+    </section>
+}
+<section class="panel"><h2>Histórico</h2>
+    <ul>@foreach (var entry in detail.History)
+    { <li>@Ui.AuditAction(product, entry.Action) · @entry.Actor · @Ui.Date(entry.At) @if (entry.Detail is not null) { <p>@entry.Detail</p> }</li> }</ul>
+</section>

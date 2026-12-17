@@ -1,0 +1,22 @@
+@page "/area-terceirizada/documentos/{id:guid}/editar"
+@model SstThirdPartyDocumentFormModel
+@{
+    Layout = "_SstThirdPartyLayout";
+    ViewData["Title"] = Model.Document is null ? "Anexar documento" : "Editar documento";
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@(Model.Person?.Name ?? Model.Company.Name)</p></div></div>
+<form class="form-grid" method="post" action="@Model.FormAddress" asp-antiforgery="true" enctype="multipart/form-data">
+    <input asp-for="Input.Operation" type="hidden">
+    <input asp-for="Input.Version" type="hidden">
+    @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+    <label class="wide">Título<input asp-for="Input.Title" maxlength="150" required></label>
+    <label>Categoria<select asp-for="Input.Category" required>
+        <option value="">Selecione</option>
+        @foreach (var category in Model.Categories) { <option>@category</option> }
+    </select></label>
+    <label>Início da vigência<input asp-for="Input.StartsOn" type="date" asp-format="{0:yyyy-MM-dd}"></label>
+    <label>Fim da vigência<input asp-for="Input.EndsOn" type="date" asp-format="{0:yyyy-MM-dd}"></label>
+    <label class="wide">Arquivo<input asp-for="Attachment" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv" aria-describedby="terceiro-arquivo"></label>
+    <small id="terceiro-arquivo" class="wide">PDF, PNG, JPEG, WebP, TXT ou CSV de até 3 MB.</small>
+    <partial name="_FormActions" model="Model.Back" />
+</form>

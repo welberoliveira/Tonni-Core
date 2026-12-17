@@ -1,0 +1,63 @@
+@page
+@model SstEsocialEventFormModel
+@{
+    var title = Model.Ending ? (Model.EditId.HasValue ? "Editar término do afastamento" : "Preparar término do afastamento")
+        : (Model.EditId.HasValue ? "Editar rascunho do eSocial" : "Preparar evento do eSocial");
+    ViewData["Title"] = title;
+    var chosenEmployer = Model.Employers.SingleOrDefault(row => row.Id == Model.Input.Employer);
+}
+<div class="page-heading"><div><h1>@title</h1><p>@(Model.Ending ? "Confirme o último dia do afastamento para o início já aceito pelo eSocial." : "Vincule o rascunho ao registro do SST e confira a identificação do trabalhador.")</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar</a>
+</div>
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (!Model.EditId.HasValue && !Model.Ending)
+{
+    <section class="panel"><form class="filters" method="get" action="@Model.FormPath">
+        <input type="hidden" name="ambiente" value="@Model.Input.Environment">
+        <label>Tipo de evento<select name="tipo" required>@foreach (var kind in SstEsocialSources.Kinds)
+        { <option value="@kind.Key" selected="@(Model.Input.Kind == kind.Key)">@kind.Key · @kind.Value</option> }</select></label>
+        <label>Empregador<select name="empregador" required><option value="">Selecione</option>@foreach (var employer in Model.Employers)
+        { <option value="@employer.Id" selected="@(Model.Input.Employer == employer.Id)">@employer.Name</option> }</select></label>
+        <label>Buscar origem<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+        <button class="button secondary">Buscar origens</button>
+    </form></section>
+}
+@if (chosenEmployer is not null)
+{
+    <section class="panel"><h2>Dados do rascunho</h2><form class="stack" method="post" action="@Model.FormPath" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        <input type="hidden" asp-for="Input.Kind"><input type="hidden" asp-for="Input.Employer">
+        <input type="hidden" asp-for="Input.ReviewToken">
+        <p><strong>@Model.Input.Kind · @SstEsocialSources.Kinds.GetValueOrDefault(Model.Input.Kind ?? "")</strong><br>@chosenEmployer.Name</p>
+        @if (Model.Ending)
+        {
+            <input type="hidden" asp-for="Input.Source"><input type="hidden" asp-for="Input.Environment">
+            <input type="hidden" asp-for="Input.AbsenceStartId">
+            <p>@Model.Input.Environment · O vínculo do trabalhador vem do início aceito.</p>
+            <label>Último dia do afastamento<input asp-for="Input.AbsenceEndOn" asp-format="{0:yyyy-MM-dd}" type="date" required></label>
+        }
+        else if (Model.EditId.HasValue)
+        {
+            <input type="hidden" asp-for="Input.Source"><input type="hidden" asp-for="Input.Environment">
+            <p>@Model.Input.Environment · @(Model.Sources.FirstOrDefault(row => row.Id == Model.Input.Source)?.Label)</p>
+        }
+        else
+        {
+            <label>Registro ou documento de origem<select asp-for="Input.Source" required>
+                <option value="">Selecione</option>@foreach (var source in Model.Sources) { <option value="@source.Id">@source.Code · @source.Label</option> }
+            </select></label>
+            @if (Model.Sources.Count == 0) { <p class="empty-state">Nenhuma origem elegível para o empregador e o tipo selecionados.</p> }
+            <label>Ambiente<select asp-for="Input.Environment" required>
+                @foreach (var environment in SstEsocialProfiles.Environments) { <option value="@environment">@environment</option> }
+            </select></label>
+        }
+        @if (!Model.Ending)
+        {
+            <label>CPF do trabalhador<input asp-for="Input.WorkerDocument" type="password" inputmode="numeric" maxlength="14" autocomplete="off" required="@(!Model.EditId.HasValue && string.IsNullOrWhiteSpace(Model.Input.ReviewToken))"></label>
+            @if (Model.EditId.HasValue || !string.IsNullOrWhiteSpace(Model.Input.ReviewToken)) { <p>Deixe o CPF em branco para conservar a identificação já conferida.</p> }
+        }
+        <div class="row-actions"><button class="button primary">Salvar rascunho</button>
+            <button class="button secondary" formaction="@(Model.FormPath + "?handler=Previa")">Prévia do rascunho</button></div>
+    </form></section>
+}
+@if (Model.Preview is { } preview) { <partial name="_SstEsocialEventPreview" model="preview" /> }

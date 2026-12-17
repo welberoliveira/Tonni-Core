@@ -1,0 +1,63 @@
+@page "/configuracao"
+@model ConfigurationModel
+@{ ViewData["Title"] = "Configuração do fluxo"; }
+<div class="page-heading"><div><h1>Configuração do fluxo</h1><p>Versão atual @Model.CurrentVersion. Novos registros usam a versão publicada.</p></div>
+    <a class="button secondary" asp-page="/PublishedVersions">Versões publicadas</a></div>
+<section class="panel">
+    <h2>Histórico de versões</h2>
+    <form method="get" class="filters">
+        <label>Versão<select name="versao">
+            @foreach (var item in Model.Versions)
+            { <option value="@item.Version" selected="@(item.Version == Model.SelectedVersion)">Versão @item.Version · @Ui.Date(item.Created)</option> }
+            <option value="1" selected="@(Model.SelectedVersion == 1)">Versão 1 · Padrão do segmento</option>
+        </select></label>
+        <button class="button secondary">Consultar versão</button>
+    </form>
+    @if (Model.MayEdit && Model.SelectedVersion != Model.CurrentVersion)
+    {
+        <form method="post" asp-page-handler="Restaurar">
+            <input type="hidden" name="selection" value="@Model.SelectedVersion"><input type="hidden" name="version" value="@Model.CurrentVersion">
+            <button class="button secondary">Republicar esta versão</button>
+        </form>
+    }
+</section>
+<form method="post" class="panel stack">
+    <h2>Configuração da versão @Model.SelectedVersion</h2>
+    <input type="hidden" name="version" value="@Model.CurrentVersion">
+    <fieldset disabled="@(!Model.MayEdit || Model.SelectedVersion != Model.CurrentVersion)">
+    <label>Título do documento final<input type="text" name="title" value="@(Model.Settings?.DocumentTitle ?? Model.Product.CaseName)" maxlength="120" required></label>
+    @if (Model.MayChooseDocument)
+    {
+        <label>Modelo do documento final<select name="modelo"><option value="">Documento padrão do fluxo</option>
+            @foreach (var item in Model.DocumentOptions)
+            {
+                <option value="@item.Id" selected="@(item.Id == Model.Settings?.DocumentRevisionId)">@item.Name · revisão @item.Revision@(!item.Active ? " · arquivado" : "")</option>
+            }
+        </select></label>
+    }
+    else if (Model.DocumentOptions.FirstOrDefault(item => item.Id == Model.Settings?.DocumentRevisionId) is { } currentDocument)
+    {
+        <p>Modelo do documento final: @currentDocument.Name · revisão @currentDocument.Revision</p>
+    }
+    @if (Model.MayReadCompany)
+    {
+        <p><a asp-page="/DocumentTemplates">Modelos de documentos</a></p>
+        <p><a asp-page="/StageTransitions">Etapas e transições</a></p>
+        <p><a asp-page="/WorkflowFields">Campos obrigatórios</a></p>
+        <p><a asp-page="/StageDocumentSettings">Documentos por etapa</a></p>
+    }
+    <div class="settings-grid">
+    @foreach (var item in Model.Product.Stages)
+    {
+        var rule = Model.Rules.GetValueOrDefault(item.Key);
+        <fieldset><legend>@item.Title</legend>
+            <label>Nome exibido<input type="text" maxlength="100" name="@("titulo_" + item.Key)" value="@(rule?.Title ?? item.Title)"></label>
+            <label class="check"><input type="checkbox" name="@("aprovacao_" + item.Key)" checked="@(rule?.Approval == true ? "checked" : null)">Exigir registro por administrador</label>
+            @foreach (var field in item.Fields.Where(field => !field.Required))
+            { <label class="check"><input type="checkbox" name="@("obrigatorio_" + item.Key)" value="@field.Key" checked="@(rule?.Required.Contains(field.Key) == true ? "checked" : null)">Exigir @field.Label</label> }
+        </fieldset>
+    }
+    </div>
+    @if (Model.MayEdit && Model.SelectedVersion == Model.CurrentVersion) { <button class="button primary">Publicar versão</button> }
+    </fieldset>
+</form>

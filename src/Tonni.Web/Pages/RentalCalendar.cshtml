@@ -1,0 +1,54 @@
+@page "/ajustes/google-calendar"
+@model RentalCalendarModel
+@{ ViewData["Title"] = RentalCalendar.Title; var data = Model.State; }
+<div class="page-heading">
+    <div><h1>@RentalCalendar.Title</h1><p>Agenda de locações da filial @Model.Branch.</p></div>
+    <a class="button secondary" asp-page="/RentalSettings">Voltar aos ajustes</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <div class="section-title">
+        <h2>Sincronização com a agenda</h2>
+        <span class="pill">@(data.Enabled ? "Ativa" : data.Version > 0 ? "Pausada" : "Desativada")</span>
+    </div>
+    <dl class="info">
+        <dt>Calendário da filial</dt><dd style="overflow-wrap:anywhere">@(data.Calendar ?? "Aguardando configuração")</dd>
+        <dt>Última conferência</dt><dd>@(data.LastChecked is { } checkedAt ? Ui.Date(checkedAt) : "Aguardando conferência")</dd>
+        <dt>Eventos sincronizados</dt><dd>@data.Published</dd>
+        <dt>Tarefas pendentes</dt><dd>@data.Pending</dd>
+        <dt>Falhas recentes</dt><dd>@data.Failed</dd>
+    </dl>
+    <p>O Tonni envia o protocolo e as datas da locação, da entrega e da devolução. A pausa mantém os eventos que já estão no calendário.</p>
+    @if (!data.Ready) { <p>A equipe Tonni precisa configurar ou confirmar o calendário autorizado desta filial.</p> }
+    <div class="row-actions">
+        @if (data.Ready || data.Enabled)
+        {
+            <form method="post" asp-page-handler="Situacao">
+                <input type="hidden" name="enabled" value="@(data.Enabled ? "false" : "true")">
+                <input type="hidden" name="version" value="@data.Version">
+                <button class="button secondary">@(data.Enabled ? "Pausar sincronização" : "Ativar sincronização")</button>
+            </form>
+        }
+        @if (data.Enabled && data.Ready)
+        {
+            <form method="post" asp-page-handler="Sincronizar"><button class="button primary">Sincronizar agora</button></form>
+        }
+    </div>
+</section>
+<section class="panel">
+    <h2>Tarefas recentes</h2>
+    @if (data.Recent.Count == 0) { <p>Nenhuma tarefa registrada.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Ação</th><th scope="col">Situação</th><th scope="col">Tentativas</th><th scope="col">Data e hora</th></tr></thead>
+            <tbody>
+            @foreach (var row in data.Recent)
+            {
+                <tr><th scope="row">@row.Action</th><td>@row.Status</td><td>@row.Attempts</td><td>@Ui.Date(row.Date)</td></tr>
+            }
+            </tbody>
+        </table></div>
+    }
+</section>

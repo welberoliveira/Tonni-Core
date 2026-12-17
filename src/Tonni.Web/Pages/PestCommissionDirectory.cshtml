@@ -1,0 +1,98 @@
+@page
+@model PestCommissionDirectoryModel
+@{
+    ViewData["Title"] = Model.Detail is null ? PestCommissionClosings.Title : $"Fechamento {Model.Detail.Closing.Code}";
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Comissões por pessoa e competência da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null)
+        {
+            <a class="button secondary" href="@Model.Link(format: "csv")">Exportar mês</a>
+            @if (Model.CanManage)
+            {
+                <a class="button secondary" href="@($"{Request.PathBase}/financeiro/novo?tipo={Uri.EscapeDataString(PestExpenses.Commission)}")">Lançar comissão</a>
+                <a class="button primary" href="@Model.Link("/novo")">Novo fechamento</a>
+            }
+        }
+        else { <a class="button secondary" href="@Model.Link()">Voltar às comissões</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Detail is not null)
+{
+    <partial name="_PestCommissionDetail" model="Model" />
+}
+else if (Model.Dashboard is { } data)
+{
+    <section class="panel">
+        <form method="get" action="@Model.BasePath" class="filters">
+            <label>Competência<input type="month" name="mes" value="@Model.Month" required></label>
+            <label>Buscar pessoa<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Pessoa<select name="pessoa"><option value="">Todas as pessoas</option>
+                @foreach (var person in data.Choices) { <option value="@person.Key" selected="@(Model.Person == person.Key)">@person.Name</option> }
+            </select></label>
+            <label>Situação dos fechamentos<select name="situacao"><option value="">Todas</option>
+                @foreach (var state in PestCommissionClosings.ClosingStatuses) { <option selected="@(Model.State == state)">@state</option> }
+            </select></label>
+            <button class="button primary">Atualizar comissões</button>
+        </form>
+    </section>
+    <section class="panel">
+        <h2>@PestCommissionPage.MonthLabel(data.Month)</h2>
+        <dl class="info">
+            <dt>Pago no mês</dt><dd>@Ui.Money(data.PaidInMonth)</dd>
+            <dt>Saldo liberado para pagamento em todos os meses</dt><dd>@Ui.Money(data.PayableAcrossMonths)</dd>
+            <dt>Comissões na competência</dt><dd>@Ui.Money(data.MonthlyCommissions)</dd>
+            <dt>Diárias na competência</dt><dd>@Ui.Money(data.MonthlyDaily)</dd>
+            <dt>Aguardando quitação do cliente</dt><dd>@Ui.Money(data.Waiting.Sum(row => row.Balance)) · @data.Waiting.Count lançamentos</dd>
+        </dl>
+        <div class="row-actions">
+            @if (data.Month > new DateOnly(2000, 1, 1)) { <a class="button secondary" href="@Model.Link(month: PestCommissionPage.Competence(data.Month.AddMonths(-1)))">Mês anterior</a> }
+            @if (data.Month < new DateOnly(2100, 12, 1)) { <a class="button secondary" href="@Model.Link(month: PestCommissionPage.Competence(data.Month.AddMonths(1)))">Próximo mês</a> }
+        </div>
+    </section>
+    <section class="panel"><h2>Acompanhamento de @data.Month.Year</h2>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Mês</th><th scope="col">Pago</th><th scope="col">Fechado a pagar</th>
+            <th scope="col">Ainda não fechado</th><th scope="col">Aguardando cliente</th><th scope="col">Total</th></tr></thead><tbody>
+            @foreach (var row in data.Months)
+            { <tr><th scope="row"><a href="@Model.Link(month: PestCommissionPage.Competence(row.Month))" aria-current="@(row.Month == data.Month ? "true" : null)">@row.Month.ToString("MMMM", PestCommissionClosings.Portuguese)</a></th>
+                <td>@Ui.Money(row.Amounts.Paid)</td><td>@Ui.Money(row.Amounts.Closed)</td><td>@Ui.Money(row.Amounts.Open)</td><td>@Ui.Money(row.Amounts.Waiting)</td><td>@Ui.Money(row.Amounts.Total)</td></tr> }
+        </tbody></table></div>
+    </section>
+    <section class="panel"><h2>Apuração por pessoa</h2>
+        @if (data.People.Count == 0) { <p class="empty-state">Nenhuma comissão nesta competência.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Pessoa</th><th scope="col">Execução</th><th scope="col">Diárias</th>
+                <th scope="col">Venda</th><th scope="col">Sem classificação</th><th scope="col">Pago</th><th scope="col">Fechado a pagar</th>
+                <th scope="col">Ainda não fechado</th><th scope="col">Aguardando cliente</th><th scope="col">Total</th></tr></thead><tbody>
+                @foreach (var row in data.People)
+                { <tr><th scope="row">@row.Person.Name</th><td>@Ui.Money(row.Execution)</td><td>@Ui.Money(row.Daily)</td><td>@Ui.Money(row.Sales)</td>
+                    <td>@Ui.Money(row.Other)</td><td>@Ui.Money(row.Amounts.Paid)</td><td>@Ui.Money(row.Amounts.Closed)</td><td>@Ui.Money(row.Amounts.Open)</td>
+                    <td>@Ui.Money(row.Amounts.Waiting)</td><td>@Ui.Money(row.Amounts.Total)</td></tr> }
+            </tbody></table></div>
+        }
+    </section>
+    <section class="panel"><h2>Fechamentos registrados</h2>
+        @if (data.Closings.Count == 0) { <p class="empty-state">Nenhum fechamento neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Protocolo</th><th scope="col">Pessoa</th><th scope="col">Serviços</th>
+                <th scope="col">Execução</th><th scope="col">Diárias</th><th scope="col">Venda</th><th scope="col">Sem classificação</th><th scope="col">Total</th><th scope="col">Pago</th>
+                <th scope="col">Situação</th></tr></thead><tbody>
+                @foreach (var row in data.Closings)
+                { <tr><th scope="row"><a href="@Model.Link($"/{row.Header.Id:D}")">@row.Header.Code</a></th><td>@row.Header.Payee</td>
+                    <td>@row.Services</td><td>@Ui.Money(row.Execution)</td><td>@Ui.Money(row.Daily)</td><td>@Ui.Money(row.Sales)</td><td>@Ui.Money(row.Other)</td>
+                    <td>@Ui.Money(row.Amount)</td><td>@Ui.Money(row.Paid)</td><td>@row.Status</td></tr> }
+            </tbody></table></div>
+        }
+    </section>
+    @if (data.Waiting.Count > 0)
+    {
+        <section class="panel"><h2>Comissões aguardando o cliente</h2>
+            <ul>@foreach (var row in data.Waiting)
+            { <li><a href="@($"{Request.PathBase}/financeiro/{row.Id:D}")">@row.Code · @row.Person</a> · @row.Description · @Ui.Money(row.Balance)</li> }</ul>
+        </section>
+    }
+}

@@ -1,0 +1,109 @@
+@page "/manutencao/{id:guid?}"
+@model RentalMaintenanceModel
+@using Microsoft.AspNetCore.WebUtilities
+@using Tonni.Modules
+@{ ViewData["Title"] = RentalMaintenanceService.Title; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div><div class="row-actions">
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Back">Voltar</a> }
+    else
+    {
+        <a class="button secondary" href="@Request.PathBase/disponibilidade">Consultar calendário</a>
+        @if (Model.Manage) { <a class="button primary" href="@Model.New()">Cadastrar manutenção</a> }
+    }
+</div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<div class="stack">
+@if (Model.Detail is { Record: var row } detail)
+{
+    var address = Model.Open(row.Id);
+    var availability = QueryHelpers.AddQueryString($"{Request.PathBase}/disponibilidade", new Dictionary<string, string?>
+    { ["equipamento"] = detail.AssetCode, ["inicio"] = (row.Starts > RentalAvailability.Today ? row.Starts : RentalAvailability.Today).ToString("yyyy-MM-dd") });
+    <section class="panel">
+        <div class="section-title"><div><h2>@detail.Code · @detail.AssetName</h2><p>@detail.Status</p></div>
+            @if (Model.Manage && row.Finished is null) { <a class="button secondary" href="@Model.Edit(row.Id)">Editar manutenção</a> }
+        </div>
+        <dl class="info">
+            <dt>Equipamento</dt><dd><a asp-page="/Catalog" asp-route-id="@row.AssetId">@detail.AssetCode · @detail.AssetName</a></dd>
+            <dt>Motivo</dt><dd>@row.Reason</dd><dt>Entrada</dt><dd>@row.Starts.ToString("dd/MM/yyyy")</dd>
+            <dt>Previsão de liberação</dt><dd>@(row.Expected?.ToString("dd/MM/yyyy") ?? "Sem previsão")</dd>
+            <dt>Responsável</dt><dd>@detail.Responsible</dd>
+            @if (detail.CanReadOrder && row.OrderId is Guid order && detail.OrderNumber is ushort number)
+            { <dt>Vistoria de origem</dt><dd><a href="@Request.PathBase/operacao/vistorias/@order">@RecordCode.Format(number, RecordCode.OrderPrefix)</a></dd> }
+            @if (row.Notes.Length != 0) { <dt>Observações</dt><dd style="white-space:pre-wrap">@row.Notes</dd> }
+            @if (row.Finished is { } finished) { <dt>Encerramento</dt><dd>@Ui.Date(finished)</dd><dt>Resultado</dt><dd style="white-space:pre-wrap">@row.Resolution</dd> }
+        </dl>
+        @if (Model.AffectedReservations > 0)
+        { <p role="status">@Model.AffectedReservations reserva(s) ativa(s) com conflito. Consulte o calendário para revisar os períodos.</p> }
+        <div class="row-actions">
+            <a class="button secondary" href="@availability">Consultar disponibilidade</a>
+            @if (Model.Manage && detail.Status == RentalMaintenanceService.InProgress && Model.Preview is null)
+            { <a class="button primary" href="@QueryHelpers.AddQueryString(address, "previa", "true")#encerramento">Prévia de liberação</a> }
+        </div>
+    </section>
+    @if (Model.Manage && (Model.Preview is not null || detail.Status == RentalMaintenanceService.Planned))
+    {
+        var release = Model.Preview is not null;
+        <section class="panel" id="encerramento"><h2>@(release ? "Prévia de liberação" : "Cancelar agendamento")</h2>
+            @if (Model.Preview?.Ends is DateOnly day) { <p>O bloqueio termina em @day.ToString("dd/MM/yyyy"). O calendário continua aplicando as reservas do equipamento.</p> }
+            <form method="post" action="@QueryHelpers.AddQueryString(address, "handler", "Situacao")" class="form-grid" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="acao" value="@(release ? "liberar" : "cancelar")">
+                <label class="wide">@(release ? "Resultado do serviço" : "Motivo do cancelamento")<textarea name="resultado" maxlength="1000" rows="3" required>@Model.Resolution</textarea></label>
+                <button class="button @(release ? "primary" : "secondary")">@(release ? "Confirmar liberação" : "Cancelar manutenção")</button>
+            </form>
+        </section>
+    }
+}
+else
+{
+    @if (Model.Counts is { } counts)
+    {
+        var metrics = new (string? Status, string Label, int Count)[]
+        {
+            (null, "Total", counts.Total),
+            (RentalMaintenanceService.Planned, "Abertas", counts.Planned),
+            (RentalMaintenanceService.InProgress, "Em andamento", counts.InProgress),
+            (RentalMaintenanceService.Released, "Concluídas", counts.Released)
+        };
+        <nav class="metrics filter-metrics" aria-label="Indicadores de manutenção" data-maintenance-metrics>
+            @foreach (var metric in metrics)
+            {
+                var current = metric.Status is null ? string.IsNullOrWhiteSpace(Model.Status) : Model.Status == metric.Status;
+                <a class="product-card" aria-current="@(current ? "true" : null)" href="@Model.Metric(metric.Status)">
+                    <strong>@metric.Count</strong><span>@metric.Label</span>
+                </a>
+            }
+        </nav>
+    }
+    <section class="panel">
+        <form method="get" action="@Model.Base" class="filters">
+            @if (Model.Asset is Guid asset) { <input type="hidden" name="equipamento" value="@asset"> }
+            @if (Model.Inspection is Guid inspection) { <input type="hidden" name="vistoria" value="@inspection"> }
+            <label>Buscar código, equipamento ou motivo<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var status in RentalMaintenanceService.Statuses) { <option selected="@(Model.Status == status)">@status</option> }
+            </select></label>
+            <label>Entrada desde<input type="date" name="inicio" value="@WorkshopReceivablePage.Iso(Model.From)"></label>
+            <label>Entrada até<input type="date" name="fim" value="@WorkshopReceivablePage.Iso(Model.To)"></label>
+            <button class="button primary">Consultar</button>
+            @if (Model.HasFilters || Model.Error is not null) { <a class="button secondary" href="@Model.Base">Limpar filtros</a> }
+        </form>
+    </section>
+    <section class="panel"><h2>Histórico de manutenção</h2>
+        @if (Model.Entries.Rows.Count == 0) { <p class="empty-state">Nenhuma manutenção encontrada neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Equipamento</th><th scope="col">Motivo</th><th scope="col">Entrada</th>
+                <th scope="col">Previsão</th><th scope="col">Situação</th></tr></thead><tbody>
+                @foreach (var item in Model.Entries.Rows)
+                { <tr><th scope="row"><a href="@Model.Open(item.Record.Id)">@item.Code · @item.AssetName</a></th><td>@item.Record.Reason</td>
+                    <td>@item.Record.Starts.ToString("dd/MM/yyyy")</td><td>@(item.Record.Expected?.ToString("dd/MM/yyyy") ?? "Sem previsão")</td><td>@item.Status</td></tr> }
+            </tbody></table></div>
+        }
+        <div class="pagination">
+            @if (Model.Entries.Page > 1) { <a href="@Model.List(Model.Entries.Page - 1)">Página anterior</a> }
+            @if (Model.Entries.More) { <a href="@Model.List(Model.Entries.Page + 1)">Próxima página</a> }
+        </div>
+    </section>
+}
+</div>

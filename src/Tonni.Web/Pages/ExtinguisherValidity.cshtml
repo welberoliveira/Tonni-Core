@@ -1,0 +1,111 @@
+@page "/validade"
+@model ExtinguisherValidityModel
+@{
+    ViewData["Title"] = "Painel de validades";
+    var report = Model.Report;
+    var reference = ExtinguisherValidityModel.IsoDate(report.Reference);
+    string FilterPage(int page, string? status = null, Guid? alert = null, string? format = null) => Url.Page("/ExtinguisherValidity", new {
+        filial = report.Branch, q = report.Search, data = reference, dias = report.Days, situacao = status ?? report.Status,
+        inicio = WorkshopReceivablePage.Iso(report.From), fim = WorkshopReceivablePage.Iso(report.To), p = page, alerta = alert, formato = format })!;
+    var summary = FilterPage(1, format: "resumo");
+}
+<div class="page-heading">
+    <div><h1>Painel de validades</h1><p>Acompanhe a revisão indicada na ficha ou na inspeção mais recente do extintor.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@FilterPage(1, format: "csv")">Exportar CSV</a>
+        <a class="button secondary" href="@FilterPage(1, format: "pdf")">Baixar PDF detalhado</a>
+        <a class="button secondary" href="@summary" data-validity-summary>Baixar resumo (PDF)</a>
+        <button type="button" class="button primary" hidden data-validity-prepare aria-expanded="false" aria-controls="validity-share">Compartilhar resumo</button>
+    </div>
+</div>
+<section class="panel stack" id="validity-share" aria-labelledby="validity-share-title" hidden>
+    <h2 id="validity-share-title">Compartilhar resumo de validades</h2>
+    <p data-validity-share-status role="status"></p>
+    <div class="row-actions">
+        <button type="button" class="button primary" data-validity-open-share hidden>Escolher aplicativo</button>
+        <a class="button secondary" data-validity-download download="@ExtinguisherValidity.SummaryFileName" hidden>Salvar PDF para anexar</a>
+    </div>
+</section>
+<script src="~/js/extinguisher-validity-share.js" asp-append-version="true" defer></script>
+<section class="panel">
+    <form method="get" class="filters" aria-label="Filtrar extintores" data-validity-filters>
+        <label>Filial<select name="filial">
+            @foreach (var branch in Model.Branches)
+            { <option value="@branch.BranchId" selected="@(branch.BranchId == report.Branch)">@branch.Branch</option> }
+        </select></label>
+        <label>Equipamento ou cliente<input type="search" name="q" maxlength="150" value="@report.Search"></label>
+        <label>Data de referência<input type="date" name="data" value="@reference" required></label>
+        <label>Intervalo em dias<input type="number" name="dias" min="0" value="@report.Days" required></label>
+        <label>Próxima revisão a partir de<input type="date" name="inicio" value="@WorkshopReceivablePage.Iso(report.From)"></label>
+        <label>Próxima revisão até<input type="date" name="fim" value="@WorkshopReceivablePage.Iso(report.To)"></label>
+        <label>Situação<select name="situacao">
+            @foreach (var option in ExtinguisherValidity.Statuses)
+            { <option value="@option.Key" selected="@(option.Key == report.Status)">@option.Label</option> }
+        </select></label>
+        <button class="button primary">Consultar</button>
+    </form>
+</section>
+<section class="panel stack" aria-labelledby="validity-summary-title">
+    <div class="section-title"><h2 id="validity-summary-title">Resumo do recorte</h2>
+        <small>@report.Total @(report.Total == 1 ? "extintor" : "extintores") · vencimentos até @ExtinguisherValidityModel.Day(report.Reference.AddDays(report.Days))</small>
+    </div>
+    <div class="metrics">
+        <article><span>Vencidos</span><strong data-validity-total="overdue">@report.Totals.Overdue</strong></article>
+        <article><span>A vencer no intervalo</span><strong data-validity-total="expiring">@report.Totals.Expiring</strong></article>
+        <article><span>Em dia após o intervalo</span><strong data-validity-total="current">@report.Totals.Current</strong></article>
+        <article><span>Sem prazo informado</span><strong data-validity-total="without-date">@report.Totals.WithoutDate</strong></article>
+    </div>
+    <nav class="row-actions" aria-label="Atalhos por prazo">
+        <a href="@FilterPage(1, "vencidos")">Ver vencidos (@report.Metrics.Overdue)</a>
+        <a href="@FilterPage(1, "sete")">Ver próximos 7 dias (@report.Metrics.WithinSeven)</a>
+        <a href="@FilterPage(1, "trinta")">Ver próximos 30 dias (@report.Metrics.WithinThirty)</a>
+        <a href="@FilterPage(1, "sem-prazo")">Ver sem prazo (@report.Metrics.WithoutDate)</a>
+    </nav>
+</section>
+@if (report.Alert is { } alert)
+{
+    <section class="panel" id="previa-aviso" aria-labelledby="titulo-aviso">
+        <div class="section-title"><h2 id="titulo-aviso">Prévia do aviso de revisão</h2><a href="@FilterPage(Model.PageNumber)">Fechar prévia</a></div>
+        <p>@alert.Client · @alert.Site</p>
+        @if (alert.NextReview is DateOnly deadline)
+        { <p>O extintor @alert.Serial (@alert.Equipment) tem revisão registrada para @ExtinguisherValidityModel.Day(deadline).</p> }
+        else { <p>O extintor @alert.Serial (@alert.Equipment) está sem prazo de revisão informado.</p> }
+        <p>@alert.StateOn(report.Reference) · Consulta em @ExtinguisherValidityModel.Day(report.Reference)
+            @if (alert.OrderId.HasValue) { <text> · Ordem @alert.OrderNumber</text> }
+        </p>
+    </section>
+}
+<section class="panel">
+    <div class="section-title"><h2>Extintores no recorte</h2><a class="button secondary" href="@FilterPage(1, "recargas")">Ver indicações de recarga</a></div>
+    @if (Model.NeedsContextChange)
+    { <p><a asp-page="/Context">Selecione @report.BranchName</a> para abrir as ordens desta filial.</p> }
+    <div class="table-scroll"><table>
+        <caption>@report.Total @(report.Total == 1 ? "extintor" : "extintores")</caption>
+        <thead><tr><th>Extintor</th><th>Cliente e local</th><th>Próxima revisão</th><th>Responsável</th><th>Situação</th><th>Ações</th></tr></thead>
+        <tbody>
+        @foreach (var row in report.Rows)
+        {
+            <tr><th scope="row">@row.Serial<br><small>@row.Equipment</small></th><td>@row.Client<br><small>@row.Site</small></td>
+                <td>@ExtinguisherValidityModel.Day(row.NextReview)</td><td>@row.Technician</td>
+                <td><span class="pill">@row.StateOn(report.Reference)</span><br><small>@row.Result</small></td>
+                <td><div class="row-actions"><a href="@(FilterPage(Model.PageNumber, alert: row.AssetId) + "#previa-aviso")" aria-label="Prévia do aviso para @row.Serial">Prévia do aviso</a>
+                    @if (Model.CanOpenOrders) { <a asp-page="/Catalog" asp-route-id="@row.AssetId">Abrir ficha do extintor</a> }
+                    @if (Model.CanOpenOrders && row.OrderId is Guid workId)
+                    {
+                        <a asp-page="/OperationStage" asp-route-etapa="@(row.PendingRecharge ? "recargas" : "inspecoes")" asp-route-id="@workId">@(row.PendingRecharge ? "Abrir recarga" : "Abrir inspeção")</a>
+                    }
+                    @if (Model.CanSchedule && row.OrderId is Guid source && row.InspectionEventId is Guid inspection)
+                    {
+                        <a href="@($"{Request.PathBase}/agenda/novo?origem={source:D}&equipamento={row.AssetId:D}&inspecao={inspection:D}")">Agendar recarga</a>
+                        <a href="@($"{Request.PathBase}/recargas-programadas/novo?origem={source:D}&equipamento={row.AssetId:D}&inspecao={inspection:D}")">Criar plano de recarga</a>
+                    }
+                </div></td></tr>
+        }
+        </tbody>
+    </table></div>
+    @if (report.Rows.Count == 0) { <p class="empty-state">Nenhum extintor encontrado neste recorte.</p> }
+    <div class="pagination">
+        @if (Model.PageNumber > 1) { <a href="@FilterPage(Model.PageNumber - 1)">Anterior</a> }
+        @if (Model.PageNumber * ExtinguisherValidityModel.PageSize < report.Total) { <a href="@FilterPage(Model.PageNumber + 1)">Próxima</a> }
+    </div>
+</section>

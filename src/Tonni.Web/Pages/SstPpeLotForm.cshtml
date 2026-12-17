@@ -1,0 +1,21 @@
+@page
+@model SstPpeLotFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Cadastrar lote de EPI ou material" : "Editar lote de EPI ou material"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>O saldo é atualizado pelas movimentações do lote.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+        <input asp-for="Input.Version" type="hidden">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Equipamento ou material<input asp-for="Input.Name" required maxlength="120" readonly="@(Model.SourceItem is not null)"></label>
+        <label>Certificado de Aprovação (CA)<input asp-for="Input.Approval" maxlength="20" readonly="@(Model.SourceItem is not null)"></label>
+        <label>Classificação na ficha<select asp-for="Input.IsPpe">
+            @if (Model.Detail is null) { <option value="">Pelo CA informado</option> }
+            <option value="true">Considerar como EPI</option>
+            <option value="false">Outro material</option>
+        </select></label>
+        <p class="wide">Um item com CA entra em EPI. Sem CA, use a classificação para definir em qual recorte da ficha o lote aparece.</p>
+        <label>Identificação do lote<input asp-for="Input.Batch" required maxlength="60"></label>
+        <label>Validade do lote<input asp-for="Input.Expiry" type="date"></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

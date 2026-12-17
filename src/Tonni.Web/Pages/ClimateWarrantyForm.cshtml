@@ -1,0 +1,20 @@
+@page
+@model ClimateWarrantyFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar garantia" : "Nova garantia"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel">
+    <dl class="info">
+        <dt>Visita realizada</dt><dd>@Model.Origin.Number · @Model.Origin.Title</dd>
+        <dt>Cliente</dt><dd>@Model.Origin.Client</dd>
+        <dt>Equipamento</dt><dd>@(Model.Origin.Equipment ?? "—")</dd>
+    </dl>
+    <form method="post" asp-antiforgery="true" action="@($"{Request.PathBase}{Request.Path}{Request.QueryString}")" class="form-grid">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+        <label class="wide">Tipo de serviço<input asp-for="Input.Service" maxlength="150" required></label>
+        <label>Data de início<input asp-for="Input.StartsOn" asp-format="{0:yyyy-MM-dd}" type="date" required></label>
+        <label>Prazo de garantia (dias)<input asp-for="Input.Days" type="number" min="1" max="3650" required></label>
+        <label class="wide">Condições da garantia<textarea asp-for="Input.Conditions" rows="5" maxlength="2000" required></textarea></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

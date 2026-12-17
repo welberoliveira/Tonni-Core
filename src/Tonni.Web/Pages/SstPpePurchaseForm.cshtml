@@ -1,0 +1,45 @@
+@page
+@model SstPpePurchaseFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar compra de EPIs" : "Cadastrar compra de EPIs"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Registre o fornecedor, os itens e a previsão de recebimento.</p></div></div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <form method="post" action="@Model.FormPath" asp-antiforgery="true" class="form-grid" data-ppe-lines data-max-items="@SstPpe.MaximumPurchaseLines">
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+        <label>Fornecedor<input asp-for="Input.Supplier" maxlength="150" required></label>
+        <label>Referência da compra<input asp-for="Input.Reference" maxlength="100"></label>
+        <label>Data da compra<input asp-for="Input.OrderedOn" type="date" asp-format="{0:yyyy-MM-dd}" max="@SstPpePage.Iso(SstPpe.Today)" required></label>
+        <label>Previsão de recebimento<input asp-for="Input.ExpectedOn" type="date" asp-format="{0:yyyy-MM-dd}"></label>
+        <label class="wide">Observações<textarea asp-for="Input.Notes" maxlength="400" rows="3"></textarea></label>
+        <div class="wide stack" data-ppe-items>
+            @for (var i = 0; i < Model.Input.Items.Count; i++)
+            {
+                <fieldset class="stage-field-group" data-ppe-item>
+                    <legend>Item da compra</legend>
+                    <div class="form-grid">
+                        <label>Equipamento ou material<input asp-for="Input.Items[i].Equipment" data-field="Equipment" maxlength="120" required></label>
+                        <label>CA, se houver<input asp-for="Input.Items[i].Approval" data-field="Approval" maxlength="20"></label>
+                        <label>Quantidade<input asp-for="Input.Items[i].Quantity" data-field="Quantity" type="number" min="1" max="9999" required></label>
+                        <label>Valor unitário (R$)<input asp-for="Input.Items[i].UnitPrice" data-field="UnitPrice" inputmode="decimal" maxlength="15" required></label>
+                        <button type="button" class="button secondary" data-remove-ppe-item>Remover item</button>
+                    </div>
+                </fieldset>
+            }
+        </div>
+        <template data-ppe-item-template>
+            <fieldset class="stage-field-group" data-ppe-item>
+                <legend>Item da compra</legend>
+                <div class="form-grid">
+                    <label>Equipamento ou material<input data-field="Equipment" maxlength="120" required></label>
+                    <label>CA, se houver<input data-field="Approval" maxlength="20"></label>
+                    <label>Quantidade<input data-field="Quantity" type="number" min="1" max="9999" value="1" required></label>
+                    <label>Valor unitário (R$)<input data-field="UnitPrice" inputmode="decimal" maxlength="15" required></label>
+                    <button type="button" class="button secondary" data-remove-ppe-item>Remover item</button>
+                </div>
+            </fieldset>
+        </template>
+        <div class="row-actions wide"><button type="button" class="button secondary" data-add-ppe-item>Adicionar item</button></div>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@section Scripts { <script src="~/js/sst-ppe-lines.js" asp-append-version="true" defer></script> }

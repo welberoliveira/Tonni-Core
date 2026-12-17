@@ -1,0 +1,119 @@
+@page
+@model ClimateTodayPageModel
+@{
+    ViewData["Title"] = ClimateToday.Title;
+    var snapshot = Model.Result;
+}
+<div class="page-heading">
+    <div><h1>Hoje</h1><p><time datetime="@snapshot.Day.ToString("yyyy-MM-dd")">@ClimateTodayPageModel.DateLabel(snapshot.Day)</time></p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Model.Link("/equipamentos/etiquetas#etiqueta-leitura")">Escanear etiqueta QR</a>
+        @if (Model.MayCreate) { <a class="button primary" href="@Model.Link("/ordens/novo")">Nova ordem de serviço</a> }
+    </div>
+</div>
+@if (snapshot.ShowFirstSteps)
+{
+    <section class="panel">
+        <div class="section-title">
+            <h2>Cadastre seu primeiro cliente</h2>
+            <div class="row-actions">
+                <a class="button secondary" href="@Model.Link("/clientes/novo")">Novo cliente</a>
+                <a class="button secondary" href="@Model.Link(ClimateAssetImports.Path)">Importar cadastros</a>
+            </div>
+        </div>
+    </section>
+}
+<section class="panel" aria-labelledby="atencao-agora">
+    <h2 id="atencao-agora">Atenção agora</h2>
+    @if (snapshot.AlarmCount + snapshot.RoutineCount == 0)
+    { <p class="empty-state">Nenhum alarme aberto ou rotina vencida na sua área de atendimento.</p> }
+    else
+    {
+        <div class="form-grid">
+            @if (snapshot.AlarmCount > 0)
+            {
+                <div>
+                    <h3>Alarmes abertos (@snapshot.AlarmCount)</h3>
+                    <ul class="climate-today-alerts">
+                        @foreach (var alarm in snapshot.Alarms)
+                        {
+                            <li><a href="@Model.Link($"/alarmes/{alarm.Id:D}")">@alarm.Name</a>
+                                <span>@alarm.Sensor · @alarm.Room
+                                    @if (alarm.Temperature is decimal temperature) { <span>· @temperature.ToString("0.##") @alarm.Unit</span> }
+                                </span>
+                                <span>@ClimateTodayPageModel.Stamp(alarm.Triggered)</span></li>
+                        }
+                    </ul>
+                    <a class="button secondary" href="@Model.Link("/alarmes?situacao=aberto")">Ver histórico de alarmes</a>
+                </div>
+            }
+            @if (snapshot.RoutineCount > 0)
+            {
+                <div>
+                    <h3>Rotinas pendentes (@snapshot.RoutineCount)</h3>
+                    <ul class="climate-today-alerts">
+                        @foreach (var routine in snapshot.Routines)
+                        {
+                            <li><a href="@Model.Link($"/rotinas/{routine.Id:D}")">@routine.Name</a>
+                                <span>@routine.Equipment · Vencimento em @routine.Day.ToString("dd/MM/yyyy")</span></li>
+                        }
+                    </ul>
+                    <a class="button secondary" href="@Model.Link("/rotinas")">Ver rotinas de manutenção</a>
+                </div>
+            }
+        </div>
+    }
+</section>
+<div class="form-grid">
+    @foreach (var pending in new[] { false, true })
+    {
+        var orders = pending ? snapshot.Pending : snapshot.Today;
+        var id = pending ? "ordens-pendentes" : "ordens-hoje";
+        <section class="panel" aria-labelledby="@id">
+            <div class="section-title"><h2 id="@id">@(pending ? "Ordens pendentes" : "Ordens de hoje") (@orders.Total)</h2></div>
+            @if (!pending)
+            {
+                <div class="row-actions">
+                    <a class="button secondary" href="@Model.Link("/agenda")">Ver agenda completa</a>
+                    <a class="button secondary" href="@Model.Link(ClimateServiceVisits.Path)">Ver visitas conjuntas</a>
+                </div>
+            }
+            @if (orders.Total == 0)
+            {
+                <p class="empty-state">@(pending ? "Nenhuma ordem vencida aguardando execução." : "Nenhuma ordem prevista para hoje.")</p>
+            }
+            else
+            {
+                <div class="table-scroll">
+                    <table>
+                        <thead><tr><th scope="col">Ordem e cliente</th><th scope="col">@(pending ? "Data prevista" : "Horário")</th><th scope="col">Situação</th></tr></thead>
+                        <tbody>
+                            @foreach (var order in orders.Rows)
+                            {
+                                var hour = order.Starts is DateTimeOffset starts ? ClimateAgenda.LocalTime(starts).ToString("HH:mm") : "A combinar";
+                                <tr>
+                                    <td><a href="@Model.Link($"/ordens/{order.Id:D}")">@order.Code · @order.Title</a><br>@order.Client</td>
+                                    <td>
+                                        @if (pending) { <span>@order.Day.ToString("dd/MM/yyyy")</span><br> }
+                                        @if (Model.MayViewAgenda && order.AppointmentPath is { } path)
+                                        { <a href="@Model.Link(path)" aria-label="Consultar @(order.SharedAppointment ? "visita conjunta" : "agendamento") de @order.Code">@hour</a> }
+                                        else { <span>@hour</span> }
+                                    </td>
+                                    <td><span class="pill">@order.Status</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            @if (orders.Pages > 1)
+            {
+                <nav class="row-actions" aria-label="@(pending ? "Paginação das ordens pendentes" : "Paginação das ordens de hoje")">
+                    @if (orders.Page > 1) { <a class="button secondary" href="@Model.PageLink(pending, orders.Page - 1)">Anterior</a> }
+                    <span>Página @orders.Page de @orders.Pages</span>
+                    @if (orders.Page < orders.Pages) { <a class="button secondary" href="@Model.PageLink(pending, orders.Page + 1)">Próxima</a> }
+                </nav>
+            }
+        </section>
+    }
+</div>

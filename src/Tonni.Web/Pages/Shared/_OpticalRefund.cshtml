@@ -1,0 +1,43 @@
+@model ExpansionModel
+@using System.Globalization
+@{
+    var sheet=Model.OpticalSale!;
+    var original=Model.Detail!.Fields;
+    var credit=decimal.TryParse(original.GetValueOrDefault("credito"),NumberStyles.Number,CultureInfo.InvariantCulture,out var amount) && amount>0;
+    var financed=original.GetValueOrDefault("meio")=="Crediário";
+    var br=CultureInfo.GetCultureInfo("pt-BR");
+}
+<div class="or-return" data-refund>
+    <p>Marque as linhas e informe as quantidades. O valor considera os preços e os ajustes da venda original.</p>
+    @foreach(var item in sheet.Items.Where(i=>i.Remaining>0))
+    {
+        var prefix="g.devolucoes."+(item.Line-1)+".";
+        <div class="or-choice" data-return-line="@item.Line" data-cents="@((long)(item.Net*100))" data-returned="@((long)item.Returned)" data-units="@((long)item.Quantity)">
+            <input type="hidden" name="@(prefix+"linha")" value="@item.Line">
+            <input type="hidden" name="@(prefix+"produto")" value="@item.Product">
+            <label class="or-check">
+                <input type="checkbox" name="@(prefix+"selecionado")" value="true">
+                <span>@item.Line · @item.Name<small>Saldo de @item.Remaining · @(item.Tracked?"Retorna ao estoque":"Sem estoque físico")</small></span>
+            </label>
+            <label>Quantidade<input type="number" name="@(prefix+"quantidade")" min="1" max="@((long)item.Remaining)" step="1" value="1" aria-label="Quantidade da linha @item.Line"></label>
+            <strong data-return-amount>@item.Portion(1).ToString("C2",br)</strong>
+        </div>
+    }
+    <div class="or-top or-estimate"><span>Restituição prevista</span><output aria-live="polite" data-refund-total>Selecione os itens</output></div>
+    <div class="expansion-grid">
+        <label class="expansion-control">Forma de restituição
+            <select name="f.destino" required>
+                @if(!credit && !financed){<option value="Estorno">Estornar no meio da venda</option>}
+                <option value="Crédito de troca">Gerar crédito de troca</option>
+            </select>
+        </label>
+        <label class="expansion-control" data-validity>Validade do crédito de troca
+            <input name="f.prazo" type="date" min="@DateTime.Today.ToString("yyyy-MM-dd")"><small>Sem data, vale por 90 dias.</small>
+        </label>
+    </div>
+    @if(credit || financed)
+    { <p>Vendas com crédito ou crediário permitem troca após a quitação. Para desfazer a venda e restituir o crédito original, use o cancelamento integral antes de receber parcelas.</p> }
+    else
+    { <p data-refund-help>O estorno registra a saída no caixa. A restituição ao cliente deve ser concluída no meio de pagamento original.</p> }
+    <label class="expansion-control">Motivo da devolução ou troca *<textarea name="f.motivo" rows="2" maxlength="1000" required></textarea></label>
+</div>

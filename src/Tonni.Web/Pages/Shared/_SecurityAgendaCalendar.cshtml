@@ -1,0 +1,38 @@
+@model SecurityAgendaModel
+@{
+    var first = SecurityAgendaModel.Monday(Model.Start);
+    var last = SecurityAgendaModel.Monday(Model.End).AddDays(6);
+    var weeks = Enumerable.Range(0, last.DayNumber - first.DayNumber + 1).Chunk(7);
+    var visits = Model.CalendarDays();
+    var weekdays = new[] { "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom" };
+}
+<div class="table-scroll"><table class="climate-calendar security-calendar" aria-label="Calendário de visitas">
+    <thead><tr>@foreach (var weekday in weekdays) { <th scope="col">@weekday</th> }</tr></thead>
+    <tbody>@foreach (var week in weeks)
+    {
+        <tr>@foreach (var offset in week)
+        {
+            var day = first.AddDays(offset);
+            var outside = day < Model.Start || day > Model.End;
+            <td class="@(outside ? "agenda-outside" : null)">
+                @if (!outside)
+                {
+                    <a class="agenda-date" href="@Model.Link(mode: "dia", day: day)"
+                        aria-label="@day.ToString("dddd, d 'de' MMMM 'de' yyyy", SecurityAgendaModel.Portuguese)"
+                        aria-current="@(day == Model.Today ? "date" : null)"><time datetime="@SecurityAgendaModel.Iso(day)">@day.Day</time></a>
+                    @if (visits.Contains(day))
+                    {
+                        <ul>@foreach (var item in visits[day])
+                        {
+                            <li>
+                                <small>@SecurityAgendaModel.VisitHours(item, day)</small>
+                                <a href="@Model.Link(id: item.Visit.Id)">@item.Visit.Kind · @item.Site</a>
+                                <small>@(item.Technician ?? "Sem técnico") · @item.Status</small>
+                            </li>
+                        }</ul>
+                    }
+                }
+            </td>
+        }</tr>
+    }</tbody>
+</table></div>

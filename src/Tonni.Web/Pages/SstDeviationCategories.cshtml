@@ -1,0 +1,64 @@
+@page
+@model SstDeviationCategoriesModel
+@{
+    var item = Model.Item;
+    var title = !Model.IsForm ? "Categorias de desvios" : item is null ? "Cadastrar categoria de desvio" : "Editar categoria de desvio";
+    ViewData["Title"] = title;
+}
+<div class="page-heading"><div><h1>@title</h1></div><div class="row-actions">
+    @if (Model.IsForm) { <a class="button secondary" href="@Model.Address()">Voltar às categorias</a> }
+    else if (!Model.Archived) { <a class="button primary" href="@Model.Address("/novo")">Cadastrar categoria</a> }
+    @if (item?.Record is { Active: true, ParentId: null }) { <a class="button secondary" href="@Model.ChildPath(item.Record.Id)">Cadastrar subcategoria</a> }
+    <a class="button secondary" asp-page="/SstDeviationDashboard">Controle de desvios</a>
+</div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.IsForm)
+{
+    <section class="panel">
+        @if (item is not null) { <p>@item.Code · @(item.Record.Active ? "Ativa" : "Arquivada")</p> }
+        <form method="post" action="@Model.FormPath" asp-antiforgery="true" class="form-grid">
+            <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+            <label>Nome<input asp-for="Input.Name" maxlength="100" required readonly="@(item?.Record.Active == false)"></label>
+            <label>Categoria principal<select asp-for="Input.Parent" disabled="@(item is not null)"><option value="">Categoria de primeiro nível</option>
+                @foreach (var parent in Model.Parents) { <option value="@parent.Record.Id">@parent.Code · @parent.Record.Name</option> }
+            </select></label>
+            @if (item is not null) { <input name="Input.Parent" type="hidden" value="@item.Record.ParentId"> }
+            @if (item?.Record.Active != false) { <partial name="_FormActions" model="Model.Address()" /> }
+        </form>
+        @if (item is not null)
+        {
+            <form class="row-actions" method="post" action="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.FormPath, "handler", "Situacao")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@item.Record.Version">
+                <input type="hidden" name="active" value="@(!item.Record.Active ? "true" : "false")">
+                <button class="button secondary">@(item.Record.Active ? "Arquivar categoria" : "Restaurar categoria")</button>
+            </form>
+        }
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form class="filters" method="get" action="@Model.BasePath">
+            <label>Busca<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Nome ou código"></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativas</option><option value="true" selected="@Model.Archived">Arquivadas</option></select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        @if (Model.Rows.Length == 0) { <p class="empty-state">Nenhuma categoria neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Código</th><th scope="col">Nome</th><th scope="col">Categoria principal</th><th scope="col">Ação</th></tr></thead>
+                <tbody>@foreach (var row in Model.Rows.Take(SstDeviationConfiguration.PageSize))
+                {
+                    <tr><th scope="row">@row.Code</th><td>@row.Record.Name</td><td>@(row.ParentName ?? "—")</td>
+                        <td><a href="@Model.Address($"/{row.Record.Id:D}/editar")" aria-label="@($"Editar {row.Record.Name}")">Editar</a></td></tr>
+                }</tbody>
+            </table></div>
+        }
+        <nav class="pagination" aria-label="Páginas de categorias">
+            @if (Model.Index > 1) { <a href="@Model.Address(page: Model.Index - 1)">Anterior</a> }
+            @if (Model.Rows.Length > SstDeviationConfiguration.PageSize) { <a href="@Model.Address(page: Model.Index + 1)">Próxima</a> }
+        </nav>
+    </section>
+}

@@ -1,0 +1,40 @@
+@page
+@model SstQuestionnairePublicModel
+@{ Layout = "_IdentityLayout"; ViewData["Title"] = "Questionário psicossocial"; }
+<h1>Questionário psicossocial</h1>
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Recorded)
+{
+    <p role="status"><strong>Participação registrada.</strong> Você pode fechar esta página.</p>
+}
+else if (Model.Form is { } form)
+{
+    <h2>@form.Title</h2>
+    <p>As respostas são apuradas em conjunto. Nas perguntas abertas, descreva as condições de trabalho sem incluir nomes ou dados que identifiquem alguém.</p>
+    <form method="post" action="@(Model.FormAddress + "?handler=Responder")" class="stack" asp-antiforgery="true" autocomplete="off">
+        <input type="hidden" name="ticket" value="@form.Ticket">
+        @for (var question = 0; question < form.Questions.Length; question++)
+        {
+            <fieldset class="stack"><legend>@form.Questions[question]</legend>
+                @if (form.Options[question].Length == 0)
+                {
+                    <input type="hidden" name="respostas[@question]" value="-1">
+                    <label>Resposta descritiva opcional<textarea name="textos[@question]" maxlength="@SstQuestionnaires.MaxDescriptiveLength" rows="4"></textarea></label>
+                }
+                @for (var option = 0; option < form.Options[question].Length; option++)
+                {
+                    <label class="check"><input type="radio" name="respostas[@question]" value="@option" required> @form.Options[question][option]</label>
+                }
+            </fieldset>
+        }
+        <button class="button primary">Enviar respostas</button>
+    </form>
+}
+else
+{
+    <p>Use o código recebido para participar.</p>
+    <form method="post" action="@(Model.FormAddress + "?handler=Abrir")" class="stack" asp-antiforgery="true" autocomplete="off">
+        <label>Código de participação<input type="password" name="codigo" minlength="32" maxlength="32" autocomplete="off" required></label>
+        <button class="button primary">Abrir questionário</button>
+    </form>
+}

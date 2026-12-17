@@ -1,0 +1,95 @@
+@model ClientsModel
+<section class="panel">
+    @if (Model.ClimateDirectory is { } directory)
+    {
+        <nav class="row-actions" aria-label="Acesso ao Espaço do Cliente">
+            <a class="button @(!directory.Filter.OwnAccess ? "primary" : "secondary")" href="@Model.ClimatePortalAddress(false)"
+               aria-current="@(!directory.Filter.OwnAccess ? "page" : null)">Clientes (@directory.AllClients)</a>
+            <a class="button @(directory.Filter.OwnAccess ? "primary" : "secondary")" href="@Model.ClimatePortalAddress(true)"
+               aria-current="@(directory.Filter.OwnAccess ? "page" : null)">Com acesso próprio (@directory.WithPortalAccess)</a>
+        </nav>
+        <nav aria-label="Situação dos clientes" class="row-actions">
+            @foreach (var (status, label, count) in new[] { ("todos", "Todos", directory.Total), ("ativos", "Ativos", directory.Active), ("inativos", "Inativos", directory.Inactive) })
+            {
+                <a class="button @(directory.Filter.Status == status ? "primary" : "secondary")" href="@Model.ClimateStatusAddress(status)"
+                   aria-current="@(directory.Filter.Status == status ? "page" : null)">@label (@count)</a>
+            }
+        </nav>
+    }
+    <form method="get" action="@($"{Context.Request.PathBase}/clientes")" class="filters">
+        <input type="hidden" name="situacao" value="@(Model.ClimateFilter.Status ?? "ativos")">
+        @if (Model.ClimateFilter.OwnAccess) { <input type="hidden" name="portal" value="true"> }
+        <label>Buscar por nome ou documento<input type="search" name="q" maxlength="150" value="@Model.ClimateFilter.Search"></label>
+        <label>Itens por página<select name="tamanho">
+            @foreach (var size in CompanyService.ClimateClientPageSizes)
+            { <option value="@size" selected="@((Model.ClimateFilter.Size ?? 25) == size)">@size</option> }
+        </select></label>
+        <button class="button secondary" type="submit">Filtrar</button>
+    </form>
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    @if (Model.ClimateDirectory is { } result)
+    {
+        @if (result.Rows.Count == 0) { <p class="empty-state">Nenhum cliente neste recorte.</p> }
+        else
+        {
+            @if (Model.MayManageClients)
+            {
+                <form id="climate-client-selection" method="post" action="@Model.ClimateBatchAction()" asp-antiforgery="true" class="row-actions" data-climate-selection="cliente(s)">
+                    <button class="button secondary" type="submit" name="active" value="false">Arquivar selecionados</button>
+                    <button class="button secondary" type="submit" name="active" value="true">Restaurar selecionados</button>
+                    <span role="status" data-selection-count></span>
+                </form>
+            }
+            <div class="table-scroll">
+                <table>
+                    <thead><tr>
+                        @if (Model.MayManageClients)
+                        { <th scope="col"><input type="checkbox" form="climate-client-selection" aria-label="Selecionar todos da página" data-climate-select-all></th> }
+                        <th scope="col">Nome</th><th scope="col">Tipo</th><th scope="col">Documento</th><th scope="col">Cidade/UF</th>
+                        <th scope="col">Telefone</th><th scope="col">Situação</th>
+                        @if (Model.MayManageClients) { <th scope="col">Ações</th> }
+                    </tr></thead>
+                    <tbody>
+                    @foreach (var row in result.Rows)
+                    {
+                        var item = row.Client;
+                        <tr>
+                            @if (Model.MayManageClients)
+                            {
+                                <td><input type="checkbox" form="climate-client-selection" name="selected" value="@($"{item.LocalId:D}:{item.Version}")"
+                                           aria-label="Selecionar @item.Name" data-selection-active="@(item.Active ? "true" : "false")"></td>
+                            }
+                            <th scope="row">
+                                <a href="@Model.DirectoryAddress(item.LocalId)">@item.Name</a>
+                                @if (item.ClimateCompletion is { } completion)
+                                { <small class="block">Cadastro @completion.Filled de @completion.Total</small> }
+                            </th>
+                            <td>@row.Type</td><td>@(item.Document ?? "—")</td><td>@row.City</td><td>@row.Phone</td>
+                            <td>@(item.Active ? "Ativo" : "Inativo")</td>
+                            @if (Model.MayManageClients)
+                            {
+                                <td><div class="row-actions">
+                                    @if (item.Active) { <a class="button secondary" href="@Model.FormAddress(item.LocalId)">Editar</a> }
+                                    else { <a class="button secondary" href="@Model.DirectoryAddress(item.LocalId)">Consultar</a> }
+                                    <form method="post" action="@Model.StatusAction()" asp-antiforgery="true">
+                                        <input type="hidden" name="id" value="@item.LocalId"><input type="hidden" name="version" value="@item.Version">
+                                        <input type="hidden" name="active" value="@((!item.Active).ToString().ToLowerInvariant())">
+                                        <button class="button secondary" type="submit">@(item.Active ? "Arquivar" : "Restaurar")</button>
+                                    </form>
+                                </div></td>
+                            }
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <nav class="pagination" aria-label="Páginas de clientes">
+            @if (result.Filter.Page > 1)
+            { <a class="button secondary" href="@Model.DirectoryAddress(page: result.Filter.Page - 1)">Anterior</a> }
+            <span>Página @result.Filter.Page de @result.Pages</span>
+            @if (result.Filter.Page < result.Pages)
+            { <a class="button secondary" href="@Model.DirectoryAddress(page: result.Filter.Page + 1)">Próxima</a> }
+        </nav>
+    }
+</section>

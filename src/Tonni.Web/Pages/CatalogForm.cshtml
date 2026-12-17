@@ -1,0 +1,89 @@
+@page "/cadastros/{id:guid}/editar"
+@model CatalogFormModel
+@{
+    var heading = Model.IsExtinguisher ? Model.Item is null ? "Novo extintor" : "Editar extintor"
+        : Model.IsRental ? Model.Item is null ? "Novo equipamento" : "Editar equipamento"
+        : Model.IsWaterProduct ? Model.Item is null ? "Novo produto" : "Editar produto"
+        : Model.Item is null ? "Novo cadastro" : "Editar cadastro";
+    ViewData["Title"] = heading;
+    var back = Url.Page("/Catalog", new { q = Model.Search, p = Model.PageNumber, arquivados = Model.Archived });
+    var codeLabel = Model.IsRental ? "Código patrimonial" : Model.IsExtinguisher ? "Número de série ou chassi" : Model.Definition.CodeLabel;
+}
+<div class="page-heading"><div><h1>@heading</h1><p>@Model.Definition.Title · Filial em uso</p></div></div>
+<section class="panel">
+    <form method="post" enctype="@(Model.IsRental ? "multipart/form-data" : null)" asp-antiforgery="true" class="form-grid">
+        <partial name="_RecordFormContext" />
+        <input type="hidden" name="version" value="@Model.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>@codeLabel<input name="code" maxlength="150" required readonly="@(Model.Item is not null)" value="@Model.Code"></label>
+        @if (!Model.IsExtinguisher) { <label>@Model.Definition.NameLabel<input name="name" maxlength="150" required value="@Model.Name"></label> }
+        @if (Model.IsExtinguisher)
+        {
+            <label>Cliente<select name="AssetClient" required>
+                <option value="">Selecione o cliente</option>
+                @if (Model.Extinguisher is { ClientUnitId: Guid id, Client: not null } asset && Model.AssetClients.All(client => client.LocalId != id))
+                { <option value="@id" selected="@(Model.AssetClient == id)" disabled>@asset.Client (arquivado)</option> }
+                @foreach (var client in Model.AssetClients)
+                { <option value="@client.LocalId" selected="@(Model.AssetClient == client.LocalId)">@client.Name</option> }
+            </select></label>
+            <label class="wide">Local de instalação<input name="detail" maxlength="300" required value="@Model.Detail"></label>
+            <label>Agente<select name="Agent" required><option value="">Selecione o agente</option>
+                @foreach (var agent in ExtinguisherAssets.Agents)
+                { <option value="@agent" selected="@(Model.Agent == agent)">@agent</option> }
+            </select></label>
+            <label>Capacidade<input name="Capacity" maxlength="50" required value="@Model.Capacity" placeholder="6 kg ou 10 L"></label>
+            <label>Classe de fogo<input name="FireClass" maxlength="60" value="@Model.FireClass"></label>
+            <label>Número do lacre<input name="SealNumber" maxlength="60" value="@Model.SealNumber"></label>
+            <label>Fabricante<input name="Manufacturer" maxlength="100" value="@Model.Manufacturer"></label>
+            <label>Próxima revisão inicial<input type="date" name="InitialReview" value="@Model.InitialReview?.ToString("yyyy-MM-dd")"></label>
+            <label>Referência QR<input name="QrReference" maxlength="100" value="@Model.QrReference"></label>
+            <label class="wide">Ficha técnica<textarea name="TechnicalNotes" maxlength="3000" rows="4">@Model.TechnicalNotes</textarea></label>
+        }
+        else if (Model.IsRental)
+        {
+            <label>Categoria<input name="AssetCategory" list="categorias-acervo" maxlength="80" required value="@Model.AssetCategory"></label>
+            <datalist id="categorias-acervo">
+                @foreach (var category in Model.RentalCategories) { <option value="@category"></option> }
+            </datalist>
+            <label>Quantidade<input type="number" name="Quantity" min="1" max="@RentalAssets.MaximumQuantity" step="1" required
+                readonly="@(Model.Item is not null)" value="@Model.Quantity"></label>
+            @if (Model.Item is null)
+            {
+                <label class="wide">Códigos das demais unidades<textarea name="AdditionalCodes" rows="3" maxlength="4000"
+                    aria-describedby="locacao-codigos-ajuda">@Model.AdditionalCodes</textarea></label>
+                <p class="wide" id="locacao-codigos-ajuda">Para cadastrar mais de uma unidade, informe um código adicional por linha.</p>
+            }
+            <label class="wide">Observações e histórico<textarea name="detail" rows="3" maxlength="300">@Model.Detail</textarea></label>
+            @if (Model.MayEditFees)
+            {
+                <label>Indenização por avaria por unidade (R$)<input name="DamageFee" inputmode="decimal" maxlength="16" value="@Model.DamageFee"></label>
+                <label>Indenização por limpeza por unidade (R$)<input name="CleaningFee" inputmode="decimal" maxlength="16" value="@Model.CleaningFee"></label>
+            }
+            <label class="wide">Foto do equipamento<input type="file" name="Photo" accept="image/png,image/jpeg,image/webp" aria-describedby="locacao-foto-ajuda"></label>
+            <p id="locacao-foto-ajuda" class="wide">PNG, JPEG ou WebP de até 3 MB. A foto é visível na ficha interna da filial.</p>
+            @if (Model.HasPhoto)
+            {
+                <a href="@Url.Page("/Catalog", "Foto", new { id = Model.Item!.Id })">Ver foto atual</a>
+                <label class="check"><input type="checkbox" name="RemovePhoto" value="true" checked="@Model.RemovePhoto"> Remover foto atual</label>
+            }
+        }
+        else if (Model.Definition.Stock)
+        {
+            @if (Model.IsWaterProduct)
+            {
+                <label>Categoria<select name="ProductCategory" required><option value="">Selecione a categoria</option>
+                    @foreach (var category in WaterProductProfile.Categories)
+                    { <option value="@category" selected="@(Model.ProductCategory == category)">@category</option> }
+                </select></label>
+                <label>Embalagem<input name="Packaging" maxlength="100" required value="@Model.Packaging" placeholder="Galão, botijão ou caixa"></label>
+                <label>Volume ou capacidade<input name="ProductCapacity" maxlength="50" value="@Model.ProductCapacity" placeholder="20 L ou 13 kg"></label>
+                <label>Estoque mínimo<input asp-for="MinimumStock" type="number" min="0" step="1" aria-describedby="produto-estoque-ajuda"></label>
+                <p class="wide" id="produto-estoque-ajuda">O alerta aparece quando o saldo fica abaixo do mínimo. Use zero para dispensar o alerta.</p>
+            }
+            <label>Saldo disponível<input type="number" name="balance" min="0" step="1" required value="@Model.Balance"></label>
+            <label>@(Model.IsWaterProduct ? "Preço base (R$)" : "Preço unitário")<input type="text" name="price" inputmode="decimal" required value="@Model.Price"></label>
+        }
+        else { <label class="wide">@Model.Definition.DetailLabel<input name="detail" maxlength="300" value="@Model.Detail"></label> }
+        <partial name="_FormActions" model="back" />
+    </form>
+</section>

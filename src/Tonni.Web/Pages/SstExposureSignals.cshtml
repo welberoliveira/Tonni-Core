@@ -1,0 +1,108 @@
+@page
+@model SstExposureSignalsModel
+@{ ViewData["Title"] = SstEsocialEvents.ExposureSignalsTitle; }
+<div class="page-heading">
+    <div><h1>@SstEsocialEvents.ExposureSignalsTitle</h1><p>Confira revisões publicadas do PPP e prepare os rascunhos para análise no eSocial.</p></div>
+    <a class="button secondary" href="@Request.PathBase/eventos-esocial">Carteira de eventos</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel">
+    <form method="get" class="filters" action="@Model.Root">
+        <label>Empregador<select name="empregador"><option value="">Todos</option>
+            @foreach (var site in Model.Sites.DistinctBy(row => row.EmployerId))
+            { <option value="@site.EmployerId" selected="@(Model.Employer == site.EmployerId)">@site.Employer</option> }
+        </select></label>
+        <label>Estabelecimento<select name="estabelecimento"><option value="">Todos</option>
+            @foreach (var site in Model.Sites)
+            { <option value="@site.Id" selected="@(Model.Site == site.Id)">@site.Employer · @site.Establishment</option> }
+        </select></label>
+        <label>Grupo de exposição<select name="ghe"><option value="">Todos</option>
+            @foreach (var group in Model.Groups)
+            { <option value="@group.Id" selected="@(Model.Group == group.Id)">@group.Label</option> }
+        </select></label>
+        <label>Ambiente do eSocial<select name="ambiente">
+            @foreach (var item in SstEsocialProfiles.Environments)
+            { <option selected="@(Model.Environment == item)">@item</option> }
+        </select></label>
+        <label class="field-check"><input type="checkbox" name="confirmados" value="true" checked="@Model.IncludeConfirmed"> Incluir revisões com aceite</label>
+        <button class="button primary">Consultar</button>
+        <a class="button secondary" href="@Model.Root">Limpar filtros</a>
+    </form>
+</section>
+@if (Model.Listing.Rows.Count == 0)
+{
+    <section class="panel"><p class="empty-state">Nenhuma sinalização neste recorte.</p></section>
+}
+else
+{
+    var actionable = Model.Listing.Rows.Any(row => row.Action is SstEsocialEvents.NewExposureDraft or SstEsocialEvents.UpdateExposureDraft);
+    <section class="panel">
+        <form method="post" action="@Model.Link(Model.Index)" asp-antiforgery="true" autocomplete="off" data-signal-batch>
+            <input type="hidden" name="Operation" value="@Model.Operation">
+            @if (actionable)
+            {
+                <div class="section-title">
+                    <p>Selecione os PPPs e informe o CPF para cada evento novo.</p>
+                    <button class="button primary">Preparar rascunhos selecionados</button>
+                </div>
+            }
+            <div class="table-scroll"><table>
+                <thead><tr>
+                    <th scope="col">@if (actionable) { <input type="checkbox" aria-label="Selecionar PPPs desta página" data-signal-all hidden> }</th>
+                    <th scope="col">PPP publicado</th><th scope="col">Trabalhador e local</th><th scope="col">Motivo e situação</th>
+                    <th scope="col">Data da revisão</th><th scope="col">Ações</th>
+                </tr></thead>
+                <tbody>
+                @for (var index = 0; index < Model.Listing.Rows.Count; index++)
+                {
+                    var row = Model.Listing.Rows[index];
+                    var selectable = row.Action is SstEsocialEvents.NewExposureDraft or SstEsocialEvents.UpdateExposureDraft;
+                    <tr>
+                        <td>
+                            <input type="hidden" name="@($"Items[{index}].ReportId")" value="@row.ReportId">
+                            <input type="hidden" name="@($"Items[{index}].Published")" value="@row.Published">
+                            <input type="hidden" name="@($"Items[{index}].EventVersion")" value="@row.EventVersion">
+                            @if (selectable) { <input type="checkbox" name="Selected" value="@index" aria-label="Selecionar @row.Code"> }
+                        </td>
+                        <th scope="row"><a href="@Request.PathBase/laudos/@row.ReportId">@row.Code · @row.Title</a><br><small>Revisão @row.Published</small></th>
+                        <td>@row.Worker<br><small>@string.Join(" · ", new[] { row.Employer, row.Site, row.Group }.Where(value => value.Length > 0))</small></td>
+                        <td>@row.Reason
+                            @if (row.EventStatus is { } status) { <br><small>@row.EventCode · @status</small> }
+                            @if (row.Action == SstEsocialEvents.NewExposurePeriod) { <br><small>Início de condição posterior ao evento aceito</small> }
+                        </td>
+                        <td>@Ui.Date(row.PublishedAt)</td>
+                        <td>
+                            @if (row.Action == SstEsocialEvents.NewExposureDraft)
+                            {
+                                <label>CPF de @row.Code<input type="password" inputmode="numeric" maxlength="14"
+                                    name="@($"Items[{index}].WorkerDocument")" data-signal-cpf autocomplete="off"></label>
+                                <a href="@Model.EventLink(row)">Abrir formulário</a>
+                            }
+                            else if (row.Action == SstEsocialEvents.NewExposurePeriod)
+                            {
+                                <div class="row-actions"><a href="@Model.NewReportLink(row)">Cadastrar PPP do novo período</a>
+                                    <a href="@Model.EventLink(row)">Ver evento aceito</a></div>
+                            }
+                            else if (row.EventId.HasValue)
+                            {
+                                <a href="@Model.EventLink(row)">Abrir evento</a>
+                            }
+                            else { <span>Conferência individual</span> }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        </form>
+        @if (Model.Index > 1 || Model.Listing.HasNext)
+        {
+            <nav class="pagination" aria-label="Páginas de sinalizações">
+                @if (Model.Index > 1) { <a href="@Model.Link(Model.Index - 1)">Anterior</a> }
+                <span>Página @Model.Index</span>
+                @if (Model.Listing.HasNext) { <a href="@Model.Link(Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}
+@section Scripts { <script defer src="@Request.PathBase/js/sst-exposure-signals.js"></script> }

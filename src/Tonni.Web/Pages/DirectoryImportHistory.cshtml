@@ -1,0 +1,54 @@
+@page "/ajustes/importacoes/historico/{id:guid?}"
+@model DirectoryImportHistoryModel
+@{ ViewData["Title"] = "Histórico de importações"; }
+<div class="page-heading"><div><h1>Histórico de importações</h1><p>@Model.Branch</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null)
+        { <a class="button secondary" href="@Model.HistoryLink()">Voltar ao histórico</a> }
+        <a class="button primary" asp-page="/DirectoryImportForm" asp-route-tipo="@(Model.Detail?.Kind ?? Model.Kind)">Nova importação</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } batch)
+{
+    <section class="panel">
+        <h2>@batch.Code · @Model.Label(batch.Kind)</h2>
+        <dl class="info">
+            <dt>Responsável</dt><dd>@batch.Author</dd><dt>Data e hora</dt><dd>@Ui.Date(batch.Created)</dd>
+            <dt>Novos</dt><dd>@batch.CreatedCount</dd><dt>Vinculados</dt><dd>@batch.LinkedCount</dd><dt>Mantidos</dt><dd>@batch.KeptCount</dd>
+        </dl>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Linha do arquivo</th><th scope="col">Resultado</th><th scope="col">Ficha</th></tr></thead><tbody>
+            @foreach (var row in batch.Rows ?? [])
+            { <tr><th scope="row">@row.Line</th><td>@row.Status</td><td><a href="@Model.RecordLink(batch.Kind, row.Record)" aria-label="Abrir ficha da linha @row.Line">Abrir ficha</a></td></tr> }
+        </tbody></table></div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        @if (!Model.AcceptsWorkbook)
+        {
+            <form method="get" class="filters">
+                <label>Tipo de cadastro<select name="tipo"><option value="">Todos</option>
+                    @foreach (var kind in Model.Options) { <option value="@kind.Key" selected="@(Model.Kind == kind.Key)">@kind.Title</option> }
+                </select></label><button class="button primary" type="submit">Consultar</button>
+            </form>
+        }
+        @if (Model.Entries.Items.Count == 0) { <p class="empty-state">Nenhuma importação neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Protocolo</th><th scope="col">Tipo</th><th scope="col">Responsável</th>
+                <th scope="col">Data e hora</th><th scope="col">Novos</th><th scope="col">Vinculados</th><th scope="col">Mantidos</th></tr></thead><tbody>
+                @foreach (var row in Model.Entries.Items)
+                {
+                    <tr><th scope="row"><a href="@Model.HistoryLink(row.Id)">@row.Code</a></th><td>@Model.Label(row.Kind)</td>
+                        <td>@row.Author</td><td>@Ui.Date(row.Created)</td><td>@row.CreatedCount</td><td>@row.LinkedCount</td><td>@row.KeptCount</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="row-actions">
+            @if (Model.PageNumber > 1) { <a class="button secondary" href="@Model.HistoryLink(page: Model.PageNumber - 1)">Anterior</a> }
+            @if (Model.Entries.HasNext) { <a class="button secondary" href="@Model.HistoryLink(page: Model.PageNumber + 1)">Próxima</a> }
+        </div>
+    </section>
+}

@@ -1,0 +1,101 @@
+@page "/consulta/oportunidades"
+@model PublicOpportunitiesModel
+@using Tonni.Application
+@using System.Globalization
+@{
+    ViewData["Title"]="Filtros especiais";
+    var path=Request.PathBase + "/consulta/oportunidades";
+    var pt=CultureInfo.GetCultureInfo("pt-BR");
+    var filters=PublicProcurement.Filters;
+}
+<link rel="stylesheet" href="@Url.Content("~/css/expansion.css")" asp-append-version="true">
+<link rel="stylesheet" href="@Url.Content("~/css/public-procurement.css")" asp-append-version="true">
+<div class="page-heading">
+    <div><h1>Filtros especiais</h1><p>Classificações do Portal de Compras Públicas</p></div>
+    <a class="button secondary" href="@Request.PathBase/login">Entrar para gerenciar alertas</a>
+</div>
+<partial name="_TenderNavigation" model="@("oportunidades")" />
+<form class="panel expansion-panel pcb-form" method="get" action="@path" data-portal-form>
+    <fieldset class="pcb-options">
+        <legend>Mostrar processos</legend>
+        @foreach(var (key,name) in filters)
+        {
+            <label><input type="radio" name="grupo" value="@key" checked="@(Model.Grupo==key)" required><span>@name</span></label>
+        }
+    </fieldset>
+    <div class="pcb-grid">
+        <label>Objeto<input type="search" name="objeto" maxlength="251" value="@Model.Objeto" placeholder="Termo ou palavra-chave"></label>
+        <label>Processo<input type="search" name="processo" maxlength="25" value="@Model.Processo" placeholder="Número do processo"></label>
+        <label>Órgão<input type="search" name="orgao" maxlength="100" value="@Model.Orgao" placeholder="Nome do comprador"></label>
+        <label>UF<select name="uf">
+            <option value="">Todas</option>
+            @foreach(var state in PublicProcurement.States.Keys)
+            { <option value="@state" selected="@(Model.Uf==state)">@state</option> }
+        </select></label>
+        <label>Município<select name="municipio" disabled="@(Model.Cities.Length==0)">
+            <option value="">@(string.IsNullOrEmpty(Model.Uf)?"Escolha a UF":"Todos")</option>
+            @foreach(var city in Model.Cities)
+            { <option value="@city.Value" selected="@(city.Value==Model.Municipio)">@city.Label</option> }
+        </select></label>
+        <label>Ordenar<select name="ordem">
+            <option value="">Ordem do portal</option>
+            <option value="recentes" selected="@(Model.Ordem=="recentes")">Mais recentes</option>
+            <option value="antigos" selected="@(Model.Ordem=="antigos")">Mais antigos</option>
+        </select></label>
+    </div>
+    <noscript><button class="button secondary" type="submit">Carregar municípios da UF</button></noscript>
+    <p data-city-status role="status" aria-live="polite"></p>
+    <div class="expansion-actions">
+        <button type="submit" name="buscar" value="true" class="button primary">Buscar processos</button>
+        <a href="@path" class="button secondary">Limpar</a>
+        <button type="button" class="button secondary" data-reload-cities hidden>Recarregar municípios</button>
+    </div>
+</form>
+@if(Model.Error is not null)
+{
+    <p role="alert" class="record-form-error">@Model.Error</p>
+    <a href="@PublicProcurement.Portal" target="_blank" rel="noopener noreferrer">Consultar no Portal de Compras Públicas</a>
+}
+@if(Model.Result is { } result)
+{
+    <section class="pcb-results" data-portal-result>
+        <div class="pcb-result-head">
+            <div><span class="pcb-label">@filters[Model.Grupo] @Model.Uf @Model.City</span>
+                <h2>@result.Total.ToString("N0",pt) @(result.Total==1?"processo":"processos")</h2>
+                <p>Consulta ao portal em @result.CheckedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</p></div>
+            <div class="expansion-actions">
+                <a class="button secondary" href="@result.Link" rel="noopener noreferrer" target="_blank">Conferir na fonte</a>
+                @if(result.Items.Count>0){<a class="button secondary" href="@Model.Link(Model.P,true)" data-download>Exportar página em CSV</a>}
+            </div>
+        </div>
+        @if(result.Items.Count==0){<p class="panel expansion-panel" role="status">Nenhum processo encontrado. Confira os campos ou amplie a pesquisa.</p>}
+        <div class="pcb-cards">
+            @foreach(var item in result.Items)
+            {
+                <article class="panel pcb-card" data-portal-item>
+                    <div><span class="pcb-label">@item.State · @item.Modality</span>
+                        <h3>Processo @item.Number</h3></div>
+                    <div class="pcb-tags">
+                        <span>@item.Status</span>
+                        @if(Model.Grupo=="baixa"){<span>Baixa concorrência</span>}
+                        @if(item.Exclusive){<span>Exclusivo ME</span>}
+                        @if(item.LocalBenefit){<span>Benefício local</span>}
+                    </div>
+                    <p>@item.Summary</p>
+                    <div class="pcb-meta"><strong>@item.Buyer</strong>
+                        <span>Abertura das propostas · @(item.Opening.Length>0?item.Opening:"Não informada")</span></div>
+                    <a href="@item.Link" rel="noopener noreferrer" target="_blank" aria-label="Acessar processo @item.Number na fonte">Acessar processo ↗</a>
+                </article>
+            }
+        </div>
+        @if(result.Pages>1)
+        {
+            <nav class="pcb-paging" aria-label="Páginas de oportunidades">
+                @if(Model.P>1){<a href="@Model.Link(Model.P-1)" rel="prev" class="button secondary">Anterior</a>}
+                <span>Página @Model.P de @result.Pages</span>
+                @if(Model.P<result.Pages){<a href="@Model.Link(Model.P+1)" rel="next" class="button secondary">Próxima</a>}
+            </nav>
+        }
+    </section>
+}
+<script src="@Url.Content("~/js/public-procurement.js")" asp-append-version="true" defer></script>

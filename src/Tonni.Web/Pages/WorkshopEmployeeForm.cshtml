@@ -1,0 +1,60 @@
+@page
+@model WorkshopEmployeeFormModel
+@{
+    ViewData["Title"] = Model.Id.HasValue ? (Model.HasWorkshopFields ? "Editar ficha" : "Editar funcionário")
+        : Model.Sellers ? "Novo vendedor" : Model.Technicians ? "Novo técnico" : "Novo funcionário";
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Filial @Model.BranchName</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAction" asp-antiforgery="true" class="form-grid">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <input asp-for="Input.Operation" type="hidden">
+        <input asp-for="Input.Version" type="hidden">
+        <label>@(Model.Sellers ? "Nome ou razão social" : "Nome")<input asp-for="Input.Name" required maxlength="150"></label>
+        <label>Função<input asp-for="Input.Job" required maxlength="100" list="@(Model.HasWorkshopFields ? "oficina-funcoes" : null)"></label>
+        @if (Model.HasWorkshopFields)
+        {
+            <datalist id="oficina-funcoes">
+                <option value="Inspeção"></option><option value="Manutenção"></option><option value="Recarga"></option>
+                <option value="Atendimento"></option><option value="Entrega"></option>
+            </datalist>
+            <label class="check"><input asp-for="Input.Technician">Incluir na carteira de técnicos</label>
+            @if (!Model.Sellers)
+            {
+                <label class="check"><input type="checkbox" name="Input.Seller" value="true" checked="@(Model.Input.Seller == true)">Incluir na carteira de vendedores</label>
+                <input type="hidden" name="Input.Seller" value="false">
+            }
+        }
+        <label class="check"><input asp-for="Input.Active">Ficha ativa</label>
+        <label>E-mail<input asp-for="Input.Email" type="email" maxlength="254"></label>
+        <label>Telefone<input asp-for="Input.Phone" type="tel" maxlength="30"></label>
+        @if (Model.HasWorkshopFields)
+        {
+            <label>Outro telefone<input asp-for="Input.AlternatePhone" type="tel" maxlength="30"></label>
+            <label>Cidade<input asp-for="Input.City" maxlength="100"></label>
+            <label class="wide">Endereço<input asp-for="Input.Address" maxlength="250"></label>
+        }
+        <label>CPF<input name="Input.Cpf" maxlength="14" inputmode="numeric" autocomplete="off">
+            @if (Model.CpfEnding is { } ending) { <small>CPF registrado com final @ending. Deixe em branco para preservar.</small> }
+        </label>
+        @if (Model.Id.HasValue) { <label class="check"><input asp-for="Input.RemoveCpf">Remover CPF cadastrado</label> }
+        @if (Model.MayManageCommission)
+        {
+            @if (Model.HasWorkshopFields)
+            {
+                <label>Comissão (%)<input asp-for="Input.Commission" type="number" min="0" max="100" step="0.01"></label>
+                <label class="check"><input asp-for="Input.SetCommission">Salvar comissão informada</label>
+            }
+            else
+            {
+                <label>Comissão (%)<input asp-for="CommissionValue" inputmode="decimal" maxlength="6"><small>De 0 a 100, com até duas casas decimais.</small></label>
+            }
+        }
+        <label class="wide">Usuário da filial<select asp-for="Input.Account">
+            <option value="">Sem usuário vinculado</option>
+            @foreach (var account in Model.Accounts)
+            { <option value="@account.Id">@account.Name · @account.Role · @account.Email</option> }
+        </select><small>Gerencie o acesso e as permissões em Equipe.</small></label>
+        <partial name="_FormActions" model="@Model.Back" />
+    </form>
+</section>

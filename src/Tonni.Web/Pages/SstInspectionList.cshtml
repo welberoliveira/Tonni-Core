@@ -1,0 +1,109 @@
+@page
+@model SstInspectionListModel
+@{ ViewData["Title"] = "Inspeções e desvios"; var root = Request.PathBase.Value ?? ""; }
+<div class="page-heading"><div><h1>Inspeções e desvios</h1><p>Checklist, vistoria visual e registro fotográfico por estabelecimento.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+        else
+        {
+            @if (!Model.Archived) { <a class="button primary" href="@Model.Link("/nova")">Cadastrar inspeção</a> }
+            <a class="button secondary" asp-page="/SstChecklists">Checklists de inspeção</a>
+            @if (Model.MayReport)
+            {
+                <a class="button secondary" asp-page="/SstInspectionDashboard" asp-route-pai="@Model.Parent" asp-route-de="@Model.From?.ToString("yyyy-MM-dd")" asp-route-ate="@Model.To?.ToString("yyyy-MM-dd")">Painel de inspeções</a>
+                <a class="button secondary" asp-page="/SstInspectionReport" asp-route-pai="@Model.Parent" asp-route-de="@Model.From?.ToString("yyyy-MM-dd")" asp-route-ate="@Model.To?.ToString("yyyy-MM-dd")" asp-route-situacao="@Model.State" asp-route-tipo="@Model.Kind">Relatório de inspeções</a>
+            }
+            @if (Model.MayReport) { <a class="button secondary" asp-page="/SstDeviationDashboard">Controle de desvios</a> }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var row = detail.Record;
+    <section class="panel"><div class="section-title"><h2>@detail.Code · @row.Location</h2><span class="pill">@detail.Situation</span></div>
+        <dl class="info">
+            <dt>Empregador</dt><dd>@detail.Employer</dd>
+            <dt>Estabelecimento</dt><dd><a href="@($"{root}/empregadores/{row.EstablishmentId:D}")">@detail.Establishment</a></dd>
+            @if (row.GroupId is Guid group) { <dt>Grupo de exposição</dt><dd><a href="@($"{root}/ghe/{group:D}")">@detail.Group</a></dd> }
+            <dt>Tipo</dt><dd>@row.Kind</dd><dt>Responsável</dt><dd>@row.Responsible</dd>
+            <dt>Data da inspeção</dt><dd>@(row.Day?.ToString("dd/MM/yyyy") ?? "Não informada")</dd>
+            @if (row.Completed is DateTimeOffset completed) { <dt>Conclusão</dt><dd>@Ui.Date(completed)</dd> }
+            <dt>Não conformidade</dt><dd>@(row.Deviation.Length > 0 ? row.Deviation : "Sem desvio registrado")</dd>
+            @if (detail.DeviationCategory is not null)
+            { <dt>Categoria do desvio</dt><dd>@(detail.DeviationParent is null ? detail.DeviationCategory : $"{detail.DeviationParent} · {detail.DeviationCategory}")</dd> }
+            @if (row.ObservedEmployment is not null) { <dt>Vínculo observado</dt><dd>@row.ObservedEmployment</dd> }
+            @if (detail.Contractor is not null) { <dt>Empresa terceirizada</dt><dd>@detail.Contractor</dd> }
+        </dl>
+        <div class="row-actions">
+            @if (Model.MayEdit) { <a class="button primary" href="@Model.Link($"/{row.Id:D}/editar")">Editar inspeção</a> }
+            @if (Model.MayStartAction) { <a class="button primary" href="@($"{root}/acoes/novo?origem={row.Id:D}")">Abrir ação desta inspeção</a> }
+            @if (row.Completed.HasValue && row.Deviation.Length > 0) { <a class="button secondary" href="@($"{root}/acoes?origem={row.Id:D}")">Ver ações da inspeção</a> }
+            @if (Model.MayReport) { <a class="button secondary" href="@Model.Link($"/{row.Id:D}", handler: "Relatorio")">Baixar relatório em PDF</a> }
+            @if (Model.Administrator)
+            {
+                <form method="post" action="@Model.Link($"/{row.Id:D}", handler: "Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="active" value="@(!row.Active ? "true" : "false")">
+                    <button class="button secondary">@(row.Active ? "Arquivar" : "Restaurar")</button>
+                </form>
+            }
+        </div>
+    </section>
+    @if (detail.Checklist is { } pinned)
+    {
+        var answers = detail.Answers;
+        <section class="panel"><h2>Checklist aplicado</h2>
+            <p><a href="@($"{root}/checklists/{pinned.ChecklistId:D}?revisao={pinned.Revision}")">@pinned.Name · revisão @pinned.Revision</a></p>
+            <div class="table-scroll"><table><thead><tr><th scope="col">Pergunta</th><th scope="col">Resposta</th></tr></thead><tbody>
+                @for (var index = 0; index < detail.Questions.Length; index++)
+                { <tr><th scope="row">@detail.Questions[index]</th><td>@(answers.GetValueOrDefault(index + 1) ?? "Pendente")</td></tr> }
+            </tbody></table></div>
+        </section>
+    }
+    <section class="panel"><h2>Evidências</h2>
+        @if (detail.Evidence.Count == 0) { <p>Nenhuma evidência anexada.</p> }
+        <ul>@foreach (var file in detail.Evidence)
+        { <li><a href="@Model.Link($"/{row.Id:D}", handler: "Arquivo", file: file.Id)">@file.Name</a> · @file.Author · @Ui.Date(file.Created)</li> }</ul>
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            <label>Buscar por código, local, responsável ou desvio<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Estabelecimento<select name="pai"><option value="">Todos</option>
+                @foreach (var option in Model.Establishments) { <option value="@option.Id" selected="@(Model.Parent == option.Id)">@option.Label</option> }
+            </select></label>
+            <label>Tipo<select name="tipo"><option value="">Todos</option>
+                @foreach (var type in SstInspections.Kinds) { <option selected="@(Model.Kind == type)">@type</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var state in SstInspections.ReportStates)
+                { <option value="@state.Key" selected="@(Model.State == state.Key)">@state.Value</option> }
+            </select></label>
+            <label>Inspeções de<input type="date" name="de" value="@Model.From?.ToString("yyyy-MM-dd")"></label>
+            <label>Até<input type="date" name="ate" value="@Model.To?.ToString("yyyy-MM-dd")"></label>
+            <label>Arquivo<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativas</option>
+                <option value="true" selected="@Model.Archived">Arquivadas</option></select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma inspeção neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Inspeção e local</th><th scope="col">Estabelecimento</th><th scope="col">Tipo</th>
+                <th scope="col">Responsável</th><th scope="col">Data</th><th scope="col">Situação</th></tr></thead><tbody>
+                @foreach (var item in Model.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Link($"/{item.Record.Id:D}")">@item.Code · @item.Record.Location</a></th>
+                        <td>@item.Establishment</td><td>@item.Record.Kind</td><td>@item.Record.Responsible</td>
+                        <td>@item.Record.Day?.ToString("dd/MM/yyyy")</td><td>@item.Situation</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <nav class="pagination" aria-label="Paginação">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (Model.Rows.Count == SstInspections.PageSize) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </nav>
+    </section>
+}

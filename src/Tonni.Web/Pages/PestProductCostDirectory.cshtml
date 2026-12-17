@@ -1,0 +1,83 @@
+@page
+@model PestProductCostDirectoryModel
+@{
+    ViewData["Title"] = PestReports.ProductCostTitle;
+    var report = Model.Data;
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>@report.Company · @report.Branch</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Model.Root/servicos">Referências por serviço</a>
+        <a class="button secondary" href="@Request.PathBase/produtos">Produtos e lotes</a>
+    </div>
+</div>
+<section class="panel">
+    <form method="get" action="@Model.Root" class="filters">
+        <label>Início<input type="date" name="inicio" value="@PestReportOutput.Iso(report.From)"></label>
+        <label>Fim<input type="date" name="fim" value="@PestReportOutput.Iso(report.To)"></label>
+        <button class="button primary">Consultar</button>
+        <button class="button secondary" name="formato" value="previa">Prévia de exportação</button>
+    </form>
+    <p>Os custos apurados comparam as compras confirmadas e as visitas concluídas na filial durante o período. A área usa as medições registradas nas visitas.</p>
+</section>
+<section class="metrics" aria-label="Indicadores de custo de produtos">
+    <article><span>Compras confirmadas</span><strong>@Ui.Money(report.Purchases)</strong></article>
+    <article><span>Área tratada</span><strong>@PestReportOutput.Quantity(report.Area) m²</strong></article>
+    <article><span>Visitas com área informada</span><strong>@report.Measured de @report.Visits</strong></article>
+    <article><span>Custo apurado por m²</span><strong>@PestProductCostOutput.Rate(report.PerArea)</strong></article>
+    <article><span>Custo apurado por visita</span><strong>@(report.PerVisit.HasValue ? Ui.Money(report.PerVisit) : "—")</strong></article>
+</section>
+<section class="panel">
+    <h2>Referência por serviço</h2>
+    <p>Compare cada referência com o custo médio por m² da filial no período.</p>
+    @if (report.Services.Count == 0) { <p class="empty-state">Nenhuma referência ativa para comparar.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <caption>Referências e custo apurado</caption>
+            <thead><tr><th>Serviço</th><th>Mínimo por visita</th><th>Referência por m²</th><th>Apurado por m²</th><th>Diferença</th></tr></thead>
+            <tbody>
+                @foreach (var service in report.Services)
+                {
+                    <tr><th scope="row">@service.Name</th><td>@Ui.Money(service.Minimum)</td><td>@PestProductCostOutput.Rate(service.PerArea)</td>
+                        <td>@PestProductCostOutput.Rate(service.Actual)</td><td>@PestProductCostOutput.Rate(service.Difference)</td></tr>
+                }
+            </tbody>
+        </table></div>
+    }
+</section>
+<section class="panel">
+    <div class="section-title">
+        <div><h2>@(Model.Preview ? "Prévia de exportação" : "Produtos comprados no período")</h2>
+            <p>@report.Count @(report.Count == 1 ? "recebimento" : "recebimentos"). Estornos ficam no histórico e saem dos totais.</p></div>
+        <div class="row-actions">
+            <a class="button secondary" href="@Model.Link(format: "csv")">Exportar CSV</a>
+            <a class="button secondary" href="@Model.Link(format: "pdf")">Exportar PDF</a>
+        </div>
+    </div>
+    @if (report.Rows.Count == 0) { <p class="empty-state">Nenhuma compra registrada neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <caption>Recebimentos e seus valores</caption>
+            <thead><tr><th>Recebido em</th><th>Produto e lote</th><th>Fornecedor</th><th>Documento</th><th>Quantidade</th><th>Custo unitário</th><th>Valor</th><th>Situação</th></tr></thead>
+            <tbody>
+                @foreach (var row in report.Rows)
+                {
+                    <tr><td>@PestReportOutput.Day(row.Day)</td><th scope="row"><a href="@Request.PathBase/produtos/@row.Lot/compras/@row.Id">@row.Product · @row.Batch</a></th>
+                        <td>@row.Supplier</td><td>@row.Reference</td><td>@PestReportOutput.Quantity(row.Quantity) @row.Unit</td>
+                        <td>@PestProductCostOutput.Rate(row.UnitCost)</td><td>@Ui.Money(row.Amount)</td><td>@PestProductCostOutput.Situation(row)</td></tr>
+                }
+            </tbody>
+        </table></div>
+    }
+    @if (report.Page > 1 || report.HasNext)
+    {
+        var mode = Model.Preview ? "previa" : null;
+        <nav class="pagination" aria-label="Páginas de compras">
+            @if (report.Page > 1) { <a href="@Model.Link(page: report.Page - 1, format: mode)">Anterior</a> }
+            <span>Página @report.Page</span>
+            @if (report.HasNext) { <a href="@Model.Link(page: report.Page + 1, format: mode)">Próxima</a> }
+        </nav>
+    }
+</section>

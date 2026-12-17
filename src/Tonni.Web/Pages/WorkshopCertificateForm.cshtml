@@ -1,0 +1,33 @@
+@page "/certificados-cliente/{id:guid}/editar"
+@model WorkshopCertificateFormModel
+@{ var title = Model.Current is null ? "Novo acesso a documento" : "Editar acesso a documento"; ViewData["Title"] = title; }
+<div class="page-heading"><div><h1>@title</h1><p>Vincule o acesso a uma emissão registrada e defina a validade.</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar</a>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+        <input asp-for="Version" type="hidden">
+        <label>Emissão registrada
+            @if (Model.Current is { } link)
+            {
+                <input readonly value="@link.Source.OrderCode · @link.Source.Label · @link.Source.Client">
+                <input type="hidden" name="documento" value="@link.Source.Id">
+            }
+            else
+            {
+                <select name="documento" required><option value="">Selecione a emissão</option>
+                    @foreach (var row in Model.Choices)
+                    { <option value="@row.Id" selected="@(row.Id == Model.Document)">@row.OrderCode · @row.Label · @row.Client · @Ui.Date(row.Issued)</option> }
+                </select>
+            }
+        </label>
+        <label>Validade do acesso<input asp-for="ExpiresOn" type="date" min="@WorkshopCertificateLinks.Today.ToString("yyyy-MM-dd")" max="2100-12-31" required></label>
+        <label class="wide">Observações internas<textarea asp-for="Observation" maxlength="400" rows="3"></textarea></label>
+        @if (Model.Current?.Status is WorkshopCertificateLinks.Revoked or WorkshopCertificateLinks.Expired)
+        { <p class="wide">Salvar uma nova validade gera outro código de acesso.</p> }
+        <div class="row-actions wide"><button class="button primary" type="submit">Salvar</button><a class="button secondary" href="@Model.Back">Cancelar</a></div>
+    </form>
+    @if (Model.Current is null && Model.Choices.Count == 0)
+    { <p class="empty-state">Registre um certificado ou comprovante na ordem para gerar o acesso.</p> }
+</section>

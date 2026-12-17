@@ -1,0 +1,363 @@
+@page "/{recurso:regex(^(inventario-riscos|acoes|pgr)$)}/{id:guid?}"
+@model SstPreventionDirectoryModel
+@using Tonni.Infrastructure
+@{
+    ViewData["Title"] = Model.Title;
+    var root = Request.PathBase.Value ?? "";
+    string? HeadingStyle(string? style) => ReportColor.Parse(style) is { } color
+        ? $"background-color:#{color.Hex};color:{(color.LightInk ? "#fff" : "#000")}" : null;
+}
+<div class="page-heading"><div><h1>@Model.Title</h1><p>Prevenção e acompanhamento da filial em uso.</p></div>
+    <div class="row-actions">
+        @if (Model.IsRisk && Model.Detail is null) { <a class="button secondary" href="@(root + SstPrevention.RiskMatricesPath)">Matrizes de risco</a> }
+        @if (Model.Preview is { } preview) { <a class="button secondary" href="@Model.Link($"/{preview.Program.Id:D}")">Voltar ao PGR</a> }
+        else if (Model.Detail is not null || Model.Matrix is not null) { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+        else
+        {
+            @if (Model.MayMaintain && !Model.BrowsingArchive) { <a class="button primary" href="@Model.Link("/novo")">@Model.NewLabel</a> }
+            @if (Model.IsRisk) { <a class="button secondary" href="@Model.Link(handler: "Matriz")">Prévia da matriz de risco</a> }
+            @if (Model.IsAction && Model.MayExport) { <a class="button secondary" href="@Model.Link(handler: "Relatorio")">Baixar PDF do recorte</a> }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Matrix is { } matrix)
+{
+    <section class="panel">
+        <h2>Prévia da matriz de risco</h2>
+        <p>@matrix.Count risco(s) no recorte. Cada avaliação usa a revisão da matriz vinculada.</p>
+        @foreach (var panel in Model.MatrixPanels)
+        {
+            <h3>@panel.Label</h3>
+            <div class="table-scroll"><table><thead><tr><th scope="col">Probabilidade / Gravidade</th>
+                @for (byte severity = 1; severity <= 3; severity++) { <th scope="col">@SstPrevention.LevelLabel(severity)</th> }
+            </tr></thead><tbody>
+            @for (byte probability = 1; probability <= 3; probability++)
+            {
+                <tr><th scope="row">@SstPrevention.LevelLabel(probability)</th>
+                @for (byte severity = 1; severity <= 3; severity++)
+                {
+                    <td>@SstPrevention.RiskBandLabel(SstPrevention.RiskMatrixCell(panel.Cells, probability, severity))
+                        · @panel.Risks.Count(row => row.Form.Probability == probability && row.Form.Severity == severity)</td>
+                }
+                </tr>
+            }
+            </tbody></table></div>
+        }
+        <p>@matrix.Count(row => row.Evaluation is null) pendente(s) de avaliação.</p>
+        <ul>
+            @foreach (var row in matrix)
+            {
+                <li><a href="@Model.Link($"/{row.Id:D}")">@row.Code · @row.Title</a> · @(row.Evaluation ?? "Pendente de avaliação")
+                    @if (row.Form.RiskPriority.HasValue) { <span>· @SstPrevention.RiskPriorityLabel(row.Form.RiskPriority)</span> }
+                    @if (!row.Active) { <span>· Arquivado</span> }
+                </li>
+            }
+        </ul>
+    </section>
+}
+else if (Model.Preview is { } source)
+{
+    var options = source.Program.Form.Program ?? new();
+    var document = source.Document;
+    <section class="panel">
+        <h2>@source.Program.Code · Prévia do PGR</h2>
+        @if (source.Cover is { } cover) { <partial name="_SstReportCover" model="cover" /> }
+        <dl class="info">
+            <dt>Empregador</dt><dd>@source.Program.Employer</dd>
+            <dt>Estabelecimento</dt><dd>@source.Program.Establishment</dd>
+            <dt>Recorte do PGR</dt><dd>@source.Scope?.Label</dd>
+            @if (source.Scope?.ExternalEnvironment is { } external)
+            {
+                <dt>Ambiente externo</dt><dd><a href="@root/ambientes-externos/@external.Id">@external.Code · @external.Name</a> · @external.Kind
+                    @if (external.Address.Length > 0) { <small class="block">@external.Address</small> }</dd>
+            }
+            @if (source.Scope is { } scope)
+            {
+                <dt>GHEs do inventário</dt><dd><ul>
+                    @foreach (var group in scope.Groups)
+                    { <li><a href="@root/ghe/@group.Id">@group.Code · @group.Name</a> · @group.Environment</li> }
+                </ul></dd>
+            }
+            <dt>Responsáveis</dt><dd>@source.Program.Form.Responsible</dd>
+            @if (document?.Professional is string professional) { <dt>Responsável técnico</dt><dd>@professional</dd> }
+            @if (options.LegalRepresentative is string legal) { <dt>Responsável legal</dt><dd>@legal</dd> }
+            @if (options.ReferenceDay is DateOnly day) { <dt>Data-base</dt><dd>@day.ToString("dd/MM/yyyy")</dd> }
+            @if (source.RiskReviewDueOn is DateOnly due) { <dt>Revisão periódica da avaliação de riscos</dt><dd>@due.ToString("dd/MM/yyyy")</dd> }
+            <dt>Validade</dt><dd>@(source.Program.Form.Deadline?.ToString("dd/MM/yyyy") ?? "Não informada")</dd>
+            @if (document?.WorkerCount is int workers) { <dt>Trabalhadores ativos no recorte</dt><dd>@workers</dd> }
+            <dt>Matriz de risco utilizada</dt><dd>@source.Matrix</dd>
+            @if (!string.IsNullOrEmpty(source.Program.Form.Notes)) { <dt>Revisão</dt><dd>@source.Program.Form.Notes</dd> }
+        </dl>
+        @if (options.PsychosocialExternal) { <p>Avaliação psicossocial externa declarada no PGR.</p> }
+        @if (document?.Model is string name)
+        {
+            <p>Modelo de relatório · @name · Revisão @document.ModelRevision</p>
+            <h3>@document.Heading</h3><p class="record-note">@document.Body</p>
+        }
+        <h3 class="sst-pgr-heading" style="@HeadingStyle(options.EnvironmentColor)">Inventário de riscos</h3>
+        <ul>@foreach (var item in source.Risks)
+        { <li><a href="@root/inventario-riscos/@item.Id">@item.Code · @item.Title</a> · @(item.Evaluation ?? "Pendente de avaliação")
+            @if (!source.Program.GroupId.HasValue) { <small class="block">GHE de origem · @item.Group</small> }
+            @if (!string.IsNullOrEmpty(item.Form.Control)) { <p>Controle: @item.Form.Control</p> }
+            @if (source.Matrix != SstPrevention.ProgramRiskMatrix) { <small class="block">Matriz da avaliação · @(item.Matrix?.Label ?? SstPrevention.ProgramRiskMatrix)</small> }
+            @if (item.Form.RiskPriority.HasValue) { <small class="block">Prioridade da avaliação · @SstPrevention.RiskPriorityLabel(item.Form.RiskPriority)</small> }
+        </li> }</ul>
+        @if (document?.RisksWithoutAction is { } uncovered)
+        {
+            <h3>Riscos sem medida no plano de ação</h3>
+            <p>@uncovered.Count risco(s) no recorte sem medida vinculada.</p>
+            @if (uncovered.Count > 0) { <ul>@foreach (var risk in uncovered) { <li>@risk.Code · @risk.Name</li> }</ul> }
+        }
+        @if (source.Program.Form.IncludeActions)
+        {
+            <h3 class="sst-pgr-heading" style="@HeadingStyle(options.ActionColor)">Plano de ação</h3>
+            @if (source.Actions.Count == 0) { <p>Nenhuma ação ativa no recorte.</p> }
+            <ul>@foreach (var item in source.Actions)
+            { <li>@item.Code · @item.Title · @item.ResponsibleName · @item.Form.Deadline?.ToString("dd/MM/yyyy") · @item.Form.State</li> }</ul>
+        }
+        @if (source.PendingReviews is { Count: > 0 } pending)
+        {
+            <h3>Ocorrências para reavaliação</h3>
+            <ul>@foreach (var occurrence in pending)
+            {
+                <li>@occurrence.Day.ToString("dd/MM/yyyy") · @occurrence.Reason
+                    <small class="block">@(source.CoversReview(occurrence) ? "Pode ser concluída nesta revisão" : "Permanece em aberto até uma avaliação na data da ocorrência ou posterior")</small>
+                </li>
+            }</ul>
+        }
+        <div class="row-actions">
+            <a class="button secondary" href="@(Model.Link($"/{source.Program.Id:D}", handler: "Previa") + "&pdf=true")">Baixar prévia em PDF</a>
+            <a class="button secondary" href="@(Model.Link($"/{source.Program.Id:D}", handler: "Previa") + "&word=true")">Baixar prévia em Word</a>
+            @if (Model.MayMaintain)
+            {
+                <form method="post" action="@Model.Link($"/{source.Program.Id:D}", handler: "Emitir")" asp-antiforgery="true">
+                    <input type="hidden" name="fingerprint" value="@source.Fingerprint">
+                    <input type="hidden" name="operation" value="@Model.Operation">
+                    @if (source.PendingReviews?.Any(source.CoversReview) == true)
+                    {
+                        <label class="block"><input type="checkbox" name="confirmReviews" value="true" required>
+                            Confirmo que a avaliação trata as ocorrências indicadas para conclusão
+                        </label>
+                    }
+                    <button class="button primary">Emitir revisão</button>
+                </form>
+            }
+        </div>
+    </section>
+}
+else if (Model.Detail is { } detail)
+{
+    <section class="panel">
+        <div class="section-title"><h2>@detail.Code · @detail.Title</h2><span class="pill">@(!detail.Active ? "Arquivado" : Model.IsAction ? detail.Form.State : Model.IsRisk ? detail.Evaluation ?? "Pendente de avaliação" : detail.Issued ? "Emitido" : "Em preparação")</span></div>
+        <dl class="info">
+            <dt>Empregador</dt><dd>@detail.Employer</dd>
+            <dt>Estabelecimento</dt><dd><a href="@root/empregadores/@detail.EstablishmentId">@detail.Establishment</a></dd>
+            @if (detail.GroupId is Guid detailGroup)
+            { <dt>Grupo de exposição</dt><dd><a href="@root/ghe/@detailGroup">@detail.Group · @detail.Environment</a></dd> }
+            @if (Model.IsRisk)
+            {
+                <dt>Categoria</dt><dd>@detail.Form.Category</dd>
+                <dt>Prioridade da avaliação</dt><dd>@SstPrevention.RiskPriorityLabel(detail.Form.RiskPriority)</dd>
+                <dt>Exposição</dt><dd>@detail.Form.Exposure</dd>
+                <dt>Matriz da avaliação</dt><dd>@(detail.Matrix?.Label ?? SstPrevention.ProgramRiskMatrix)</dd>
+                <dt>Probabilidade</dt><dd>@SstPrevention.LevelLabel(detail.Form.Probability)</dd>
+                <dt>Gravidade</dt><dd>@SstPrevention.LevelLabel(detail.Form.Severity)</dd>
+                <dt>Medida de controle</dt><dd>@detail.Form.Control</dd>
+                <dt>Periodicidade de monitoramento</dt><dd>@(detail.Form.Monitoring ?? "Sem periodicidade definida")</dd>
+            }
+            else if (Model.IsAction)
+            {
+                <dt>@(detail.AccidentSource ? "Acidente de origem" : detail.InspectionSource ? "Inspeção de origem" : "Risco de origem")</dt>
+                <dd><a href="@($"{root}/{detail.SourceResource}/{detail.Form.Source}")">@detail.SourceName</a></dd>
+                <dt>Responsável</dt><dd>@detail.ResponsibleName</dd>
+                <dt>Prazo</dt><dd>@detail.Form.Deadline?.ToString("dd/MM/yyyy")</dd>
+                <dt>Prioridade</dt><dd>@detail.Form.Category</dd>
+                <dt>Ação corretiva</dt><dd>@detail.Form.Control</dd>
+            }
+            else
+            {
+                @if (detail.Form.ExternalEnvironment is Guid environment)
+                { <dt>Ambiente externo</dt><dd><a href="@root/ambientes-externos/@environment">@detail.Group</a></dd> }
+                else if (!detail.GroupId.HasValue)
+                { <dt>Recorte</dt><dd>Estabelecimento completo</dd> }
+                <dt>Responsáveis</dt><dd>@detail.Form.Responsible</dd>
+                <dt>Descrição da revisão</dt><dd>@detail.Form.Notes</dd>
+                <dt>Validade</dt><dd>@(detail.Form.Deadline?.ToString("dd/MM/yyyy") ?? "Não informada")</dd>
+                <dt>Plano de ação</dt><dd>@(detail.Form.IncludeActions ? "Incluído na prévia" : "Fora do escopo desta revisão")</dd>
+                @if (detail.Form.Program?.ReferenceDay is DateOnly day) { <dt>Data-base</dt><dd>@day.ToString("dd/MM/yyyy")</dd> }
+                <dt>Capa personalizada</dt><dd>@(detail.CoverName ?? "Sem imagem")</dd>
+                <dt>Logotipo da empresa</dt><dd>@(detail.Form.Program?.IncludeCompanyLogo == true ? "Incluído na configuração atual" : "Desativado")</dd>
+            }
+        </dl>
+        <div class="row-actions">
+            @if (detail.Active && Model.MayMaintain) { <a class="button secondary" href="@Model.Link($"/{detail.Id:D}/editar")">@Model.EditLabel</a> }
+            @if (Model.IsRisk)
+            {
+                @if (detail.Active) { <a class="button primary" href="@(root + $"/acoes/novo?origem={detail.Id:D}")">Abrir ação deste risco</a> }
+                <a class="button secondary" href="@($"{root}{SstRiskObservations.Path}?risco={detail.Id:D}&estabelecimento={detail.EstablishmentId:D}")">Informes deste risco</a>
+                @if (detail.Active)
+                {
+                    <a class="button secondary" href="@($"{root}{SstRiskObservations.Path}/novo?origem=risco&registroOrigem={detail.Id:D}&voltar={Uri.EscapeDataString(Model.Link($"/{detail.Id:D}"))}")">Registrar informe deste risco</a>
+                }
+                @if (detail.Active) { <a class="button secondary" href="@($"{root}{SstWorkPermits.Path}/novo?estabelecimento={detail.EstablishmentId:D}&risco={detail.Id:D}&voltar={Uri.EscapeDataString(Model.Link($"/{detail.Id:D}"))}")">Nova permissão vinculada ao risco</a> }
+                <a class="button secondary" href="@(root + $"/acoes?origem={detail.Id:D}&ghe={detail.GroupId:D}")">Ver ações vinculadas</a>
+                <a class="button secondary" href="@(root + $"/pgr?ghe={detail.GroupId:D}")">Consultar PGR do grupo</a>
+                @if (detail.Active && Model.MayExport)
+                { <a class="button secondary" href="@($"{root}/laudos/novo?estabelecimento={detail.EstablishmentId:D}&ghe={detail.GroupId:D}")">Novo laudo a partir do inventário</a> }
+            }
+            else if (!Model.IsAction)
+            {
+                @if (Model.MayExport && detail.Active) { <a class="button primary" href="@Model.Link($"/{detail.Id:D}", handler: "Previa")">Prévia do PGR</a> }
+                @if (Model.MayExport)
+                { <a class="button secondary" href="@($"{root}/arquivo-digital?estabelecimento={detail.EstablishmentId:D}&categoria=Programa")">Programas no arquivo digital</a> }
+                @if (detail.GroupId is Guid groupId)
+                {
+                    <a class="button secondary" href="@(root + $"/inventario-riscos?ghe={groupId:D}")">Inventário de referência</a>
+                    <a class="button secondary" href="@(root + $"/acoes?ghe={groupId:D}")">Ações do grupo</a>
+                }
+            }
+            @if (Model.MayArchive)
+            {
+                <form method="post" action="@Model.Link($"/{detail.Id:D}", handler: "Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@detail.Form.Version">
+                    <input type="hidden" name="active" value="@(!detail.Active ? "true" : "false")">
+                    <button class="button secondary">@(detail.Active ? "Arquivar" : "Restaurar")</button>
+                </form>
+            }
+        </div>
+    </section>
+    @if (Model.IsAction)
+    {
+        <section class="panel"><h2>Evidências</h2>
+            @if (Model.Evidence.Count == 0) { <p>Nenhuma evidência anexada.</p> }
+            <ul>@foreach (var file in Model.Evidence)
+            { <li><a href="@Model.Link($"/{detail.Id:D}", handler: "Arquivo", file: file.Id)">@file.Name</a> · @file.Author · @Ui.Date(file.Created)</li> }</ul>
+        </section>
+    }
+    else if (!Model.IsRisk && Model.MayExport)
+    {
+        @if (Model.MayReviewOccurrences)
+        {
+            <partial name="_SstPgrOccurrences" model="Model" />
+        }
+        <section class="panel"><h2>Revisões emitidas</h2>
+            @if (Model.Revisions.Count == 0) { <p>Nenhuma revisão emitida.</p> }
+            <ul>@foreach (var revision in Model.Revisions)
+            {
+                var download = Model.Link($"/{detail.Id:D}", handler: "Arquivo", file: revision.Id);
+                <li><a href="@download">Revisão @revision.Number · PDF</a>
+                    @if (revision.HasWord) { <span> · </span><a href="@(download + "&word=true")">Revisão @revision.Number · Word</a> }
+                    · @revision.Author · @Ui.Date(revision.Created)
+                    @if (revision.RiskReviewDueOn is DateOnly due)
+                    { <span> · Revisão periódica da avaliação de riscos até @due.ToString("dd/MM/yyyy")</span> }
+                </li>
+            }</ul>
+        </section>
+    }
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters" data-inventory-scope>
+            <input type="hidden" name="origem" value="@Model.Source">
+            <label>Buscar por código, nome ou vínculo<input type="search" name="q" maxlength="150" value="@Model.Search"></label>
+            @if (Model.InventoryScopes is { } inventoryScopes)
+            {
+                var employerGroups = inventoryScopes.Sites.Select(site => site.EmployerGroup).OfType<string>()
+                    .Where(group => group.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order();
+                <label>Grupo do empregador<select name="grupo" data-inventory-employer-group><option value="">Todos</option>
+                    @foreach (var group in employerGroups)
+                    { <option selected="@string.Equals(Model.EmployerGroup?.Trim(), group, StringComparison.OrdinalIgnoreCase)">@group</option> }
+                </select></label>
+                <label>Empregador<select name="empregador" data-inventory-employer><option value="">Todos</option>
+                    @foreach (var employer in inventoryScopes.Sites.DistinctBy(site => site.Employer))
+                    { <option value="@employer.Employer" data-employer-group="@employer.EmployerGroup" selected="@(Model.Employer == employer.Employer)">@employer.EmployerName</option> }
+                </select></label>
+                <label>Estabelecimento<select name="estabelecimento" data-inventory-site><option value="">Todos</option>
+                    @foreach (var site in inventoryScopes.Sites)
+                    {
+                        <option value="@site.Id" data-employer="@site.Employer" data-employer-group="@site.EmployerGroup"
+                            selected="@(Model.Site == site.Id)">@site.EmployerName · @site.Name</option>
+                    }
+                </select></label>
+            }
+            <label>Grupo de exposição<select name="ghe" data-inventory-ghe><option value="">Todos</option>
+                @foreach (var group in Model.Groups)
+                { <option value="@group.Id" data-site="@group.Establishment" selected="@(Model.Group == group.Id)">@group.Label</option> }
+            </select></label>
+            @if (Model.ProgramScopes is { } programScopes)
+            {
+                <label>Estabelecimento<select name="estabelecimento"><option value="">Todos</option>
+                    @foreach (var site in programScopes.Sites)
+                    { <option value="@site.Id" selected="@(Model.Site == site.Id)">@site.EmployerName · @site.Name</option> }
+                </select></label>
+                <label>Ambiente externo<select name="ambienteExterno"><option value="">Todos</option>
+                    @foreach (var external in programScopes.ExternalEnvironments)
+                    { <option value="@external.Id" selected="@(Model.ExternalEnvironment == external.Id)">@external.Label</option> }
+                </select></label>
+            }
+            @if (Model.IsAction || Model.IsRisk)
+            {
+                <label>@(Model.IsRisk ? "Categoria" : "Situação da ação")<select name="filtro"><option value="">Todas</option>
+                    @foreach (var filter in Model.IsRisk ? SstPrevention.Categories : SstPrevention.States) { <option selected="@(Model.Filter == filter)">@filter</option> }
+                </select></label>
+            }
+            @if (Model.IsRisk)
+            {
+                <label>CBO da função<input type="search" name="cbo" maxlength="12" value="@Model.Cbo"></label>
+                <label>Monitoramento<select name="monitoramento"><option value="">Todos</option>
+                    <option value="@SstPrevention.NoMonitoring" selected="@(Model.MonitoringFilter == SstPrevention.NoMonitoring)">Sem periodicidade definida</option>
+                    @foreach (var interval in SstPrevention.MonitoringIntervals) { <option selected="@(Model.MonitoringFilter == interval)">@interval</option> }
+                </select></label>
+                <label>Prioridade<select name="prioridade"><option value="">Todas</option>
+                    @for (byte priority = 0; priority < SstPrevention.RiskPriorities.Count; priority++)
+                    { <option value="@priority" selected="@(Model.PriorityFilter == priority)">@SstPrevention.RiskPriorityLabel(priority)</option> }
+                </select></label>
+                <label>Situação do risco<select name="situacao">
+                    <option value="@SstPrevention.ActiveRiskStatus" selected="@(Model.InventoryStatus == SstPrevention.ActiveRiskStatus)">Ativos</option>
+                    <option value="@SstPrevention.ArchivedRiskStatus" selected="@(Model.InventoryStatus == SstPrevention.ArchivedRiskStatus)">Arquivados</option>
+                    <option value="@SstPrevention.AllRiskStatuses" selected="@(Model.InventoryStatus == SstPrevention.AllRiskStatuses)">Todos</option>
+                </select></label>
+            }
+            else
+            {
+                <label>Arquivo<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option><option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+            }
+            <button class="button primary">Consultar</button>
+        </form>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum registro neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr>
+                <th scope="col">@(Model.IsRisk ? "Perigo" : Model.IsAction ? "Ação" : "PGR e empregador")</th><th scope="col">@(Model.ProgramScopes is null ? "Grupo e estabelecimento" : "Recorte e estabelecimento")</th>
+                <th scope="col">@(Model.IsAction ? "Responsável e prazo" : Model.IsRisk ? "Controle" : "Validade")</th>
+                @if (Model.IsRisk) { <th scope="col">Monitoramento</th><th scope="col">Prioridade</th> }
+                <th scope="col">Situação</th>
+            </tr></thead><tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr><td><a href="@Model.Link($"/{row.Id:D}")">@row.Code · @row.Title</a></td><td>@row.Group · @row.Establishment</td>
+                        <td>@(Model.IsRisk ? row.Form.Control : (Model.IsAction ? row.ResponsibleName + " · " : "") + row.Form.Deadline?.ToString("dd/MM/yyyy"))</td>
+                        @if (Model.IsRisk)
+                        {
+                            <td>@(row.Form.Monitoring ?? "Sem periodicidade definida")</td>
+                            <td>@SstPrevention.RiskPriorityLabel(row.Form.RiskPriority)</td>
+                        }
+                        <td>@(!row.Active ? "Arquivado" : Model.IsRisk ? row.Evaluation ?? "Pendente de avaliação" : Model.IsAction ? row.Form.State : row.Issued ? "Emitido" : "Em preparação")</td></tr>
+                }
+            </tbody></table></div>
+        }
+        @if (Model.Index > 1 || Model.Rows.Count == SstPrevention.PageSize)
+        {
+            <nav class="row-actions" aria-label="Paginação">
+                @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+                @if (Model.Rows.Count == SstPrevention.PageSize) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}
+@section Scripts {
+    @if (Model.InventoryScopes is not null) { <script src="@Request.PathBase/js/sst-pgr-scope.js" defer></script> }
+}

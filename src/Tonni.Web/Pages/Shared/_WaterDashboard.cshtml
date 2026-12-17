@@ -1,0 +1,92 @@
+@using System.Globalization
+@model IndexModel
+@{
+    var panel = Model.DistributionDashboard!;
+    var root = Context.Request.PathBase;
+    var pt = CultureInfo.GetCultureInfo("pt-BR");
+    string Percentage(decimal? value) => value?.ToString("P1", pt) ?? "—";
+}
+<div class="water-dashboard" data-water-dashboard>
+    @if (panel.Finance is not null || panel.Customers is not null)
+    {
+        <div class="water-dashboard-panels">
+            @if (panel.Finance is { } finance)
+            {
+                <partial name="_DashboardBillingChart" model="@(new DashboardBillingChartModel("agua-cobrancas", panel.Today, finance.Months))" />
+                <section class="panel" aria-labelledby="agua-financeiro" data-water-dashboard-finance>
+                    <h2 id="agua-financeiro">Saúde financeira da filial</h2>
+                    <p>De @finance.PeriodStart.ToString("dd/MM/yyyy") a @panel.Today.ToString("dd/MM/yyyy").</p>
+                    <dl class="water-report-metrics water-dashboard-values">
+                        <div><dt>Recebido líquido</dt><dd>@Ui.Money(finance.Received)</dd></div>
+                        <div><dt>A pagar em aberto</dt><dd>@Ui.Money(finance.Payable)</dd></div>
+                        <div><dt>Resultado de caixa</dt><dd>@Ui.Money(finance.CashResult)</dd></div>
+                        <div><dt>Margem de caixa</dt><dd>@Percentage(finance.CashMargin)</dd></div>
+                        <div><dt>Recebimento médio</dt><dd>@(finance.AverageReceipt is { } average ? Ui.Money(average) : "—")</dd></div>
+                        <div><dt>Variação no mês</dt><dd>@Percentage(finance.Growth)</dd></div>
+                    </dl>
+                    <p class="muted"><small>O resultado é a diferença entre entradas e saídas. A margem divide o resultado pelas entradas. A variação compara os recebimentos com o período até @finance.PreviousCutoff.ToString("dd/MM") do mês anterior.</small></p>
+                    <h3>Resultado por competência</h3>
+                    <dl class="water-report-metrics water-dashboard-values">
+                        <div><dt>Lucro bruto</dt><dd>@(finance.SalesResult.GrossProfit is { } profit ? Ui.Money(profit) : "Pendente")</dd></div>
+                        <div><dt>Margem bruta</dt><dd>@Percentage(finance.SalesResult.GrossMargin)</dd></div>
+                        <div><dt>Resultado gerencial</dt><dd>@(finance.SalesResult.OperatingResult is { } result ? Ui.Money(result) : "Pendente")</dd></div>
+                    </dl>
+                    @if (finance.SalesResult.MissingSalesCosts + finance.SalesResult.MissingStockLossCosts > 0)
+                    { <p class="muted"><small>Há movimentos sem custo comprovado no período.</small></p> }
+                    <div class="row-actions">
+                        <a class="button secondary" asp-page="/WaterSalesResult">@WaterSalesResults.Title</a>
+                        <a class="button secondary" href="@($"{root}{WaterOperationalReports.Path}/{WaterOperationalReports.Received}")">Recebimentos</a>
+                        <a class="button secondary" href="@($"{root}{WaterOperationalReports.Path}/{WaterOperationalReports.Cash}")">Fluxo de caixa</a>
+                    </div>
+                </section>
+            }
+            @if (panel.Customers is { } clients)
+            {
+                var waiting = clients.Waiting.GetValueOrDefault();
+                decimal Fraction(int count) => clients.Total > 0 ? (decimal)count / clients.Total : 0;
+                string Stop(int count) => Fraction(count).ToString("0.####%", CultureInfo.InvariantCulture);
+                <section class="panel" aria-labelledby="agua-clientes" data-water-dashboard-customers>
+                    <h2 id="agua-clientes">Situação dos clientes</h2>
+                    <div class="water-customer-chart">
+                        <div class="water-customer-ring @(clients.Total == 0 ? "water-customer-empty" : null)"
+                             style="--water-active-end:@Stop(clients.Active);--water-waiting-end:@Stop(clients.Active + waiting)" aria-hidden="true">
+                            <span><small>Total</small><strong>@clients.Total</strong></span>
+                        </div>
+                        <dl class="water-customer-legend">
+                            <div><dt>Total de clientes</dt><dd>@clients.Total</dd></div>
+                            <div><dt><span class="water-customer-key water-customer-active"></span>Ativos</dt><dd>@clients.Active <small>(@Percentage(Fraction(clients.Active)))</small></dd></div>
+                            @if (clients.Waiting.HasValue)
+                            { <div><dt><span class="water-customer-key water-customer-waiting"></span>Em espera</dt><dd>@waiting <small>(@Percentage(Fraction(waiting)))</small></dd></div> }
+                            <div><dt><span class="water-customer-key water-customer-inactive"></span>Inativos</dt><dd>@clients.Inactive <small>(@Percentage(Fraction(clients.Inactive)))</small></dd></div>
+                        </dl>
+                    </div>
+                    @if (clients.Waiting.HasValue)
+                    { <p class="muted"><small>Em espera indica clientes ativos com pelo menos uma entrega pendente nas ordens que você pode consultar.</small></p> }
+                    <div class="row-actions">
+                        <a class="button secondary" href="@root/clientes">Clientes</a>
+                        @if (clients.Waiting.HasValue)
+                        { <a class="button secondary" href="@root/ordens?entregaPendente=true">Entregas pendentes</a> }
+                        <a class="button secondary" href="@root/clientes?arquivados=true">Inativos</a>
+                    </div>
+                </section>
+            }
+        </div>
+    }
+    @if (Model.DistributionShortcuts.Count > 0)
+    {
+        <section class="panel" aria-labelledby="agua-atalhos">
+            <h2 id="agua-atalhos">Acesso rápido</h2>
+            @foreach (var group in Model.DistributionShortcuts)
+            {
+                <div class="water-dashboard-shortcuts">
+                    <h3>@group.Label</h3>
+                    <div class="quick-links">
+                        @foreach (var link in group.Links)
+                        { <a class="button secondary" href="@(root + link.Path)">@link.Label</a> }
+                    </div>
+                </div>
+            }
+        </section>
+    }
+    <partial name="_WorkshopSupportHelp" model="WaterDashboard.Help" />
+</div>

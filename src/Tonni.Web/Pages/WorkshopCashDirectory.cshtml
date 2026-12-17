@@ -1,0 +1,131 @@
+@page "/caixa/{id:guid?}"
+@model WorkshopCashDirectoryModel
+@inject Access RentalAccess
+@{ ViewData["Title"] = Model.Title; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Movimentos realizados na filial e saldo acumulado no período.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar ao caixa</a> }
+        else
+        {
+            @if (Model.MayManage) { <a class="button primary" href="@Model.Link("/novo")">Novo lançamento</a> }
+            @if (Model.IsWater || Model.IsRental)
+            {
+                <a class="button secondary" href="@Request.PathBase/contas-a-pagar">Contas a pagar</a>
+                <a class="button secondary" href="@Request.PathBase/contas-a-receber">Recebíveis</a>
+            }
+            @if (Model.IsRental)
+            {
+                <a class="button secondary" href="@Model.DayLink(WorkshopPayables.Today)">Fechamento de hoje</a>
+                <a class="button secondary" href="@Request.PathBase/inadimplencia">Inadimplência</a>
+                <a class="button secondary" href="@(Request.PathBase + RentalCashAccounts.Path)">Contas de caixa</a>
+                @if (Model.MayManage)
+                { <a class="button secondary" href="@(Request.PathBase + RentalFinancialCategories.Path)">@RentalFinancialCategories.Title</a> }
+            }
+            <a class="button secondary" href="@($"{Request.PathBase}/fechamentos")">Fechamento mensal</a>
+            <a class="button secondary" href="@Model.Link(format: "csv")">Exportar CSV</a>
+            <a class="button secondary" href="@Model.Link(format: "pdf")">Relatório em PDF</a>
+            @if (Model.IsRental && RentalAccess.RentalModuleEnabled(RentalModules.ReportSchedules) && RentalReportSchedules.MayManage(RentalAccess.Unit))
+            {
+                var filters = new RentalReportSelection(Model.Search, Model.KindFilter, Model.CategoryFilter, Model.AccountFilter);
+                <a class="button secondary" href="@RentalManagementReportsModel.ScheduleAddress(Request, RentalManagementReports.CashJournal, filters: filters)">Agendar extrato</a>
+            }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } entry)
+{
+    var line = entry.Line;
+    <section class="panel">
+        <div class="section-title"><h2>@line.Code · @line.Description</h2>
+            <span class="pill">@(entry.Cancelled ? "Cancelado" : entry.Closed ? "Competência fechada" : "Registrado")</span>
+        </div>
+        <dl class="info">
+            <dt>Tipo</dt><dd>@line.Kind</dd>
+            @if (line.Category is not null) { <dt>Categoria</dt><dd>@line.Category</dd> }
+            @if (line.Supplier is not null) { <dt>Fornecedor</dt><dd>@line.Supplier</dd> }
+            @if (line.CashAccount is not null) { <dt>Conta de caixa</dt><dd><a href="@Model.AccountJournal(line.CashAccountId.GetValueOrDefault())">@line.CashAccount</a></dd> }
+            <dt>Data</dt><dd>@ExtinguisherValidityModel.Day(line.Day)</dd>
+            <dt>Valor</dt><dd>@Ui.Money(line.Amount)</dd>
+            <dt>Responsável</dt><dd>@line.Author</dd>
+            @if (line.Reference.Length > 0) { <dt>Referência</dt><dd>@line.Reference</dd> }
+            @if (entry.Cancelled) { <dt>Motivo do cancelamento</dt><dd>@entry.CancelReason</dd> }
+        </dl>
+        @if (Model.MayManage && !entry.Closed)
+        {
+            <div class="row-actions">
+                @if (!entry.Cancelled) { <a class="button secondary" href="@Model.Link($"/{line.Id:D}/editar")">Editar lançamento</a> }
+                @if (entry.Cancelled)
+                {
+                    <form method="post" action="@Model.Link($"/{line.Id:D}?handler=Situacao")" asp-antiforgery="true">
+                        <input type="hidden" name="version" value="@entry.Version"><input type="hidden" name="cancel" value="false">
+                        <button class="button secondary" type="submit">Restaurar lançamento</button>
+                    </form>
+                }
+            </div>
+            @if (!entry.Cancelled)
+            {
+                <details><summary>Cancelar lançamento</summary>
+                    <form method="post" action="@Model.Link($"/{line.Id:D}?handler=Situacao")" asp-antiforgery="true" class="form-grid">
+                        <input type="hidden" name="version" value="@entry.Version"><input type="hidden" name="cancel" value="true">
+                        <label class="wide">Motivo do cancelamento<textarea name="reason" maxlength="350" rows="2" required></textarea></label>
+                        <div class="record-form-actions wide"><button class="button secondary">Confirmar cancelamento</button></div>
+                    </form>
+                </details>
+            }
+        }
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            <label>Data inicial<input type="date" name="inicio" value="@WorkshopReceivablePage.Iso(Model.From)" required></label>
+            <label>Data final<input type="date" name="fim" value="@WorkshopReceivablePage.Iso(Model.To)" required></label>
+            <label>Tipo<select name="tipo"><option value="">Todos</option>
+                @foreach (var kind in Model.Kinds) { <option selected="@(kind == Model.KindFilter)">@kind</option> }
+            </select></label>
+            @if (Model.IsRental)
+            {
+                <label>Categoria<select name="categoria"><option value="">Todas</option>
+                    @foreach (var category in Model.Categories)
+                    { <option value="@category.Value" selected="@(category.Value == Model.CategoryFilter)">@category.Label</option> }
+                </select></label>
+                <label>Conta de caixa<select name="conta"><option value="">Todas</option>
+                    @foreach (var account in Model.Accounts) { <option value="@account.Id" selected="@(account.Id == Model.AccountFilter)">@account.Label</option> }
+                </select></label>
+            }
+            <label>Buscar movimentos<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        <partial name="_WorkshopCashReport" model="Model.Report" />
+        <div class="pagination">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (Model.Index * WorkshopCashDirectoryModel.PageSize < Model.Count) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </div>
+    </section>
+    @if (Model.RentalOverview is not null)
+    { <partial name="_RentalCashOverview" model="Model" /> }
+    @if (Model.AccountBalances.Count > 0)
+    {
+        <section class="panel">
+            <div class="section-title"><h2>Saldos por conta até hoje</h2><a href="@(Request.PathBase + RentalCashAccounts.Path)">Gerenciar contas</a></div>
+            <dl class="metrics">
+            @foreach (var account in Model.AccountBalances.Where(row => row.Active).Take(4))
+            {
+                <div><dt><a href="@Model.AccountJournal(account.Id)">@account.Name</a></dt><dd>@Ui.Money(account.Balance)</dd></div>
+            }
+            </dl>
+        </section>
+    }
+    @if (Model.Cancelled.Count > 0)
+    {
+        <details class="panel"><summary>Lançamentos cancelados no período</summary><ul>
+            @foreach (var line in Model.Cancelled)
+            {
+                <li><a href="@Model.Link($"/{line.Id:D}")">@line.Code · @line.Description</a> · @ExtinguisherValidityModel.Day(line.Day)</li>
+            }
+        </ul></details>
+    }
+}

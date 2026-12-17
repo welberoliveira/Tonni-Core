@@ -1,0 +1,110 @@
+@page
+@model SstEsocialDirectoryModel
+@{ ViewData["Title"] = SstEsocialProfiles.Title; }
+<div class="page-heading">
+    <div><h1>@SstEsocialProfiles.Title</h1><p>Perfis de transmissão e conferência dos certificados A1 da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null) { <a class="button primary" href="@Model.Link("/novo")">Cadastrar perfil</a> }
+        else { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p role="status" class="record-form-notice">@notice</p> }
+@if (Model.Detail is { } detail)
+{
+    var row = detail.Row;
+    var record = row.Record;
+    var path = Model.BasePath + $"/{record.Id:D}";
+    <section class="panel">
+        <div class="section-title"><h2>@row.Code · @row.Employer.Name</h2><span class="pill">@row.Status</span></div>
+        <dl class="info">
+            <dt>Ambiente</dt><dd>@record.Environment</dd>
+            <dt>Documento do empregador</dt><dd>@row.Employer.Document</dd>
+            <dt>Inscrição no eSocial</dt><dd>@record.Registration</dd>
+            <dt>Transmissor</dt><dd>@record.Transmitter</dd>
+            <dt>Referência A1</dt><dd>@record.Reference</dd>
+            <dt>Representante autorizado</dt><dd>@record.Representative</dd>
+            <dt>Validade do perfil</dt><dd>@record.ValidUntil.ToString("dd/MM/yyyy")</dd>
+            <dt>Vencimento do certificado</dt><dd>@(row.Latest?.CertificateExpiry is { } expiry ? Ui.Date(expiry) : "Aguardando conferência")</dd>
+            <dt>Versão</dt><dd>@record.Version</dd>
+        </dl>
+        @if (row.Latest is { Detail.Length: > 0 } check) { <p>@check.Detail</p> }
+        @if (record.Environment == IntegrationCatalog.Production)
+        { <p>Perfil cadastral de produção. A transmissão Tonni está disponível para homologação na produção restrita.</p> }
+        <div class="row-actions">
+            @if (record.Active)
+            {
+                <a class="button secondary" href="@(path + "/editar")">Editar perfil</a>
+                @if (record.ValidUntil >= SstEsocialProfiles.Today && row.Employer.Active && row.Latest?.Result != IntegrationCatalog.Queued)
+                {
+                    <form method="post" action="@(path + "?handler=Conferir")" asp-antiforgery="true">
+                        <input name="Operation" type="hidden" value="@Model.CheckOperation">
+                        <input name="Version" type="hidden" value="@record.Version">
+                        <button class="button primary">Conferir certificado</button>
+                    </form>
+                }
+            }
+            <form method="post" action="@(path + "?handler=Situacao")" asp-antiforgery="true">
+                <input name="version" type="hidden" value="@record.Version">
+                <input name="active" type="hidden" value="@(!record.Active ? "true" : "false")">
+                <button class="button secondary">@(record.Active ? "Arquivar perfil" : "Restaurar perfil")</button>
+            </form>
+        </div>
+    </section>
+    <section class="panel">
+        <h2>Histórico de conferências</h2>
+        @if (detail.Checks.Count == 0) { <p class="empty-state">Nenhuma conferência solicitada.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Versão</th><th scope="col">Solicitação</th><th scope="col">Resultado</th><th scope="col">Conferida em</th></tr></thead>
+                <tbody>
+                @foreach (var item in detail.Checks)
+                {
+                    <tr><th scope="row">@item.Version</th><td>@item.Actor · @Ui.Date(item.Requested)</td>
+                        <td>@item.Result @if (item.Detail.Length > 0) { <small>@item.Detail</small> }</td>
+                        <td>@(item.Finished is { } date ? Ui.Date(date) : "Pendente")</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <nav class="row-actions" aria-label="Páginas do histórico">
+            @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link($"/{record.Id:D}", Model.Index - 1)">Anterior</a> }
+            @if (detail.HasNext) { <a class="button secondary" href="@Model.Link($"/{record.Id:D}", Model.Index + 1)">Próxima</a> }
+        </nav>
+    </section>
+}
+else if (Model.Results is { } result)
+{
+    <section class="panel">
+        <form class="filters" method="get" action="@Model.BasePath">
+            <label>Busca<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Empregador, CPF, CNPJ ou código"></label>
+            <label>Ambiente<select name="ambiente"><option value="">Todos</option>
+                @foreach (var environment in SstEsocialProfiles.Environments) { <option value="@environment" selected="@(Model.Environment == environment)">@environment</option> }
+            </select></label>
+            <label class="check"><input type="checkbox" name="arquivados" value="true" checked="@Model.Archived"> Arquivados</label>
+            <button class="button primary">Consultar</button>
+        </form>
+    </section>
+    <section class="panel">
+        @if (result.Rows.Count == 0) { <p class="empty-state">Nenhuma configuração neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Empregador</th><th scope="col">CPF ou CNPJ</th><th scope="col">Ambiente</th>
+                    <th scope="col">Certificado A1</th><th scope="col">Vencimento</th><th scope="col">Situação</th></tr></thead>
+                <tbody>
+                @foreach (var row in result.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Link($"/{row.Record.Id:D}")">@row.Code · @row.Employer.Name</a></th>
+                        <td>@row.Employer.Document</td><td>@row.Record.Environment</td><td>@row.Record.Reference</td>
+                        <td>@(row.Latest?.CertificateExpiry is { } expiry ? Ui.Date(expiry) : "—")</td><td>@row.Status</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <nav class="row-actions" aria-label="Páginas dos perfis">
+            @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (result.HasNext) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </nav>
+    </section>
+}

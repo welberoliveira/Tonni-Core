@@ -1,0 +1,78 @@
+@page "/ordens/quadro"
+@model ClimateOrderBoardPageModel
+@{ ViewData["Title"] = ClimateOrderBoard.Title; }
+<div class="page-heading">
+    <div><h1>@ClimateOrderBoard.Title</h1><p>Acompanhe a agenda, a execução e as pendências de cada ordem.</p></div>
+    <div class="row-actions">
+        <a href="@($"{Request.PathBase}/ordens")" class="button secondary">Ver lista</a>
+        @if (Model.MayCreate)
+        { <a href="@($"{Request.PathBase}/ordens/novo")" class="button primary">Nova ordem</a> }
+    </div>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <form method="get" class="filter-form">
+        <label>Código, assunto ou cliente<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+        @if (Model.Manage)
+        {
+            <label>Técnico<select asp-for="Technician" name="tecnico"><option value="">Todos</option>
+                @foreach (var person in Model.Technicians) { <option value="@person.Id">@person.Label</option> }
+            </select></label>
+        }
+        <label>Prazo a partir de<input asp-for="From" name="inicio" type="date"></label>
+        <label>Prazo até<input asp-for="To" name="fim" type="date"></label>
+        <button class="button secondary" type="submit">Filtrar</button>
+    </form>
+</section>
+@if (Model.Board is { } board)
+{
+    <div class="climate-board" aria-label="Ordens por situação">
+        @foreach (var column in board.Columns)
+        {
+            <section class="climate-board-column" id="@column.State.Key" aria-labelledby="titulo-@column.State.Key">
+                <header class="climate-board-header">
+                    <h2 id="titulo-@column.State.Key">@column.State.Label</h2>
+                    <span class="pill" aria-label="@column.Count ordens">@column.Count</span>
+                </header>
+                @if (column.Orders.Count == 0) { <p class="empty-state">Nenhuma ordem nesta situação.</p> }
+                <ul class="climate-board-list">
+                    @foreach (var card in column.Orders)
+                    {
+                        <li class="climate-board-card">
+                            <a class="climate-board-order" href="@($"{Request.PathBase}/ordens/{card.Id:D}")">
+                                <span>@card.Code</span><strong>@card.Title</strong>
+                            </a>
+                            <p>@card.Client · @(card.Technician ?? "Sem técnico")</p>
+                            @if (card.Closed.HasValue)
+                            { <p>Concluída em @ClimateAgenda.LocalDay(card.Closed.Value).ToString("dd/MM/yyyy")</p> }
+                            else { <p>Prazo @WorkService.DueDay(card.Due).ToString("dd/MM/yyyy")</p> }
+                            @if (card.Timing is { } timing)
+                            {
+                                <p>Chegada · @timing.ArrivalStatus<br>Resolução · @timing.ResolutionStatus</p>
+                            }
+                            @if (Model.MayViewAgenda && card.AppointmentPath is string agenda)
+                            {
+                                <a href="@($"{Request.PathBase}{agenda}")">Agenda
+                                    @if (card.Starts is DateTimeOffset starts) { <span>· @Ui.Date(starts)</span> }
+                                    else if (card.PlannedOn.HasValue) { <span>· @card.PlannedOn.Value.ToString("dd/MM/yyyy")</span> }
+                                </a>
+                            }
+                            else if (Model.MaySchedule && card.State == ClimateOrderBoard.Open && card.AppointmentPath is null)
+                            { <a href="@($"{Request.PathBase}/agenda/novo?ordem={card.Id:D}")">Agendar visita</a> }
+                            @if (card.PartsWaiting > 0)
+                            { <a href="@($"{Request.PathBase}/ordens/{card.Id:D}/pecas")">@card.PartsWaiting @(card.PartsWaiting == 1 ? "peça pendente" : "peças pendentes")</a> }
+                        </li>
+                    }
+                </ul>
+                @if (column.Pages > 1)
+                {
+                    <nav class="row-actions" aria-label="Páginas de @column.State.Label">
+                        @if (column.Page > 1) { <a href="@Model.Link(column.State, column.Page - 1)">Anterior</a> }
+                        <span>@column.Page de @column.Pages</span>
+                        @if (column.Page < column.Pages) { <a href="@Model.Link(column.State, column.Page + 1)">Próxima</a> }
+                    </nav>
+                }
+            </section>
+        }
+    </div>
+}

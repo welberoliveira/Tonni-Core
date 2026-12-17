@@ -1,0 +1,146 @@
+@using System.Globalization
+@model OrdersModel
+@{
+    var result = Model.WorkshopDirectory;
+    var filter = result?.Filter;
+    var root = Context.Request.PathBase;
+    var list = root + "/ordens";
+    string? Iso(DateOnly? day) => day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    string? Display(DateOnly? day) => day?.ToString("dd/MM/yyyy", CultureInfo.GetCultureInfo("pt-BR"));
+    var periods = new[]
+    {
+        (Label: "Criação", Key: "criada", Period: filter?.Creation),
+        (Label: "Agendamento", Key: "agendada", Period: filter?.Booking),
+        (Label: "Conclusão", Key: "concluida", Period: filter?.Completion)
+    };
+}
+<div class="page-heading">
+    <div><h1>Ordens de serviço</h1><p>Acompanhe as ordens da filial por criação, agendamento ou conclusão.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@(root + ExtinguisherBoard.Path)">Ver quadro de ordens</a>
+        @if (Model.MayCreate && !Model.Archived)
+        { <a class="button primary" href="@Model.WorkshopLink("/novo")">Nova ordem de serviço</a> }
+    </div>
+</div>
+@if (Model.WorkshopDirectoryError is string error)
+{ <p class="record-form-error" role="alert">@error</p> }
+<section class="panel">
+    <form method="get" action="@list" class="extinguisher-order-filters">
+        @if (!string.IsNullOrEmpty(filter?.Status))
+        { <input type="hidden" name="situacao" value="@filter.Status"> }
+        <div class="extinguisher-order-periods">
+            @foreach (var period in periods)
+            {
+                <fieldset>
+                    <legend>@period.Label</legend>
+                    <label>De<input type="date" name="@(period.Key + "-de")" aria-label="@period.Label de" value="@Iso(period.Period?.From)"></label>
+                    <label>Até<input type="date" name="@(period.Key + "-ate")" aria-label="@period.Label até" value="@Iso(period.Period?.To)"></label>
+                </fieldset>
+            }
+        </div>
+        <details open="@(filter?.Search is { Length: > 0 } || filter?.Technician is not null || filter?.Sort is not (null or ExtinguisherOrderDirectory.Recent))">
+            <summary>Mais filtros</summary>
+            <div class="filters">
+                <label>Código, serviço, detalhes ou cliente<input name="q" type="search" maxlength="150" value="@filter?.Search"></label>
+                @if (Model.MayAssign)
+                {
+                    <label>Técnico<select name="tecnico"><option value="">Todos</option>
+                    @foreach (var person in Model.WorkshopTechnicians)
+                    { <option value="@person.Account" selected="@(filter?.Technician == person.Account)">@person.Name</option> }
+                    </select></label>
+                }
+                <label>Ordenar por<select name="ordenar">
+                    @foreach (var (key, label) in ExtinguisherOrderDirectory.Sorts)
+                    {
+                        if (key.StartsWith("cidade") && result?.ShowContacts != true || key.StartsWith("valor") && result?.ShowAmounts != true) { continue; }
+                        <option value="@key" selected="@(filter?.Sort == key)">@label</option>
+                    }
+                </select></label>
+            </div>
+        </details>
+        <div class="row-actions">
+            <button class="button primary" type="submit">Aplicar filtros</button>
+            <a class="button secondary" href="@list">Limpar filtros</a>
+        </div>
+    </form>
+</section>
+@if (result is not null)
+{
+    <section class="panel" data-extinguisher-order-directory>
+        <div class="section-title">
+            <h2>Ordens da filial</h2>
+            <div class="row-actions extinguisher-order-summary">
+                <span class="pill">@result.Count no recorte</span>
+                @if (result.ShowAmounts)
+                {
+                    <span class="pill">Valor total @Ui.Money(result.Amount)</span>
+                    <span class="pill">Valor médio @Ui.Money(result.Average)</span>
+                }
+            </div>
+        </div>
+        <nav class="row-actions extinguisher-order-tabs" aria-label="Situação das ordens">
+            @foreach (var (key, label) in ExtinguisherOrderDirectory.Statuses)
+            {
+                var active = filter!.Status == key;
+                var count = key.Length == 0 ? result.Total : result.Counts.Single(item => item.Status == key).Count;
+                <a class="button @(active ? "primary" : "secondary")" aria-current="@(active ? "page" : null)"
+                   href="@Model.WorkshopLink(page: 1, status: key)">@label <span>@count</span></a>
+            }
+        </nav>
+        @if (result.Rows.Count == 0)
+        {
+            <div class="empty-state">
+                <p>Nenhuma ordem de serviço encontrada neste recorte.</p>
+                @if (Model.MayCreate && !Model.Archived)
+                { <a class="button secondary" href="@Model.WorkshopLink("/novo")">Criar ordem de serviço</a> }
+            </div>
+        }
+        else
+        {
+            <div class="table-scroll">
+                <table aria-label="Ordens de serviço" class="extinguisher-order-table">
+                    <thead><tr><th scope="col">Serviço</th><th scope="col">Detalhes</th>
+                        @if (result.ShowAmounts) { <th scope="col">Valor total</th> }
+                        <th scope="col">Cliente</th>
+                        @if (result.ShowContacts) { <th scope="col">Telefones</th><th scope="col">Cidade</th> }
+                        <th scope="col">Datas</th><th scope="col">Situação</th></tr></thead>
+                    <tbody>
+                    @foreach (var row in result.Rows)
+                    {
+                        <tr>
+                            <th scope="row"><a href="@Model.WorkshopLink($"/{row.Id:D}")">@row.Title</a><small>@row.Code</small></th>
+                            <td class="extinguisher-order-description">@(!string.IsNullOrEmpty(row.Description) ? row.Description : "—")</td>
+                            @if (result.ShowAmounts)
+                            {
+                                <td>@Ui.Money(row.Amount) @if (row.Estimated) { <small>Previsto</small> }</td>
+                            }
+                            <td>@row.Client</td>
+                            @if (result.ShowContacts)
+                            {
+                                <td>@(row.Phones is { Count: > 0 } ? string.Join(" · ", row.Phones) : "—")</td>
+                                <td>@(row.City ?? "—")</td>
+                            }
+                            <td><small>Criada @Display(WorkService.DueDay(row.Created))</small>
+                                @if (row.Scheduled.HasValue) { <small>Agendada @Display(row.Scheduled)</small> }
+                                @if (row.Closed is DateTimeOffset closed) { <small>Concluída @Display(WorkService.DueDay(closed))</small> }</td>
+                            <td><span class="pill">@(row.Status switch
+                                { ExtinguisherOrderDirectory.Archived => "Arquivada", ExtinguisherOrderDirectory.Finished => "Concluída",
+                                  ExtinguisherOrderDirectory.Scheduled => "Agendada", _ => "Aberta" })</span></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            @if (result.ShowAmounts)
+            { <p><small>O total inclui o valor previsto nas ordens que ainda aguardam o registro do valor final.</small></p> }
+        }
+        @if (result.Pages > 1)
+        {
+            <nav class="pagination" aria-label="Páginas das ordens">
+                @if (filter!.Page > 1) { <a class="button secondary" href="@Model.WorkshopLink(page: filter.Page - 1)">Anterior</a> }
+                <span>Página @filter!.Page de @result.Pages</span>
+                @if (filter.Page < result.Pages) { <a class="button secondary" href="@Model.WorkshopLink(page: filter.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

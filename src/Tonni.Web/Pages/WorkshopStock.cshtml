@@ -1,0 +1,95 @@
+@page
+@model WorkshopStockModel
+@{
+    ViewData["Title"] = "Controle de estoque";
+}
+<div class="page-heading">
+    <div><h1>Controle de estoque</h1><p>Acompanhe os lotes, as movimentações e as previsões da filial.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" asp-page="/WorkshopMovements">Movimentos e inventário</a>
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar ao estoque</a> }
+        else if (Model.MayManage) { <a class="button primary" href="@Model.Link("/novo")">Cadastrar material</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } material)
+{
+    <section class="panel">
+        <div class="section-title"><h2>@material.Name · @material.Code</h2><span class="pill">@(material.Active ? "Ativo" : "Arquivado")</span></div>
+        <dl class="info">
+            <dt>Categoria</dt><dd>@material.Category</dd><dt>Lote</dt><dd>@material.Batch</dd>
+            @if (material.ProductType is not null) { <dt>Tipo de produto</dt><dd>@material.ProductType</dd> }
+            <dt>Marca</dt><dd>@(material.Brand ?? "Sem marca cadastrada")</dd>
+            <dt>Saldo atual</dt><dd>@WorkshopStockModel.Quantity(material.Balance) @material.Unit</dd>
+            @if (Model.Finance)
+            {
+                <dt>Preço padrão de venda</dt><dd>@(material.Prices?.SalePrice is decimal salePrice ? Ui.Money(salePrice) : "A informar")</dd>
+                <dt>Preço de referência de compra</dt><dd>@WorkshopStockModel.Cost(material.Prices?.PurchasePrice)</dd>
+                <dt>Custo médio unitário</dt><dd>@WorkshopStockModel.Cost(material.UnitCost)</dd>
+                <dt>Valor do saldo</dt><dd>@(material.StockValue.HasValue ? Ui.Money(material.StockValue) : "A informar")</dd>
+            }
+            <dt>Local</dt><dd>@material.Location</dd>
+            @if (!string.IsNullOrWhiteSpace(material.Supplier)) { <dt>Fornecedor</dt><dd>@material.Supplier</dd> }
+        </dl>
+        @if (Model.MayManage)
+        {
+            <div class="row-actions">
+                @if (material.Active)
+                {
+                    <a class="button secondary" href="@Model.Link($"/{material.Id:D}/editar")">Editar material</a>
+                    <a class="button secondary" asp-page="/WorkshopCountForm" asp-route-material="@material.Id">Conferir lote</a>
+                }
+                <form method="post" action="@Model.Action(material.Id, "Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@material.Version"><input type="hidden" name="active" value="@(!material.Active ? "true" : "false")">
+                    <button class="button secondary">@(material.Active ? "Arquivar" : "Restaurar")</button>
+                </form>
+            </div>
+        }
+    </section>
+    @if (Model.MayManage && material.Active)
+    {
+        <section class="panel">
+            <h2>Registrar movimentação</h2>
+            <form method="post" action="@Model.Action(material.Id, "Movimentar")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" name="version" value="@material.Version"><input type="hidden" name="operation" value="@Model.Operation">
+                <label>Tipo<select asp-for="MovementKind"><option>Entrada</option><option>Saída</option><option>Ajuste</option></select></label>
+                <label>Quantidade<input asp-for="QuantityText" inputmode="decimal" maxlength="20" required></label>
+                <label class="wide">Motivo<textarea asp-for="Reason" maxlength="350" rows="2" required></textarea></label>
+                <p class="wide">Informe uma quantidade positiva para entrada ou saída. Em um ajuste manual, use sinal negativo para reduzir o saldo.</p>
+                <div class="record-form-actions wide"><button class="button primary">Registrar movimentação</button></div>
+            </form>
+        </section>
+    }
+    <partial name="_WorkshopStockForecast" model="Model" />
+    <section class="panel">
+        <h2>Histórico de movimentações</h2>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Data e hora</th><th scope="col">Movimento</th><th scope="col">Quantidade</th>
+            <th scope="col">Saldo após movimento</th>
+            @if (Model.Finance) { <th scope="col">Custo unitário registrado</th><th scope="col">Valor registrado</th> }
+            <th scope="col">Responsável</th><th scope="col">Referência</th></tr></thead>
+            <tbody>@foreach (var entry in Model.Movements)
+            {
+                <tr><th scope="row">@Ui.Date(entry.Created)</th><td>@entry.Kind</td><td>@WorkshopStockModel.Quantity(entry.Quantity)</td>
+                    <td>@WorkshopStockModel.Quantity(entry.Balance)</td>
+                    @if (Model.Finance)
+                    { <td>@WorkshopStockModel.Cost(entry.UnitCost)</td><td>@(entry.CostAmount.HasValue ? Ui.Money(entry.CostAmount) : "A informar")</td> }
+                    <td>@entry.Actor</td><td>@entry.Reason
+                    @if (entry.OrderId.HasValue)
+                    { <br><a asp-page="/OperationStage" asp-route-etapa="@(entry.Kind == "Aplicação de selo" ? "selos" : "recargas")" asp-route-id="@entry.OrderId">@entry.Serial · @(entry.Kind == "Aplicação de selo" ? "Abrir selo" : "Abrir serviço")</a> }
+                    @if (entry.InventoryId.HasValue)
+                    { <br><a asp-page="/WorkshopCountHistory" asp-route-id="@entry.InventoryId">Contagem @entry.InventoryNumber</a> }
+                    @if (entry.PurchaseId.HasValue)
+                    { <br><a asp-page="/WorkshopPurchases" asp-route-id="@entry.PurchaseId">Compra @entry.PurchaseNumber · @entry.ReceiptNumber</a> }</td></tr>
+            }</tbody></table></div>
+        @if (Model.Movements.Count == 0) { <p class="empty-state">Nenhuma movimentação neste recorte.</p> }
+        <div class="pagination">
+            @if (Model.MovementPage > 1) { <a href="@Model.Link($"/{material.Id:D}", history: Model.MovementPage - 1)">Anterior</a> }
+            @if (Model.Movements.Count == WorkshopStockModel.PageSize) { <a href="@Model.Link($"/{material.Id:D}", history: Model.MovementPage + 1)">Próxima</a> }
+        </div>
+    </section>
+}
+else if (Model.Control is not null)
+{
+    <partial name="_WorkshopStockControl" model="Model" />
+}

@@ -1,0 +1,48 @@
+@page
+@model SstWorkScheduleDirectoryModel
+@{
+    ViewData["Title"] = "Jornadas de trabalho";
+}
+<div class="page-heading"><div><h1>Jornadas de trabalho</h1><p>Defina os dias previstos por trabalhador e vigência para o painel de absenteísmo.</p></div>
+    <div class="row-actions"><a class="button secondary" href="@Model.Back">Voltar</a>
+        <a class="button primary" href="@Model.Link("/novo")">Nova jornada</a></div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel">
+    <form class="filters" method="get" action="@Model.BasePath">
+        <input type="hidden" name="voltar" value="@Model.ReturnTo">
+        <label>Busca<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Trabalhador, matrícula ou estabelecimento"></label>
+        <label>Estabelecimento<select name="unidade"><option value="">Todos</option>
+            @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(Model.Site == site.Id)">@site.Employer · @site.Establishment</option> }
+        </select></label>
+        <label class="check"><input type="checkbox" name="arquivados" value="true" checked="@Model.Archived">Incluir arquivadas</label>
+        <button class="button secondary">Filtrar jornadas</button>
+    </form>
+</section>
+<section class="panel">
+    <h2>Jornadas cadastradas</h2>
+    @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma jornada neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr><th scope="col">Trabalhador</th><th scope="col">Estabelecimento</th><th scope="col">Vigência</th>
+            <th scope="col">Situação</th><th scope="col">Ações</th></tr></thead><tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr><th scope="row"><a href="@Model.Link($"/{row.Id:D}/editar")">@row.Name</a></th><td>@row.Site</td>
+                    <td>@SstAgendaPage.Display(row.From) a @SstAgendaPage.Display(row.Through)</td><td>@(row.Active ? "Ativa" : "Arquivada")</td>
+                    <td><div class="row-actions">
+                        @if (row.Active) { <a class="button secondary" href="@Model.Link($"/{row.Id:D}/editar")">Editar</a> }
+                        <form method="post" action="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.Link(), "handler", "Situacao")" asp-antiforgery="true">
+                            <input type="hidden" name="id" value="@row.Id"><input type="hidden" name="version" value="@row.Version">
+                            <button class="button secondary" name="arquivar" value="@(row.Active ? "true" : "false")">@(row.Active ? "Arquivar" : "Restaurar")</button>
+                        </form>
+                    </div></td></tr>
+            }
+        </tbody></table></div>
+    }
+    <nav class="row-actions" aria-label="Páginas de jornadas">
+        @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+        @if (Model.HasNext) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+    </nav>
+</section>

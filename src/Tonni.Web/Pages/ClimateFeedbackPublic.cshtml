@@ -1,0 +1,43 @@
+@page "/avaliar-atendimento"
+@model ClimateFeedbackPublicModel
+@{
+    Layout = "_IdentityLayout";
+    ViewData["Title"] = "Avaliar atendimento";
+    var address = Request.PathBase + ClimateFeedback.PublicPath;
+}
+<h1>Avaliar atendimento</h1>
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Invitation is { } invitation)
+{
+    @if (invitation.Answered)
+    {
+        <p role="status">Sua avaliação foi registrada. Obrigado por responder!</p>
+    }
+    else
+    {
+        <p>Como foi o atendimento de <strong>@invitation.Company</strong>?</p>
+        <form class="stack" method="post" action="@(address + "?handler=Responder")" asp-antiforgery="true">
+            <input type="hidden" asp-for="Code">
+            <label>Nota do atendimento
+                <select asp-for="Rating" required>
+                    <option value="">Selecione uma nota</option>
+                    <option value="1">1 · Muito ruim</option>
+                    <option value="2">2 · Ruim</option>
+                    <option value="3">3 · Regular</option>
+                    <option value="4">4 · Bom</option>
+                    <option value="5">5 · Muito bom</option>
+                </select>
+            </label>
+            <label>Comentário opcional<textarea asp-for="Comment" rows="4" maxlength="@ClimateFeedback.MaxComment"></textarea></label>
+            <button class="button primary" type="submit">Enviar avaliação</button>
+        </form>
+    }
+}
+else
+{
+    <form class="stack" method="post" action="@address" asp-antiforgery="true" data-document-access>
+        <label>Código recebido<input asp-for="Code" maxlength="64" autocomplete="off" spellcheck="false" required></label>
+        <button class="button primary" type="submit">Abrir avaliação</button>
+    </form>
+    <script src="@Url.Content("~/js/document-access.js")" defer></script>
+}

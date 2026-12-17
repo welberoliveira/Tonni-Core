@@ -1,0 +1,99 @@
+@page
+@model SecurityFleetServiceFormModel
+@using System.Globalization
+@{
+    var entry = Model.Entry;
+    ViewData["Title"] = entry is null ? "Registrar serviço da Frota" : Model.CanEdit ? "Editar registro da Frota" : "Registro da Frota";
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>@(entry is null ? "Frota de Segurança Eletrônica" : entry.Code + " · " + Model.Vehicle!.Name)</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.CanEdit)
+{
+    <section class="panel">
+        <form method="post" class="form-grid" data-fleet-service>
+            <input type="hidden" name="voltar" value="@Model.ReturnUrl">
+            <input asp-for="Input.OperationId" type="hidden"><input asp-for="Input.Version" type="hidden">
+            @if (entry is null)
+            {
+                <label>Veículo<select asp-for="Input.VehicleId" required><option value="">Selecione</option>
+                    @foreach (var item in Model.Vehicles) { <option value="@item.Id">@item.Label</option> }
+                </select></label>
+                <label>Tipo<select asp-for="Input.Kind" data-fleet-kind required>
+                    @foreach (var (key, label) in SecurityFleet.Kinds) { <option value="@key">@label</option> }
+                </select></label>
+            }
+            else
+            {
+                <label>Veículo<input value="@Model.Vehicle!.Name" readonly></label>
+                <label>Tipo<input value="@SecurityFleet.Kinds[entry.Kind]" readonly></label>
+                <input asp-for="Input.VehicleId" type="hidden"><input asp-for="Input.Kind" type="hidden" data-fleet-kind>
+            }
+            @if (entry is null || entry.Kind == SecurityFleet.Review)
+            {
+                <label>Data do registro ou previsão<input asp-for="Input.Day" type="date" required></label>
+                <label>Quilometragem do registro ou limite da revisão<input asp-for="Input.Odometer" type="number" min="0" data-fleet-reading></label>
+            }
+            else
+            {
+                <label>Data<input readonly value="@entry.Day.ToString("dd/MM/yyyy")"></label>
+                <label>Quilometragem registrada<input readonly value="@entry.Odometer"></label>
+                <input asp-for="Input.Day" type="hidden" asp-format="{0:yyyy-MM-dd}"><input asp-for="Input.Odometer" type="hidden">
+            }
+            <label data-fleet-liters>Litros no abastecimento<input asp-for="Liters" inputmode="decimal" maxlength="14"></label>
+            @if (Model.State.CanSeeCosts) { <label data-fleet-cost>Valor pago (R$)<input asp-for="Amount" inputmode="decimal" maxlength="14"></label> }
+            <label class="wide">Descrição<textarea asp-for="Input.Note" maxlength="600" required></textarea></label>
+            <partial name="_FormActions" model="Model.Back" />
+        </form>
+        <script type="module" src="~/js/security-fleet-service.js" asp-append-version="true"></script>
+    </section>
+}
+@if (entry is not null)
+{
+    <section class="panel">
+        <h2>Histórico do registro</h2>
+        <dl class="info">
+            <dt>Tipo</dt><dd>@SecurityFleet.Kinds[entry.Kind]</dd>
+            <dt>Situação</dt><dd>@entry.Status</dd>
+            <dt>@(entry.Kind == SecurityFleet.Review ? "Previsão" : "Data")</dt><dd>@entry.Day.ToString("dd/MM/yyyy")</dd>
+            @if (entry.Odometer.HasValue) { <dt>@(entry.Kind == SecurityFleet.Review ? "Limite previsto" : "Quilometragem")</dt><dd>@entry.Odometer km</dd> }
+            @if (entry.Liters is decimal volume) { <dt>Litros</dt><dd>@volume.ToString("0.###", CultureInfo.GetCultureInfo("pt-BR")) L</dd> }
+            @if (entry.Cost.HasValue) { <dt>Valor pago</dt><dd>@Ui.Money(entry.Cost)</dd> }
+            <dt>Descrição</dt><dd>@entry.Note</dd>
+            @if (entry.CompletedOn is { } day)
+            {
+                <dt>Realização</dt><dd>@day.ToString("dd/MM/yyyy") · @entry.CompletedOdometer km</dd>
+                <dt>Serviço realizado</dt><dd>@entry.CompletionNote</dd>
+            }
+            @if (entry.Cancelled) { <dt>Motivo do cancelamento</dt><dd>@entry.CancellationReason</dd> }
+        </dl>
+    </section>
+    @if (entry.Scheduled)
+    {
+        <section class="panel">
+            <h2>Concluir revisão</h2>
+            <form method="post" asp-page-handler="Concluir" asp-route-id="@entry.Id" class="form-grid">
+                <input type="hidden" name="voltar" value="@Model.ReturnUrl"><input type="hidden" name="Closing.Version" value="@entry.Version">
+                <label>Data da realização<input asp-for="Closing.Day" type="date" required></label>
+                <label>Quilometragem na revisão<input asp-for="Closing.Odometer" type="number" min="0" required></label>
+                @if (Model.State.CanSeeCosts) { <label>Valor pago (R$)<input asp-for="ClosingAmount" inputmode="decimal" maxlength="14"></label> }
+                <label class="wide">Serviço realizado<textarea asp-for="Closing.Note" maxlength="600" required></textarea></label>
+                <div class="record-form-actions wide"><button class="button primary" type="submit">Concluir revisão</button></div>
+            </form>
+        </section>
+    }
+    @if (!entry.Cancelled)
+    {
+        <section class="panel">
+            <h2>Cancelar registro</h2>
+            <form method="post" asp-page-handler="Cancelar" asp-route-id="@entry.Id" class="form-grid">
+                <input type="hidden" name="voltar" value="@Model.ReturnUrl"><input type="hidden" name="Voiding.Version" value="@entry.Version">
+                <label class="wide">Motivo<textarea asp-for="Voiding.Reason" maxlength="300" required></textarea></label>
+                <div class="record-form-actions wide"><button class="button secondary" type="submit">Cancelar registro</button></div>
+            </form>
+        </section>
+    }
+}

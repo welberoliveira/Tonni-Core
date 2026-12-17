@@ -1,0 +1,28 @@
+<link rel="stylesheet" href="@Url.Content("~/css/meeting.css")" asp-append-version="true" />
+<section class="panel expansion-panel vc" data-devices>
+    <div class="eyebrow">Configuração neste navegador</div>
+    <h2>Antes de entrar</h2>
+    <p>Os dispositivos começam desligados. O teste é local e não transmite para a sala.</p>
+    <div class="vc-columns">
+        <div>
+            <label>Câmera<select data-device="videoinput"><option value="">Padrão do sistema</option></select></label>
+            <label>Microfone<select data-device="audioinput"><option value="">Padrão do sistema</option></select></label>
+            <label>Saída de áudio<select data-device="audiooutput"><option value="">Padrão do sistema</option></select></label>
+            <button type="button" class="button secondary" data-speaker-test>Testar saída</button>
+        </div>
+        <div>
+            <label>Resolução<select data-device="resolution"><option value="360">360p</option><option value="720" selected>720p</option><option value="1080">1080p</option></select></label>
+            <label class="vc-choice"><input type="checkbox" data-device="mirror" checked /> Espelhar a minha imagem</label>
+            <label class="vc-choice"><input type="checkbox" data-device="noise" checked /> Reduzir ruído do microfone</label>
+            <label class="vc-choice"><input type="checkbox" data-device="speaker" checked /> Destacar quem está falando</label>
+            <label class="vc-choice"><input type="checkbox" data-device="sounds" /> Aviso sonoro ao levantar a mão</label>
+        </div>
+    </div>
+    <div class="vc-row">
+        <button class="button secondary" type="button" data-check-devices>Testar câmera e microfone</button>
+        <button class="button primary" type="button" data-save-devices>Salvar preferências</button>
+    </div>
+    <div data-preview hidden><video autoplay playsinline muted></video><label>Entrada do microfone <meter min="0" max="100" value="0"></meter></label></div>
+    <p role="status" data-device-status></p>
+</section>
+<script defer src="@Url.Content("~/js/meeting-preferences.js")" asp-append-version="true"></script>

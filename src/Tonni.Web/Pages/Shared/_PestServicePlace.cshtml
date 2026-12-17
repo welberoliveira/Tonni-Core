@@ -1,0 +1,7 @@
+@model PestPlaceEditor
+<label>Endereço cadastrado<select name="Input.AddressId" data-pest-address>
+    <option value="@Guid.Empty" selected="@(Model.Address is null || Model.Address == Guid.Empty)">Informar local em texto</option>
+    @foreach (var address in Model.Addresses)
+    { <option value="@address.Id" data-client="@address.Client" selected="@(address.Id == Model.Address)">@address.Label</option> }
+</select></label>
+<label data-pest-site-label>Local atendido<input name="Input.Site" value="@Model.Site" maxlength="@Model.Limit" data-pest-site></label>

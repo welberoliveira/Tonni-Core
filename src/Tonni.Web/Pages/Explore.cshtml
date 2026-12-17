@@ -1,0 +1,159 @@
+@page "/conhecer"
+@model ExploreModel
+@using System.Globalization
+@{
+    Layout=null;
+    var product=Model.Product;
+    var options=Model.Options;
+    var br=CultureInfo.GetCultureInfo("pt-BR");
+    var pricing=Model.Options.Rates;
+    var open=product.Slug=="editais"?"/consulta":"/login";
+}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@product.Name · Conheça o Tonni</title>
+    <link rel="icon" href="@product.Prefix/brand/@product.Slug/simbolo.png">
+    <link rel="stylesheet" href="~/css/explore.css" asp-append-version="true">
+</head>
+<body class="xp-public" style="--xp-color:@product.Color">
+<header class="xp-head xp-frame">
+    <a class="xp-brand" href="@product.Prefix/conhecer">
+        <img src="@product.Prefix/brand/@product.Slug/simbolo.png" alt="" width="42" height="42">
+        <span>tonni<b>.</b><small>@product.Name</small></span>
+    </a>
+    <nav aria-label="Conhecer o produto">
+        <a href="#recursos">Recursos</a><a href="#planos">Planos</a><a class="xp-btn xp-line" href="@(product.Prefix+open)">@(open=="/consulta"?"Consultar editais":"Entrar")</a>
+    </nav>
+</header>
+<main class="xp-frame xp" data-explore="@product.Slug">
+    <section class="xp-hero">
+        <div>
+            <span class="xp-over">Tonni · @product.Name</span>
+            <h1>@product.Title</h1>
+            <p>@Model.Scenes[0].Note @Model.Scenes[^1].Note</p>
+            <div class="xp-links">
+                @if (options.Enabled) {<a class="xp-btn" href="@product.Prefix/experimentar">Testar 14 dias grátis</a>}
+                <a class="xp-btn xp-line" href="@product.Prefix/conhecer?modo=demo#exemplos" data-start-tour>Ver demonstração</a>
+            </div>
+            <p class="xp-caption">Demonstração sem cadastro, com dados fictícios.</p>
+        </div>
+        <div class="xp-preview" id="exemplos" data-tour data-auto="@(Model.Auto?"sim":"nao")">
+            <header><span class="xp-over">Exemplo interativo</span><span data-progress>1 / @Model.Scenes.Length</span></header>
+            @if(product.Slug=="logistica" && Model.Auto)
+            {
+                <aside class="xp-tip" data-welcome>
+                    <strong>Boas-vindas à transportadora de exemplo</strong>
+                    <p>Acompanhe dois pedidos, da doca até a entrega. Esta demonstração não altera o estoque.</p>
+                    <button type="button" class="xp-btn xp-line" data-close-tip>Fechar dica</button>
+                </aside>
+            }
+            @if (product.Slug=="oticas")
+            {
+                <button type="button" data-tour-language class="xp-locale" aria-pressed="false">Tour in English</button>
+            }
+            <div class="xp-tabs">
+                @for(var i=0;i<Model.Scenes.Length;i++) { <button type="button" aria-pressed="@(i==0?"true":"false")" data-scene="@i">@Model.Scenes[i].Label</button> }
+            </div>
+            <div aria-live="polite">
+                @for(var i=0;i<Model.Scenes.Length;i++)
+                {
+                    var scene=Model.Scenes[i];
+                    <section hidden="@(i!=0)" data-panel="@i">
+                        <h2>@scene.Title</h2><p>@scene.Note</p>
+                        <ul>@foreach (var item in scene.Items){<li>@item</li>}</ul>
+                    </section>
+                }
+            </div>
+            <div class="xp-tour-tools"><button type="button" data-play>Reproduzir</button><button type="button" data-back>Anterior</button><button type="button" data-next>Próximo →</button></div>
+            <noscript>Habilite o JavaScript para avançar nos exemplos.</noscript>
+        </div>
+    </section>
+    @if(product.Slug=="videoconferencia")
+    {
+        <section id="sala" class="xp-block" data-room-demo>
+            <span class="xp-over">Prévia local de entrada</span>
+            <h2>Prepare sua sala de exemplo</h2>
+            <p>Confira a identificação e o papel dos participantes. A prévia não conecta à reunião, não solicita câmera ou microfone e não concede permissões.</p>
+            <div class="xp-split">
+                <form class="xp-stack" autocomplete="off" data-room-form method="post" asp-antiforgery="false">
+                    <label>Sala<select name="sala">
+                        @for(var i=1;i<=15;i++){<option>Sala @i</option>}
+                    </select></label>
+                    <label>Tipo de usuário<select name="papel"><option>Participante</option><option>Organizador</option></select></label>
+                    <label>Nome<input name="nome" required maxlength="80" pattern=".*\S.*"></label>
+                    <label>Identificador<input name="identificador" required maxlength="36" pattern="[A-Za-z0-9_\-]+"></label>
+                    <div class="xp-links"><button class="xp-btn xp-line" type="button" data-random>Gerar exemplo</button>
+                    <button class="xp-btn" type="submit" disabled>Ver prévia</button><button class="xp-btn xp-line" type="reset">Limpar</button></div>
+                </form>
+                <div class="xp-box" aria-live="polite">
+                    <h3>Identificação na sala</h3>
+                    <p data-room-result>Preencha os campos ou gere um exemplo.</p>
+                    <a href="@product.Prefix/login">Acessar a plataforma</a>
+                </div>
+            </div>
+        </section>
+    }
+    <section id="recursos" class="xp-block">
+        <div class="xp-section"><div><span class="xp-over">@Model.Catalog.Resources.Length rotinas</span><h2>Recursos de @product.Name</h2></div>
+        <label>Encontrar recurso<input type="search" data-resource-search placeholder="Pesquise pelo nome"></label></div>
+        <div class="xp-grid">
+            @foreach (var group in Model.Catalog.Groups)
+            {
+                <details class="xp-group">
+                    <summary>@group.Label</summary>
+                    <ul>@foreach (var key in group.Keys) {<li>@(Model.Catalog.Resource(key)!.Label)</li>}</ul>
+                </details>
+            }
+        </div>
+        <p hidden data-no-results role="status">Nenhum recurso encontrado. Tente outro nome.</p>
+        @if (product.Slug=="editais")
+        {
+            <h3>Portal Nacional de Contratações Públicas</h3>
+            <p>Use a consulta pública do Tonni para pesquisar editais, atas e contratos. O portal oficial reúne também o Plano de Contratações Anual, dados abertos e comunicados.</p>
+            <a data-pncp-origin href="https://www.gov.br/pncp/pt-br" target="_blank" rel="noopener noreferrer">Acessar o PNCP em nova guia</a>
+            <div class="xp-links">
+                <a class="xp-btn" href="@product.Prefix/consulta">Consultar editais</a>
+                <a class="xp-btn xp-line" href="@product.Prefix/consulta?tipo=atas">Atas</a>
+                <a class="xp-btn xp-line" href="@product.Prefix/consulta?tipo=contratos">Contratos</a>
+            </div>
+        }
+    </section>
+    @if(product.Slug=="advocacia")
+    {
+        <section class="xp-block">
+            <h2>Dúvidas do escritório</h2>
+            <details class="xp-group"><summary>Preciso me cadastrar para ver os exemplos?</summary><p>A apresentação é aberta e usa casos fictícios. Para consultar processos reais, entre com a conta autorizada pelo escritório.</p></details>
+            <details class="xp-group"><summary>Quem pode ver os planos?</summary><p>As opções estão nesta página. A administração da matriz pode consultar as preferências de cobrança e o histórico na área Minha assinatura.</p></details>
+        </section>
+    }
+    <section id="planos" class="xp-block">
+        <span class="xp-over">@(options.Simulation?"Simulação de homologação":"Propostas comerciais")</span>
+        <h2>Planos</h2>
+        <p>Os planos indicam o interesse comercial. A escolha não gera cobrança ou contratação.</p>
+        <div class="xp-split">
+        @foreach(var name in new[]{"Essencial","Completo"})
+        {
+            var quote=pricing.Calculate(name,1);
+            <article class="xp-offer">
+                <h3>@name</h3>
+                <p>@(name=="Essencial"?"Proposta para uma equipe e uma unidade.":"Proposta para operações com várias equipes e filiais.")</p>
+                <strong>@(quote==null?"Sob consulta":quote.Total.ToString("C2",br)+(product.Slug=="contabilidade"?" por cliente na primeira faixa": " por mês"))</strong>
+                @if(options.Enabled){ <a class="xp-btn" href="@product.Prefix/experimentar?plano=@name">Avaliar por 14 dias</a> }
+                else { <a href="@product.Prefix/assinatura?plano=@name">Consultar com acesso de administrador</a> }
+            </article>
+        }
+        </div>
+        @if (options.Enabled){<p>A avaliação dá acesso às funções da empresa de teste nos dois planos. Nenhum cartão é solicitado.</p>}
+    </section>
+    <section class="xp-block">
+        <h2>Conheça os outros sistemas</h2>
+        <nav class="xp-links" aria-label="Sistemas Tonni">
+        @foreach (var card in ExpansionProducts.All.Where(p=>p.Slug!=product.Slug))
+        {<a href="@card.Prefix/conhecer">@card.Name</a>}
+        </nav>
+    </section>
+</main>
+<script src="~/js/explore.js" asp-append-version="true" defer></script>
+</body></html>

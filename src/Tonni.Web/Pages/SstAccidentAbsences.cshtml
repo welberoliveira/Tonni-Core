@@ -1,0 +1,81 @@
+@page
+@model SstAccidentAbsencesModel
+@{
+    ViewData["Title"] = "Afastamentos e S-2230";
+    var accident = Model.Detail.Record;
+    var action = Model.Link($"/{accident.Id:D}/afastamentos", handler: "Vincular");
+    var root = Request.PathBase;
+    var linked = Model.Detail.Absences ?? [];
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>@Model.Detail.Code · @accident.Worker · @accident.Establishment</p></div>
+    <a class="button secondary" href="@Model.Link($"/{accident.Id:D}")">Voltar à ocorrência</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel">
+    <h2>Afastamentos vinculados</h2>
+    @if (linked.Count == 0) { <p>Nenhum afastamento visível vinculado à ocorrência.</p> }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr><th scope="col">Atestado</th><th scope="col">Período</th><th scope="col">Situação</th>
+            <th scope="col">S-2230</th><th scope="col">Ações</th></tr></thead><tbody>
+        @foreach (var item in linked)
+        {
+            <tr>
+                <th scope="row"><a href="@root/atestados/@item.Id">@item.Code</a></th>
+                <td>@item.StartsOn.ToString("dd/MM/yyyy") a @item.EndsOn.ToString("dd/MM/yyyy")</td>
+                <td>@item.Status</td>
+                <td>
+                    @if (item.Events.Count > 0)
+                    {
+                        <ul>@foreach (var entry in item.Events)
+                        { <li><a href="@root/eventos-esocial/@entry.Id">@entry.Code</a> · @(entry.AbsenceEndOn is DateOnly last ? $"Término em {last:dd/MM/yyyy}" : "Início") · @entry.Environment · @entry.Status</li> }</ul>
+                    }
+                    else { <span>Sem evento visível</span> }
+                </td>
+                <td>
+                    <div class="row-actions">
+                        @if (Model.MayLink && item.Eligible && !item.Events.Any(entry => entry.Environment == IntegrationCatalog.Testing))
+                        {
+                            <a class="button primary" href="@root/eventos-esocial/novo?tipo=S-2230&amp;origem=@item.Id">Preparar início do S-2230</a>
+                        }
+                        @if (Model.MayLink && item.Events.Count == 0)
+                        {
+                            <form method="post" action="@action" asp-antiforgery="true">
+                                <input type="hidden" name="atestado" value="@item.Id"><input type="hidden" name="version" value="@item.Version">
+                                <button class="button secondary" name="remover" value="true">Desvincular</button>
+                            </form>
+                        }
+                    </div>
+                </td>
+            </tr>
+        }
+        </tbody></table></div>
+    }
+</section>
+@if (Model.MayLink)
+{
+    <section class="panel">
+        <h2>Vincular afastamento confirmado</h2>
+        <form method="get" class="filters">
+            <label>Protocolo do atestado<input name="protocolo" type="search" maxlength="16" value="@Model.Protocol"></label>
+            <button class="button secondary">Consultar atestados</button>
+        </form>
+        @if (Model.Candidates.Count == 0) { <p>Nenhum atestado confirmado elegível neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Atestado</th><th scope="col">Período</th><th scope="col">Ação</th></tr></thead><tbody>
+            @foreach (var item in Model.Candidates)
+            {
+                <tr><th scope="row"><a href="@root/atestados/@item.Id">@item.Code</a></th>
+                    <td>@item.StartsOn.ToString("dd/MM/yyyy") a @item.EndsOn.ToString("dd/MM/yyyy")</td>
+                    <td><form method="post" action="@action" asp-antiforgery="true">
+                        <input type="hidden" name="atestado" value="@item.Id"><input type="hidden" name="version" value="@item.Version">
+                        <button class="button primary">Vincular afastamento</button>
+                    </form></td></tr>
+            }
+            </tbody></table></div>
+        }
+    </section>
+}

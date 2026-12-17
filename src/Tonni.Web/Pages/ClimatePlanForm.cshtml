@@ -1,0 +1,80 @@
+@page "/{recurso:regex(^(contratos|rotinas)$)}/{id:guid}/editar"
+@model ClimatePlanFormModel
+@{ ViewData["Title"] = (Model.Id.HasValue ? "Editar " : "Cadastrar ") + Model.RecordName; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@Model.Title da filial em uso</p></div></div>
+<section class="panel">
+    @if (Model.Error is not null) { <p role="alert" class="record-form-error">@Model.Error</p> }
+    <form method="post" asp-antiforgery="true" class="form-grid">
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+        <input type="hidden" name="q" value="@Model.Search"><input type="hidden" name="p" value="@Model.PageNumber">
+        <input type="hidden" name="arquivados" value="@(Model.Archived ? "true" : "false")">
+        <input type="hidden" name="contrato" value="@Model.ContractFilter"><input type="hidden" name="equipamento" value="@Model.EquipmentFilter">
+        <input type="hidden" name="origem" value="@Model.Origin">
+        <label>Nome do @Model.RecordName<input asp-for="Input.Name" maxlength="@(Model.IsContract ? 150 : 120)" required></label>
+        <label>Periodicidade<select asp-for="Input.Months" required>
+            @foreach (var interval in ClimatePlans.Intervals) { <option value="@interval.Months">@interval.Text</option> }
+        </select></label>
+        @if (Model.IsContract)
+        {
+            var clients = Model.Assets.DistinctBy(asset => asset.ClientId);
+            @if (Model.Id.HasValue) { <input name="Input.Client" value="@Model.Input.Client" type="hidden"> }
+            <label>Cliente<select asp-for="Input.Client" required disabled="@Model.Id.HasValue"><option value="">Selecione</option>
+                @foreach (var asset in clients) { <option value="@asset.ClientId">@asset.Client</option> }
+            </select></label>
+            @if (Model.MayManageFinance)
+            {
+                <label>@(Model.LockTerm ? "Valor mensal original (R$)" : "Valor mensal (R$)")<input asp-for="Input.MonthlyValue" inputmode="decimal" maxlength="15" readonly="@Model.LockTerm"></label>
+                <label>Dia do vencimento<input asp-for="Input.BillingDay" type="number" min="1" max="31" readonly="@Model.LockTerm"><small>Em branco, usa o dia de início da vigência quando o contrato é cadastrado.</small></label>
+                <label class="check wide"><input asp-for="Input.AutomaticBilling">Gerar mensalidade automaticamente desde o início da vigência</label>
+            }
+            else if (Model.Finance && Model.Contract is { } contract)
+            {
+                <dl class="info wide">
+                    <dt>Valor mensal</dt><dd>@(contract.MonthlyValue.HasValue ? Ui.Money(contract.MonthlyValue) : "Sem valor mensal")</dd>
+                    <dt>Dia do vencimento</dt><dd>@(contract.BillingDay ?? contract.StartsOn.Day)</dd>
+                    <dt>Geração automática de mensalidade</dt><dd>@(contract.AutomaticBilling ? "Ativa" : "Inativa")</dd>
+                </dl>
+            }
+            <label>Início da vigência<input asp-for="Input.StartsOn" type="date" asp-format="{0:yyyy-MM-dd}" required readonly="@(Model.LockTerm || Model.LockBillableTerm)"></label>
+            <label>Fim da vigência<input asp-for="Input.EndsOn" type="date" asp-format="{0:yyyy-MM-dd}" required readonly="@(Model.LockTerm || Model.LockBillableTerm)"></label>
+            @if (Model.LockBillableTerm) { <p class="wide">A vigência deste contrato com cobrança só pode ser alterada por quem gerencia o Financeiro.</p> }
+            else if (Model.LockTerm) { <p class="wide">Use <strong>Renovar contrato</strong> na ficha para definir uma nova vigência e o valor do próximo período.</p> }
+            <label class="wide">Equipamentos cobertos<select asp-for="Input.Equipment" size="6" multiple required>
+                @foreach (var group in Model.Assets.GroupBy(asset => new { asset.ClientId, asset.Client, asset.Place }))
+                {
+                    <optgroup label="@group.Key.Client · @group.Key.Place">
+                        @foreach (var asset in group) { <option value="@asset.Id">@asset.Code · @asset.Model · @asset.Room</option> }
+                    </optgroup>
+                }
+            </select><small>Selecione os equipamentos do cliente, em um ou mais locais atendidos.</small></label>
+        }
+        else
+        {
+            @if (Model.LockAsset) { <input name="Input.Asset" value="@(Model.Id.HasValue ? Model.Input.Asset : Model.EquipmentFilter)" type="hidden"> }
+            <label>Equipamento<select asp-for="Input.Asset" required disabled="@Model.LockAsset"><option value="">Selecione</option>
+                @foreach (var asset in Model.Assets) { <option value="@asset.Id">@asset.Code · @asset.Client · @asset.Place · @asset.Room</option> }
+            </select></label>
+            @if (Model.LockContract) { <input name="Input.Contract" value="@Model.ContractFilter" type="hidden"> }
+            <label>Contrato<select asp-for="Input.Contract" disabled="@Model.LockContract"><option value="">Sem contrato</option>
+                @foreach (var contract in Model.Contracts) { <option value="@contract.Id">@contract.Label</option> }
+            </select></label>
+            <label>Próxima execução<input asp-for="Input.NextDay" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+            <label>Técnico responsável<select asp-for="Input.Technician" required><option value="">Selecione</option>
+                @foreach (var technician in Model.Technicians) { <option value="@technician.Id">@technician.Label</option> }
+            </select></label>
+            <label class="check wide"><input asp-for="Input.Automatic">Gerar ordem automaticamente</label>
+        }
+        @if (!Model.IsContract)
+        {
+            <label class="wide">Procedimento preventivo<select asp-for="Input.ProcedureId">
+                <option value="">Usar instruções da rotina</option>
+                @foreach (var item in Model.Procedures) { <option value="@item.Id">@item.Name · @item.Service</option> }
+            </select></label>
+        }
+        <label class="wide">@(Model.IsContract ? "Escopo da manutenção" : "Instruções da rotina")
+            <textarea asp-for="Input.Instructions" rows="5" maxlength="@(Model.IsContract ? 2000 : 1500)" required="@Model.IsContract"></textarea>
+        </label>
+        @if (!Model.IsContract) { <p class="wide">Informe as instruções da rotina quando nenhum procedimento preventivo for selecionado.</p> }
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

@@ -1,0 +1,48 @@
+@model SstAgendaDirectoryModel
+@{
+    var start = Model.CalendarStart;
+    var end = Model.CalendarEnd;
+    var culture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    var byDay = Model.Rows.ToLookup(row => row.Day);
+    var byMonth = Model.Mode == "mes";
+    var offset = byMonth ? ((int)start.DayOfWeek + 6) % 7 : 0;
+    var days = Enumerable.Range(-offset, end.DayNumber - start.DayNumber + offset + 1).ToArray();
+    var rows = days.Chunk(7);
+    var columns = byMonth ? 7 : days.Length;
+    var heading = byMonth ? start.ToString("MMMM 'de' yyyy", culture) : start == end
+        ? SstAgendaPage.Display(start) : $"{SstAgendaPage.Display(start)} a {SstAgendaPage.Display(end)}";
+    var weekdays = new[] { "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom" };
+}
+<section class="panel">
+    <div class="section-title"><h2>@heading</h2>
+        <nav class="row-actions" aria-label="Período da agenda">
+            @if (Model.Adjacent(-1) is { } previous) { <a class="button secondary" href="@previous">Período anterior</a> }
+            @if (Model.Adjacent(1) is { } next) { <a class="button secondary" href="@next">Próximo período</a> }
+        </nav>
+    </div>
+    <div class="table-scroll"><table class="climate-calendar" aria-label="Calendário de atividades">
+        <thead><tr>@for (var column = 0; column < columns; column++)
+        {
+            var name = byMonth ? weekdays[column] : start.AddDays(column).ToString("ddd", culture);
+            <th scope="col">@name</th>
+        }</tr></thead>
+        <tbody>@foreach (var row in rows)
+        {
+            <tr>@for (var column = 0; column < columns; column++)
+            {
+                <td>
+                    @if (column < row.Length && row[column] >= 0)
+                    {
+                        var day = start.AddDays(row[column]);
+                        <strong>@day.Day</strong>
+                        <ul>@foreach (var item in byDay[day])
+                        {
+                            <li><a href="@Model.Source(item)">@item.Code · @item.Title</a><small>@item.Kind · @item.Status</small></li>
+                        }</ul>
+                    }
+                </td>
+            }</tr>
+        }</tbody>
+    </table></div>
+    @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma atividade no período.</p> }
+</section>

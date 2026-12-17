@@ -1,0 +1,33 @@
+@page "/filiais"
+@model BranchesModel
+@{ ViewData["Title"] = "Matriz e filiais"; }
+<div class="page-heading"><div><h1>Matriz e filiais</h1><p>Unidades autorizadas da empresa neste segmento.</p></div>
+    <a class="button primary" href="@Request.PathBase/filiais/novo">Cadastrar filial</a></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } unit)
+{
+    <section class="panel">
+        <div class="section-title"><h2>@unit.Name</h2><a class="button secondary" asp-page="/Branches">Voltar à lista</a></div>
+        <dl class="info"><dt>Cidade</dt><dd>@unit.City</dd><dt>Tipo</dt><dd>@(unit.Headquarters ? "Matriz" : "Filial")</dd>
+            <dt>Situação</dt><dd>@(unit.Active ? "Ativa" : "Arquivada")</dd></dl>
+        <a class="button secondary" href="@Request.PathBase/filiais/@unit.Id/editar">Editar</a>
+    </section>
+}
+<section class="panel">
+    <div class="table-scroll"><table><thead><tr><th>Unidade</th><th>Cidade</th><th>Tipo</th><th>Situação</th><th>Ações</th></tr></thead>
+        <tbody>@foreach (var branch in Model.Branches)
+        {
+            <tr><th scope="row"><a asp-page="/Branches" asp-route-id="@branch.Id">@branch.Name</a></th>
+                <td>@branch.City</td><td>@(branch.Headquarters ? "Matriz" : "Filial")</td><td>@(branch.Active ? "Ativa" : "Arquivada")</td>
+                <td><div class="row-actions"><a class="button secondary" href="@Request.PathBase/filiais/@branch.Id/editar">Editar</a>
+                    @if (!branch.Headquarters && branch.Id != Model.CurrentBranch)
+                    {
+                        <form method="post" asp-page-handler="Situacao">
+                            <input type="hidden" name="id" value="@branch.Id"><input type="hidden" name="version" value="@branch.Version">
+                            <input type="hidden" name="active" value="@((!branch.Active).ToString().ToLowerInvariant())">
+                            <button class="button secondary">@(branch.Active ? "Arquivar" : "Restaurar")</button>
+                        </form>
+                    }</div></td>
+            </tr>
+        }</tbody></table></div>
+</section>

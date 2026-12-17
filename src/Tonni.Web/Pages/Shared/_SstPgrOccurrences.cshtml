@@ -1,0 +1,68 @@
+@model SstPreventionDirectoryModel
+@{
+    var program = Model.Detail!;
+    var suffix = $"/{program.Id:D}";
+    var root = Context.Request.PathBase;
+}
+<section class="panel" id="ocorrencias-pgr">
+    <h2>Ocorrências para reavaliação</h2>
+    @if (program.Active)
+    {
+        <form method="post" action="@Model.Link(suffix, handler: "Ocorrencia")" asp-antiforgery="true" class="form-grid">
+            <input type="hidden" name="ReviewInput.Operation" value="@(Model.ReviewInput?.Operation ?? Model.Operation)">
+            <label>Data da ocorrência
+                <input type="date" name="ReviewInput.Day" value="@(Model.ReviewInput?.Day?.ToString("yyyy-MM-dd"))" required>
+            </label>
+            <label>Motivo da reavaliação
+                <select name="ReviewInput.Reason" required>
+                    <option value="">Selecione</option>
+                    @foreach (var reason in SstPrevention.ReviewReasons)
+                    {
+                        <option value="@reason" selected="@(reason == Model.ReviewInput?.Reason)">@reason</option>
+                    }
+                </select>
+            </label>
+            <label class="wide">Contexto da ocorrência
+                <textarea name="ReviewInput.Note" maxlength="500" required>@Model.ReviewInput?.Note</textarea>
+                <small>Descreva o impacto sobre os riscos sem identificar trabalhadores nem informar diagnósticos.</small>
+            </label>
+            <div class="row-actions wide"><button class="button secondary">Registrar ocorrência</button></div>
+        </form>
+    }
+    @if (Model.ReviewOccurrences.Count == 0) { <p>Nenhuma ocorrência registrada no recorte.</p> }
+    else
+    {
+        <ul class="record-list">
+        @foreach (var entry in Model.ReviewOccurrences)
+        {
+            <li>
+                <strong>@entry.Day.ToString("dd/MM/yyyy") · @entry.Reason</strong>
+                @if (entry.SourceId is Guid original)
+                {
+                    <a href="@($"{root}/{entry.Source}/{original:D}")">@(entry.Source == SstPrevention.AccidentReview ? "Abrir acidente" : "Abrir ação preventiva")</a>
+                }
+                @if (entry.Note is { } note) { <p class="record-note">@note</p> }
+                @if (entry.RevisionId is Guid revision)
+                {
+                    <a href="@Model.Link(suffix, handler: "Arquivo", file: revision)">Concluída na revisão @entry.RevisionNumber</a>
+                }
+                else if (entry.CancellationReason is { } cancelled) { <span>Cancelada · @cancelled</span> }
+                else
+                {
+                    <span class="pill">Em aberto</span>
+                    @if (entry.Source == SstPrevention.ManualReview)
+                    {
+                        <details><summary>Cancelar ocorrência</summary>
+                            <form method="post" action="@Model.Link(suffix, handler: "CancelarOcorrencia")" asp-antiforgery="true">
+                                <input type="hidden" name="occurrence" value="@entry.EventId">
+                                <label>Justificativa<input name="cancellationReason" maxlength="500" required></label>
+                                <button class="button secondary">Confirmar cancelamento</button>
+                            </form>
+                        </details>
+                    }
+                }
+            </li>
+        }
+        </ul>
+    }
+</section>

@@ -1,0 +1,47 @@
+@page "/inventario"
+@model WorkshopMovementsModel
+@{ ViewData["Title"] = "Movimentos e inventário"; }
+<div class="page-heading">
+    <div><h1>Movimentos e inventário</h1><p>Consulte entradas, saídas e ajustes de estoque da filial.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" asp-page="/WorkshopCountHistory">Histórico de contagens</a>
+        @if (Model.MayManage) { <a class="button primary" asp-page="/WorkshopCountForm">Nova contagem</a> }
+    </div>
+</div>
+<section class="panel">
+    <form method="get" class="filters">
+        <label>Material, lote ou referência<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+        <label>Tipo<select name="tipo"><option value="">Todos</option>
+            @foreach (var kind in WorkshopMovementsModel.Kinds) { <option selected="@(Model.Kind == kind)">@kind</option> }
+        </select></label>
+        <button class="button primary">Consultar</button>
+    </form>
+    <div class="table-scroll"><table>
+        <thead><tr><th scope="col">Data e hora</th><th scope="col">Movimento</th><th scope="col">Material</th><th scope="col">Lote</th>
+            <th scope="col">Quantidade</th><th scope="col">Saldo após movimento</th>
+            @if (Model.Finance) { <th scope="col">Custo unitário registrado</th><th scope="col">Valor registrado</th> }
+            <th scope="col">Referência</th><th scope="col">Responsável</th></tr></thead>
+        <tbody>@foreach (var row in Model.Rows)
+        {
+            <tr><td>@Ui.Date(row.Created)</td><td>@row.Kind</td>
+                <th scope="row"><a asp-page="/WorkshopStock" asp-route-id="@row.MaterialId">@row.Code · @row.Material</a></th>
+                <td>@row.Batch</td><td>@WorkshopStockModel.Quantity(row.Quantity) @row.Unit</td><td>@WorkshopStockModel.Quantity(row.Balance)</td>
+                @if (Model.Finance)
+                { <td>@WorkshopStockModel.Cost(row.UnitCost)</td><td>@(row.CostAmount.HasValue ? Ui.Money(row.CostAmount) : "A informar")</td> }
+                <td>
+                    @if (row.InventoryId is { } count)
+                    { <a asp-page="/WorkshopCountHistory" asp-route-id="@count">Contagem @row.InventoryNumber</a> }
+                    else if (row.PurchaseId is { } purchase)
+                    { <a asp-page="/WorkshopPurchases" asp-route-id="@purchase">Compra @row.PurchaseNumber · @row.ReceiptNumber</a> }
+                    else if (row.OrderId is { } order)
+                    { <a asp-page="/OperationStage" asp-route-etapa="@(row.Kind == "Aplicação de selo" ? "selos" : "recargas")" asp-route-id="@order">@row.OrderNumber · @row.Serial</a> }
+                    else { <span>@row.Reason</span> }
+                </td><td>@row.Actor</td></tr>
+        }</tbody>
+    </table></div>
+    @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum movimento neste recorte.</p> }
+    <div class="pagination">
+        @if (Model.PageNumber > 1) { <a asp-route-q="@Model.Search" asp-route-tipo="@Model.Kind" asp-route-p="@(Model.PageNumber - 1)">Anterior</a> }
+        @if (Model.Rows.Count == WorkshopMovementsModel.PageSize) { <a asp-route-q="@Model.Search" asp-route-tipo="@Model.Kind" asp-route-p="@(Model.PageNumber + 1)">Próxima</a> }
+    </div>
+</section>

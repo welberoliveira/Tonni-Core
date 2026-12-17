@@ -1,0 +1,41 @@
+@page "/configuracao/campos/{id:guid}/editar"
+@model WorkflowFieldFormModel
+@{
+    var title = Model.Editing ? "Editar campo" : "Cadastrar campo";
+    ViewData["Title"] = title;
+    var formPath = Request.PathBase.Add(Request.Path).ToUriComponent();
+}
+<div class="page-heading"><div><h1>@title</h1><p>Acrescente informações às etapas das novas ordens.</p></div></div>
+<section class="panel">
+    <form method="post" action="@formPath" asp-antiforgery="true" class="form-grid" data-approval-form>
+        <input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Nome do campo<input asp-for="Input.Name" maxlength="100" required></label>
+        <label>Formulário<select asp-for="Input.Stage" data-approval-stage required><option value="">Selecione uma etapa</option>
+            @foreach (var stage in Model.Stages) { <option value="@stage.Key">@stage.Title</option> }
+        </select></label>
+        <label>Tipo<select asp-for="Input.Kind" required>@foreach (var kind in WorkflowFields.Kinds) { <option value="@kind.Key">@kind.Value</option> }</select></label>
+        <label>Opções<textarea asp-for="Input.Choices" rows="3" maxlength="2430"></textarea><small>Para o tipo Seleção, informe uma opção por linha.</small></label>
+        <label class="check wide"><input asp-for="Input.Required">Obrigatório</label>
+        <label>Condição de preenchimento<select asp-for="Input.Condition" required>
+            @foreach (var item in WorkflowFields.Conditions) { <option>@item</option> }
+        </select><small>Aplica-se a campos marcados como obrigatórios.</small></label>
+        <label>Campo da condição<select asp-for="Input.Field" data-approval-field><option value="">Selecione um campo do formulário</option>
+            @foreach (var stage in Model.Stages)
+            { <optgroup label="@stage.Title" data-approval-group="@stage.Key">
+                @foreach (var field in stage.Fields) { <option value="@field.Key" selected="@(stage.Key == Model.Input.Stage && field.Key == Model.Input.Field ? "selected" : null)">@field.Label</option> }
+            </optgroup> }
+        </select></label>
+        <label>Valor esperado<input asp-for="Input.Value" maxlength="180"><small>Usado na condição Valor igual.</small></label>
+        <div class="record-form-actions wide"><button class="button primary">Salvar e publicar</button>
+            <button class="button secondary" type="submit" formaction="@(formPath + "?handler=Previa")">Prévia do formulário</button>
+            <a class="button secondary" asp-page="/WorkflowFields">Cancelar</a></div>
+    </form>
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel form-grid" aria-label="Prévia do formulário">
+        <h2 class="wide">Prévia do formulário · @Model.PreviewStage</h2>
+        <partial name="_StageField" model="preview" />
+    </section>
+}

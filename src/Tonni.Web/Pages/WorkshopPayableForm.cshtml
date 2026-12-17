@@ -1,0 +1,50 @@
+@page "/contas-a-pagar/{id:guid}/editar"
+@model WorkshopPayableFormModel
+@{
+    var heading = Model.IsExpense ? Model.Detail is null ? "Nova despesa" : "Editar despesa"
+        : Model.Detail is null ? "Cadastrar conta a pagar" : "Editar conta a pagar";
+    ViewData["Title"] = heading;
+}
+<div class="page-heading"><div><h1>@heading</h1><p>Informe o fornecedor, os vencimentos e os valores das parcelas.</p></div></div>
+<section class="panel"><form method="post" asp-antiforgery="true" class="form-grid">
+    <input type="hidden" asp-for="Version"><input type="hidden" name="compra" value="@Model.PurchaseId">
+    @if (Model.IsRental) { <input type="hidden" asp-for="Operation"> }
+    <input type="hidden" name="q" value="@Model.Search"><input type="hidden" name="p" value="@Model.PageNumber">
+    <input type="hidden" name="situacao" value="@Model.Status"><input type="hidden" name="inicio" value="@WorkshopPayablesModel.Iso(Model.From)">
+    <input type="hidden" name="fim" value="@WorkshopPayablesModel.Iso(Model.To)">
+    @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+    @if (Model.Source is { } purchase)
+    {
+        <input type="hidden" asp-for="SupplierId"><p class="wide">@purchase.Supplier · Compra @purchase.Number · Total das parcelas @Ui.Money(purchase.Amount)</p>
+    }
+    else
+    {
+        <label>Fornecedor<select asp-for="SupplierId" required><option value="">Selecione</option>
+            @foreach (var supplier in Model.Suppliers) { <option value="@supplier.Id">@supplier.Name</option> }
+        </select></label>
+        @if ((Model.IsRental || Model.ShowExpenseCategory) && Model.Suppliers.Count == 0)
+        { <p><a href="@Request.PathBase/fornecedores/novo">Cadastrar fornecedor para esta filial</a></p> }
+    }
+    <label>Emissão<input asp-for="IssuedOn" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+    <label>Descrição<input asp-for="Description" maxlength="250" required></label>
+    <label>Documento ou referência<input asp-for="Reference" maxlength="150"></label>
+    @if (Model.ShowExpenseCategory)
+    {
+        <input type="hidden" name="despesa" value="@(Model.ExpenseMode ? "true" : "false")">
+        <label>Categoria de despesa<input asp-for="ExpenseCategory" maxlength="80" list="categorias-despesas" required="@Model.ExpenseMode"></label>
+        <datalist id="categorias-despesas">
+            @foreach (var category in Model.ExpenseCategories) { <option value="@category"></option> }
+        </datalist>
+    }
+    @if (Model.IsRental)
+    {
+        <label>Classificação no DRE<select asp-for="DreLine">
+            @foreach (var item in RentalDreLines.Expenses.OrderByDescending(item => item.Key == RentalDreLines.Unclassified))
+            { <option value="@item.Key">@item.Label</option> }
+        </select></label>
+        @if (Model.Source is not null) { <p>A classificação vale para os itens que ficaram fora do acervo.</p> }
+    }
+    <label class="wide">Vencimentos e valores<textarea asp-for="Parts" rows="5" maxlength="1800" required></textarea></label>
+    <p class="wide">Informe uma parcela por linha no formato <code>AAAA-MM-DD: 150,00</code>.</p>
+    <partial name="_FormActions" model="Model.Back" />
+</form></section>

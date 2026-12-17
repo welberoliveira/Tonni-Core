@@ -1,0 +1,83 @@
+@page "/planos-emitidos"
+@model ClimateSiteMaintenancePortfolioPageModel
+@{
+    ViewData["Title"] = "Planos de manutenção (PDF)";
+    var selectSite = Model.Places is not null;
+    var pageNumber = Model.Portfolio?.Page ?? Model.Places!.Page;
+    var more = Model.Portfolio?.More ?? Model.Places!.More;
+}
+<div class="page-heading">
+    <div><h1>@(selectSite ? "Selecione o local para emitir o plano" : ViewData["Title"])</h1>
+        @if (!selectSite) { <p>Consulte as emissões da filial e acompanhe a situação de cada plano.</p> }
+    </div>
+    <div class="row-actions">
+        @if (selectSite) { <a class="button secondary" href="@Model.Address">Voltar aos planos emitidos</a> }
+        else
+        {
+            <a class="button secondary" href="@(Request.PathBase + ClimateSitePmocs.Path)">Consultar PMOC</a>
+            @if (Model.Manage) { <a class="button primary" href="@(Model.Address + "?gerar=true")">Gerar plano de manutenção</a> }
+        }
+    </div>
+</div>
+<section class="panel stack">
+    <form method="get" action="@Model.Address" class="filters">
+        @if (selectSite) { <input type="hidden" name="gerar" value="true"> }
+        <label>Buscar<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="@(selectSite ? "Cliente ou local" : "Cliente, local ou código")"></label>
+        @if (!selectSite)
+        {
+            <label>Situação<select name="situacao">
+                <option value="">Todas</option>
+                @foreach (var status in ClimateSiteMaintenance.Statuses)
+                { <option value="@status" selected="@(status == Model.Status)">@status</option> }
+            </select></label>
+        }
+        <button type="submit" class="button secondary">Filtrar</button>
+        <a class="button secondary" href="@(selectSite ? Model.Address + "?gerar=true" : Model.Address)">Limpar filtros</a>
+    </form>
+    @if (Model.Places is { } places)
+    {
+        if (places.Rows.Count == 0) { <p class="empty-state">Nenhum local ativo encontrado.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Local</th><th scope="col">Cliente</th><th scope="col">Endereço</th><th scope="col">Ação</th></tr></thead>
+                <tbody>
+                @foreach (var place in places.Rows)
+                {
+                    <tr><th scope="row">@place.Name</th><td>@place.Client</td><td>@place.Address</td>
+                        <td><a href="@Model.LocalPlan(place.Id)">Preparar plano</a></td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    }
+    else if (Model.Portfolio is { } portfolio)
+    {
+        if (portfolio.Rows.Count == 0) { <p class="empty-state">Nenhuma emissão encontrada neste filtro.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Número</th><th scope="col">Local</th><th scope="col">Cliente</th><th scope="col">Gerado em</th>
+                    <th scope="col">Validade</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
+                <tbody>
+                @foreach (var row in portfolio.Rows)
+                {
+                    var link = Model.LocalPlan(row.PlaceId);
+                    var edition = row.Edition;
+                    <tr><th scope="row">@edition.Code</th><td>@row.Place</td><td>@row.Client</td>
+                        <td>@Ui.Date(edition.Issued)</td><td>@edition.ValidUntil.ToString("dd/MM/yyyy")</td>
+                        <td>@edition.Status
+                            @if (edition.ReplacementCode is { } successor) { <br><small>Sucessor @successor</small> }
+                        </td>
+                        <td><div class="row-actions"><a href="@(link + $"?handler=Pdf&id={edition.Id:D}")">Baixar PDF</a>
+                            <a href="@link">Histórico do local</a></div></td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    }
+    <nav class="pagination" aria-label="Páginas de planos">
+        @if (pageNumber > 1) { <a href="@Model.PageLink(pageNumber - 1)">Página anterior</a> }
+        @if (more) { <a href="@Model.PageLink(pageNumber + 1)">Próxima página</a> }
+    </nav>
+</section>

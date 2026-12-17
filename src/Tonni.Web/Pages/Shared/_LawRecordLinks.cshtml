@@ -1,0 +1,51 @@
+@model ExpansionModel
+@using System.Globalization
+@if (Model.Resource!.Key == "caixa" && Model.Detail!.Record.State == "Confirmado")
+{
+    <section class="panel expansion-panel law-proof">
+        <h2>Comprovante de movimento</h2>
+        <p>@Model.Detail.Record.Name · @ExpansionModel.LawValue("valor", Model.Detail.Fields["valor"]) · @ExpansionModel.LawValue("data", Model.Detail.Fields["data"])</p>
+        <small>Registro interno @Model.Detail.Record.Id</small>
+    </section>
+}
+@if(!Model.Detail!.Record.Archived)
+{
+    var root=Context.Request.PathBase+"/gestao";
+    var id=Model.Detail.Record.Id;
+    <div class="expansion-actions practice-links">
+        @if(Model.Resource.Key=="projetos")
+        {
+            <a class="button primary" href="@root/conversas/novo?projeto=@id" data-project-chat>Nova conversa</a>
+            <a class="button secondary" href="@root/painel-conversas?projeto=@id">Conversas do projeto</a>
+            <a class="button secondary" href="@root/tarefas/novo?projeto=@id">Nova tarefa</a>
+        }
+        @if(Model.Resource.Key=="clientes" && Model.CanUseOfficeData)
+        {
+            <a class="button secondary" href="@root/projetos/novo?cliente=@id">Novo projeto</a>
+            <a class="button secondary" href="@root/monitoramentos/novo?cliente=@id">Novo monitoramento</a>
+        }
+        @if(Model.Resource.Key=="processos" && Model.CanUseOfficeData)
+        {
+            var customer=Model.Detail.Fields.GetValueOrDefault("cliente");
+            <a class="button secondary" href="@root/monitoramentos/novo?cliente=@customer&processo=@id" data-watch-create>Novo monitoramento</a>
+            <a class="button secondary" href="@root/projetos/novo?cliente=@customer&processo=@id">Novo projeto</a>
+        }
+        @if(Model.Resource.Key=="monitoramentos" && Model.Detail.Record.State=="Ativo")
+        { <a class="button primary" href="@root/acompanhamento-processos?monitoramento=@id" data-watch-results>Consultar publicações</a> }
+        @if(Model.Resource.Key=="config-fechamento")
+        { <a class="button secondary" href="@root/fechamento-escritorio/novo?configuracao=@id">Preparar fechamento</a> }
+    </div>
+}
+@if (Model.LawLinks.Count > 0)
+{
+    <section class="panel expansion-panel law-links">
+        <h2>@(Model.Resource.Key == "honorarios" ? "Parcelas e repasses" : "Registros vinculados")</h2>
+        @foreach (var item in Model.LawLinks)
+        {
+            <a href="@Context.Request.PathBase/gestao/@item.Resource/@item.Id" data-related="@item.Resource">
+                <time>@ExpansionModel.LawValue("data",item.Date)</time><strong>@item.Name</strong>
+                <span>@item.State</span><b>@(item.Amount?.ToString("C2", CultureInfo.GetCultureInfo("pt-BR")))</b>
+            </a>
+        }
+    </section>
+}

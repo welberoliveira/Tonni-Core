@@ -1,0 +1,56 @@
+@page "/contas-a-receber/regua/historico"
+@model ReceivableReminderHistoryModel
+@{ ViewData["Title"] = "Histórico de avisos de cobrança"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Acompanhe as parcelas e a situação dos avisos da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.MayManage) { <a class="button primary" href="@Model.Root">Configurar régua de cobrança</a> }
+        @if (Model.History.FailureContact is { } contact)
+        {
+            var segment = Request.PathBase.StartsWithSegments("/agua-e-gas") ? "Água e Gás" : "Extintores";
+            var message = Uri.EscapeDataString($"Há falhas no envio da régua de cobrança no Tonni {segment}. Confira o histórico da filial.");
+            <a class="button secondary" href="@($"https://wa.me/{contact}?text={message}")" target="_blank" rel="noopener noreferrer">Avisar responsável pelo WhatsApp</a>
+        }
+        <a class="button secondary" href="@Request.PathBase/contas-a-receber">Voltar às cobranças</a>
+    </div>
+</div>
+<section class="panel stack">
+    <form method="get" action="@Model.Root/historico" class="filters">
+        @if (Model.Charge.HasValue) { <input type="hidden" name="cobranca" value="@Model.Charge"> }
+        <label>Situação<select name="situacao"><option value="">Todas</option>
+            @foreach (var item in ReceivableReminders.States) { <option selected="@(Model.Status == item)">@item</option> }
+        </select></label>
+        <button class="button secondary">Consultar</button>
+        @if (Model.Charge.HasValue || !string.IsNullOrEmpty(Model.Status))
+        { <a class="button secondary" href="@Model.Root/historico">Limpar filtros</a> }
+    </form>
+    @if (Model.History.Entries.Count == 0) { <p class="empty-state">Nenhum aviso nesse recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Cobrança</th><th scope="col">Parcela</th><th scope="col">Vencimento</th><th scope="col">Data do aviso</th>
+                <th scope="col">Saldo na programação</th><th scope="col">Canal</th><th scope="col">Situação</th><th scope="col">Tentativas</th></tr></thead>
+            <tbody>
+                @foreach (var row in Model.History.Entries)
+                {
+                    <tr>
+                        <th scope="row"><a href="@Request.PathBase/contas-a-receber/@row.ReceivableId">@row.Number</a><br><small>@row.Client</small></th>
+                        <td>@row.Part</td><td>@row.DueOn.ToString("dd/MM/yyyy")</td><td>@row.Day.ToString("dd/MM/yyyy")</td>
+                        <td>@Ui.Money(row.Balance)</td><td>@row.Channel</td>
+                        <td><span class="pill">@row.Status</span>
+                            @if (row.SentAt is { } sent) { <small>@sent.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy HH:mm")</small> }
+                            @if (row.Reason is not null) { <small>@row.Reason</small> }
+                        </td><td>@row.Attempts</td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+    }
+    @if (Model.History.Page > 1 || Model.History.More)
+    {
+        <nav class="pagination" aria-label="Páginas de avisos">
+            @if (Model.History.Page > 1) { <a href="@Model.Address(Model.History.Page - 1)">Anterior</a> }
+            @if (Model.History.More) { <a href="@Model.Address(Model.History.Page + 1)">Próxima</a> }
+        </nav>
+    }
+</section>

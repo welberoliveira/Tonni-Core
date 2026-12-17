@@ -1,0 +1,84 @@
+@page "/cenarios/{id:guid?}"
+@model SolarComparisonsModel
+@{ ViewData["Title"] = "Comparação de cenários"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div>
+    @if (Model.Detail is { } detail) { <a class="button secondary" href="@Model.List(order: detail.Order)">Voltar aos comparativos</a> }
+    else if (!Model.Archived) { <a class="button primary" href="@Model.NewLink">Cadastrar comparativo</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } record)
+{
+    var address = $"{Model.Base}/{record.Id:D}";
+    var state = address + "?handler=Situacao";
+    var results = new Microsoft.AspNetCore.Mvc.ViewFeatures.ViewDataDictionary(ViewData) { ["ChosenScenario"] = record.Selected ? record.Chosen : null };
+    <section class="panel"><div class="section-title">
+        <div><h2>@record.Code · @record.Name</h2><p>@record.Status · Revisão @record.Version</p></div>
+        @if (record.Active && !record.Confirmed) { <a class="button secondary" href="@address/editar">Editar comparativo</a> }
+    </div>
+    <p><a href="@Request.PathBase/ordens/@record.Order">@record.OrderCode · @record.OrderTitle</a></p>
+    <partial name="_SolarComparisonResults" model="record.Snapshot" view-data="results" />
+    <div class="row-actions">
+        <a class="button secondary" href="@(address + "?handler=Pdf")">Baixar comparativo em PDF</a>
+        @if (record.Selected)
+        {
+            <a class="button secondary" href="@Request.PathBase/operacao/dimensionamento/@record.Order">Abrir etapa de dimensionamento</a>
+            <a class="button primary" href="@Request.PathBase/operacao/propostas/@record.Order">Abrir etapa de proposta</a>
+        }
+        @if (record.Active && !record.Confirmed)
+        {
+            <form method="post" action="@state" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@record.Version"><input type="hidden" name="action" value="conferir">
+                <button class="button primary">Conferir comparativo</button>
+            </form>
+        }
+        @if (!record.Selected)
+        {
+            <form method="post" action="@state" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@record.Version">
+                <input type="hidden" name="action" value="@(record.Active ? "arquivar" : "restaurar")">
+                <button class="button secondary">@(record.Active ? "Arquivar comparativo" : "Restaurar comparativo")</button>
+            </form>
+        }
+    </div>
+    @if (Model.Linkable.Count > 0)
+    {
+        <form method="post" action="@state" asp-antiforgery="true" class="filters">
+            <input type="hidden" name="version" value="@record.Version"><input type="hidden" name="action" value="vincular">
+            <label>Cenário para a proposta<select name="scenario" required><option value="">Selecione</option>
+                @foreach (var item in record.Snapshot.Options.Where(item => Model.Linkable.Contains(item.Id)))
+                { <option value="@item.Id">@item.Code · @item.Name</option> }
+            </select></label><button class="button primary">Vincular cenário à operação</button>
+        </form>
+    }
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" action="@Model.Base" class="filters">
+            @if (Model.Order.HasValue) { <input type="hidden" name="ordem" value="@Model.Order"> }
+            <label>Buscar comparativo ou operação<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option>
+                <option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+            <button class="button secondary">Consultar</button>
+            @if (Model.Order.HasValue) { <a class="button secondary" href="@Model.Base">Todas as operações</a> }
+        </form>
+        @if (Model.Comparisons.Rows.Count == 0) { <p>Nenhum comparativo neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Comparativo</th><th>Operação e unidade</th><th>Alternativas</th><th>Horizonte</th><th>Situação</th></tr></thead><tbody>
+                @foreach (var row in Model.Comparisons.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Base/@row.Id">@row.Code · @row.Name</a></th>
+                        <td>@row.OrderCode · @row.Snapshot.Basis.Unit</td><td>@row.Snapshot.Options.Count</td>
+                        <td>@row.Snapshot.Basis.Years ano(s)</td><td>@row.Status</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="row-actions">
+            @if (Model.Index > 1) { <a href="@Model.List(Model.Index - 1)">Página anterior</a> }
+            @if (Model.Comparisons.More) { <a href="@Model.List(Model.Index + 1)">Próxima página</a> }
+        </div>
+    </section>
+}

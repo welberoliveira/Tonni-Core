@@ -1,0 +1,35 @@
+@using System.Globalization
+@model WorkshopInboundInvoiceDetail
+@{
+    var note = Model.Note;
+    var pt = CultureInfo.GetCultureInfo("pt-BR");
+}
+<section class="panel">
+    <div class="section-title"><h2>@note.Code · @note.SenderName</h2><span class="pill">@note.Status</span></div>
+    <dl class="info">
+        <dt>CNPJ do emitente</dt><dd>@note.SenderCnpj</dd>
+        <dt>CNPJ do destinatário</dt><dd>@note.RecipientCnpj</dd>
+        <dt>Emissão</dt><dd>@ExtinguisherValidityModel.Day(note.IssuedOn)</dd>
+        <dt>Valor da NF-e</dt><dd>@Ui.Money(note.Total)</dd>
+        <dt>Ambiente</dt><dd>@note.EnvironmentName</dd>
+        <dt>Origem</dt><dd>@note.Origin</dd>
+        <dt>Chave de acesso</dt><dd>@note.AccessKey</dd>
+        <dt>Protocolo informado no XML</dt><dd>@note.Protocol</dd>
+        <dt>Importação</dt><dd>@Model.ImportedByName · @Ui.Date(note.ImportedAt)</dd>
+    </dl>
+</section>
+<section class="panel">
+    <h2>Itens da NF-e</h2>
+    <div class="table-scroll"><table>
+        <thead><tr><th scope="col">Item</th><th scope="col">Código</th><th scope="col">Descrição</th><th scope="col">Quantidade</th>
+            <th scope="col">Valor unitário</th><th scope="col">Total</th></tr></thead>
+        <tbody>
+        @foreach (var item in Model.Items)
+        {
+            <tr><th scope="row">@item.Number</th><td>@item.Code</td><td>@item.Description</td>
+                <td>@item.Quantity.ToString("0.####", pt) @item.Unit</td><td>R$ @item.UnitPrice.ToString("0.00########", pt)</td>
+                <td>@Ui.Money(item.Total)</td></tr>
+        }
+        </tbody>
+    </table></div>
+</section>

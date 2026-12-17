@@ -1,0 +1,18 @@
+@page "/fiscal/emitente"
+@model FiscalIssuerModel
+@{ ViewData["Title"] = "Cadastro fiscal da filial"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@Model.Company · @Model.Branch</p></div></div>
+<section class="panel"><form method="post" class="form-grid" asp-antiforgery="true">
+    <input type="hidden" asp-for="Input.Version">
+    @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+    <fieldset class="wide form-grid" disabled="@(!Model.MayConfigure)">
+    <label>Razão social do emitente<input asp-for="Input.Name" maxlength="150" required></label>
+    <label>CNPJ da filial emissora<input asp-for="Input.Cnpj" maxlength="18" required></label>
+    <label>Inscrição municipal<input asp-for="Input.MunicipalRegistration" maxlength="15"></label>
+    <label>Código do município no IBGE<input asp-for="Input.Municipality" inputmode="numeric" maxlength="7" pattern="[0-9]{7}" required></label>
+    <label>Endereço fiscal<input asp-for="Input.Address" maxlength="250" required></label>
+    <label>CEP<input asp-for="Input.PostalCode" maxlength="9" required></label>
+    </fieldset>
+    @if (Model.MayConfigure) { <partial name="_FormActions" model="Model.Back" /> }
+    else { <a class="button secondary" href="@Model.Back">Voltar aos documentos</a> }
+</form></section>

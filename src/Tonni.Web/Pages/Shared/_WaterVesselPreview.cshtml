@@ -1,0 +1,8 @@
+@model Tonni.Application.VesselPreview
+<div class="wide" role="status">
+    <dl class="info"><dt>Cliente e vasilhame</dt><dd>@Model.Client · @Model.Type</dd>
+        <dt>@Model.Kind</dt><dd>@Model.Quantity un.</dd>
+        <dt>Saldo anterior</dt><dd>@Model.Before un.</dd>
+        <dt>Saldo após confirmar</dt><dd><strong>@Model.After un.</strong></dd>
+    </dl>
+</div>

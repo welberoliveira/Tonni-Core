@@ -1,0 +1,12 @@
+@model IReadOnlyList<SstPpeKitPart>
+<div class="table-wrap"><table>
+    <thead><tr><th>Equipamento</th><th>CA</th><th>Lote</th><th>Quantidade</th><th>Saldo</th><th>Situação</th></tr></thead>
+    <tbody>
+    @foreach (var item in Model)
+    {
+        <tr><td><a href="@Context.Request.PathBase/epis/estoque/@item.Lot">@item.Equipment</a><small class="block">@SstPpe.MaterialName(item.IsPpe)</small></td><td>@SstPpe.ApprovalLabel(item.Approval)</td><td>@item.Batch</td>
+            <td>@item.Quantity</td><td>@item.Balance</td>
+            <td>@(!item.Active ? "Arquivado" : item.Expiry < SstPpe.Today ? "Vencido" : item.Available ? "Disponível" : "Saldo insuficiente")</td></tr>
+    }
+    </tbody>
+</table></div>

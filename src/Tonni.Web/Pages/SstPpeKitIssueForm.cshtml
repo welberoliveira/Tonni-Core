@@ -1,0 +1,30 @@
+@page "/epis/kits/{id:guid}/entregar"
+@model SstPpeKitIssueFormModel
+@{ ViewData["Title"] = "Entregar kit de EPIs"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@SstPpeKitsModel.Code(Model.Kit.Record.Number) · @Model.Kit.Record.Name</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar ao kit</a>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel"><h2>Itens e saldo atual</h2><partial name="_SstPpeKitParts" model="Model.Kit.Items"/></section>
+<section class="panel"><h2>Confirmação do recebimento</h2>
+    @if (Model.CanIssue)
+    {
+        <form class="form-grid" method="post" action="@Model.Action" asp-antiforgery="true">
+            <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+            <label>Trabalhador<select asp-for="Input.Worker" required disabled="@Model.Worker.HasValue"><option value="">Selecione</option>
+                @foreach (var person in Model.Workers) { <option value="@person.Id">@person.Label</option> }
+            </select></label>
+            @if (Model.Worker.HasValue) { <input type="hidden" name="Input.Worker" value="@Model.Worker"> }
+            <label>Projeto<select asp-for="Input.Project">
+                <option value="@Guid.Empty">Sem projeto vinculado</option>
+                @foreach (var project in Model.Projects) { <option value="@project.Id">@project.Label</option> }
+            </select></label>
+            <label>Data da entrega<input asp-for="Input.Day" type="date" asp-format="{0:yyyy-MM-dd}" max="@SstPpePage.Iso(SstPpe.Today)" required></label>
+            <label>Pessoa que recebeu<input asp-for="Input.Receiver" maxlength="150" required></label>
+            <div class="row-actions wide"><a class="button secondary" href="@Model.Back">Cancelar</a>
+                <button class="button primary" type="submit">Confirmar recebimento e baixar estoque</button>
+            </div>
+        </form>
+    }
+    else { <p>A entrega exige um kit ativo e saldo suficiente em todos os lotes dentro da validade.</p> }
+</section>

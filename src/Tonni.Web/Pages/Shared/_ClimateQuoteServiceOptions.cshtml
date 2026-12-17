@@ -1,0 +1,6 @@
+@model (IReadOnlyList<ClimateServiceCatalogEntry> Services, Guid? Selected)
+@foreach (var item in Model.Services)
+{
+    <option value="@item.Id" selected="@(Model.Selected == item.Id)" data-description="@item.Name"
+            data-price="@(item.DefaultPrice?.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) ?? "")">@item.Code · @item.Name · @item.Unit</option>
+}

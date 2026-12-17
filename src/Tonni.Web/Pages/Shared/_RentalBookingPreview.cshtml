@@ -1,0 +1,15 @@
+@model RentalBookingAvailability
+<section class="panel" id="disponibilidade-reserva"><h2>Disponibilidade da reserva</h2>
+    <p>Unidades disponíveis durante todo o período · @Model.Quantity</p>
+    @if (Model.Conflicts.Count == 0) { <p>Equipamentos disponíveis no período selecionado.</p> }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr><th scope="col">Equipamento</th><th scope="col">Conflito</th><th scope="col">Período</th><th scope="col">Ação</th></tr></thead>
+            <tbody>@foreach (var row in Model.Conflicts)
+            {
+                <tr><th scope="row">@row.Asset</th><td>@row.Status</td><td>@row.Starts.ToString("dd/MM/yyyy") a @(row.Ends?.ToString("dd/MM/yyyy") ?? "liberação")</td>
+                    <td>@if (row.Booking is Guid booking) { <a href="@Context.Request.PathBase/reservas/@booking">Ver reserva concorrente</a> }
+                    else if (row.Order is Guid order) { <a href="@Context.Request.PathBase/operacao/reservas/@order">Ver reserva concorrente</a> }</td></tr>
+            }</tbody></table></div>
+    }
+</section>

@@ -1,0 +1,36 @@
+@page "/eventos-esocial/acoes-em-massa"
+@model SstExposureDispatchFormModel
+@{ ViewData["Title"] = $"Ações em massa do {Model.Kind}"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Confira as revisões selecionadas para a produção restrita do eSocial.</p></div>
+    <a href="@Model.ReturnUrl" class="button secondary">Voltar à carteira</a>
+</div>
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Preview is { } preview)
+{
+    <section class="panel">
+        <h2>@Model.OperationLabel</h2>
+        @if (preview.Token is null)
+        { <p role="alert">Revise os eventos indicados e faça outra seleção na carteira.</p> }
+        else
+        { <p>Ao confirmar, cada evento entra na fila com sua revisão atual. Consulte o resultado no histórico do evento.</p> }
+        <div class="table-scroll"><table><thead><tr><th scope="col">Evento</th><th scope="col">Origem</th><th scope="col">Revisão</th>
+            <th scope="col">Situação</th><th scope="col">Protocolo</th><th scope="col">Verificação</th></tr></thead><tbody>
+            @foreach (var row in preview.Rows)
+            {
+                <tr><th scope="row"><a href="@($"{Request.PathBase}/eventos-esocial/{row.EventId:D}?tipo={Model.Kind}")">@row.Code</a></th>
+                    <td>@row.Reference</td><td>@row.Revision</td><td>@row.Status</td><td>@(row.Protocol.Length == 0 ? "Aguardando" : row.Protocol)</td>
+                    <td>@(row.Error ?? "Conferido")</td></tr>
+            }
+        </tbody></table></div>
+        @if (preview.Token is { } token)
+        {
+            <form method="post" asp-page-handler="Confirmar" class="row-actions">
+                <input type="hidden" name="previa" value="@token">
+                <input type="hidden" name="voltar" value="@Model.Back">
+                <input type="hidden" name="tipo" value="@Model.Kind">
+                <button type="submit" class="button primary">Confirmar ação em massa</button>
+            </form>
+        }
+    </section>
+}

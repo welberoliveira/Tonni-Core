@@ -1,0 +1,21 @@
+@page
+@model ExtinguisherVisitGroupFormModel
+@{
+    var title = Model.Id.HasValue ? "Editar agendamento" : "Novo agendamento";
+    ViewData["Title"] = title;
+}
+<div class="page-heading"><div><h1>@title</h1><p>Defina o período e o técnico. Depois, adicione os compromissos da agenda.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.Action" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label class="wide">Título<input asp-for="Input.Title" maxlength="150" required></label>
+        <label>De<input asp-for="Input.StartsOn" type="date" required></label>
+        <label>Até<input asp-for="Input.EndsOn" type="date" required></label>
+        <label>Técnico<select asp-for="Input.TechnicianId" required><option value="">Selecione</option>
+            @foreach (var technician in Model.Technicians)
+            { <option value="@technician.Account">@technician.Name</option> }
+        </select></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

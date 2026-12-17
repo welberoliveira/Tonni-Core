@@ -1,0 +1,146 @@
+@page "/{directory:regex(^(contatos|enderecos)$)}"
+@model ClientDirectoryPageModel
+@{
+    var resource = Model.Directory;
+    var title = Model.Contacts ? "Contatos da filial" : "Endereços da filial";
+    ViewData["Title"] = title;
+}
+<div class="page-heading"><div><h1>@title</h1><p>Registros vinculados aos clientes da filial atual.</p></div>
+    @if (Model.MayManage)
+    {
+        <a class="button primary" href="@Model.FormAddress(null)">
+            @(Model.Contacts ? "Cadastrar contato" : "Cadastrar endereço")</a>
+    }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var entry = detail.Entry;
+    <section class="panel">
+        <div class="section-title"><h2>@entry.Name</h2>
+            <a class="button secondary" asp-page="/ClientDirectory" asp-route-directory="@resource" asp-route-cliente="@Model.ClientFilter"
+                asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber" asp-route-arquivados="@Model.Archived" asp-route-tipo="@Model.ContactType"
+                asp-route-marcador="@Model.Tag" asp-route-favoritos="@(Model.FavoritesOnly ? true : (bool?)null)">Voltar à lista</a></div>
+        <dl class="info">
+            <dt>Cliente</dt><dd><a asp-page="/Clients" asp-route-id="@entry.ClientUnitId">@detail.Client</a></dd>
+            <dt>Situação</dt><dd>@detail.Status</dd>
+            @if (entry is ClientContact contact)
+            {
+                <dt>Função</dt><dd>@contact.JobTitle</dd><dt>E-mail</dt><dd>@contact.Email</dd><dt>Telefone</dt><dd>@contact.Phone</dd>
+                <dt>Canal preferido</dt><dd>@(contact.PreferredChannel == "" ? "Sem preferência" : contact.PreferredChannel)</dd>
+                @if (Model.SstContacts)
+                {
+                    <dt>Tipo</dt><dd>@(contact.ContactType ?? "Sem classificação")</dd>
+                    <dt>Entrada</dt><dd>@(contact.RegisteredAt is { } entered ? Ui.Date(entered) : "Sem registro")</dd>
+                    <dt>Marcadores</dt><dd>@(contact.Tags ?? "Sem marcadores")</dd>
+                    <dt>Favorito</dt><dd>@(contact.Favorite ? "Sim" : "Não")</dd>
+                }
+            }
+            @if (entry is ClientAddress address)
+            {
+                <dt>CEP</dt><dd>@address.PostalCode</dd><dt>Logradouro</dt><dd>@address.Street</dd><dt>Número</dt><dd>@address.Number</dd>
+                @if (address.Complement is { } complement) { <dt>Complemento</dt><dd>@complement</dd> }
+                <dt>Bairro</dt><dd>@address.District</dd><dt>Cidade</dt><dd>@address.City</dd><dt>UF</dt><dd>@address.State</dd>
+                @if (address.PestType is { } type) { <dt>Tipo de local</dt><dd>@type</dd> }
+            }
+        </dl>
+        <div class="row-actions">
+            @if (detail.ClientActive && Model.MayManage)
+            {
+                @if (entry.Active)
+                { <a class="button primary" href="@Model.FormAddress(entry.Id)">Editar</a> }
+                @if (Model.SstContacts && entry is ClientContact { Active: true, PreferredChannel: ClientDirectory.WhatsApp } linked
+                    && ClientDirectory.WhatsAppPhone(linked.Phone) is { } whatsapp)
+                { <a class="button secondary" href="https://wa.me/@whatsapp" target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a> }
+                <form method="post" asp-page="/ClientDirectory" asp-page-handler="Situacao" asp-route-directory="@resource"
+                    asp-route-cliente="@Model.ClientFilter" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber" asp-route-arquivados="@Model.Archived"
+                    asp-route-tipo="@Model.ContactType" asp-route-marcador="@Model.Tag" asp-route-favoritos="@(Model.FavoritesOnly ? true : (bool?)null)">
+                    <input type="hidden" name="id" value="@entry.Id"><input type="hidden" name="version" value="@entry.Version">
+                    <input type="hidden" name="active" value="@(!entry.Active ? "true" : "false")">
+                    <button class="button secondary">@(entry.Active ? "Arquivar" : "Restaurar")</button>
+                </form>
+            }
+            <a class="button secondary" asp-page="/ClientDirectory" asp-route-directory="@(Model.Contacts ? "enderecos" : "contatos")"
+                asp-route-cliente="@entry.ClientUnitId" asp-route-arquivados="@(!detail.ClientActive)">@(Model.Contacts ? "Endereços do cliente" : "Contatos do cliente")</a>
+        </div>
+    </section>
+}
+else
+{
+    var canSelect = Model.SstContacts && !Model.Archived && Model.Rows.Count > 0;
+    <section class="panel">
+        <form method="get" class="filters">
+            <label>Nome ou cliente<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Cliente<select name="cliente"><option value="">Todos desta filial</option>
+                @foreach (var client in Model.Clients) { <option value="@client.LocalId" selected="@(client.LocalId == Model.ClientFilter)">@client.Name</option> }
+            </select></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option>
+                <option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+            @if (Model.SstContacts)
+            {
+                <label>Tipo<select name="tipo"><option value="">Todos</option>
+                    @foreach (var type in ClientDirectory.ContactTypes) { <option selected="@(Model.ContactType == type)">@type</option> }
+                </select></label>
+                <label>Marcador<input type="search" name="marcador" value="@Model.Tag" maxlength="35"></label>
+                <label class="check"><input type="checkbox" name="favoritos" value="true" checked="@Model.FavoritesOnly">Somente favoritos</label>
+            }
+            <button class="button secondary">Filtrar</button>
+        </form>
+        @if (canSelect)
+        {
+            <form id="contact-selection" class="row-actions" method="post" asp-page="/ClientDirectory" asp-page-handler="ArquivarSelecao"
+                asp-route-directory="@resource" asp-route-cliente="@Model.ClientFilter" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber"
+                asp-route-tipo="@Model.ContactType" asp-route-marcador="@Model.Tag" asp-route-favoritos="@(Model.FavoritesOnly ? true : (bool?)null)">
+                <button class="button secondary">Arquivar selecionados</button>
+            </form>
+        }
+        <div class="table-scroll"><table><thead><tr>
+            @if (canSelect) { <th scope="col"><input type="checkbox" data-contact-select-all aria-label="Selecionar contatos desta página" hidden></th> }
+            <th scope="col">@(Model.Contacts ? "Contato" : "Local")</th><th scope="col">Cliente</th>
+            @if (Model.SstContacts) { <th scope="col">Tipo</th><th scope="col">Entrada</th><th scope="col">Marcadores</th> }
+            <th scope="col">@(Model.Contacts ? "Canal" : "Cidade")</th><th scope="col">Situação</th>
+        </tr></thead><tbody>
+            @foreach (var item in Model.Rows)
+            {
+                var contact = item.Entry as ClientContact;
+                <tr>
+                    @if (canSelect)
+                    { <td><input type="checkbox" form="contact-selection" name="selected" value="@($"{item.Entry.Id:D}:{item.Entry.Version}")"
+                        aria-label="Selecionar @item.Entry.Name"></td> }
+                    <th scope="row"><a asp-page="/ClientDirectory" asp-route-directory="@resource" asp-route-id="@item.Entry.Id" asp-route-cliente="@Model.ClientFilter"
+                        asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber" asp-route-arquivados="@Model.Archived" asp-route-tipo="@Model.ContactType"
+                        asp-route-marcador="@Model.Tag" asp-route-favoritos="@(Model.FavoritesOnly ? true : (bool?)null)">@item.Entry.Name</a>
+                        @if (contact is { Favorite: true }) { <small class="block">Favorito</small> }
+                    </th>
+                    <td>@item.Client</td>
+                    @if (Model.SstContacts && contact is not null)
+                    {
+                        <td>@(contact.ContactType ?? "—")</td><td>@(contact.RegisteredAt is { } entered ? Ui.Date(entered) : "—")</td>
+                        <td>@(contact.Tags ?? "—")</td>
+                    }
+                    <td>@if (Model.SstContacts && item.ClientActive && contact is { Active: true, PreferredChannel: ClientDirectory.WhatsApp }
+                        && ClientDirectory.WhatsAppPhone(contact.Phone) is { } whatsapp)
+                        { <a href="https://wa.me/@whatsapp" target="_blank" rel="noopener noreferrer" aria-label="Abrir WhatsApp de @contact.Name">WhatsApp</a> }
+                        else { @(contact?.PreferredChannel ?? ((ClientAddress)item.Entry).City) }
+                    </td>
+                    <td>@item.Status</td>
+                </tr>
+            }
+        </tbody></table></div>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum registro encontrado.</p> }
+        <div class="pagination">
+            @foreach (var link in new[] { (Visible: Model.PageNumber > 1, Page: Model.PageNumber - 1, Label: "Anterior"),
+                (Visible: Model.HasNext, Page: Model.PageNumber + 1, Label: "Próxima") })
+            {
+                if (link.Visible)
+                { <a asp-page="/ClientDirectory" asp-route-directory="@resource" asp-route-cliente="@Model.ClientFilter" asp-route-q="@Model.Search"
+                    asp-route-arquivados="@Model.Archived" asp-route-p="@link.Page" asp-route-tipo="@Model.ContactType"
+                    asp-route-marcador="@Model.Tag" asp-route-favoritos="@(Model.FavoritesOnly ? true : (bool?)null)">@link.Label</a> }
+            }
+        </div>
+    </section>
+}
+@section Scripts {
+    @if (Model.SstContacts && Model.Detail is null) { <script src="@Request.PathBase/js/sst-contacts.js" defer></script> }
+}

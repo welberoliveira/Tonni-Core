@@ -1,0 +1,181 @@
+@model Tonni.Web.Pages.ExpansionModel
+@using System.Globalization
+@{
+    var root=Context.Request.PathBase+"/gestao";
+    var here=root+"/"+WarehouseInvoice.Key;
+    var today=DateTime.Today.ToString("yyyy-MM-dd");
+    var br=CultureInfo.GetCultureInfo("pt-BR");
+}
+<section class="warehouse nfe-warehouse" data-nfe>
+    <nav class="wh-nav" aria-label="Recebimento">
+        <a href="@root/recebimento">Entradas</a>
+        <a href="@root/rastreio-documentos">Rastreio por documento</a>
+        <a href="@here" aria-current="page">Importações NF-e</a>
+        <a href="@root/conferencia-cega">Conferência cega</a>
+        <a href="@root/recebimento/novo">Nova entrada manual</a>
+        <a href="@root/devolucoes/novo">Nova devolução</a>
+    </nav>
+    @if(Model.InvoiceError!=null)
+    { <p class="wh-alert" role="alert" data-nfe-error>@Model.InvoiceError</p> }
+    @if(Model.Invoices is { } pageData)
+    {
+        var pages=Math.Max(1,(pageData.Total+pageData.Size-1)/pageData.Size);
+        string Link(int p)=>here+QueryString.Create(new Dictionary<string,string?>{
+            ["q"]=pageData.Search,["situacao"]=pageData.Status,["limite"]=pageData.Size.ToString(),["p"]=p.ToString()});
+        <div class="wh-steps">
+            <form method="post" asp-page-handler="Nota" asp-route-resource="@WarehouseInvoice.Key" class="panel expansion-panel" enctype="multipart/form-data" data-nfe-upload>
+                <input type="hidden" name="company" value="@Model.Company"><input type="hidden" name="branch" value="@Model.Branch">
+                <input type="hidden" name="operation" value="@Guid.NewGuid()"><input type="hidden" name="version" value="0">
+                <h2>Importar XML de NF-e</h2>
+                <label>Depositante destinatário
+                    <select name="f.depositante" required>
+                        <option value="">Selecione o depositante</option>
+                        @foreach(var owner in Model.Depositors)
+                        { <option value="@owner.Value" selected="@(owner.Value==Model.InvoiceForm?.Fields?.GetValueOrDefault("depositante"))">@owner.Label</option> }
+                    </select>
+                </label>
+                <label>XML processado · até 500 kB<input type="file" name="f.xml" accept=".xml" required></label>
+                <p>Modelo 55, versão 4.00. O CNPJ do depositante deve coincidir com o destinatário da nota.</p>
+                <button class="button primary" name="modo" value="importar">Conferir arquivo</button>
+            </form>
+            <form method="get" action="@here" class="panel expansion-panel" data-nfe-find>
+                <h2>Buscar por chave</h2>
+                <label>Chave de acesso da NF-e
+                    <input name="chave" value="@Context.Request.Query["chave"]" required inputmode="numeric" pattern="[0-9]{44}" maxlength="44" placeholder="44 dígitos">
+                </label>
+                <p>Pesquisa nos arquivos importados nesta filial. A consulta é local e não verifica a situação atual na Sefaz.</p>
+                <button class="button secondary">Buscar XML</button>
+            </form>
+        </div>
+        <div class="panel expansion-panel">
+            <h2>Arquivos da filial</h2>
+            <form method="get" action="@here" class="wh-filters">
+                <label>Arquivo, chave ou emitente<input type="search" name="q" maxlength="150" value="@pageData.Search"></label>
+                <label>Situação<select name="situacao">
+                    <option value="">Todas</option>
+                    @foreach(var status in new[]{WarehouseInvoice.Review,WarehouseInvoice.Counting,WarehouseInvoice.Rejected,WarehouseInvoice.Posted})
+                    { <option selected="@(status==pageData.Status)">@status</option> }
+                </select></label>
+                <label>Linhas por página<select name="limite">
+                    @foreach(var size in new[]{25,50,100}){<option selected="@(pageData.Size==size)">@size</option>}
+                </select></label>
+                <button class="button primary">Filtrar</button>
+                <a class="button secondary" href="@here">Limpar</a>
+            </form>
+            <div class="nfe-table" role="region" aria-label="Notas importadas" tabindex="0">
+                <table>
+                    <thead><tr><th>Arquivo e emitente</th><th>Chave NF-e</th><th>Situação</th><th>Envio</th><th>Ações</th></tr></thead>
+                    <tbody>
+                    @foreach(var item in pageData.Entries)
+                    {
+                        <tr>
+                            <td><a href="@here/@item.Id">@item.File</a><small>@item.Issuer</small></td>
+                            <td class="nfe-code">@item.Key</td>
+                            <td>@item.State</td><td>@item.Uploaded</td>
+                            <td><a href="@here/@item.Id">@(item.State==WarehouseInvoice.Review?"Revisar":"Abrir")</a></td>
+                        </tr>
+                    }
+                    @if(pageData.Entries.Length==0){<tr><td colspan="5">Nenhum arquivo encontrado para esta seleção.</td></tr>}
+                    </tbody>
+                </table>
+            </div>
+            <nav class="wh-nav" aria-label="Páginas de NF-e">
+                @if(pageData.Current>1){<a href="@Link(pageData.Current-1)">Anterior</a>}
+                <span>@pageData.Total registros · Página @pageData.Current de @pages</span>
+                @if(pageData.Current<pages){<a href="@Link(pageData.Current+1)">Próxima</a>}
+            </nav>
+        </div>
+    }
+    @if(Model.Invoice is { } invoice)
+    {
+        var entry=invoice.Entry;
+        var review=entry.State==WarehouseInvoice.Review;
+        var eligible=review && entry.Environment=="Produção" && invoice.Items.Length<=WarehouseInvoice.MaxLines;
+        <div class="panel expansion-panel" data-nfe-review data-state="@entry.State">
+            <div class="wh-title">
+                <h2>@entry.Issuer</h2><strong>@entry.State</strong>
+            </div>
+            <p class="nfe-code">@entry.Key</p>
+            <dl class="nfe-summary">
+                <div><dt>Depositante</dt><dd>@entry.Depositor</dd></div>
+                <div><dt>CNPJ do destinatário</dt><dd>@invoice.Recipient</dd></div>
+                <div><dt>Emissão</dt><dd>@invoice.Issued.ToString("dd/MM/yyyy")</dd></div>
+                <div><dt>Total da NF-e</dt><dd>@invoice.Total.ToString("C2",br)</dd></div>
+                <div><dt>Ambiente informado</dt><dd>@entry.Environment</dd></div>
+                <div><dt>Protocolo no XML</dt><dd>@invoice.Protocol</dd></div>
+            </dl>
+            <div class="wh-nav">
+                <a data-nfe-download href="@Context.Request.PathBase/api/v1/gestao/@WarehouseInvoice.Key/@entry.Id/anexos/@invoice.FileId">Baixar XML</a>
+                @if(entry.Receipt is Guid receipt)
+                { <a data-nfe-receipt href="@root/conferencia-cega/@receipt">Abrir conferência</a> }
+                @if(review || entry.State==WarehouseInvoice.Rejected)
+                {
+                    <form method="post" asp-page-handler="Nota" asp-route-resource="@WarehouseInvoice.Key" asp-route-id="@entry.Id">
+                        <input type="hidden" name="company" value="@Model.Company"><input type="hidden" name="branch" value="@Model.Branch">
+                        <input type="hidden" name="operation" value="@Guid.NewGuid()"><input type="hidden" name="version" value="@entry.Version">
+                        <button class="button secondary" name="modo" value="reprocessar">Reprocessar XML</button>
+                    </form>
+                }
+                <a href="@here">Voltar à lista</a>
+            </div>
+        </div>
+        @if(review)
+        {
+            <p class="wh-info">O XML foi conferido localmente. O estoque só muda após contagem por outro usuário e aprovação da supervisão.
+                @if(!eligible){<strong>Consulte os itens abaixo. A conferência aceita notas de produção com até 50 itens em unidades inteiras.</strong>}
+                else{<span> Confirme os vínculos sugeridos pelo SKU e pela unidade. Se o endereço ficar vazio, a alocação será feita depois.</span>}
+            </p>
+        }
+        <form method="post" asp-page-handler="Nota" asp-route-resource="@WarehouseInvoice.Key" asp-route-id="@entry.Id" class="panel expansion-panel" data-nfe-bind>
+            <input type="hidden" name="company" value="@Model.Company"><input type="hidden" name="branch" value="@Model.Branch">
+            <input type="hidden" name="operation" value="@Guid.NewGuid()"><input type="hidden" name="version" value="@entry.Version">
+            <div class="wh-title">
+                <h2>Produtos da nota · @invoice.Items.Length</h2>
+                @if(eligible)
+                {
+                    <label>Data da entrada<input type="date" name="f.data" value="@(Model.InvoiceForm?.Fields?.GetValueOrDefault("data")??today)"
+                        min="@invoice.Issued.ToString("yyyy-MM-dd")" max="@today" required></label>
+                }
+            </div>
+            @for(var i=0;i<invoice.Items.Length;i++)
+            {
+                var line=invoice.Items[i];
+                <article class="nfe-item">
+                    <h3>@line.Number · @line.Description</h3>
+                    <p>Código @line.Code · @line.Quantity.ToString("0.####",br) @line.Unit · Unitário R$ @line.UnitPrice.ToString("0.00########",br) · Total @line.Total.ToString("C2",br)</p>
+                    @if(eligible)
+                    {
+                        var prefix="g.itens."+i+".";
+                        var selected=Model.InvoiceValue(i,"produto",invoice.Suggested[line.Number]);
+                        <div class="nfe-inputs">
+                            <input type="hidden" name="@(prefix+"item")" value="@line.Number">
+                            <label>Produto no armazém<select required name="@(prefix+"produto")">
+                                <option value="">Selecione o SKU</option>
+                                @foreach(var option in invoice.Products){<option value="@option.Value" selected="@(option.Value==selected)">@option.Label</option>}
+                            </select></label>
+                            <label>Lote<input name="@(prefix+"lote")" required maxlength="120" value="@Model.InvoiceValue(i,"lote")"></label>
+                            <label>Localização<input name="@(prefix+"local")" maxlength="240" value="@Model.InvoiceValue(i,"local")"></label>
+                            <label>Palete<input name="@(prefix+"palete")" maxlength="240" value="@Model.InvoiceValue(i,"palete")"></label>
+                            <label>Fabricação<input type="date" name="@(prefix+"fabricacao")" value="@Model.InvoiceValue(i,"fabricacao")"></label>
+                            <label>Validade<input type="date" name="@(prefix+"validade")" value="@Model.InvoiceValue(i,"validade")"></label>
+                        </div>
+                    }
+                </article>
+            }
+            @if(eligible)
+            { <button type="submit" class="button primary" name="modo" value="conferir">Liberar para conferência cega</button> }
+        </form>
+        @if(review)
+        {
+            <details class="panel expansion-panel">
+                <summary>Descartar importação</summary>
+                <p>Retira a nota da lista e mantém o histórico. Uma nova importação da mesma chave ficará disponível.</p>
+                <form method="post" asp-page-handler="Nota" asp-route-resource="@WarehouseInvoice.Key" asp-route-id="@entry.Id">
+                    <input type="hidden" name="company" value="@Model.Company"><input type="hidden" name="branch" value="@Model.Branch">
+                    <input type="hidden" name="operation" value="@Guid.NewGuid()"><input type="hidden" name="version" value="@entry.Version">
+                    <button type="submit" class="button secondary" name="modo" value="descartar">Confirmar descarte</button>
+                </form>
+            </details>
+        }
+    }
+</section>

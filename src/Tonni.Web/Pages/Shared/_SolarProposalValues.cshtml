@@ -1,0 +1,49 @@
+@model SolarProposalSnapshot
+@{
+    var culture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    string Money(decimal value) => value.ToString("C", culture);
+    var showCosts = ViewData["ProposalCosts"] is not false;
+}
+<dl class="info">
+    <dt>Cliente e unidade</dt><dd>@Model.Basis.Client · @Model.Basis.Unit</dd>
+    @if (Model.Seller is { } seller)
+    {
+        <dt>Responsável comercial</dt><dd>@seller.Name@if(seller.JobTitle is { } title) { <text> · @title</text> }</dd>
+    }
+    <dt>Dimensionamento</dt><dd>@Model.Basis.Sizing.Code · revisão @Model.Basis.Sizing.Version · @SolarNumber.Format(Model.Basis.Sizing.PowerKwp) kWp</dd>
+    <dt>Arranjo</dt><dd>@Model.Basis.Layout.Reference</dd>
+    @if (Model.Basis.Comparison is { } comparison)
+    { <dt>Comparativo</dt><dd>@comparison.Code · revisão @comparison.Version · @comparison.Scenario</dd> }
+    @if (Model.Template is { } template)
+    { <dt>Modelo de proposta</dt><dd>@template.Name · revisão @template.Number</dd> }
+    @if (showCosts)
+    { <dt>Subtotal de custos e margem</dt><dd>@Money(Model.SubtotalCost) · @SolarNumber.Format(Model.Margin)%</dd> }
+    <dt>Investimento total</dt><dd><strong>@Money(Model.Total)</strong></dd>
+</dl>
+<div class="table-scroll"><table>
+    <thead><tr><th scope="col">Item ou serviço</th><th scope="col">Categoria</th><th scope="col">Quantidade</th>
+        @if (showCosts) { <th scope="col">Custo unitário</th> }
+        <th scope="col">Valor da linha</th>
+    </tr></thead>
+    <tbody>
+        @foreach (var line in Model.Items)
+        {
+            <tr><th scope="row">@line.Code · @line.Name</th><td>@line.Category</td><td>@SolarNumber.Format(line.Quantity)</td>
+                @if (showCosts) { <td>@Money(line.UnitCost)</td> }
+                <td>@Money(line.SellingTotal)</td>
+            </tr>
+        }
+    </tbody>
+</table></div>
+<h3>Condições de pagamento</h3>
+<p class="proposal-terms">@Model.Payment</p>
+@if (!string.IsNullOrWhiteSpace(Model.CommercialNotes))
+{
+    <h3>Observações e condições comerciais</h3>
+    <p class="proposal-terms">@Model.CommercialNotes</p>
+}
+@if (!string.IsNullOrWhiteSpace(Model.Terms))
+{
+    <h3>Termos da proposta</h3>
+    <p class="proposal-terms">@Model.Terms</p>
+}

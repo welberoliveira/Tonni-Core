@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "tonni-local",
+      "credentials": [{ "accessKey": "tonni-local", "secretKey": "tonni-local-object-storage-only" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+@model IReadOnlyList<OccurrenceRow>
+<div class="table-scroll"><table><thead><tr><th>Ocorrência</th><th>Unidade</th><th>Categoria</th><th>Prioridade</th><th>Recebida em</th><th>Situação</th></tr></thead><tbody>
+@foreach (var row in Model)
+{
+    <tr><th scope="row"><a asp-page="/SecurityOccurrences" asp-route-id="@row.Occurrence.Id">@row.Occurrence.Number</a></th>
+        <td>@row.Site</td><td>@row.Occurrence.Category</td><td>@row.Occurrence.Priority</td><td>@Ui.Date(row.Occurrence.Occurred)</td>
+        <td><span class="pill">@row.Occurrence.Status</span></td></tr>
+}
+</tbody></table></div>
+@if (Model.Count == 0) { <p class="empty-state">Nenhuma ocorrência neste recorte.</p> }

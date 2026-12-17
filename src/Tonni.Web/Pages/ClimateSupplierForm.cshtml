@@ -1,0 +1,15 @@
+@page
+@model ClimateSupplierFormModel
+@{ ViewData["Title"] = Model.Title; }
+<div class="page-heading"><div><h1>@Model.Title</h1></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormPath" asp-antiforgery="true" class="form-grid">
+        <partial name="_RecordFormContext" />
+        <input asp-for="Operation" type="hidden"><input asp-for="Version" type="hidden">
+        @if (Model.Error is { } error) { <p class="record-form-error wide" role="alert">@error</p> }
+        <label>Nome ou razão social<input asp-for="Name" maxlength="150" required></label>
+        <label>CPF ou CNPJ<input asp-for="TaxId" maxlength="18" inputmode="numeric"></label>
+        <label>Telefone<input asp-for="Phone" maxlength="30" type="tel"></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

@@ -1,0 +1,128 @@
+@page "/marketing/{id:guid?}"
+@model SolarCommercialModel
+@using Microsoft.AspNetCore.WebUtilities
+@{ ViewData["Title"] = SolarEngineering.CommercialTitle; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1></div>
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Back">Voltar aos materiais</a> }
+    else
+    {
+        <div class="row-actions">
+            @if (Model.MayReportMeta) { <a class="button secondary" href="@(Request.PathBase + SolarMetaConnections.ReportPath)">Resultados de anúncios</a> }
+            <a class="button secondary" href="@(Request.PathBase + SolarMetaConnections.PostsPath)">Publicações do Facebook</a>
+            @if (Model.MayManageMetaInbox) { <a class="button secondary" href="@(Request.PathBase + SolarMetaConnections.InboxPath)">Contatos de anúncios</a> }
+            @if (Model.Manage)
+            {
+                <a class="button secondary" href="@(Request.PathBase + SolarMetaConnections.Path)">Conexão Meta</a>
+                <a class="button secondary" href="@(Request.PathBase + SolarEngineering.TrackingSettingsPath)">Rastreamento de propostas</a>
+                <a class="button primary" href="@Model.New()">Cadastrar material</a>
+            }
+        </div>
+    }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<div class="stack">
+@if (Model.Detail is { Revision: var row, History: var history })
+{
+    var address = Model.Open(row.Id);
+    var state = QueryHelpers.AddQueryString(address, "handler", "Situacao");
+    var editable = !row.Archived && row.Published is null;
+    var hasDraft = history.Any(item => !item.Archived && item.Published is null);
+    var canRestore = !history.Any(item => item.Published.HasValue && item.Number > row.Number) && (row.Published.HasValue || !hasDraft);
+    <section class="panel">
+        <div class="section-title"><div><h2>@row.Name</h2><p>@row.Code · revisão @row.Number · @row.Status</p></div>
+            @if (editable && Model.Manage) { <a class="button secondary" href="@Model.Edit(row.Id)">Editar material</a> }
+        </div>
+        <dl class="info">
+            <dt>Tipo</dt><dd>@row.Kind</dd>
+            <dt>Canal</dt><dd>@(row.Channel.Length == 0 ? "Sem canal informado" : row.Channel)</dd>
+            <dt>Data de revisão</dt><dd>@(row.ReviewOn?.ToString("dd/MM/yyyy") ?? "Sem data")</dd>
+            <dt>Criação</dt><dd>@row.Author · @Ui.Date(row.Created)</dd>
+            @if (row.Published is { } published) { <dt>Publicação</dt><dd>@row.Publisher · @Ui.Date(published)</dd> }
+        </dl>
+        <div class="row-actions">
+            <a class="button secondary" href="@QueryHelpers.AddQueryString(address, "previa", "true")#previa">Conferir prévia</a>
+            @if (row.Kind == SolarEngineering.Campaign && row.Published.HasValue)
+            {
+                <a class="button secondary" href="@Request.PathBase/oportunidades?campanha=@row.Id">Ver oportunidades da revisão</a>
+                @if (row.Available) { <a class="button primary" href="@Request.PathBase/oportunidades/novo?campanha=@row.Id">Cadastrar oportunidade da campanha</a> }
+            }
+            @if (row.Kind == SolarEngineering.ProposalModel && row.Available && Model.Finance)
+            { <a class="button secondary" href="@Request.PathBase/propostas">Abrir propostas</a> }
+            @if (Model.Manage)
+            {
+                @if (row.Current && !hasDraft) { <a class="button primary" href="@Model.New(row.Id)">Nova revisão</a> }
+                @if (editable)
+                {
+                    <form method="post" action="@state" asp-antiforgery="true">
+                        <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="acao" value="publicar">
+                        <button class="button primary">Publicar revisão</button>
+                    </form>
+                }
+                @if (!row.Archived || canRestore)
+                {
+                    <form method="post" action="@state" asp-antiforgery="true">
+                        <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="acao" value="@(row.Archived ? "restaurar" : "arquivar")">
+                        <button class="button secondary">@(row.Archived ? "Restaurar revisão" : "Arquivar revisão")</button>
+                    </form>
+                }
+            }
+        </div>
+        @if (editable && Model.Manage) { <p>A publicação disponibiliza o material para uso interno na filial.</p> }
+    </section>
+    @if (Model.Preview is { } preview) { <div id="previa"><partial name="_SolarCommercialPreview" model="preview" /></div> }
+    <section class="panel"><h2>Histórico de revisões</h2>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Revisão</th><th scope="col">Nome</th><th scope="col">Situação</th>
+            <th scope="col">Responsável pela criação</th><th scope="col">Publicação</th></tr></thead><tbody>
+            @foreach (var item in history)
+            {
+                <tr><th scope="row"><a href="@Model.Open(item.Id)">Revisão @item.Number</a></th><td>@item.Name</td><td>@item.Status</td>
+                    <td>@item.Author · @Ui.Date(item.Created)</td><td>@(item.Published is { } date ? Ui.Date(date) : "Pendente")</td></tr>
+            }
+        </tbody></table></div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" action="@Model.Base" class="filters">
+            <label>Buscar código, nome ou canal<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Tipo<select name="tipo"><option value="">Todos</option>
+                @foreach (var kind in SolarEngineering.CommercialKinds) { <option selected="@(Model.Kind == kind)">@kind</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Em uso e rascunhos</option>
+                @foreach (var state in SolarEngineering.CommercialStates) { <option selected="@(Model.State == state)">@state</option> }
+            </select></label>
+            <button class="button secondary">Consultar</button><a class="button secondary" href="@Model.Base">Limpar filtros</a>
+        </form>
+    </section>
+    <section class="panel">
+        <div class="section-title"><h2>Materiais comerciais</h2>
+            <a href="@QueryHelpers.AddQueryString(Model.List(Model.Index), "exemplo", SolarEngineering.Campaign)#previa">Ver exemplo de campanha</a>
+        </div>
+        @if (Model.Materials.Rows.Count == 0) { <p>Nenhum material encontrado para os filtros selecionados.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Campanha ou modelo</th><th scope="col">Canal</th>
+                <th scope="col">Revisão</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead><tbody>
+                @foreach (var item in Model.Materials.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Open(item.Id)">@item.Code · @item.Name</a><br><small>@item.Kind</small></th>
+                        <td>@item.Channel</td><td>@item.Number @if (item.ReviewOn is { } day) { <small>· @day.ToString("dd/MM/yyyy")</small> }</td>
+                        <td>@item.Status</td><td><a href="@QueryHelpers.AddQueryString(Model.Open(item.Id), "previa", "true")#previa">Prévia</a>
+                        @if (Model.Manage && !item.Archived && item.Published is null) { <text> · </text><a href="@Model.Edit(item.Id)">Editar</a> }</td></tr>
+                }
+            </tbody></table></div>
+        }
+        @if (Model.Index > 1 || Model.Materials.More)
+        {
+            <div class="row-actions">
+                @if (Model.Index > 1) { <a class="button secondary" href="@Model.List(Model.Index - 1)">Página anterior</a> }
+                @if (Model.Materials.More && Model.Index < 2000) { <a class="button secondary" href="@Model.List(Model.Index + 1)">Próxima página</a> }
+            </div>
+        }
+    </section>
+    @if (Model.Preview is { } example) { <div id="previa"><partial name="_SolarCommercialPreview" model="example" /></div> }
+}
+</div>

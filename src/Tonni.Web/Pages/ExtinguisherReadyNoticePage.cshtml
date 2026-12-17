@@ -1,0 +1,36 @@
+@page
+@model ExtinguisherReadyNoticePageModel
+@{
+    ViewData["Title"] = "Avisar ordem pronta";
+    var notice = Model.Notice;
+    var root = Request.PathBase;
+}
+<div class="page-heading">
+    <div><h1>Avisar ordem pronta</h1><p>@notice.Number · @notice.Title · @notice.Client</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@(root + $"/ordens/{notice.Order:D}")">Ver ordem</a>
+        <a class="button secondary" href="@(root + ExtinguisherBoard.Path + "#pronto")">Voltar ao quadro</a>
+    </div>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel stack">
+    <h2>Mensagem para revisão</h2>
+    <blockquote>@notice.Message</blockquote>
+    @if (notice.Contacts.Count == 0)
+    {
+        <p class="empty-state">Cadastre um contato ativo com WhatsApp como canal preferido para este cliente na filial.</p>
+        <div class="row-actions"><a class="button secondary" href="@(root + "/contatos")">Consultar contatos</a></div>
+    }
+    else
+    {
+        <form method="post" class="form-grid">
+            <label class="wide">Destinatário<select asp-for="Selected" required>
+                <option value="">Selecione</option>
+                @foreach (var contact in notice.Contacts)
+                { <option value="@($"{contact.Id:D}:{contact.Version}")">@contact.Name · @contact.Phone</option> }
+            </select></label>
+            <p class="wide">O WhatsApp abre com o texto preenchido. Confira o destinatário e envie pela conversa.</p>
+            <div class="wide"><button class="button primary" type="submit">Abrir no WhatsApp</button></div>
+        </form>
+    }
+</section>

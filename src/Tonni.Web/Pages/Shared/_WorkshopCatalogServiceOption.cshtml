@@ -1,0 +1,12 @@
+@using System.Globalization
+@model (IReadOnlyList<WorkshopCatalogServiceRow> Services, string? InputName, Guid? Selected, WorkshopCatalogSnapshot? Saved)
+<label>Serviço do catálogo<select name="@Model.InputName" data-field="CatalogServiceId" data-workshop-catalog>
+    <option value="">Preencher manualmente</option>
+    @foreach (var entry in Model.Services)
+    {
+        <option value="@entry.Id" selected="@(entry.Id == Model.Selected)" data-name="@entry.Name" data-kind="@entry.Kind"
+                data-price="@entry.DefaultPrice?.ToString("0.00", CultureInfo.InvariantCulture)">@entry.Code · @entry.Name</option>
+    }
+    @if (Model.Saved is { } previous && previous.Id == Model.Selected && !Model.Services.Any(entry => entry.Id == previous.Id))
+    { <option value="@previous.Id" selected>@previous.Name · registro anterior</option> }
+</select></label>

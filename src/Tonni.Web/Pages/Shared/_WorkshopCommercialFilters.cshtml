@@ -1,0 +1,41 @@
+@model WorkshopCommercialFiltersView
+@{
+    var filter = Model.Filter;
+}
+<form method="get" action="@Model.Path" class="workshop-commercial-filters">
+    <div class="extinguisher-order-periods">
+        <fieldset>
+            <legend>Criação</legend>
+            <label>De<input type="date" name="criacao_de" aria-label="Criação de" value="@WorkshopCommercialPageModel.Iso(filter.CreatedFrom)"></label>
+            <label>Até<input type="date" name="criacao_ate" aria-label="Criação até" value="@WorkshopCommercialPageModel.Iso(filter.CreatedTo)"></label>
+        </fieldset>
+        <fieldset>
+            <legend>@Model.BusinessLabel</legend>
+            <label>De<input type="date" name="periodo_de" aria-label="@Model.BusinessLabel de" value="@WorkshopCommercialPageModel.Iso(filter.BusinessFrom)"></label>
+            <label>Até<input type="date" name="periodo_ate" aria-label="@Model.BusinessLabel até" value="@WorkshopCommercialPageModel.Iso(filter.BusinessTo)"></label>
+        </fieldset>
+    </div>
+    <details open="@(filter.Search is { Length: > 0 } || filter.City is { Length: > 0 } || filter.Status is { Length: > 0 }
+        || filter.Sort is not (null or WorkshopCommercialLists.Recent))">
+        <summary>Mais filtros</summary>
+        <div class="filters">
+            <label>@Model.SearchLabel<input type="search" name="q" maxlength="150" value="@filter.Search"></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var state in Model.States) { <option value="@state" selected="@(filter.Status == state)">@state</option> }
+            </select></label>
+            @if (Model.ShowLocations)
+            { <label>Cidade<input type="search" name="cidade" maxlength="100" value="@filter.City"></label> }
+            <label>Ordenar por<select name="ordenar">
+                @foreach (var sort in WorkshopCommercialLists.Sorts)
+                {
+                    if (!Model.ShowLocations && (sort.Key is "cidade" or "cidade-desc")) { continue; }
+                    <option value="@sort.Key" selected="@(filter.Sort == sort.Key)">@sort.Value</option>
+                }
+            </select></label>
+        </div>
+    </details>
+    <div class="row-actions">
+        <button class="button primary" type="submit">Aplicar filtros</button>
+        <a class="button secondary" href="@Model.Path">Limpar filtros</a>
+    </div>
+</form>

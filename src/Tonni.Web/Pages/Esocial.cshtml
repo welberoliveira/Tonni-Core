@@ -1,0 +1,33 @@
+@page "/esocial/{id:guid}"
+@model EsocialModel
+@{ ViewData["Title"] = "eSocial · Produção restrita"; }
+<div class="page-heading"><div><h1>eSocial</h1><p>Envio e consulta de lotes de SST na produção restrita.</p></div><a class="button secondary" asp-page="/Orders" asp-route-id="@Model.Order">Voltar à operação</a></div>
+<section class="panel">
+    <h2>Empregador do lote</h2>
+    <p>@Model.Readiness.Employer · @(Model.Readiness.Ready ? "Perfil de homologação conferido localmente" : "Perfil de homologação precisa de conferência")</p>
+    @if (Model.Readiness.MayManage)
+    {
+        <a class="button secondary" href="@($"{Request.PathBase}/config-esocial" + (Model.Readiness.ProfileId is Guid profile ? $"/{profile:D}" : ""))">Empregador e certificado do eSocial</a>
+    }
+</section>
+@if (Model.Readiness.Ready)
+{
+<div class="detail-grid">
+    <section class="panel"><h2>Enviar lote</h2><form class="stack" method="post" asp-page-handler="Enviar" enctype="multipart/form-data">
+        <label>Lote XML com eventos SST assinados<input name="lote" type="file" accept=".xml,text/xml,application/xml" required></label>
+        <button class="button primary">Enviar para a fila</button>
+    </form></section>
+    <section class="panel"><h2>Consultar protocolo</h2><form class="stack" method="post" asp-page-handler="Consultar">
+        <label>Protocolo de envio<input name="protocolo" required maxlength="50"></label>
+        <button class="button secondary">Consultar processamento</button>
+    </form></section>
+</div>
+}
+<section class="panel"><h2>Histórico desta operação</h2>
+    @if (Model.Jobs.Count == 0) { <p class="empty-state">Nenhum lote enviado ou consultado.</p> }
+    <ul class="status-list">@foreach (var item in Model.Jobs)
+    {
+        <li>@(item.Kind == "esocial.envio" ? "Envio" : "Consulta") · @(item.Failed.HasValue ? "Falha" : item.Completed.HasValue ? "Processada" : "Na fila")
+            <small>@item.Protocol @item.Code @item.Note</small></li>
+    }</ul>
+</section>

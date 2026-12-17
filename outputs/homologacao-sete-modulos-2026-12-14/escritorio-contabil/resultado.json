@@ -1,0 +1,626 @@
+{
+  "contabilidade": {
+    "rotinas": 27,
+    "referencias": 140,
+    "comRotaCandidata": 109,
+    "semRota": 31,
+    "observacoesDeEscopo": 44,
+    "controles": 123,
+    "formularios": 18,
+    "testesFocados": 13,
+    "cadastrosEditaveisTestados": 17,
+    "contabilizacao": "Lançamentos já confirmados são corrigidos por estorno. O histórico permanece disponível.",
+    "sha256TrxFoco": "11C65616334312978AE80A772EC26CA48DA14F129C24D1F959E210062EA8E0E8",
+    "ambiente": "O MySQL de teste usa conexões independentes nos novos casos de integração. As solicitações HTTP e o Chrome mantêm a configuração normal da aplicação."
+  },
+  "escopo": "Homologação técnica local dos sete módulos com dados fictícios, LiveKit local e mídia sintética em duas sessões do Chrome.",
+  "data": "2026-12-14",
+  "regressaoDotNet": {
+    "inicio": "2026-12-14T12:26:37.0167763-03:00",
+    "fim": "2026-12-14T12:32:49.4617364-03:00",
+    "total": 500,
+    "aprovados": 500,
+    "falhas": 0,
+    "ignorados": 0,
+    "videoconferencia": [
+      "Tonni.Tests.MySqlTests.ExpansionVideoRequiresAdmissionBeforeIssuingGuestToken",
+      "Tonni.Tests.MySqlTests.ExpansionVideoChatPagesAndResumesWithPersistedMessages",
+      "Tonni.Tests.MySqlTests.ExpansionVideoChatRechecksApprovalScopeModerationAndClosure"
+    ],
+    "logistica": [
+      "Tonni.Tests.MySqlTests.ExpansionLogisticsAllocatesAndReconcilesPickingWavesBeforeDispatch",
+      "Tonni.Tests.MySqlTests.ExpansionLogisticsBlindReceiptPreventsPartialPostingAndDuplicatePallets",
+      "Tonni.Tests.MySqlTests.ExpansionLogisticsBlindWaveChecksQuantityBeforeReleaseAndCancelsWithoutLeaking",
+      "Tonni.Tests.MySqlTests.ExpansionLogisticsBlindReceiptKeepsForecastPrivateDuringRecountAndPostsOnce",
+      "Tonni.Tests.MySqlTests.ExpansionLogisticsReservesAndMovesOneLotThroughDelivery",
+      "Tonni.Tests.MySqlTests.ExpansionLogisticsTransfersOnlyFreeLotQuantityAndPreservesDepositorCustody",
+      "Tonni.Tests.MySqlTests.ExpansionLogisticsDispatchRequiresIndependentCountAndProtectsOrderAndReservation",
+      "Tonni.Tests.MySqlTests.ExpansionLogisticsBlindReceiptRejectsEmptyLoadsAndPreservesRefusedHistory"
+    ],
+    "advocacia": [
+      "Tonni.Tests.MySqlTests.ExpansionLawCalendarPreservesPublishedDeadlineWhenEditingAndHidesFinalEntries",
+      "Tonni.Tests.MySqlTests.ExpansionLawPayoutPreventsOvercommitmentAndReversesBothMovements",
+      "Tonni.Tests.MySqlTests.ExpansionLawFeePlanMaintainsCentsAndCalendarWithoutDoubleCounting",
+      "Tonni.Tests.MySqlTests.ExpansionLawCalendarBucketsFollowBranchPermissionsAndAttendanceTransitions",
+      "Tonni.Tests.MySqlTests.ExpansionLawFinanceSeparatesMonthlyReversalsAndOpenClientAmounts",
+      "Tonni.Tests.MySqlTests.ExpansionLawCashHandlingProtectsDraftsAndTracksReceipts",
+      "Tonni.Tests.MySqlTests.ExpansionLawPublicationCreatesReviewedDeadline",
+      "Tonni.Tests.MySqlTests.ExpansionLawCostAndCalendarRejectInvalidValuesAndUnrelatedClients"
+    ],
+    "recarga": [
+      "Tonni.Tests.MySqlTests.ExpansionChargingCardsChecksOwnerAndWalletOnlyMovesOnConfirmation",
+      "Tonni.Tests.MySqlTests.ExpansionOcppChargesMeasuredEnergyOnce",
+      "Tonni.Tests.MySqlTests.ExpansionChargingDashboardPeriodsHandleLeapYearsAndInvalidInputs",
+      "Tonni.Tests.MySqlTests.ExpansionChargingSessionBillsVerifiedKwhWithDiscountAndReversibleWallet",
+      "Tonni.Tests.MySqlTests.ExpansionChargingFinanceAndStationSearchRespectBranchAndPermissions",
+      "Tonni.Tests.MySqlTests.ExpansionChargingWalletReservesOnceAndRestoresOnlyRejectedWithdrawals",
+      "Tonni.Tests.MySqlTests.ExpansionChargingGrantsAreScopedLimitedAndProtectedFromReuse"
+    ],
+    "contabilidade": [
+      "Tonni.Tests.MySqlTests.ExpansionAccountingImportsOnlyAfterReviewAndCancelsTheWholeStatement",
+      "Tonni.Tests.MySqlTests.ExpansionAccountingRequiresBalanceAndRecordsReversal",
+      "Tonni.Tests.MySqlTests.ExpansionAccountingKeepsThePostingHierarchyAfterReclassificationAndReversal",
+      "Tonni.Tests.MySqlTests.ExpansionAccountingThirdPartyRoleAndCompanyStayConsistentAfterLinking",
+      "Tonni.Tests.MySqlTests.ExpansionAccountingRejectsInvalidAndDuplicateRowsWithoutPartialImport",
+      "Tonni.Tests.MySqlTests.ExpansionAccountingDeniesCrossBranchAndNonFinancialAccess",
+      "Tonni.Tests.MySqlTests.ExpansionAccountingPanelSeparatesCompanyBankPositionMonthlyDataAndProjection",
+      "Tonni.Tests.MySqlTests.ExpansionAccountingTaxWorksheetRoundsAndLinksOnlyOneObligation",
+      "Tonni.Tests.MySqlTests.ExpansionAccountingSplitsMultipleEntriesAndReversesAllAmountsAndSubtotals",
+      "Tonni.Tests.MySqlTests.ExpansionAccountingCostCenterRejectsCyclesWrongLevelsAndCrossCompanyReferences",
+      "Tonni.Tests.MySqlTests.ExpansionAccountingClosedMonthBlocksWholeBatchChangesAndReversal",
+      "Tonni.Tests.MySqlTests.ExpansionAccountingMatchesOnlyAnUnlinkedSettlementOfSameCompanyDirectionAndValue",
+      "Tonni.Tests.MySqlTests.ExpansionAccountingProvisionAndReversalReachLedgerOpeningIncomeBalanceAndAnnualClose"
+    ],
+    "sha256Trx": "BF331FEA2C2912AB0695F49B8479DFDD50EBA526571AF2EF84C3344DADF4B628"
+  },
+  "integridade": {
+    "catalogo": "13B409941BF78D9BC1F0EC2DB52A7267381D0F4324DDC20CDCC1241051F62824",
+    "matriz": "79B34800168D4D1E05ECF8577419D170DB931389A323DFEBD06FBA966260B3E4",
+    "logHttp": "4E292531506D38978DE456054B3ED65B124CAC6A0580EA7ADFD5C63DDAEE2907",
+    "logProxy": "97BA71CF80C6A713C5DD9A14ECE9DEEF16030A0E1E66BA7CE3B61F846B4AB5DD"
+  },
+  "sinteseHttp": {
+    "rotinas": 209.0,
+    "formularios": 151.0,
+    "controles": 1608.0,
+    "paginasComuns": 77,
+    "verificacoesCrud": 24,
+    "cadastrosDistintos": 23
+  },
+  "navegador": [
+    "Chat recolhido, ampliado e restaurado com busca sem acentos, emoji e limpeza do texto.",
+    "Chat da sala validado com senha, admissão, ouvinte em tela estreita, mensagens nos dois sentidos, pausa, retomada e remoção.",
+    "Histórico somente para consulta após encerramento e perda do acesso pelo convidado verificados.",
+    "Videoconferência local: admissão, áudio e vídeo sintéticos e encerramento dos dois participantes pelo worker.",
+    "Contabilidade no Chrome · cliente editado, prévia de duas linhas, importação única, filtros, conciliação, bloqueio, revisão e saldo de 160,00 a 390 px conferidos.",
+    "Painel contábil · uma empresa, três meses, resultado de 100,00, saldo de 160,00 e duas conciliações pendentes conferidos.",
+    "Demonstrativos · provisão, saldo anterior do razão, balanço, diário, DRE de 100,00 em tela, CSV e Excel, fechamento e estorno para 130,00 conferidos.",
+    "Cálculo manual · alíquota, arredondamento, dedução, obrigação vinculada e relatório de 2,03 verificados.",
+    "Partidas múltiplas · centro de nível 2, débito de 120,00, créditos de 80,00 e 40,00 e estorno com saldo zero nas três contas.",
+    "Mapa de recarga · distância de 1,1 km calculada em linha reta com coordenadas simuladas.",
+    "OCPP 1.6 em loopback · autorização, início, amostra em kWh, término em Wh e reenvio confirmados.",
+    "Recarga no Chrome · mapa, reserva, cinco kWh, encerramento repetido com cobrança única e retorno do conector verificados.",
+    "Carteira · cartão vinculado, reserva de saque, saldo insuficiente, recusa, cupom, baixa de 9,50 e estorno para 30,00 conferidos.",
+    "Painel de recarga · período, estação, conector, e-mail, consumo, CSV filtrado, baixa, contrapartida e extrato a 390 px conferidos.",
+    "Financeiro mensal · recebimento, repasse, contrapartida por responsável e saldo em aberto por cliente verificados.",
+    "Advocacia no Chrome · três parcelas, recebimento parcial, limites do repasse, pagamento, estorno e contrapartida no extrato conferidos.",
+    "Calendário jurídico · publicação, edição com vínculo preservado, filtros combinados, seleção a 390 px e encerramento de audiência e atendimento passaram.",
+    "Custo da hora · cadastro, cálculo do caso, edição, recálculo e exclusão da simulação conferidos.",
+    "Conferência cega no Chrome com duas contas, rascunho, edição, contagem a 390 px e previsão protegida na tela e na API.",
+    "Divergência, recontagem sem dados anteriores, aprovação, dois saldos por lote, alocação posterior e palete verificados.",
+    "Onda com conferência cega em duas contas, diferença de uma unidade, bloqueio da conclusão, recontagem e cancelamento verificados.",
+    "Conferência de saída isolada, lote incorreto, bloqueio do romaneio, reenvio, conferência e restauração de permissões passaram.",
+    "Entrega de cinco unidades e devolução de duas com campo único, saldo físico e livre de 14, sem reserva restante.",
+    "Seleção em lote, busca, edição, reserva e consolidação por endereço passaram.",
+    "Divergência, bloqueio da conclusão precoce, recontagem e histórico da onda concluída passaram.",
+    "Cancelamento em tela estreita devolveu o pedido à fila e preservou a reserva dos demais.",
+    "Três páginas, seleção vazia, limite de 50 entre 51 pedidos e recusa sem reserva parcial passaram.",
+    "conjunto · 15 entradas, 15 workers, saúde e login dos 15 módulos verificados e portas liberadas.",
+    "reversao · 8 entradas, 8 workers, saúde e login dos 15 módulos verificados e portas liberadas."
+  ],
+  "controles": "A varredura exige uma ocorrência por campo nos formulários de criação e modelos de grade. A seleção dinâmica de pedidos é verificada no componente de ondas e no Chrome.",
+  "matriz": {
+    "referencias": 1286,
+    "comRotaCandidata": 1005,
+    "semRota": 281,
+    "observacoesDeEscopo": 172
+  },
+  "limites": "Ensaio local com contas e dados de teste. A execução não avalia dispositivos físicos, capacidade do provedor ou publicação externa.",
+  "verificacaoHttp": [
+    {
+      "modulo": "editais",
+      "rotasComuns": [
+        "login",
+        "esqueci-a-senha",
+        "conta",
+        "auditoria",
+        "administracao",
+        "configuracao/aparencia",
+        "perfis",
+        "equipe",
+        "permissoes",
+        "equipe/convites/novo",
+        "chamados"
+      ],
+      "rotinas": 5,
+      "formularios": 1,
+      "controles": 4,
+      "crud": "Aprovado"
+    },
+    {
+      "modulo": "logistica",
+      "rotasComuns": [
+        "login",
+        "esqueci-a-senha",
+        "conta",
+        "auditoria",
+        "administracao",
+        "configuracao/aparencia",
+        "perfis",
+        "equipe",
+        "permissoes",
+        "equipe/convites/novo",
+        "chamados"
+      ],
+      "rotinas": 22,
+      "formularios": 17,
+      "controles": 104,
+      "crud": "Aprovado"
+    },
+    {
+      "modulo": "oticas",
+      "rotasComuns": [
+        "login",
+        "esqueci-a-senha",
+        "conta",
+        "auditoria",
+        "administracao",
+        "configuracao/aparencia",
+        "perfis",
+        "equipe",
+        "permissoes",
+        "equipe/convites/novo",
+        "chamados"
+      ],
+      "rotinas": 111,
+      "formularios": 84,
+      "controles": 1176,
+      "crud": "Aprovado"
+    },
+    {
+      "modulo": "advocacia",
+      "rotasComuns": [
+        "login",
+        "esqueci-a-senha",
+        "conta",
+        "auditoria",
+        "administracao",
+        "configuracao/aparencia",
+        "perfis",
+        "equipe",
+        "permissoes",
+        "equipe/convites/novo",
+        "chamados"
+      ],
+      "rotinas": 21,
+      "formularios": 17,
+      "controles": 127,
+      "crud": "Aprovado"
+    },
+    {
+      "modulo": "contabilidade",
+      "rotasComuns": [
+        "login",
+        "esqueci-a-senha",
+        "conta",
+        "auditoria",
+        "administracao",
+        "configuracao/aparencia",
+        "perfis",
+        "equipe",
+        "permissoes",
+        "equipe/convites/novo",
+        "chamados"
+      ],
+      "rotinas": 27,
+      "formularios": 18,
+      "controles": 123,
+      "crud": "Aprovado"
+    },
+    {
+      "modulo": "recarga",
+      "rotasComuns": [
+        "login",
+        "esqueci-a-senha",
+        "conta",
+        "auditoria",
+        "administracao",
+        "configuracao/aparencia",
+        "perfis",
+        "equipe",
+        "permissoes",
+        "equipe/convites/novo",
+        "chamados"
+      ],
+      "rotinas": 20,
+      "formularios": 13,
+      "controles": 68,
+      "crud": "Aprovado"
+    },
+    {
+      "modulo": "videoconferencia",
+      "rotasComuns": [
+        "login",
+        "esqueci-a-senha",
+        "conta",
+        "auditoria",
+        "administracao",
+        "configuracao/aparencia",
+        "perfis",
+        "equipe",
+        "permissoes",
+        "equipe/convites/novo",
+        "chamados"
+      ],
+      "rotinas": 3,
+      "formularios": 1,
+      "controles": 6,
+      "crud": "Aprovado"
+    }
+  ],
+  "verificacaoRecarga": "Perfis por unidade, conector e sessão fictícios via WebSocket OCPP em loopback.",
+  "proxy": {
+    "conjunto": {
+      "catalogo": [
+        "extintores",
+        "sst",
+        "climatizacao",
+        "seguranca",
+        "dedetizacao",
+        "agua-e-gas",
+        "energia-solar",
+        "locacao",
+        "editais",
+        "logistica",
+        "oticas",
+        "advocacia",
+        "contabilidade",
+        "recarga",
+        "videoconferencia"
+      ],
+      "workers": [
+        "extintores",
+        "sst",
+        "climatizacao",
+        "seguranca",
+        "dedetizacao",
+        "agua-e-gas",
+        "energia-solar",
+        "locacao",
+        "editais",
+        "logistica",
+        "oticas",
+        "advocacia",
+        "contabilidade",
+        "recarga",
+        "videoconferencia"
+      ],
+      "rotas": [
+        {
+          "modulo": "extintores",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "sst",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "climatizacao",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "seguranca",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "dedetizacao",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "agua-e-gas",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "energia-solar",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "locacao",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "editais",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "logistica",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "oticas",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "advocacia",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "contabilidade",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "recarga",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "videoconferencia",
+          "saude": 200,
+          "login": 200
+        }
+      ]
+    },
+    "reversao": {
+      "catalogo": [
+        "extintores",
+        "sst",
+        "climatizacao",
+        "seguranca",
+        "dedetizacao",
+        "agua-e-gas",
+        "energia-solar",
+        "locacao"
+      ],
+      "workers": [
+        "extintores",
+        "sst",
+        "climatizacao",
+        "seguranca",
+        "dedetizacao",
+        "agua-e-gas",
+        "energia-solar",
+        "locacao"
+      ],
+      "rotas": [
+        {
+          "modulo": "extintores",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "sst",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "climatizacao",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "seguranca",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "dedetizacao",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "agua-e-gas",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "energia-solar",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "locacao",
+          "saude": 200,
+          "login": 200
+        },
+        {
+          "modulo": "editais",
+          "saude": 404,
+          "login": 404
+        },
+        {
+          "modulo": "logistica",
+          "saude": 404,
+          "login": 404
+        },
+        {
+          "modulo": "oticas",
+          "saude": 404,
+          "login": 404
+        },
+        {
+          "modulo": "advocacia",
+          "saude": 404,
+          "login": 404
+        },
+        {
+          "modulo": "contabilidade",
+          "saude": 404,
+          "login": 404
+        },
+        {
+          "modulo": "recarga",
+          "saude": 404,
+          "login": 404
+        },
+        {
+          "modulo": "videoconferencia",
+          "saude": 404,
+          "login": 404
+        }
+      ]
+    }
+  },
+  "compilacao": {
+    "avisos": 0,
+    "erros": 0,
+    "ultimaCompilacaoWeb": "2026-12-14T12:25:24.2120151-03:00",
+    "sha256Web": "D92DF5B8DD4D9C0DBC79D6FAED363549510A12B299C6F6BCA9A0B4960F50C896"
+  },
+  "imagens": [
+    {
+      "arquivo": "extrato-previa.png",
+      "sha256": "DBE9E2798FC63B5D25A6229B5474E480DFB77D385393FEB30AAAC8851C783FD3"
+    },
+    {
+      "arquivo": "extrato-importado.png",
+      "sha256": "145F9AC465FE226FF60F122B03E3EC32C5D4780F34E31BCD7F3B3AA8161AD1A2"
+    },
+    {
+      "arquivo": "movimento-conciliado.png",
+      "sha256": "A04C14F2BCA760D4B2634F24CF47778BE5B2FFE20B9F2A71ED895A9D642C9454"
+    },
+    {
+      "arquivo": "extrato-contabil-celular.png",
+      "sha256": "B6889A5369D794716C06941D014D3CE5C10FA768AA50DEAD293958BB581B22F6"
+    },
+    {
+      "arquivo": "painel-escritorio.png",
+      "sha256": "75FF39178BF5456706FF253C59EA8F288D2129D440EF7CC6281E21C589616C32"
+    },
+    {
+      "arquivo": "balanco-patrimonial.png",
+      "sha256": "D77C56E2BB44D107D0B4E34D4BE66B79CD2DD6E322BC2BA27F8F0DD5687BA15A"
+    },
+    {
+      "arquivo": "dre-contabil.png",
+      "sha256": "3EFB5A6C139A5CDC396F1120A3896C3F24F182CC8468FB855B7B1A3A8769069C"
+    },
+    {
+      "arquivo": "exercicio-contabil.png",
+      "sha256": "9A808E6CF3478D670DB9477B7530EE05FB138EFCF0DF23189B72136BCC26F246"
+    },
+    {
+      "arquivo": "impostos-apurados.png",
+      "sha256": "10A9D07AA026B917F402D2DB5CFAB4C3834D1B24AB0D9C818AAED7F0876F602A"
+    },
+    {
+      "arquivo": "partidas-adicionais.png",
+      "sha256": "65846B2AEFC9B8C26CA07054A765CC453D8A0990C8075AEA0D7BB5EFE7B12810"
+    },
+    {
+      "arquivo": "balancete-estornado.png",
+      "sha256": "421342DE6962051404E0896B27663E10235443CB9EFA90E571885119F1ADFC46"
+    },
+    {
+      "arquivo": "recarga-mapa.png",
+      "sha256": "FA3260333DDE21FFB5EFA06AD11B67DCBA8A1E28F3B61BC1C9A69FAA1F0D96D2"
+    },
+    {
+      "arquivo": "recarga-sessao.png",
+      "sha256": "53910E04FAA179E82A7BC5D970182B4ED05E0C67A3FE223B3824F7DF40B875D6"
+    },
+    {
+      "arquivo": "recarga-cobranca.png",
+      "sha256": "FD3E3DDFDEA26C95A9169D1FEA8F7C5E217FFDF8552AF317ED5FD57E5A7DC259"
+    },
+    {
+      "arquivo": "recarga-painel.png",
+      "sha256": "5A9EF7EF481ABE4999BD020BCE115A0654F66633DB2D32D97FF7FBA676FF6C1D"
+    },
+    {
+      "arquivo": "recarga-extrato-celular.png",
+      "sha256": "F90C3FBC92AED2045834CBDF520865CD5DBCF62A5FB75D8944352D1FA5959C40"
+    },
+    {
+      "arquivo": "recarga-extrato.png",
+      "sha256": "8E8909A1916DA995B5E0F963A721977CFBA2DF30DBC8255E6D42FF9CC78D7ED7"
+    },
+    {
+      "arquivo": "calendario-juridico.png",
+      "sha256": "71350628003F6612F87E35CCC45BF3D92D7510894661CEB0A9D429F51FFAE88A"
+    },
+    {
+      "arquivo": "agenda-celular.png",
+      "sha256": "F2746690EBBC92A7DFE8FA008F24CBBD693A6F3D8F8DB14BE0DA3DB64DC223B4"
+    },
+    {
+      "arquivo": "honorarios-repasse.png",
+      "sha256": "BE189CFBCB3A09A61341B8F051A94F1C9E886DEED214B58B4AD1111981A5192C"
+    },
+    {
+      "arquivo": "extrato-escritorio.png",
+      "sha256": "66975A3DEC96815EFEF21059E2D6E87471F061DAFEAFA20EB2C056FE2E1EBDC9"
+    },
+    {
+      "arquivo": "financeiro-mensal.png",
+      "sha256": "4119FABAEC68752F8B6559A45A6E4321E7766D7E75DE9EECAA95B0CEC3199F1C"
+    },
+    {
+      "arquivo": "custo-hora.png",
+      "sha256": "53FFDE7F9129E5E832E90B651AEE27B5E30FF0F666DA726C5E9F77048B0A6D5D"
+    },
+    {
+      "arquivo": "contagem-operador.png",
+      "sha256": "FE0A4ADB16F0F9BFC9CA5DB580240EC028A8ECEFC948EC779FF010F6B186B2D6"
+    },
+    {
+      "arquivo": "conferencia-divergencia.png",
+      "sha256": "9F5E6044FDAC9833961E5B8D2064FA1F0C9DE3CBAF52D732AACF5CC0920B7834"
+    },
+    {
+      "arquivo": "conferencia-recebida.png",
+      "sha256": "89AE60417B6C9FBFDEC60148E3DC1A7298D3A44560ADB581E475B77FE0D8297F"
+    },
+    {
+      "arquivo": "saida-operador.png",
+      "sha256": "AA7AE7DC1BF770C0D738C9F2E770ECE9F583791C9B0BBB4E88876BCA22E4C5AC"
+    },
+    {
+      "arquivo": "saida-conferida.png",
+      "sha256": "751CA21A6F3092044CFC0AE7FD5999ABEEE50662AB0CE96E22A4CB6C0EA76A31"
+    },
+    {
+      "arquivo": "devolucao-parcial.png",
+      "sha256": "097CBAC42B490B8EE7CB0C6BB2C2944FAE8C611BE9022F0CB40581FC1BF322AD"
+    },
+    {
+      "arquivo": "onda-conferencia-cega.png",
+      "sha256": "21A42B6E7E6C720D80E647A54C0859A34482026BF4C6E4AF21874703A7E8F587"
+    },
+    {
+      "arquivo": "onda-selecao.png",
+      "sha256": "379C1D44D73EF95B46E52DE1997B6C3D7396AC36D7CFDD3752BC6D486B502F6C"
+    },
+    {
+      "arquivo": "onda-concluida.png",
+      "sha256": "C2B0DD2A36E84B4CE12A9B9817F0AEE9337047523D2919AEC06551F0733C0720"
+    },
+    {
+      "arquivo": "chat-encerrado.png",
+      "sha256": "95225921A6DC66440A62557855CF8B590CD4A7482DBD1FFD90B2C15388B8BBBA"
+    }
+  ]
+}

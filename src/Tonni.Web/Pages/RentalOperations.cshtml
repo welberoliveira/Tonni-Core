@@ -1,0 +1,68 @@
+@page "/locacoes"
+@model RentalOperationsModel
+@{ ViewData["Title"] = RentalOperationsDirectory.Title; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div><div class="row-actions">
+    @if (Model.CanReadQuotes) { <a class="button secondary" href="@Model.NewQuote">Novo orçamento</a> }
+    <a class="button primary" href="@Model.NewRental">Nova locação</a>
+</div></div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Directory is { Counts: var counts })
+{
+    var metrics = new (string Status, string Label, int? Count)[]
+    {
+        (RentalOperationsDirectory.Rented, "Locadas", counts.Rented),
+        (RentalOperationsDirectory.Quotes, "Orçamentos", counts.Quotes),
+        (RentalOperationsDirectory.DueToday, "Devoluções hoje", counts.DueToday),
+        (RentalOperationsDirectory.Overdue, "Atrasadas", counts.Overdue)
+    };
+    <nav class="metrics filter-metrics" aria-label="Indicadores de locações" data-rental-metrics>
+        @foreach (var metric in metrics.Where(item => item.Count.HasValue))
+        {
+            <a class="product-card" aria-current="@(Model.Status == metric.Status ? "true" : null)" href="@Model.List(metric.Status)">
+                <strong>@metric.Count</strong><span>@metric.Label</span>
+            </a>
+        }
+    </nav>
+}
+<section class="panel stack">
+    <form method="get" action="@Model.Base" class="filters">
+        <label>Nome, CPF/CNPJ ou código<input type="search" name="q" maxlength="150" value="@Model.Search"></label>
+        <label>Situação<select name="situacao">
+            <option value="">Todas</option>
+            <option value="locadas" selected="@(Model.Status == RentalOperationsDirectory.Rented)">Locadas</option>
+            @if (Model.CanReadQuotes)
+            { <option value="orcamentos" selected="@(Model.Status == RentalOperationsDirectory.Quotes)">Orçamentos</option> }
+            <option value="hoje" selected="@(Model.Status == RentalOperationsDirectory.DueToday)">Devoluções hoje</option>
+            <option value="atrasadas" selected="@(Model.Status == RentalOperationsDirectory.Overdue)">Atrasadas</option>
+        </select></label>
+        <label>Período do contrato · início<input type="date" name="inicio" value="@RentalOperationsModel.Date(Model.From)"></label>
+        <label>Período do contrato · fim<input type="date" name="fim" value="@RentalOperationsModel.Date(Model.To)"></label>
+        <button class="button primary">Consultar</button>
+        @if (Model.HasFilters || Model.Error is not null) { <a class="button secondary" href="@Model.Base">Limpar filtros</a> }
+    </form>
+    @if (Model.Directory is { } directory)
+    {
+        if (directory.Rows.Count == 0) { <p class="empty-state">Nenhum registro neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Registro</th><th scope="col">Cliente</th><th scope="col">Início</th>
+                    <th scope="col">Devolução prevista</th><th scope="col">Situação</th><th scope="col">Unidades a devolver</th></tr></thead>
+                <tbody>@foreach (var row in directory.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Open(row)">@row.Code · @row.Title</a><br><small>@(row.IsQuote ? "Orçamento" : "Locação")</small></th>
+                        <td>@row.Client</td><td>@(row.Starts?.ToString("dd/MM/yyyy") ?? "—")</td><td>@(row.Ends?.ToString("dd/MM/yyyy") ?? "—")</td>
+                        <td>@row.Status</td><td>@(row.Remaining?.ToString() ?? "—")</td></tr>
+                }</tbody>
+            </table></div>
+        }
+        @if (directory.Page > 1 || directory.More)
+        {
+            <nav class="row-actions" aria-label="Páginas da carteira">
+                @if (directory.Page > 1) { <a class="button secondary" href="@Model.List(Model.Status, directory.Page - 1)">Anterior</a> }
+                <span>Página @directory.Page</span>
+                @if (directory.More) { <a class="button secondary" href="@Model.List(Model.Status, directory.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    }
+</section>

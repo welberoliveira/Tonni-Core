@@ -1,0 +1,16 @@
+@model ClimateWarrantyContext
+@if (Model is not null)
+{
+    @if (Model.Prior is { } prior)
+    {
+        <section class="panel" aria-label="Retorno durante a garantia">
+            <h2>Retorno durante a garantia</h2>
+            <p>O equipamento tem garantia registrada para @prior.CheckDay.ToString("dd/MM/yyyy"), com vigência até @prior.EndsOn.ToString("dd/MM/yyyy"). Confira a cobertura do serviço.</p>
+            @if (prior.Warranty is Guid reference) { <a class="button secondary" href="@Context.Request.PathBase/garantias/@reference">Consultar termo @prior.Code</a> }
+        </section>
+    }
+    @if (Model.IssuedTerm is Guid issued)
+    {
+        <div class="row-actions"><a class="button secondary" href="@Context.Request.PathBase/garantias/@issued">Termo de garantia desta ordem</a></div>
+    }
+}

@@ -1,0 +1,334 @@
+@page
+@model ExpansionEditModel
+@{
+    var setup=Model.Resource.Key==OpticalSetup.Key;
+    var title = Model.Resource.Key==OfficeInvoices.Notes?(Model.Detail==null?"Preparar nota":"Revisar nota"):setup?"Minha ótica":Model.Detail is null ? "Novo registro" : "Editar registro";
+    ViewData["Title"] = title;
+    var back = Request.PathBase + "/gestao/" + Model.Resource.Key + (Model.Detail is null ? "" : "/" + Model.Detail.Record.Id) + Model.ListQuery;
+}
+<link rel="stylesheet" href="@Url.Content("~/css/expansion.css")" asp-append-version="true">
+<div class="page-heading"><div><div class="eyebrow">@Model.Resource.Label</div><h1>@title</h1></div></div>
+@if(Request.PathBase.Value=="/recarga")
+{
+    @switch(Model.Resource.Key)
+    {
+        case "sessoes" when Model.Resource.Fields.Any(x=>x.Key=="emailCarga"):
+            <p>Na carga manual, deixe motorista e cartão em branco. Para usar a carteira, informe o e-mail. Em dinheiro, o recebimento é feito fora do sistema. O dispositivo confirma o início e o consumo.</p>
+            break;
+        case "carteira":
+            <p>Use o pré-pagamento somente após conferir o recebimento externo. Selecione o canal e um dos valores indicados. O crédito depende de confirmação na ficha.</p>
+            break;
+        case "meios-rede":
+            <p>Canal para conciliação manual. Informe apenas os nomes das chaves no cofre. Não inclua credenciais. Os valores ativos ficam disponíveis em Configurações da rede.</p>
+            break;
+        case "parametros-rede":
+            <p>Somente uma configuração ativa por filial. A tarifa, o adicional e a permissão de saldo negativo são fixados na solicitação. O indicador ambiental é uma estimativa.</p>
+            break;
+        case "menu-rede":
+            <p>Um diretório altera um grupo. Um atalho move a página para o início do menu. Inativo oculta o componente sem modificar as permissões. Exclua a preferência para restaurar o padrão.</p>
+            break;
+        case "versoes-rede":
+            <p>O catálogo informa a versão vigente por aplicativo e plataforma. A distribuição dos pacotes é externa.</p>
+            break;
+    }
+}
+@if (Model.Resource.Key == OpticalTracking.Key)
+{
+    <section class="panel expansion-panel">
+        <h2>O que o cliente verá</h2>
+        <p>A descrição dos óculos, o código, a etapa, a previsão e o recado serão públicos para quem tiver o link.
+            Use as opções de publicação para incluir primeiro nome e saldo. Não inclua grau ou dados clínicos no recado.</p>
+        <p>Na atualização pela ordem, a etapa segue o laboratório, a conferência e a entrega.
+            A troca de cliente ou ordem substitui o link. A validade máxima é de 365 dias.</p>
+    </section>
+}
+@if (Model.Resource.Key == "conferencia-cega")
+{
+    <p>Use uma referência sem quantidades. O operador verá a referência, a data, o produto, o lote e o palete.
+        A quantidade prevista, os custos e o documento serão exclusivos da supervisão.</p>
+}
+@if (Model.Resource.Key == "pedidos")
+{
+    <p>Para a conferência cega, habilite um técnico da filial em Permissões de equipe. Use uma referência de pedido sem lote ou quantidade.</p>
+}
+@if (Request.PathBase.Value == "/logistica")
+{
+    @if(Model.Resource.Key is "modelos-rota" or "viagens" or "ordens-oficina" or "ordens-transporte")
+    {
+        <link rel="stylesheet" href="@Url.Content("~/css/work-orders.css")" asp-append-version="true">
+        <script src="@Url.Content("~/js/work-orders.js")" asp-append-version="true" defer></script>
+    }
+    @if(Model.Resource.Key is "cotacoes" or "faturamento" or "faturas-transporte" or "comissoes-frota" or "acertos-equipe" or "ordens-oficina" or "ordens-transporte")
+    {
+        <link rel="stylesheet" href="@Url.Content("~/css/transport.css")" asp-append-version="true">
+        <script src="@Url.Content("~/js/transport.js")" asp-append-version="true" defer></script>
+        @if(Model.Resource.Key=="comissoes-frota")
+        {
+            <p>Use uma fatura para calcular pela emissão. Para uma parcela, copie a referência do histórico de recebimentos.
+                Na comissão avulsa, informe a referência, a data e a base se o cálculo for percentual.</p>
+        }
+        else if(Model.Resource.Key=="acertos-equipe")
+        { <p>O fechamento reúne comissões aprovadas e vales liberados da pessoa no período. Confira as linhas e o saldo antes de fechar.</p> }
+        else if(LogisticsOrders.IsOrder(Model.Resource.Key))
+        {
+            <p>Indique um cliente ou marque consumidor final. Inclua ao menos um serviço ou produto e confira o cálculo antes de salvar o orçamento. O custo de terceiros compõe a margem. A comissão é uma estimativa.</p>
+            @if(Model.Resource.Key=="ordens-transporte"){<p>Abra a ordem pela ficha da viagem para trazer o trecho preenchido. Inclua somente serviços que ainda não estejam em uma cotação aprovada.</p>}
+        }
+        else if(Model.Resource.Key=="cotacoes")
+        { <p>Escolha uma tabela ou preencha a tarifa avulsa. A tabela considera o maior peso entre o real e a cubagem multiplicada pelo fator. Vincule um cliente para aprovar o frete.</p> }
+        else if(Model.Resource.Key=="faturamento")
+        { <p>Use uma regra vigente ou um preço avulso. Na diária, informe a quantidade de dias. Sem data, vale o primeiro dia da competência. Franquia e mínimo são aplicados por lançamento.</p> }
+        else
+        { <p>A prévia reúne os fretes e serviços aprovados do cliente no mês. Salve o rascunho e confira os itens antes de confirmar a fatura.</p> }
+    }
+    @if(Model.Resource.Key=="regras-comissao")
+    { <p>Informe um percentual ou um valor fixo. Deixe o papel vazio para permitir a regra em toda a equipe.</p> }
+    @if(Model.Resource.Key=="colaboradores-frota")
+    { <p>Este cadastro registra o vínculo com a transportadora. As contas de acesso continuam em Permissões de equipe.</p> }
+    @if(Model.Resource.Key=="modelos-rota")
+    { <p>Cadastre o trajeto e as paradas. Na ficha do modelo, escolha data, veículo e motorista para programar uma viagem.</p> }
+    @if(Model.Resource.Key=="tabelas-frete")
+    { <p>Campos de trecho e cliente em branco atendem a qualquer cotação. O frete soma valor fixo, distância, peso cobrável e seguro e respeita o mínimo da tabela.</p> }
+    @if(Model.Resource.Key=="regras-armazenagem")
+    { <p>Use uma regra ativa por cliente, modo e período. Para mudar cliente ou modo de cobrança, cadastre uma nova regra.</p> }
+    @if (Model.Resource.Key=="recebimento")
+    { <p>O SKU preenche o produto e o endereço cadastrado define a localização. Use os campos avulsos quando não houver cadastro.</p> }
+    @if (Model.Resource.Key=="produtos")
+    { <p>A importação prioriza a entrada mais antiga (FIFO) ou o vencimento mais próximo (FEFO). FEFO e vida útil mínima exigem validade.</p> }
+    @if (Model.Resource.Key=="viagens")
+    { <p>Para trazer os dados da reserva, use <strong>Programar viagem</strong> na ficha da reserva. Registre saída e retorno na viagem salva.</p> }
+    @if (Model.Resource.Key=="abastecimentos")
+    { <p>Informe o preço antes dos descontos. A confirmação atualiza o odômetro. Marque o tanque completo para calcular o consumo desde o último tanque cheio, incluindo as cargas parciais.</p> }
+    @if (Model.Resource.Key=="checklists")
+    { <p>Registre o resultado e conclua o checklist na ficha. Para liberar a viagem, confira o horário e a quilometragem da saída ou do retorno.</p> }
+    @if (Model.Resource.Key=="tipos-checklist")
+    { <p>Quando obrigatório, o checklist precisa ser aprovado em cada viagem da filial na etapa selecionada.</p> }
+    @if (Model.Resource.Key=="caixa-frota")
+    { <p>Registre apenas receitas e despesas adicionais. O resultado já inclui viagens, abastecimentos, manutenções e documentos. Parcelas são informativas.</p> }
+}
+@if (Request.PathBase.Value == "/contabilidade")
+{
+    <link rel="stylesheet" href="@Url.Content("~/css/accounting-office.css")" asp-append-version="true">
+    <script src="@Url.Content("~/js/accounting.js")" asp-append-version="true" defer></script>
+    @if(Model.Resource.Key=="importar-carteira")
+    {
+        <section class="panel expansion-panel">
+            <h2>Prévia de empresas novas</h2>
+            <p>Envie de 1 a 100 empresas em CSV de até 96 KB. Use UTF-8, CNPJ de 14 dígitos e o regime Simples Nacional, Lucro Presumido ou Lucro Real. Confira a prévia antes de gerar os convites. Eles permitem apenas mensagens.</p>
+            <a class="button secondary" href="@Request.PathBase/gestao/importar-carteira/novo?handler=ModeloCarteira">Baixar modelo CSV</a>
+        </section>
+    }
+    @if(Model.Resource.Key=="convites-contabeis")
+    {
+        <p>Busque pelo nome ou CNPJ da empresa. As permissões marcadas autorizam consultas ou pedidos de serviço pelo portal. O escritório continua responsável por cada operação fiscal.</p>
+    }
+    @if(Model.Resource.Key=="catalogo-contabil")
+    {<p>Para produtos, informe o NCM. Para serviços, informe o código do serviço. Vincule as duas contas para gerar lançamentos após validar o item.</p>}
+    @if (Model.Resource.Key == "importacoes")
+    {
+        <section class="panel expansion-panel"><h2>Revisar antes de importar</h2>
+            <p>Use CSV ou TXT em UTF-8 com até 500 linhas. Separe os campos com ponto e vírgula. Use valores positivos sem separador de milhares e indique crédito ou débito.</p>
+            <p><code>data;tipo;descricao;valor;identificador</code><br><code>14/12/2026;Crédito;Recebimento;120,50;A01</code></p>
+            <p>A última coluna é opcional. Informe identificadores distintos para movimentos do mesmo dia com descrição e valor idênticos. Salve para revisar. Somente a confirmação altera o extrato.</p>
+        </section>
+    }
+    @if (Model.Resource.Key == "impostos")
+    { <p>Memória de cálculo com parâmetros informados pela equipe. O valor é a base multiplicada pela alíquota percentual, menos as deduções. Confirme após revisão para criar uma obrigação interna. Não há transmissão fiscal.</p> }
+    @if (Model.Resource.Key == "provisoes")
+    { <p>Para contabilizar, informe uma conta analítica de despesa ou custo. A contrapartida de passivo será solicitada na confirmação.</p> }
+    @if (Model.Resource.Key == "centros")
+    { <p>Deixe o nível em branco para calculá-lo a partir do centro pai. Um centro raiz ocupa o nível 1 e a hierarquia admite até cinco níveis.</p> }
+    @if (Model.Resource.Key == "lancamentos")
+    { <p>Informe o primeiro débito e o primeiro crédito. Para distribuir o valor entre mais contas, use Partidas adicionais. Os totais dos dois lados precisam coincidir.</p> }
+}
+@if (Request.PathBase.Value == "/recarga")
+{
+    @if (Model.Resource.Key == "sessoes")
+    { <p>Escolha um conector disponível na estação. Para descontar saldo ou usar cupom após o encerramento, vincule o motorista agora. A solicitação não inicia o carregador remotamente.</p> }
+    @if (Model.Resource.Key is "carteira" or "cartoes-recarga")
+    { <p>O cartão identifica o motorista na rede e usa o saldo da carteira. Informe somente o código da rede. Não use dados de cartão bancário.</p> }
+    @if (Model.Resource.Key == "saques")
+    { <p>Informe o nome do favorecido ou uma referência interna. O saldo fica reservado somente após o envio para análise.</p> }
+}
+@if (Request.PathBase.Value == "/advocacia")
+{
+    @if (Model.Resource.Key == "agenda")
+    { <p>Informe a data conferida pelo responsável. Para uma audiência, inclua a hora e o local. Se houver publicação de origem, mantenha o processo e a data de publicação.</p> }
+    @if (Model.Resource.Key == "honorarios")
+    { <p>Informe o total do contrato. Após salvar, gere as parcelas ou registre o recebimento integral. O processo identifica o cliente automaticamente.</p> }
+    @if (Model.Resource.Key == "custo-hora")
+    { <p>Informe as despesas mensais e as horas disponíveis. O cálculo considera inadimplência sobre o faturamento, impostos e margem sobre o valor recebido.</p> }
+}
+@if (Request.PathBase.Value=="/advocacia" && LegalAutomation.Supports(Model.Resource.Key))
+{
+    <link rel="stylesheet" href="@Url.Content("~/css/legal-automation.css")" asp-append-version="true">
+    <aside class="la-guide" data-model-tools>
+        <strong>@Model.Resource.Label</strong>
+        <p>@LegalAutomation.Guide(Model.Resource.Key)</p>
+        @if (Model.Resource.Key==LegalAutomation.Skills)
+        {
+            <script src="@Url.Content("~/js/legal-automation.js")" asp-append-version="true" defer></script>
+            <div class="la-nav" aria-label="Inserir marcador">
+                @foreach(var marker in LegalAutomation.Tokens.Append("dados:cidade"))
+                { <button type="button" data-token="@marker">@("{{"+marker+"}}")</button> }
+            </div>
+            <details><summary>Galeria de modelos</summary>
+                <p>Insira um exemplo no ponto do cursor e personalize o texto.</p>
+                <div class="la-nav"><button type="button" data-example="Conferir {{pedido}} no projeto {{projeto}}. Responsável pela revisão — {{responsavel}}.">Revisão de tarefa</button>
+                    <button type="button" data-example="Projeto {{projeto}} · {{data}}&#10;&#10;{{pedido}}&#10;&#10;Referência interna — {{base}}&#10;{{contexto}}">Minuta com fontes</button></div>
+            </details>
+        }
+    </aside>
+}
+<form method="post" enctype="multipart/form-data" class="panel expansion-panel" data-expansion-form>
+    @if(Request.PathBase.Value=="/advocacia")
+    {
+        var guidance=Model.Resource.Key switch
+        {
+            "fechamento-escritorio"=>"Salve para conferir a prévia por conta. Para confirmar, o saldo do extrato deve corresponder à soma das contas, incluindo o caixa geral. O fechamento protege todas as datas anteriores.",
+            "config-fechamento"=>"A primeira regra encontrada na descrição define a categoria. A planilha é gerada para download, sem envio automático.",
+            "config-escritorio"=>"Os avisos de cobrança aparecem na visão do escritório. Não há disparos externos.",
+            "menu-escritorio"=>"A configuração específica do perfil prevalece sobre a geral. Ocultar um atalho mantém as permissões de acesso.",
+            "avisos"=>"Após salvar, envie para aprovação. A urgência destaca o aviso na caixa de entrada interna.",
+            "equipe"=>"Esta ficha organiza os dados do funcionário. A autorização de acesso é feita em Permissões de equipe.",
+            "monitoramentos"=>"Escolha o cliente e um advogado ativo. Sem processo específico, a consulta inclui todos os processos do cliente. O termo é opcional.",
+            _=>null
+        };
+        if(guidance!=null){<p>@guidance</p>}
+    }
+    <input type="hidden" name="company" value="@Model.Company"><input type="hidden" name="branch" value="@Model.Branch">
+    <input type="hidden" name="operation" value="@Guid.NewGuid()"><input type="hidden" name="version" value="@(Model.Detail?.Record.Version ?? 0)">
+    <input type="hidden" name="q" value="@Model.Query"><input type="hidden" name="p" value="@Model.ListPage">
+    @if(setup)
+    {
+        <link rel="stylesheet" href="@Url.Content("~/css/optical-setup.css")" asp-append-version="true">
+        <script src="@Url.Content("~/js/optical-setup.js")" asp-append-version="true" defer></script>
+        <header data-store-setup data-creating="@(Model.Detail==null?"yes":"no")">
+            <h2 tabindex="-1" aria-live="polite">Sua loja e suas preferências</h2>
+            <p>Estas escolhas valem para o seu usuário nesta filial. O cadastro oficial da loja e as permissões da equipe continuam iguais.</p>
+            <p data-address-message role="status"></p>
+            @foreach(var address in Model.Addresses)
+            {
+                <span hidden data-cep="@address.Cep" data-street="@address.Street" data-district="@address.District"
+                    data-city="@address.City" data-state="@address.State"></span>
+            }
+        </header>
+    }
+    @if(Model.FreightChoices!=null)
+    {
+        <link rel="stylesheet" href="@Url.Content("~/css/freight-documents.css")" asp-append-version="true">
+        <script src="@Url.Content("~/js/freight-documents.js")" asp-append-version="true" defer></script>
+        <partial name="_FreightDocumentForm" model="Model" />
+    }
+    @if(Model.InvoiceOptions!=null)
+    {
+        <link rel="stylesheet" href="@Url.Content("~/css/office-invoices.css")" asp-append-version="true">
+        <script src="@Url.Content("~/js/office-invoices.js")" asp-append-version="true" defer></script>
+        <partial name="_OfficeInvoiceForm" model="Model" />
+    }
+    <div class="expansion-grid">
+        @foreach (var field in Model.Resource.Fields.Where(field => !field.Calculated))
+        {
+            @if(Model.FreightChoices!=null)
+            {
+                var heading=field.Key switch {
+                    "cadastro"=>"Estabelecimento e série","perfilFiscal"=>"Emitente e vínculo com o transporte",
+                    "modelo"=>"Identificação do CT-e","tomador"=>"Participantes","produto"=>"Carga e valores",
+                    "cst"=>"Tributação","ufOrigem"=>"Percurso","veiculo"=>"Veículo e motorista",
+                    "carga"=>"Valor e peso da carga","justificativa"=>"Motivo da inutilização",_=>null};
+                if(heading!=null){<h2 class="fd-heading">@heading</h2>}
+            }
+            @if(Request.PathBase.Value=="/logistica" && LogisticsOrders.IsOrder(Model.Resource.Key))
+            {
+                var section=field.Key switch{"nome"=>"Ordem e cliente","veiculo"=>"Veículo e oficina","viagem"=>"Viagem e carga",
+                    "tipo"=>"Execução e prazo","pagamento"=>"Pagamento","defeito"=>"Atendimento",
+                    "garantiaServico"=>"Garantia e custos","arquivo"=>"Anexos",_=>null};
+                if(section!=null){<h2 class="os-title">@(section)</h2>}
+            }
+            <partial name="_ExpansionControl" model='Model.Control(field, "f." + field.Key, Model.Detail?.Fields.GetValueOrDefault(field.Key))' />
+        }
+    </div>
+    @foreach (var grid in Model.Resource.Groups ?? [])
+    {
+        if (grid.Key == "pedidosOnda")
+        {
+            <partial name="_ExpansionWaveSelection" model="Model.WaveOrders" />
+            continue;
+        }
+        @if (Request.PathBase.Value=="/contabilidade" && grid.Key=="titulos")
+        {
+            <section class="ao-picker" data-office-picker="@System.Text.Json.JsonSerializer.Serialize(Model.SettlementOptions)">
+                <div class="ao-heading"><h2>Selecione os títulos</h2><a href="@Request.PathBase/gestao/financeiro/novo?origem=Adiantamento" target="_blank" rel="noopener">Novo adiantamento</a></div>
+                <div class="ao-tools">
+                    <label>Localizar títulos<input type="search" placeholder="Documento, nome ou contraparte" data-filter="q"></label>
+                    <label>Data por<select data-filter="period"><option value="Due">Vencimento</option><option value="Date">Lançamento</option></select></label>
+                    <label>De<input type="date" data-filter="from"></label><label>Até<input type="date" data-filter="to"></label>
+                    <label>Cliente a receber<select data-filter="client"><option value="">Todos</option></select></label>
+                    <label>Fornecedor a pagar<select data-filter="supplier"><option value="">Todos</option></select></label>
+                    <label>Origem<select data-filter="source"><option value="">Todas</option></select></label>
+                    <button type="button" class="button secondary" data-clear-filters>Limpar filtros</button>
+                </div>
+                <div class="ao-columns">
+                    <section><h3>Créditos a compensar</h3><div data-titles="A receber"></div></section>
+                    <section><h3>Obrigações a compensar</h3><div data-titles="A pagar"></div></section>
+                </div>
+                <div class="ao-heading"><output data-totals aria-live="polite">Selecione uma empresa.</output>
+                    <button type="button" class="button secondary" data-clear-selection>Limpar seleção</button>
+                </div>
+                <p>Os valores selecionados podem ser ajustados nas linhas abaixo. Informe as duas contas para contabilizar o encontro. Sem as contas, apenas os saldos financeiros serão atualizados. Salve para conferir antes de efetivar.</p>
+            </section>
+        }
+        var rows = Model.Rows(grid.Key);
+        <details class="expansion-operation" open="@(rows.Count > 0 || grid.Key is "documentosCarga" or "itensEntrada" or "servicosOS" or "titulos" or "itensConjunto" or "regrasTarefa")" data-expansion-grid data-os-group="@grid.Key" data-limit="@(grid.Limit ?? 50)">
+            <summary>@grid.Label</summary>
+            @if (grid.Key == "itensEntrada")
+            {
+                <p>Adicione até 50 linhas. Informe um produto, lote e quantidade por linha.
+                    Para alocar depois, deixe a localização e o palete em branco.</p>
+            }
+            <div data-grid-rows>
+                @for (var index = 0; index < rows.Count; index++)
+                {
+                    <fieldset class="expansion-grid" data-grid-row>
+                        <legend>Linha @(index + 1)</legend>
+                        @foreach (var field in grid.Fields.Where(field => field.Kind != "file"))
+                        { <partial name="_ExpansionControl" model='Model.Control(field, $"g.{grid.Key}.{index}.{field.Key}", rows[index].GetValueOrDefault(field.Key), true)' /> }
+                        <button type="button" class="button secondary" data-remove-row>Remover linha</button>
+                    </fieldset>
+                }
+            </div>
+            <template>
+                <fieldset class="expansion-grid" data-grid-row>
+                    <legend>Linha</legend>
+                    @foreach (var field in grid.Fields.Where(field => field.Kind != "file"))
+                    { <partial name="_ExpansionControl" model='Model.Control(field, $"g.{grid.Key}.INDEX.{field.Key}", null, true)' /> }
+                    <button type="button" class="button secondary" data-remove-row>Remover linha</button>
+                </fieldset>
+            </template>
+            @if (grid.Fields.Any(field => field.Kind == "file")) { <p>O envio de arquivos neste grupo depende da rotina de anexos.</p> }
+            <button type="button" class="button secondary" data-add-row>Adicionar linha</button>
+        </details>
+    }
+    @if(Request.PathBase.Value=="/logistica" && Model.Resource.Key is "cotacoes" or "faturamento" or "faturas-transporte" or "comissoes-frota" or "acertos-equipe" or "ordens-oficina" or "ordens-transporte")
+    {
+        <section class="tr-preview" data-preview-kind="@Model.Resource.Key">
+            <button type="button" data-price-preview class="button secondary">@(Model.Resource.Key is "faturas-transporte" or "acertos-equipe"?"Conferir composição":"Calcular valor")</button>
+            <div role="status" data-preview-result aria-live="polite"></div>
+        </section>
+    }
+    <div class="expansion-actions">
+        <a class="button secondary" href="@back">Cancelar</a>
+        @if(setup)
+        {
+            <button type="button" class="button secondary" data-store-back hidden>Voltar</button>
+            <button type="button" class="button secondary" data-store-skip hidden>Pular</button>
+            <button type="button" class="button primary" data-store-next hidden>Continuar</button>
+        }
+        <button class="button primary" type="submit">@(setup?"Concluir":Model.Resource.Key==OfficeInvoices.Notes?"Salvar rascunho":"Salvar registro")</button>
+    </div>
+</form>
+<script src="@Url.Content("~/js/expansion.js")" asp-append-version="true" defer></script>
+@if (Request.PathBase.Value=="/contabilidade")
+{ <script src="@Url.Content("~/js/accounting-office.js")" asp-append-version="true" defer></script> }
+@if (Model.Resource.Key == "ondas")
+{ <script src="@Url.Content("~/js/picking-wave.js")" asp-append-version="true" defer></script> }

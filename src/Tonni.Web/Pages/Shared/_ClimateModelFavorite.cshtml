@@ -1,0 +1,9 @@
+@model (string Action, ClimateRow Row)
+<form method="post" action="@Model.Action" asp-antiforgery="true">
+    <input type="hidden" name="modelo" value="@Model.Row.Id">
+    <button type="submit" name="favorite" value="@(!Model.Row.Favorite ? "true" : "false")"
+            class="button secondary" aria-label="@($"Favorito para {Model.Row.Name}")" aria-pressed="@(Model.Row.Favorite ? "true" : "false")">
+        <span aria-hidden="true">@(Model.Row.Favorite ? "★" : "☆")</span>
+        @(Model.Row.Favorite ? "Remover favorito" : "Favoritar")
+    </button>
+</form>

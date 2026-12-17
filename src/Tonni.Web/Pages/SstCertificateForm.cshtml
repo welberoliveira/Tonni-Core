@@ -1,0 +1,80 @@
+@page
+@model SstCertificateFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Novo atestado" : "Editar atestado"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Registro reservado da filial em uso.</p></div></div>
+<section class="panel">
+    @if (Model.Origin is { } source)
+    { <dl class="info"><dt>Prontuário de origem</dt><dd><a href="@Request.PathBase/clinica/@source.Id">@source.Code</a></dd></dl> }
+    <form method="post" action="@Model.FormAddress" enctype="multipart/form-data" class="form-grid" asp-antiforgery="true"
+          data-certificate-form data-certificate-new="@(Model.Detail is null ? "true" : "false")"
+          data-worker-search="@Request.PathBase/api/v1/atestados/trabalhadores/busca">
+        <input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.Operation">
+        <input type="hidden" name="Input.Encounter" value="@Model.Origin?.Id">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <ol class="sst-certificate-steps wide" aria-label="Etapas do atestado" data-certificate-steps hidden>
+            <li>Trabalhador</li><li>Atestado</li><li>Afastamento</li><li>Conferir</li>
+        </ol>
+        <fieldset class="form-grid wide sst-certificate-step" data-certificate-step>
+            <legend tabindex="-1">Trabalhador</legend>
+            @if (!Model.FixedWorker.HasValue)
+            {
+                <div class="wide form-grid" data-certificate-worker-lookup hidden>
+                    <label>Buscar por<select data-certificate-worker-mode>
+                        <option value="nome">Nome ou matrícula</option><option value="cpf">CPF</option>
+                    </select></label>
+                    <label>Buscar trabalhador<input type="search" data-certificate-worker-query maxlength="150" autocomplete="off"></label>
+                    <div class="row-actions wide">
+                        <button type="button" class="button secondary" data-certificate-worker-submit>Buscar trabalhador</button>
+                        <button type="button" class="button secondary" data-certificate-worker-reset>Limpar busca</button>
+                        <span role="status" data-certificate-worker-feedback>Selecione um trabalhador ou refine a lista pela busca.</span>
+                    </div>
+                </div>
+            }
+            <label class="wide">Trabalhador<select asp-for="Input.Worker" required disabled="@Model.FixedWorker.HasValue"><option value="">Selecione</option>
+                @foreach (var worker in Model.Workers) { <option value="@worker.Id">@worker.Label</option> }
+            </select></label>
+            @if (Model.FixedWorker.HasValue) { <input type="hidden" name="Input.Worker" value="@Model.FixedWorker"> }
+        </fieldset>
+        <fieldset class="form-grid wide sst-certificate-step" data-certificate-step>
+            <legend tabindex="-1">Atestado</legend>
+            <label>Tipo de documento<select asp-for="Input.Kind" required>
+                @foreach (var kind in SstCertificates.Kinds) { <option value="@kind">@kind</option> }
+            </select></label>
+            <label>Data de emissão do documento<input asp-for="Input.IssuedOn" type="date" min="1000-01-01"></label>
+            <label>Emissor do documento<input asp-for="Input.Issuer" maxlength="180"></label>
+            <label>CID informado<input asp-for="Input.Classification" maxlength="20"></label>
+            <label>Grupo de CID informado<input asp-for="Input.ClassificationGroup" maxlength="120"></label>
+            <label class="wide">Anexo original em PDF ou imagem de até 3 MB<input asp-for="Document" type="file" accept=".pdf,application/pdf,image/png,image/jpeg,image/webp"></label>
+        </fieldset>
+        <fieldset class="form-grid wide sst-certificate-step" data-certificate-step>
+            <legend tabindex="-1">Afastamento</legend>
+            <label>Início do período<input asp-for="Input.StartsOn" type="date" min="1000-01-01" required></label>
+            <label>Fim do período<input asp-for="Input.EndsOn" type="date" min="1000-01-01" required></label>
+            <label class="toggle-field wide"><input asp-for="Input.CountsAsAbsence"> Contabilizar o período como afastamento</label>
+        </fieldset>
+        <fieldset class="form-grid wide sst-certificate-step" data-certificate-step>
+            <legend tabindex="-1">Conferir</legend>
+            <dl class="info wide" data-certificate-review hidden>
+                <dt>Trabalhador</dt><dd data-review-worker></dd>
+                <dt>Tipo de documento</dt><dd data-review-kind></dd>
+                <dt>Emissão</dt><dd data-review-issued></dd>
+                <dt>Emissor</dt><dd data-review-issuer></dd>
+                <dt>Classificação informada</dt><dd data-review-classification></dd>
+                <dt>Período</dt><dd data-review-period></dd>
+                <dt>Dias calendário de afastamento</dt><dd data-review-days></dd>
+                <dt>Anexo</dt><dd data-review-file data-existing="@string.Join(", ", Model.Detail?.Files.Select(file => file.Name) ?? [])"></dd>
+            </dl>
+            <p class="wide">Ao registrar, o documento fica disponível na carteira. Caso conte como afastamento, o período entra no painel.</p>
+            <div class="row-actions wide">
+                <button type="submit" class="button primary" name="Input.ConfirmRegistration" value="true">Registrar atestado</button>
+                <button type="submit" class="button secondary" name="Input.ConfirmRegistration" value="false">Salvar rascunho</button>
+            </div>
+        </fieldset>
+        <div class="row-actions wide" data-certificate-navigation>
+            <button type="button" class="button secondary" data-certificate-back hidden>Voltar</button>
+            <button type="button" class="button primary" data-certificate-next hidden>Próximo</button>
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+        </div>
+    </form>
+</section>
+@section Scripts { <script defer src="@Request.PathBase/js/sst-certificate-form.js"></script> }

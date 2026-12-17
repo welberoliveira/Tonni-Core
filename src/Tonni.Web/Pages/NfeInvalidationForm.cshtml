@@ -1,0 +1,38 @@
+@page "/fiscal/inutilizacoes/novo"
+@model NfeInvalidationFormModel
+@{ ViewData["Title"] = "Inutilizar numeração de NF-e"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Confira a faixa de números não utilizados antes de enviar à Homologação de Minas Gerais.</p></div>
+    <a class="button secondary" href="@Model.Root">Voltar às inutilizações</a>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel stack">
+    <dl class="info"><dt>Filial emissora</dt><dd>@Model.Issuer.Name</dd><dt>CNPJ</dt><dd>@Model.Issuer.Cnpj</dd></dl>
+    @if (!Model.Configured) { <p>Aguardando certificado e esquemas XML de inutilização configurados para esta filial.</p> }
+    <form method="post" action="@(Model.FormPath + "?handler=Previa")" class="form-grid" asp-antiforgery="true">
+        <input asp-for="Input.Operation" type="hidden">
+        <input asp-for="Input.Fingerprint" type="hidden">
+        <label>Ano<input asp-for="Input.Year" type="number" min="2006" max="@NfeInvalidations.CurrentYear" required></label>
+        <label>Série<input asp-for="Input.Series" type="number" min="0" max="999" required></label>
+        <label>Número inicial<input asp-for="Input.FirstNumber" type="number" min="1" max="999999999" required></label>
+        <label>Número final<input asp-for="Input.LastNumber" type="number" min="1" max="999999999" required></label>
+        <label class="wide">Justificativa<input asp-for="Input.Reason" minlength="15" maxlength="255" required></label>
+        @if (Model.Preview is { } preview)
+        {
+            <div class="wide">
+                <h2>Conferência da solicitação</h2>
+                <dl class="info">
+                    <dt>Emitente</dt><dd>@preview.Issuer · @preview.Cnpj</dd>
+                    <dt>Ano e série</dt><dd>@preview.Input.Year · Série @preview.Input.Series</dd>
+                    <dt>Faixa conferida</dt><dd>@preview.Input.FirstNumber a @preview.Input.LastNumber</dd>
+                    <dt>Justificativa</dt><dd>@preview.Input.Reason</dd>
+                </dl>
+            </div>
+        }
+        <div class="row-actions wide">
+            <button class="button secondary" type="submit">Conferir pedido</button>
+            @if (Model.Preview is not null && Model.Configured)
+            { <button class="button primary" type="submit" formaction="@(Model.FormPath + "?handler=Confirmar")">Confirmar envio</button> }
+        </div>
+    </form>
+</section>

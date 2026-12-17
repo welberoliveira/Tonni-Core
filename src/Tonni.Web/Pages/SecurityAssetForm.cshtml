@@ -1,0 +1,59 @@
+@page
+@model SecurityAssetFormModel
+@{
+    var heading = Model.Detail is null ? "Cadastrar equipamento" : "Editar equipamento";
+    ViewData["Title"] = heading;
+    var back = Model.Back;
+}
+<div class="page-heading"><div><h1>@heading</h1>
+    @if (Model.ClientOrigin is { } client) { <p>Cliente: @client.Name</p> }
+</div></div>
+@if (Model.ClientOrigin is not null)
+{
+    if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+    <section class="panel">
+        @if (Model.Sites.Count == 0) { <p>Cadastre uma unidade monitorada para informar onde o equipamento será instalado.</p> }
+        @foreach (var site in Model.SitesWithoutSystems)
+        {
+            <p>@site.Site.Name · @site.Site.Address
+                <a href="@Model.ContinueClient("instalacoes", site.Site.Id)">Cadastrar sistema nesta unidade</a></p>
+        }
+        <div class="row-actions">
+            <a class="button secondary" href="@Model.ContinueClient("unidades")">Cadastrar unidade monitorada</a>
+            @if (!Model.ShowEquipmentFields) { <a class="button secondary" href="@back">Voltar à ficha do cliente</a> }
+        </div>
+    </section>
+}
+@if (Model.ShowEquipmentFields)
+{
+<section class="panel"><form method="post" asp-antiforgery="true" class="form-grid" data-security-sites>
+    <input type="hidden" asp-for="Input.Version">
+    <input type="hidden" asp-for="Input.FieldConfigurationVersion">
+    @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+    @if (Model.Detail is { } row)
+    {
+        <label>Unidade monitorada<input readonly value="@row.Site"></label><input type="hidden" asp-for="Input.SiteId">
+        <label>Sistema instalado<input readonly value="@row.System"></label><input type="hidden" asp-for="Input.SystemId">
+        <p class="wide">@row.Client · @row.SiteAddress</p>
+    }
+    else
+    {
+        <label>Unidade monitorada<select asp-for="Input.SiteId" data-site required><option value="">Selecione</option>
+            @foreach (var site in Model.Sites)
+            {
+                <option value="@site.Site.Id" data-address="@site.Site.Address">@site.Site.Name · @site.Client</option>
+            }
+        </select></label>
+        <label>Sistema instalado<select asp-for="Input.SystemId" data-system required><option value="">Selecione</option>
+            @foreach (var system in Model.Systems) { <option value="@system.Id" data-unit="@system.ParentId">@system.Name</option> }
+        </select></label>
+        <p class="wide">Endereço da instalação <strong data-security-site-address aria-live="polite">@(Model.InstallationAddress ?? "Selecione uma unidade")</strong></p>
+    }
+    <partial name="_SecurityAssetFields" model="new SecurityAssetFormFields(Model.Input, Model.Fields)" />
+    <partial name="_FormActions" model="back" />
+</form></section>
+}
+else if (Model.Error is not null)
+{
+    <p class="record-form-error" role="alert">@Model.Error</p>
+}

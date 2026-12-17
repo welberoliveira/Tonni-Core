@@ -1,0 +1,21 @@
+@page
+@model WaterPurchaseFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Nova compra" : "Editar compra"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Informe o fornecedor, o produto e a previsão de recebimento na filial.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.Form" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Fornecedor<select asp-for="Input.SupplierId" required><option value="">Selecione</option>
+            @foreach (var option in Model.Suppliers) { <option value="@option.Id">@option.Name</option> }
+        </select></label>
+        <label>Produto<select asp-for="Input.ProductId" required><option value="">Selecione</option>
+            @foreach (var option in Model.Products) { <option value="@option.Id">@option.Code · @option.Name</option> }
+        </select></label>
+        <div class="row-actions wide"><button type="submit" class="button secondary" formnovalidate formaction="@Model.NewSupplier">Cadastrar fornecedor</button></div>
+        <label>Quantidade<input asp-for="Input.Quantity" type="number" min="1" step="1" required></label>
+        <label>Valor total<input asp-for="Input.Value" inputmode="decimal" maxlength="16"></label>
+        <label>Recebimento previsto<input asp-for="Input.Expected" type="date" asp-format="{0:yyyy-MM-dd}"></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

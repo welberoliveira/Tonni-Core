@@ -1,0 +1,137 @@
+@model ClimateCustomerDashboard
+@{
+    var root = $"{Context.Request.PathBase}{Context.Request.Path}";
+    string Link(int page, Guid? equipment = null) => Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(root, new Dictionary<string, string?>
+    {
+        ["aba"] = Model.Area,
+        ["local"] = Model.Place?.ToString("D"),
+        ["equipamento"] = equipment?.ToString("D"),
+        ["situacao"] = Model.AlertStatus,
+        ["p"] = page.ToString(System.Globalization.CultureInfo.InvariantCulture)
+    });
+    var culture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+}
+@if (Model.SelectedEquipment is { } equipment)
+{
+    <section class="panel">
+        <div class="section-title">
+            <h2>Equipamento @equipment.Asset.Code</h2>
+            <a class="button secondary" href="@Link(equipment.ReturnPage)">Voltar aos equipamentos</a>
+        </div>
+        <dl class="detail-list">
+            <dt>Modelo</dt><dd>@equipment.Asset.Model</dd>
+            <dt>Local</dt><dd>@equipment.Asset.Place</dd>
+            <dt>Ambiente</dt><dd>@equipment.Asset.Room</dd>
+            <dt>Capacidade ou faixa</dt><dd>@ClimateAssets.EquipmentSpecification(equipment.Asset.Capacity, equipment.Asset.MinimumTemperature, equipment.Asset.MaximumTemperature)</dd>
+        </dl>
+        @if (equipment.Spending is { } spending)
+        {
+            <h3>Gastos em manutenção</h3>
+            <dl class="detail-list">
+                <dt>Pago nos últimos 12 meses</dt><dd>@spending.LastTwelveMonths.ToString("C2", culture)</dd>
+                <dt>Total pago</dt><dd>@spending.Total.ToString("C2", culture)</dd>
+            </dl>
+            <p>Período de @spending.Since.ToString("dd/MM/yyyy") a @spending.Through.ToString("dd/MM/yyyy"). Os valores consideram os pagamentos válidos das manutenções.</p>
+        }
+    </section>
+}
+else if (Model.Area == ClimateCustomerSpace.Overview)
+{
+    <section class="panel">
+        <h2>Visão geral</h2>
+        <dl class="detail-list">
+            <dt>Locais atendidos</dt><dd>@Model.Places</dd>
+            <dt>Equipamentos ativos</dt><dd>@Model.Equipment</dd>
+            <dt>Alertas em aberto</dt><dd>@Model.OpenAlerts</dd>
+        </dl>
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" action="@root" class="filters">
+            <input type="hidden" name="aba" value="@Model.Area">
+            <label>Local<select name="local"><option value="">Todos os locais permitidos</option>
+                @foreach (var place in Model.Locations) { <option value="@place.Id" selected="@(Model.Place == place.Id)">@place.Name</option> }
+            </select></label>
+            @if (Model.Area == ClimateCustomerSpace.Alerts)
+            {
+                <label>Situação<select name="situacao">
+                    <option value="">Todas</option>
+                    <option value="@ClimateCustomerSpace.OpenAlerts" selected="@(Model.AlertStatus == ClimateCustomerSpace.OpenAlerts)">Em aberto</option>
+                    <option value="@ClimateCustomerSpace.ClosedAlerts" selected="@(Model.AlertStatus == ClimateCustomerSpace.ClosedAlerts)">Encerrados</option>
+                </select></label>
+            }
+            <button class="button secondary" type="submit">Filtrar</button>
+        </form>
+    </section>
+}
+@if (Model.Assets is { } assets)
+{
+    <section class="panel">
+        <h2>Locais atendidos</h2>
+        @if (Model.Locations.Count == 0) { <p>Nenhum local disponível.</p> }
+        else
+        {
+            <ul class="customer-space-locations">
+            @foreach (var place in Model.Locations.Where(place => Model.Place is null || place.Id == Model.Place))
+            { <li><strong>@place.Name</strong><span>@place.Address</span><span>@place.Equipment equipamento(s)</span></li> }
+            </ul>
+        }
+        <h2>Equipamentos</h2>
+        @if (assets.Rows.Count == 0) { <p>Nenhum equipamento ativo para a seleção.</p> }
+        else
+        {
+            <div class="customer-space-table" role="region" aria-label="Lista de equipamentos" tabindex="0"><table>
+                <thead><tr><th>Equipamento</th><th>Modelo</th><th>Local</th><th>Ambiente</th><th>Capacidade ou faixa</th></tr></thead>
+                <tbody>@foreach (var item in assets.Rows)
+                {
+                    <tr>
+                        <th scope="row"><a href="@Link(assets.Page, item.Id)" aria-label="@($"Abrir ficha do equipamento {item.Code}")">@item.Code</a></th>
+                        <td>@item.Model</td><td>@item.Place</td><td>@item.Room</td>
+                        <td>@ClimateAssets.EquipmentSpecification(item.Capacity, item.MinimumTemperature, item.MaximumTemperature)</td>
+                    </tr>
+                }</tbody>
+            </table></div>
+        }
+    </section>
+}
+@if (Model.Alerts is { } alerts)
+{
+    <section class="panel">
+        <h2>Alertas de temperatura</h2>
+        @if (alerts.Rows.Count == 0) { <p>Nenhum alerta para a seleção.</p> }
+        else
+        {
+            <div class="customer-space-table" role="region" aria-label="Lista de alertas" tabindex="0"><table>
+                <thead><tr><th>Alerta</th><th>Local e ambiente</th><th>Leitura</th><th>Abertura</th><th>Situação</th></tr></thead>
+                <tbody>@foreach (var item in alerts.Rows)
+                {
+                    <tr><td>@item.Title <small class="customer-space-date">@item.Sensor</small></td><td>@item.Place · @item.Room</td>
+                        <td>
+                            @if (item.Temperature is decimal temperature)
+                            {
+                                <span>@temperature.ToString("0.##", culture) @item.Unit</span>
+                                @if (item.Scenario == ClimateAlarmScenarios.Outside) { <small class="customer-space-date">@item.Direction da faixa</small> }
+                            }
+                            @if (item.Scenario != ClimateAlarmScenarios.Outside)
+                            { <small class="customer-space-date">@ClimateAlarmScenarios.Label(item.Scenario)</small> }
+                        </td>
+                        <td>@Ui.Date(item.Opened)</td><td>@item.Status
+                            @if (item.Ended is DateTimeOffset ended) { <small class="customer-space-date">@Ui.Date(ended)</small> }</td></tr>
+                }</tbody>
+            </table></div>
+        }
+    </section>
+}
+@{
+    var current = Model.Assets?.Page ?? Model.Alerts?.Page ?? 1;
+    var more = Model.Assets?.More ?? Model.Alerts?.More ?? false;
+}
+@if (current > 1 || more)
+{
+    <nav class="row-actions" aria-label="Páginas dos resultados">
+        @if (current > 1) { <a class="button secondary" href="@Link(current - 1)">Anterior</a> }
+        @if (more) { <a class="button secondary" href="@Link(current + 1)">Próxima</a> }
+    </nav>
+}

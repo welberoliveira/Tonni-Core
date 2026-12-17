@@ -1,0 +1,156 @@
+@page
+@model SstAccidentListModel
+@{ ViewData["Title"] = "Acidentes e investigação"; var root = Request.PathBase.Value ?? ""; }
+<div class="page-heading"><div><h1>Acidentes e investigação</h1><p>Ocorrências e medidas corretivas da filial em uso.</p></div>
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+    else
+    {
+        <div class="row-actions">
+            @if (Model.MayReport) { <a class="button secondary" href="@Model.DashboardLink">Painel de acidentes</a> }
+            @if (!Model.Archived || Model.IncludeArchived) { <a class="button primary" href="@Model.Link("/novo")">Registrar ocorrência</a> }
+        </div>
+    }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var row = detail.Record;
+    <section class="panel"><div class="section-title"><h2>@detail.Code · @row.Establishment</h2><span class="pill">@(row.Active ? row.Status : "Arquivado")</span></div>
+        <dl class="info"><dt>Empregador</dt><dd>@row.Employer</dd><dt>Estabelecimento</dt><dd><a href="@root/empregadores/@row.EstablishmentId">@row.Establishment</a></dd>
+            <dt>Trabalhador</dt><dd><a href="@root/trabalhadores/@row.WorkerId">@row.Worker · @row.Registration</a></dd>
+            @if (row.GroupId is Guid group) { <dt>Grupo de exposição</dt><dd><a href="@root/ghe/@group">Abrir grupo vinculado</a></dd> }
+            <dt>Tipo de ocorrência</dt><dd>@(row.AccidentType ?? SstAccidents.Unclassified)</dd>
+            <dt>Data e hora</dt><dd>@Ui.Date(row.Occurred)</dd><dt>Última alteração</dt><dd>@(row.LastChangedAt is DateTimeOffset last ? Ui.Date(last) : "Sem registro")</dd>
+            <dt>Investigador</dt><dd>@row.Investigator</dd>
+            <dt>Descrição da ocorrência</dt><dd>@row.Description</dd><dt>Apuração e medidas propostas</dt><dd>@row.Findings</dd></dl>
+        <div class="row-actions">
+            @if (Model.MayEdit) { <a class="button primary" href="@Model.Link($"/{row.Id:D}/editar")">Editar investigação</a> }
+            @if (Model.MayOpenAction) { <a class="button primary" href="@($"{root}/acoes/novo?origem={row.Id:D}")">Abrir ação corretiva</a> }
+            @if (row.Status == SstAccidents.Closed) { <a class="button secondary" href="@($"{root}/acoes?origem={row.Id:D}")">Ver ações da ocorrência</a> }
+            @if (Model.MayReport) { <a class="button secondary" href="@Model.Link($"/{row.Id:D}", handler: "Relatorio")">Prévia da investigação em PDF</a> }
+            @if (Model.Administrator)
+            {
+                <form method="post" action="@Model.Link($"/{row.Id:D}", handler: "Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="active" value="@(!row.Active ? "true" : "false")">
+                    <button class="button secondary">@(row.Active ? "Arquivar" : "Restaurar")</button>
+                </form>
+            }
+        </div>
+    </section>
+    <section class="panel"><h2>Evidências</h2>
+        @if (detail.Evidence.Count == 0) { <p>Nenhuma evidência anexada.</p> }
+        <ul>@foreach (var file in detail.Evidence) { <li><a href="@Model.Link($"/{row.Id:D}", handler: "Arquivo", file: file.Id)">@file.Name</a> · @file.Author · @Ui.Date(file.Created)</li> }</ul>
+    </section>
+    @if (detail.Esocial is { Count: > 0 } events)
+    {
+        <section class="panel"><h2>Eventos S-2210</h2>
+            <ul>@foreach (var item in events)
+            {
+                <li><a href="@($"{root}/eventos-esocial/{item.Id:D}")">@item.Code</a> · @item.Environment · @item.Status</li>
+            }</ul>
+        </section>
+    }
+    @if (Model.MayPrepare && row.Status == SstAccidents.Closed)
+    {
+        <section class="panel" id="rascunho-esocial"><h2>Rascunho interno do S-2210</h2>
+            @if (row.Active) { <p><a class="button secondary" href="@Request.PathBase/eventos-esocial/novo?tipo=S-2210&amp;origem=@row.Id">Preparar S-2210 na carteira do eSocial</a></p> }
+            @if (Model.Draft is { } draft)
+            {
+                <dl class="info"><dt>Situação</dt><dd>Preparado para revisão interna</dd><dt>Ocorrência</dt><dd>@draft.Code · @Ui.Date(draft.Occurred)</dd>
+                    <dt>Empregador</dt><dd>@draft.Employer · @draft.Establishment</dd><dt>Trabalhador</dt><dd>@draft.Name · @draft.Registration</dd>
+                    <dt>Tipo</dt><dd>@(draft.AccidentType ?? SstAccidents.Unclassified)</dd>
+                    <dt>Revisor</dt><dd>@draft.Reviewer · @Ui.Date(draft.Created)</dd></dl>
+            }
+            else if (row.Active)
+            {
+                <form method="post" action="@Model.Link($"/{row.Id:D}", handler: "Rascunho")" asp-antiforgery="true">
+                    <button class="button secondary">Preparar rascunho S-2210</button>
+                </form>
+            }
+        </section>
+    }
+    @if (detail.Absences is { } absences)
+    {
+        <section class="panel"><h2>Afastamentos e S-2230</h2>
+            @if (absences.Count == 0) { <p>Nenhum afastamento visível vinculado.</p> }
+            else
+            {
+                <ul>@foreach (var item in absences) { <li>@item.Code · @item.StartsOn.ToString("dd/MM/yyyy") · @item.Status</li> }</ul>
+            }
+            <a class="button secondary" href="@Model.Link($"/{row.Id:D}/afastamentos")">Consultar afastamentos e S-2230</a>
+        </section>
+    }
+}
+else
+{
+    <section class="panel"><form method="get" class="filters" data-sst-employer-scope>
+        <label>Buscar por código, trabalhador ou estabelecimento<input type="search" name="q" maxlength="150" value="@Model.Search"></label>
+        <partial name="_SstEmployerScopeFilters" model="Model.ScopeFields" />
+        <label>Situação<select name="situacao"><option value="">Todas</option>
+            @foreach (var status in SstAccidents.Statuses) { <option selected="@(Model.State == status)">@status</option> }
+        </select></label>
+        <label>Tipo de ocorrência<select name="tipo"><option value="">Todos</option>
+            @foreach (var type in SstAccidents.AccidentTypes.Keys.Append(SstAccidents.Unclassified))
+            { <option selected="@(Model.AccidentType == type)">@type</option> }
+        </select></label>
+        <label>Ocorrências de<input type="date" name="de" value="@Model.FirstDay"></label>
+        <label>Até<input type="date" name="ate" value="@Model.LastDay"></label>
+        <label>Arquivo<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option><option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+        <label class="check"><input type="checkbox" name="incluirArquivadas" value="true" checked="@Model.IncludeArchived"> Incluir ativos e arquivados</label>
+        @if (Model.MayPrepare)
+        {
+            <label>Ambiente do eSocial<select name="ambienteEsocial"><option value="">Todos</option>
+                @foreach (var environment in SstEsocialProfiles.Environments) { <option selected="@(Model.EsocialEnvironment == environment)">@environment</option> }
+            </select></label>
+            <label>Situação do S-2210<select name="situacaoEsocial"><option value="">Todas</option>
+                <option selected="@(Model.EsocialStatus == SstAccidents.NoEsocialEvent)">@SstAccidents.NoEsocialEvent</option>
+                @foreach (var status in SstEsocialEvents.Statuses) { <option selected="@(Model.EsocialStatus == status)">@status</option> }
+            </select></label>
+        }
+        <label>Linhas por página<select name="limite">
+            @foreach (var size in SstEsocialEvents.PageSizes) { <option value="@size" selected="@(Model.RowsPerPage == size)">@size</option> }
+        </select></label>
+        <button class="button primary">Consultar</button>
+    </form>
+    @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma ocorrência neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr><th scope="col">Ocorrência</th><th scope="col">Estabelecimento</th><th scope="col">Tipo</th><th scope="col">Data e hora</th>
+            <th scope="col">Última alteração</th>
+            <th scope="col">Investigador</th><th scope="col">Situação</th>
+            @if (Model.MayPrepare) { <th scope="col">S-2210</th><th scope="col">S-2230</th> }
+            </tr></thead><tbody>
+            @foreach (var item in Model.Rows)
+            {
+                <tr><th scope="row"><a href="@Model.Link($"/{item.Record.Id:D}")">@item.Code · @item.Record.Worker</a></th><td>@item.Record.Establishment</td>
+                    <td>@(item.Record.AccidentType ?? SstAccidents.Unclassified)</td><td>@Ui.Date(item.Record.Occurred)</td>
+                    <td>@(item.Record.LastChangedAt is DateTimeOffset changed ? Ui.Date(changed) : "Sem registro")</td><td>@item.Record.Investigator</td>
+                    <td>@item.Record.Status @if (!item.Record.Active) { <small>Arquivado</small> }</td>
+                    @if (item.Esocial is { } events)
+                    {
+                        <td>
+                            @if (events.Count == 0) { @SstAccidents.NoEsocialEvent }
+                            else
+                            {
+                                <ul>@foreach (var entry in events)
+                                {
+                                    <li><a href="@($"{root}/eventos-esocial/{entry.Id:D}")">@entry.Code</a> · @entry.Environment · @entry.Status</li>
+                                }</ul>
+                            }
+                        </td>
+                    }
+                    @if (item.Absences is { } linked)
+                    {
+                        <td><a href="@Model.Link($"/{item.Record.Id:D}/afastamentos")">@(linked.Count == 0 ? "Consultar" : $"Afastamentos ({linked.Count})")</a></td>
+                    }
+                </tr>
+            }
+        </tbody></table></div>
+    }
+    <nav class="pagination" aria-label="Paginação">
+        @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+        @if (Model.HasNext) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+    </nav></section>
+}
+@section Scripts { <script src="@root/js/sst-employer-scope.js" defer></script> }

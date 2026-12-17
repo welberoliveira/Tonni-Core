@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {openExpansionPage} from "./local-browser-expansion.mjs";
+
+export async function verifyStoreSetup(browser) {
+    const {js,until,screenshot}=browser;
+    const {root,q,size,fits,navigate,click,set,send,inspect}=await openExpansionPage(browser,"oticas");
+    const setup=root+"/primeiros-passos";
+    const code=randomUUID().slice(0,8);
+    const name="Ótica do Centro "+code;
+    const read=key=>js("document.getElementsByName('f."+key+"')[0].value");
+    const field=key=>'[name="f.'+key+'"]';
+    const preferences=async ()=>{
+        await click("[data-store-next]");
+        await until("!document.querySelector('[data-store-back]').hidden","Preferências da ótica");
+    };
+    const archive=async path=>{
+        await navigate(path);
+        assert.ok((await inspect(path)).record.name.includes(code));
+        await js("document.getElementById('excluir').open=true");
+        await click("#excluir button[type=submit]");
+        await until("location.pathname==="+q(path.slice(0,path.lastIndexOf("/")))+" && document.readyState==='complete'","Excluir registro do cenário");
+        assert.ok((await inspect(path)).record.archived);
+    };
+    await size(1366,960);
+    await navigate(root+"/lojas/novo");
+    const branch=await js("document.getElementsByName('f.loja')[0].options[1].value");
+    const store=await send("[data-expansion-form]",{nome:name,loja:branch,status:"Ativo",cep:"01310-100",
+        logradouro:"Avenida Paulista",cidade:"São Paulo",uf:"SP"},"Ativo");
+    let path;
+    try {
+        await navigate(root+"/painel-loja");
+        assert.equal(await js("document.querySelector('[data-store-customize]').pathname"),setup+"/novo");
+        await click("[data-store-customize]");
+        await until("!!document.querySelector('[data-store-next]') && document.readyState==='complete'","Primeiros passos");
+        await set(field("nome"),name);
+        await set(field("responsavel"),"Carolina");
+        await set(field("cep"),"01310100");
+        await js("document.getElementsByName('f.cep')[0].dispatchEvent(new Event('input',{bubbles:true}))");
+        assert.equal(await read("logradouro"),"Avenida Paulista");
+        await set(field("cidade"),"Cidade revisada");
+        await js("document.getElementsByName('f.cep')[0].dispatchEvent(new Event('input',{bubbles:true}))");
+        assert.equal(await read("cidade"),"Cidade revisada");
+        await screenshot("oticas-inicio");
+        await preferences();
+        await set(field("prioridade"),"Estoque");
+        await set(field("equipeTipo"),"Eu e minha equipe");
+        for(const key of ["oculos","exames","ocultarFinanceiro","ocultarMarketing"])await click(field(key));
+        await click("[data-store-back]");
+        assert.equal(await read("nome"),name);
+        await preferences();
+        assert.equal(await read("prioridade"),"Estoque");
+        assert.ok(await fits());
+        await screenshot("oticas-preferencias");
+        path=await send("[data-expansion-form]",{},"Ativo");
+        assert.equal((await inspect(path)).fields.cep,"01310-100");
+        assert.equal((await inspect(store)).fields.cidade,"São Paulo");
+        await navigate(root);
+        assert.ok(await js("document.querySelector('[data-store-welcome]').textContent.includes("+q(name)+")"));
+        assert.equal(await js("document.querySelectorAll('[data-period],#menu-segmento nav[aria-label=Marketing]').length"),0);
+        assert.equal(await js("document.querySelector('[data-store-welcome] nav:last-child a').pathname"),root+"/estoque");
+        assert.ok(await js("!document.querySelector('[data-store-welcome] a[href$=\"/exames\"]')"));
+        await size(390,844);
+        assert.ok(await fits(),"Painel pessoal no celular");
+        await screenshot("oticas-inicio-celular");
+        await size(1366,960);
+        await navigate(path+"/editar");
+        await preferences();
+        assert.ok(await js("document.querySelector('[data-store-skip]').hidden"));
+        await click(field("ocultarFinanceiro"));
+        await click(field("ocultarMarketing"));
+        await send("[data-expansion-form]",{},"Ativo");
+        await navigate(root+"/painel-loja");
+        assert.equal(await js("document.querySelectorAll('[data-period]').length"),3);
+        assert.ok(await js("!!document.querySelector('#menu-segmento nav[aria-label=Marketing]')"));
+        console.log("Minha ótica no Chrome · sugestão por CEP, revisão manual, ida e volta, painel a 390 px, menu e indicadores restaurados sem alterar a loja oficial.");
+        const before=await inspect(root+"/painel-loja/indicadores");
+        await click("[data-store-example]");
+        await until("!!document.querySelector('[data-optical=otica-exemplo]') && document.readyState==='complete'","Demonstração separada");
+        assert.equal(await js("document.querySelectorAll('.optic-table tbody tr').length"),6);
+        await set('[name="tipo"]',"Estoque");
+        await click(".optic-filter button[type=submit]");
+        await until("location.search.includes('tipo=Estoque') && document.querySelectorAll('.optic-table tbody tr').length===2","Apenas estoque fictício");
+        assert.equal(await js("document.querySelectorAll('.optic-table a').length"),0);
+        await screenshot("oticas-exemplo");
+        const after=await inspect(root+"/painel-loja/indicadores");
+        assert.deepEqual(after.periods,before.periods);
+        assert.deepEqual(after.cards,before.cards);
+        await archive(path);
+        path=null;
+        await navigate(setup+"/novo");
+        await set(field("nome"),name);
+        await set(field("responsavel"),"Carolina");
+        await preferences();
+        await click(field("ocultarEstoque"));
+        await click("[data-store-skip]");
+        await until("!!document.querySelector('#excluir') && document.readyState==='complete'","Etapa opcional ignorada");
+        path=await js("location.pathname");
+        assert.notEqual((await inspect(path)).fields.ocultarEstoque,"true");
+        console.log("Demonstração no Chrome · seis exemplos, filtro com dois produtos, caixa e estoque preservados, preferências ignoradas ao pular.");
+    } finally {
+        if(path)await archive(path);
+        await archive(store);
+    }
+}

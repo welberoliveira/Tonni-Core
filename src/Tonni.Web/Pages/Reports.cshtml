@@ -1,0 +1,101 @@
+@page "/relatorios"
+@model ReportsModel
+@{ ViewData["Title"] = Model.Heading; }
+<div class="page-heading">
+    <div><h1>@Model.Heading</h1><p>Ordens, prazos, faturamento e pendências.</p></div>
+    @if (Request.PathBase == "/climatizacao" && ClimatePeriodReports.CanRead(Model.Access.Unit))
+    { <a class="button secondary" href="@(Request.PathBase + ClimatePeriodReports.Path)">@ClimatePeriodReports.Title</a> }
+    @if (Model.PestDetail)
+    {
+        <div class="row-actions">
+            <a class="button secondary" href="@Request.PathBase/relatorios/atendimento">@PestReportOutput.Title</a>
+            @if (Model.PestClients)
+            { <a class="button secondary" href="@(Request.PathBase + PestReports.ClientPath)">@PestReports.ClientTitle</a> }
+        </div>
+    }
+    @if (Model.SolarRadar) { <a class="button secondary" href="@Request.PathBase/relatorios/comercial">@SolarSales.RadarTitle</a> }
+    @if (Model.SecurityDetail) { <a class="button secondary" asp-page="/SecurityOrderReport">Relatório de ordens de serviço</a> }
+    @if (Request.PathBase == "/agua-e-gas" && WaterSalesResults.CanRead(Model.Access.Unit))
+    { <a class="button secondary" asp-page="/WaterSalesResult">@WaterSalesResults.Title</a> }
+    @if (Request.PathBase == "/extintores")
+    {
+        <div class="row-actions">
+            <a class="button secondary" asp-page="/ExtinguisherAssistance">@ExtinguisherAssistanceReport.Title</a>
+            <a class="button secondary" asp-page="/ExtinguisherCustomerAssets">@ExtinguisherCustomerAssets.Title</a>
+        </div>
+    }
+    @if (Model.WorkshopDetail)
+    {
+        <div class="row-actions">
+            <a class="button secondary" href="@(Request.PathBase + WorkshopManagementReports.AbcPath)">@WorkshopManagementReports.AbcTitle</a>
+            <a class="button secondary" href="@(Request.PathBase + WorkshopManagementReports.DrePath)">@WorkshopManagementReports.DreTitle</a>
+        </div>
+    }
+    @if (Model.RentalDetail)
+    {
+        <div class="row-actions">
+            <a class="button secondary" href="@(Request.PathBase + RentalManagementReports.Path)">@RentalManagementReports.Title</a>
+            @if (!Model.Consolidated && Model.Access.RentalModuleEnabled(RentalModules.ReportSchedules)
+                && RentalReportSchedules.MayManage(Model.Access.Unit))
+            {
+                <a class="button secondary" href="@RentalManagementReportsModel.ScheduleAddress(Request, RentalManagementReports.Indicators)">Agendar relatório</a>
+            }
+        </div>
+    }
+</div>
+@if (Model.WaterReports.Count != 0)
+{
+    <partial name="_WaterReportDirectory" model="Model" />
+}
+@if (Model.ClimateReports.Count != 0)
+{
+    <section class="panel stack" aria-label="Relatórios gerenciais de Climatização">
+        @foreach (var group in Model.ClimateReports.GroupBy(report => report.Group))
+        {
+            <div>
+                <h2>@group.Key</h2>
+                <div class="form-grid">
+                    @foreach (var report in group)
+                    {
+                        <article class="compact-card">
+                            <h3><a href="@($"{Request.PathBase}{ClimateManagementReports.Path}/{report.Key}")">@report.Title</a></h3>
+                            <p>@report.Description</p>
+                        </article>
+                    }
+                </div>
+            </div>
+        }
+        <div>
+            <h2>PMOC</h2>
+            <a href="@Request.PathBase/relatorio-pmoc">Conformidade do PMOC</a>
+        </div>
+    </section>
+}
+<section class="panel">
+    <form class="filters" method="get">
+        <label>Início<input type="date" name="from" value="@Model.From.ToString("yyyy-MM-dd")"></label>
+        <label>Fim<input type="date" name="to" value="@Model.To.ToString("yyyy-MM-dd")"></label>
+        @if (Model.Access.Unit.Administrator)
+        {
+            @if (!Model.CompanyView)
+            {
+                <label>Abrangência<select name="consolidado"><option value="false" selected="@(!Model.Consolidated ? "selected" : null)">Filial atual</option><option value="true" selected="@(Model.Consolidated ? "selected" : null)">Consolidado da empresa</option></select></label>
+            }
+            <label>Filial no consolidado<select name="filial"><option value="">Todas autorizadas</option>
+                @foreach (var unit in Model.Access.Units.Where(item => item.CompanyId == Model.Access.CompanyId && item.Administrator))
+                { <option value="@unit.BranchId" selected="@(Model.Branch == unit.BranchId ? "selected" : null)">@unit.Branch</option> }
+            </select></label>
+        }
+        <button class="button secondary">Consultar</button><button class="button primary" name="formato" value="csv">Exportar planilha (CSV)</button>
+        <button class="button secondary" name="formato" value="pdf">Exportar PDF</button>
+    </form>
+    <div class="table-scroll"><table><thead><tr><th>Filial</th><th>Ordens abertas</th><th>Dentro do prazo</th><th>Concluídas</th><th>Faturamento</th><th>Pendências no fim do período</th>@if (Model.HasNetReceipts) { <th>Recebido líquido</th> }</tr></thead>
+        <tbody>@foreach (var row in Model.Rows) { <tr><th scope="row">@row.Branch</th><td>@row.Orders</td><td>@row.InTime</td><td>@row.Closed</td><td>@Ui.Money(row.Revenue)</td><td>@row.Pending</td>@if (Model.HasNetReceipts) { <td>@Ui.Money(row.NetReceipts)</td> }</tr> }</tbody>
+        <tfoot><tr><th scope="row">Total</th><td>@Model.Rows.Sum(item => item.Orders)</td><td>@Model.Rows.Sum(item => item.InTime)</td><td>@Model.Rows.Sum(item => item.Closed)</td><td>@Ui.Money(Model.Rows.Any(item => item.Revenue is null) ? null : Model.Rows.Sum(item => item.Revenue))</td><td>@Model.Rows.Sum(item => item.Pending)</td>@if (Model.HasNetReceipts) { <td>@Ui.Money(Model.Rows.Any(item => item.NetReceipts is null) ? null : Model.Rows.Sum(item => item.NetReceipts))</td> }</tr></tfoot>
+    </table></div>
+</section>
+
+@section Scripts {
+    @if (Model.WaterReports.Count != 0)
+    { <script src="~/js/workshop-support-help.js" asp-append-version="true" defer></script> }
+}

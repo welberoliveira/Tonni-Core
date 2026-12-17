@@ -1,0 +1,80 @@
+@page "/configuracao/meta"
+@model SolarMetaConfigurationModel
+@{ ViewData["Title"] = SolarMetaConnections.Title; }
+<div class="page-heading"><div><h1>@SolarMetaConnections.Title</h1><p>Vincule as contas de anúncio e a página do Facebook usadas pela filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Connection.Selection.Accounts.Length > 0 && Model.MayReport)
+        { <a class="button secondary" href="@(Request.PathBase + SolarMetaConnections.ReportPath)">Resultados de anúncios</a> }
+        @if (Model.Connection.Selection.Page is not null)
+        {
+            <a class="button secondary" href="@(Request.PathBase + SolarMetaConnections.PostsPath)">Publicações do Facebook</a>
+            @if (Model.MayManageInbox) { <a class="button secondary" href="@(Request.PathBase + SolarMetaConnections.InboxPath)">Contatos de anúncios</a> }
+        }
+        <a class="button secondary" href="@Request.PathBase/marketing">Voltar ao marketing</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <div class="section-title"><h2>Situação da conexão</h2><span class="pill">@(Model.Connection.Connected ? "Conectada" : "Desconectada")</span></div>
+    @if (Model.Connection.VerifiedAt is { } verified)
+    {
+        <p>Última verificação em @Ui.Date(verified).</p>
+        <dl class="info">
+            <dt>Contas de anúncio vinculadas</dt><dd>@(Model.Connection.Selection.Accounts.Length == 0 ? "Nenhuma" : string.Join(", ", Model.Connection.Selection.Accounts.Select(row => row.Name)))</dd>
+            <dt>Página do Facebook</dt><dd>@(Model.Connection.Selection.Page?.Name ?? "Nenhuma")</dd>
+        </dl>
+    }
+</section>
+<form class="panel stack" method="post" action="@(Model.FormAddress + "?handler=Conectar")" asp-antiforgery="true">
+    <input type="hidden" name="Version" value="@Model.Version">
+    @if (Model.Ticket is not null) { <input type="hidden" name="Ticket" value="@Model.Ticket"> }
+    <fieldset class="form-grid">
+        <legend>Credencial da Meta</legend>
+        <label class="wide">Código de acesso<input name="Credential" type="password" maxlength="2048" autocomplete="off" spellcheck="false"
+            placeholder="@(Model.Connection.Connected ? "Preencha para trocar a credencial" : "Cole o código de acesso")"></label>
+        <div class="wide"><button type="submit" class="button secondary" formaction="@(Model.FormAddress + "?handler=Verificar")">Verificar código de acesso</button></div>
+        @if (Model.Catalog is not null) { <p class="wide" role="status">Código verificado. Selecione os ativos da filial.</p> }
+    </fieldset>
+    <fieldset class="form-grid">
+        <legend>Contas de anúncio</legend>
+        @foreach (var account in Model.AccountChoices)
+        {
+            <label class="field-check"><input type="checkbox" name="Accounts" value="@account.Id" checked="@Model.Accounts.Contains(account.Id)"> @account.Name <small>@account.Id</small></label>
+        }
+        @if (Model.Catalog?.PartialAccounts == true) { <p class="wide">A lista retornada pela Meta é parcial. Confira os identificadores da sua filial.</p> }
+        <label class="wide">Identificadores de contas de anúncio
+            <textarea name="ManualAccounts" maxlength="500" rows="2">@Model.ManualAccounts</textarea>
+            <small>Informe até dez contas, separadas por vírgula ou por linha.</small>
+        </label>
+    </fieldset>
+    <fieldset class="form-grid">
+        <legend>Página do Facebook</legend>
+        <label>Página
+            <select name="FacebookPage">
+                <option value="">Escolher página</option>
+                @foreach (var asset in Model.PageChoices) { <option value="@asset.Id" selected="@(Model.FacebookPage == asset.Id)">@asset.Name</option> }
+            </select>
+        </label>
+        <label>Identificador manual da página<input name="ManualPage" value="@Model.ManualPage" maxlength="25" inputmode="numeric"></label>
+        @if (Model.Catalog?.PartialPages == true) { <p class="wide">Use o identificador manual para uma página que a Meta não listou.</p> }
+    </fieldset>
+    <div class="record-form-actions">
+        @if (Model.Catalog is not null || Model.Connection.Connected || Model.Ticket is not null)
+        {
+            <button class="button primary" type="submit">@(Model.Connection.Connected ? "Salvar conexão" : "Conectar")</button>
+        }
+        <a class="button secondary" href="@Model.FormAddress">Limpar seleção em edição</a>
+    </div>
+</form>
+@if (Model.Connection.Connected)
+{
+    <form class="panel" method="post" action="@(Model.FormAddress + "?handler=Desconectar")" asp-antiforgery="true">
+        <input type="hidden" name="Version" value="@Model.Connection.Version">
+        <button class="button secondary" type="submit">Desconectar Meta</button>
+    </form>
+}
+<section class="panel"><h2>Como obter o código</h2>
+    <p>Na Meta, atribua ao usuário responsável as contas de anúncio e a página desta filial. Para a consulta, use um código com as permissões de leitura aplicáveis.</p>
+    <a href="https://developers.facebook.com/docs/graph-api/guides/explorer/" target="_blank" rel="noopener noreferrer">Abrir a documentação da Meta</a>
+</section>

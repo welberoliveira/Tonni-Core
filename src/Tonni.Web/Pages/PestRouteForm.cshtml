@@ -1,0 +1,38 @@
+@page
+@model PestRouteFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Programar roteiro" : "Editar roteiro"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Monte a sequência das visitas agendadas para a equipe.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress()" class="form-grid" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Data do roteiro<input type="date" asp-for="Input.Day" min="@PestVisitPageModel.Iso(PestMonitoring.Today)"
+            required readonly="@(Model.Detail is not null)"></label>
+        <label>Equipe<select asp-for="Input.Team" required><option value="">Selecione</option>
+            @foreach (var team in Model.Teams) { <option value="@team.Id">@team.Name</option> }
+        </select></label>
+        <label>Veículo<select asp-for="Input.Vehicle"><option value="">Sem veículo</option>
+            @foreach (var vehicle in Model.Vehicles) { <option value="@vehicle.Id">@vehicle.Name</option> }
+        </select></label>
+        <label class="wide">Sequência das visitas<textarea asp-for="Input.Sequence" rows="5" maxlength="400" required
+            aria-describedby="roteiro-sequencia"></textarea></label>
+        <p class="wide" id="roteiro-sequencia">Informe um protocolo por linha, na ordem dos horários da agenda. A tabela mostra os protocolos disponíveis na data.</p>
+        <div class="row-actions wide">
+            <button class="button secondary" formnovalidate formaction="@Model.FormAddress("Consultar")">Consultar agenda da data</button>
+            <button class="button secondary" formaction="@Model.FormAddress("Prever")">Prévia de roteiro</button>
+        </div>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel" aria-label="Prévia do roteiro">
+        <h2>Prévia do roteiro</h2><p>@preview.Team · @(preview.Vehicle ?? "Sem veículo")</p>
+        <partial name="_PestRouteStops" model="preview.Stops" />
+    </section>
+}
+<section class="panel">
+    <h2>Visitas da agenda na data</h2>
+    @if (Model.Candidates.Count == 0) { <p class="empty-state">Nenhuma visita disponível para esta data.</p> }
+    else { <partial name="_PestRouteStops" model="Model.Candidates" /> }
+</section>

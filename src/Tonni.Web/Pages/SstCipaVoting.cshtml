@@ -1,0 +1,37 @@
+@page
+@model SstCipaVotingModel
+@{
+    Layout = "_IdentityLayout";
+    ViewData["Title"] = "Votação da CIPA";
+}
+<h1>Votação da CIPA</h1>
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Voted)
+{
+    <p role="status"><strong>Voto registrado.</strong> Você pode fechar esta página.</p>
+}
+else if (Model.Ballot is { } ballot)
+{
+    <p>@ballot.Title</p>
+    <form class="stack" method="post" action="@(Model.BallotAddress + "?handler=Votar")" asp-antiforgery="true" autocomplete="off">
+        <input type="hidden" name="ticket" value="@ballot.Ticket">
+        <fieldset class="stack"><legend>Escolha uma opção</legend>
+            @foreach (var candidate in ballot.Candidates)
+            {
+                <label class="check"><input type="radio" name="escolha" value="@candidate.Id" required> @candidate.Code · @candidate.Name</label>
+            }
+            <label class="check"><input type="radio" name="escolha" value="branco" required> Voto em branco</label>
+            <label class="check"><input type="radio" name="escolha" value="nulo" required> Voto nulo</label>
+        </fieldset>
+        <label class="check"><input type="checkbox" name="confirmado" value="true" required> Confirmo minha escolha.</label>
+        <div class="row-actions"><button class="button primary">Registrar voto</button><a class="button secondary" href="@Model.BallotAddress">Cancelar</a></div>
+    </form>
+}
+else
+{
+    <p>Use o código individual recebido da comissão eleitoral para abrir a cédula.</p>
+    <form class="stack" method="post" action="@(Model.BallotAddress + "?handler=Identificar")" asp-antiforgery="true">
+        <label>Código individual<input name="codigo" type="password" maxlength="64" minlength="64" autocomplete="off" required></label>
+        <button class="button primary">Abrir cédula</button>
+    </form>
+}

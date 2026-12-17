@@ -1,0 +1,113 @@
+@model SstEncounterDirectoryModel
+@{ var detail = Model.Detail!; var row = detail.Record; var url = $"/{row.Id:D}"; var root = Context.Request.PathBase; var product = Products.Find("sst")!; }
+<section class="panel">
+    <div class="section-title"><h2>@detail.Code · @row.Title</h2><span class="pill">@row.Status</span></div>
+    <dl class="info">
+        <dt>Trabalhador</dt><dd><a href="@root/trabalhadores/@row.WorkerId">@row.Worker · @row.Registration</a></dd>
+        <dt>Estabelecimento</dt><dd>@row.Employer · @row.Establishment</dd>
+        <dt>Data do atendimento</dt><dd>@SstAgendaPage.Display(row.Day)</dd>
+        <dt>Profissional responsável</dt><dd>@row.Professional · @row.Credential</dd>
+        @if (row.Labels.Length > 0) { <dt>Etiquetas</dt><dd>@row.Labels</dd> }
+        @if (detail.Esocial is { } esocial)
+        { <dt>eSocial</dt><dd><partial name="_SstEncounterEsocial" model="esocial" /></dd> }
+        @if (detail.Origin is { } source)
+        {
+            <dt>Ordem</dt><dd>@source.Code</dd>
+            <dt>Exame</dt><dd>@(row.ExamEventId.HasValue ? $"{row.ExamType} · {SstAgendaPage.Display(row.ExamDay)}"
+                : source.Exam.HasValue ? $"{source.ExamType} · {SstAgendaPage.Display(source.ExamDay)}" : "Aguardando registro do exame")</dd>
+        }
+        @if (row.ClosedAt is DateTimeOffset closed) { <dt>Encerramento</dt><dd>@Ui.Date(closed)</dd> }
+        @if (row.CancellationReason.Length > 0) { <dt>Motivo do cancelamento</dt><dd>@row.CancellationReason</dd> }
+    </dl>
+    <div class="row-actions">
+        @if (SstEncounters.Editable(row)) { <a class="button secondary" href="@Model.Link(url + "/editar")">Editar atendimento</a> }
+        <a class="button secondary" href="@root/clinica?trabalhador=@row.WorkerId">Histórico do trabalhador</a>
+        <a class="button secondary" href="@root/atestados?atendimento=@row.Id">Atestados deste atendimento</a>
+        @if (row.Status != SstEncounters.Canceled)
+        { <a class="button secondary" href="@root/atestados/novo?atendimento=@row.Id">Registrar atestado deste atendimento</a> }
+        @if (detail.Origin is { } origin)
+        {
+            @if (origin.ScheduledExam is { } exam)
+            { <a class="button secondary" href="@root/exames/@exam.Id">Exame @exam.Code · @exam.Status</a> }
+            else
+            { <a class="button secondary" href="@root/operacao/exames/@origin.Id">Exame da ordem</a> }
+            <a class="button secondary" href="@root/operacao/clinica/@origin.Id">Etapa clínica da ordem</a>
+            @if (row.Status == SstEncounters.Final) { <a class="button secondary" href="@root/operacao/aso/@origin.Id">ASO da ordem</a> }
+        }
+        @if (Model.MayExport && row.Status == SstEncounters.Final)
+        { <a class="button secondary" href="@Model.Link(url, handler: "Pdf")">Exportar prontuário em PDF</a> }
+    </div>
+</section>
+<section class="panel">
+    <h2>Anotações clínicas</h2>
+    @if (row.Note.Length == 0) { <p class="empty-state">Nenhuma anotação registrada.</p> }
+    else { @foreach (var paragraph in row.Note.ReplaceLineEndings("\n").Split('\n')) { <p>@paragraph</p> } }
+</section>
+@if (SstEncounters.Editable(row))
+{
+    <section class="panel"><h2>Situação do atendimento</h2>
+        <form method="post" action="@Model.Link(url, handler: "Situacao")" asp-antiforgery="true" class="row-actions">
+            <input type="hidden" name="Version" value="@row.Version">
+            @foreach (var state in SstEncounters.NextStatuses(row.Status).Where(value => value != SstEncounters.Canceled))
+            {
+                var label = state switch
+                {
+                    SstEncounters.Final => "Finalizar atendimento",
+                    SstEncounters.Waiting => "Aguardar exames",
+                    SstEncounters.Outpatient => "Encaminhar ao ambulatório",
+                    SstEncounters.InQueue => "Colocar em espera",
+                    _ => row.Status == SstEncounters.Waiting ? "Retomar atendimento" : "Iniciar atendimento"
+                };
+                <button class="button primary" name="Status" value="@state">@label</button>
+            }
+        </form>
+        <details open="@(Model.Error is not null && Model.Reason is not null)"><summary>Cancelar atendimento</summary>
+            <form method="post" action="@Model.Link(url, handler: "Situacao")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" name="Version" value="@row.Version"><input type="hidden" name="Status" value="@SstEncounters.Canceled">
+                <label class="wide">Motivo do cancelamento<textarea name="Reason" maxlength="400" rows="3" required>@Model.Reason</textarea></label>
+                <div class="row-actions wide"><button class="button secondary">Confirmar cancelamento</button></div>
+            </form>
+        </details>
+    </section>
+}
+@if (Model.MayReadBilling && row.Status == SstEncounters.Final)
+{
+    <section class="panel stack">
+        <h2>Cobrança do atendimento</h2>
+        @if (detail.Billing is { } bill)
+        {
+            <dl class="info">
+                <dt>Valor</dt><dd>@SstEncounterDirectoryModel.Money(bill.Amount)</dd>
+                <dt>Pagamento previsto</dt><dd>@bill.Method</dd>
+                <dt>Vencimento</dt><dd>@SstAgendaPage.Display(bill.Due)</dd>
+                <dt>Valor recebido</dt><dd>@SstEncounterDirectoryModel.Money(bill.Received)</dd>
+                @if (bill.Canceled) { <dt>Situação</dt><dd>Cancelada</dd> }
+            </dl>
+            <div><a class="button secondary" href="@(root + $"/contas-a-receber/{bill.Id:D}")">Consultar conta @bill.Code</a></div>
+        }
+        else if (Model.MayCreateBilling)
+        {
+            <form method="post" action="@Model.Link(url, handler: "Cobrar")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" name="ChargeOperation" value="@Model.ChargeOperation">
+                <input type="hidden" name="ChargeVersion" value="@Model.ChargeVersion">
+                <label>Valor em reais<input name="Amount" value="@Model.Amount" inputmode="decimal" maxlength="18" required></label>
+                <label>Vencimento<input type="date" name="Due" value="@SstAgendaPage.Iso(Model.Due)" min="@SstAgendaPage.Iso(WorkshopPayables.Today)" required></label>
+                <label>Pagamento previsto<select name="Method" required><option value="">Selecione</option>
+                    @foreach (var option in WorkshopPayables.Methods)
+                    { <option value="@option" selected="@(option == Model.Method)">@option</option> }
+                </select></label>
+                <div class="row-actions wide"><button class="button primary">Gerar conta a receber</button></div>
+            </form>
+        }
+        else { <p>Cobrança ainda não registrada.</p> }
+    </section>
+}
+<section class="panel"><h2>Anexos</h2>
+    @if (detail.Files.Count == 0) { <p>Nenhum arquivo anexado.</p> }
+    else { <ul>@foreach (var file in detail.Files)
+        { <li><a href="@Model.Link(url, handler: "Arquivo", file: file.Id)">@file.Name</a> · @file.Author · @Ui.Date(file.Created)</li> }</ul> }
+</section>
+<section class="panel"><h2>Histórico do atendimento</h2><ul>
+    @foreach (var item in detail.History)
+    { <li>@Ui.AuditAction(product, item.Action) · @item.Actor · @Ui.Date(item.At) @item.Detail</li> }
+</ul></section>

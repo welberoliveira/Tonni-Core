@@ -1,0 +1,79 @@
+@page "/fiscal/emitidas/{tipo?}"
+@model WorkshopIssuedInvoicesModel
+@{
+    ViewData["Title"] = Model.Title;
+    var result = Model.Results;
+    var filtered = !string.IsNullOrWhiteSpace(Model.Search) || Model.From.HasValue || Model.Through.HasValue;
+}
+<div class="page-heading">
+    <div><h1>@Model.Title</h1><p>@(Model.IsGoods ? "Notas de produto autorizadas em Homologação." : "Notas de serviço autorizadas em Produção Restrita.")</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Model.FiscalRoot">Preparação e envios</a>
+        @if (Model.IsGoods)
+        {
+            <a class="button secondary" href="@(Request.PathBase + NfeInvalidations.Path)">Inutilizações</a>
+            @if (Model.MayIssue)
+            { <a class="button secondary" href="@(Request.PathBase + NfeInvalidations.Path + "/novo")">Inutilizar numeração</a> }
+        }
+        @if (Model.MayIssue) { <a class="button primary" href="@Model.NewDocument">Novo documento</a> }
+    </div>
+</div>
+<section class="panel stack" aria-label="Notas fiscais emitidas">
+    <nav class="row-actions" aria-label="Tipo de nota fiscal">
+        <a class="button secondary" href="@Model.GoodsPath" aria-current="@(Model.IsGoods ? "page" : null)">NF-e emitidas</a>
+        <a class="button secondary" href="@Model.ServicesPath" aria-current="@(!Model.IsGoods ? "page" : null)">NFS-e emitidas</a>
+    </nav>
+    <form method="get" action="@Model.Root" class="filters">
+        <label>@(Model.IsGoods ? "Destinatário, chave ou origem" : "Tomador, chave ou origem")<input type="search" name="q" maxlength="100" value="@Model.Search"></label>
+        <label>Autorização registrada a partir de<input type="date" name="inicio" value="@WorkshopIssuedInvoicesModel.DateInput(Model.From)"></label>
+        <label>Autorização registrada até<input type="date" name="fim" value="@WorkshopIssuedInvoicesModel.DateInput(Model.Through)"></label>
+        <div class="row-actions"><button class="button primary" type="submit">Consultar</button>
+            @if (filtered) { <a href="@Model.Root">Limpar filtros</a> }
+        </div>
+    </form>
+    @if (result.Items.Count == 0)
+    {
+        <p class="empty-state">@(filtered ? "Nenhuma nota encontrada com esses filtros." : "Nenhuma nota autorizada nesta filial.")</p>
+    }
+    else
+    {
+        <div class="table-scroll"><table>
+            <caption>@result.Total @(result.Total == 1 ? "nota autorizada" : "notas autorizadas")</caption>
+            <thead><tr>
+                @if (Model.IsGoods) { <th scope="col">Série</th> }
+                <th scope="col">Número</th><th scope="col">@(Model.IsGoods ? "Destinatário" : "Tomador")</th>
+                @if (Model.IsGoods) { <th scope="col">Operação</th> }
+                <th scope="col">@(Model.IsGoods ? "Valor total" : "Valor líquido")</th>
+                <th scope="col">Emissão</th><th scope="col">Autorização registrada</th><th scope="col">Situação</th><th scope="col">Ações</th>
+            </tr></thead>
+            <tbody>
+            @foreach (var invoice in result.Items)
+            {
+                <tr>
+                    @if (Model.IsGoods) { <td>@(invoice.Series ?? "—")</td> }
+                    <th scope="row"><a href="@Model.Document(invoice)">@(invoice.Number ?? invoice.DocumentCode)</a>
+                        @if (invoice.Number is null) { <br><small>Número fiscal indisponível</small> }
+                    </th>
+                    <td>@invoice.Client</td>
+                    @if (Model.IsGoods) { <td>@(invoice.Operation ?? "—")<br><small>@invoice.SourceCode</small></td> }
+                    <td>@(invoice.Total is decimal amount ? Ui.Money(amount) : "—")</td>
+                    <td>@(invoice.IssuedAt is DateTimeOffset issued ? Ui.Date(issued) : "—")</td>
+                    <td>@Ui.Date(invoice.RecordedAt)</td><td><span class="pill">@invoice.Status</span></td>
+                    <td><div class="row-actions">
+                        <a href="@Model.Document(invoice)" aria-label="Abrir documento @invoice.DocumentCode">Abrir ficha</a>
+                        @if (invoice.Downloadable) { <a href="@Model.Xml(invoice)" aria-label="Baixar XML de @invoice.DocumentCode">Baixar XML</a> }
+                    </div></td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+    @if (result.Pages > 1)
+    {
+        <nav class="row-actions" aria-label="Páginas de notas fiscais">
+            @if (result.Page > 1) { <a href="@Model.Link(result.Page - 1)">Página anterior</a> }
+            <span>Página @result.Page de @result.Pages</span>
+            @if (result.Page < result.Pages) { <a href="@Model.Link(result.Page + 1)">Próxima página</a> }
+        </nav>
+    }
+</section>

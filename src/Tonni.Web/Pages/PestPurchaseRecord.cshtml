@@ -1,0 +1,53 @@
+@page
+@model PestPurchaseRecordModel
+@{ ViewData["Title"] = Model.Detail is null ? "Registrar compra de produto" : "Compra recebida"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>@Model.Lot.Code · @Model.Lot.Product · @Model.Lot.Record.Batch</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar ao lote</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    <section class="panel">
+        <div class="section-title"><h2>Dados do recebimento</h2><span class="pill">@(detail.Purchase.ReversalId.HasValue ? "Estornada" : "Confirmada")</span></div>
+        <dl class="info">
+            <dt>Data de recebimento</dt><dd>@PestReportOutput.Day(detail.Purchase.Day)</dd>
+            <dt>Fornecedor</dt><dd>@detail.Purchase.Supplier</dd>
+            <dt>Documento ou referência</dt><dd>@detail.Purchase.Reference</dd>
+            <dt>Quantidade recebida</dt><dd>@PestReportOutput.Quantity(detail.Movement.Quantity) @detail.Movement.Unit</dd>
+            <dt>Custo unitário</dt><dd>@PestProductCostOutput.Rate(detail.Purchase.UnitCost)</dd>
+            <dt>Total</dt><dd>@Ui.Money(detail.Purchase.Amount)</dd>
+        </dl>
+        @if (detail.LotActive && !detail.Purchase.ReversalId.HasValue)
+        {
+            <form method="post" action="@Model.FormAddress?handler=Estornar" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" asp-for="Operation"><input type="hidden" asp-for="Version">
+                <label class="wide">Motivo do estorno<textarea asp-for="Reason" maxlength="400" rows="2" required></textarea></label>
+                <div class="row-actions wide"><button class="button secondary">Estornar compra</button></div>
+            </form>
+        }
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+            <input type="hidden" asp-for="Operation"><input type="hidden" asp-for="Version">
+            <label>Data de recebimento<input asp-for="Day" type="date" required></label>
+            <label>Fornecedor<input asp-for="Supplier" maxlength="150" required></label>
+            <label>Documento ou referência<input asp-for="Reference" maxlength="100" required></label>
+            <label>Quantidade em @Model.Lot.Record.Unit<input asp-for="Quantity" inputmode="decimal" maxlength="16" required></label>
+            <label>Custo unitário em reais<input asp-for="UnitCost" inputmode="decimal" maxlength="16" required></label>
+            @if (Model.Preview is { } preview)
+            {
+                <p class="record-form-notice wide" role="status">Total @Ui.Money(preview.Amount) · Saldo atual @PestReportOutput.Quantity(preview.Balance.Before) @preview.Unit · Saldo previsto @PestReportOutput.Quantity(preview.Balance.After) @preview.Unit</p>
+            }
+            <div class="row-actions wide">
+                <button class="button secondary" formaction="@Model.FormAddress?handler=Prever">Prévia da compra</button>
+                <button class="button primary">Confirmar recebimento</button>
+                <a class="button secondary" href="@Model.Back">Cancelar</a>
+            </div>
+        </form>
+    </section>
+}

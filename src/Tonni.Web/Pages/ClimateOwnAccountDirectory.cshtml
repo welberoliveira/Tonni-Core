@@ -1,0 +1,88 @@
+@page "/conta-propria/{id:guid?}"
+@model ClimateOwnAccountDirectoryModel
+@{
+    ViewData["Title"] = ClimateOwnAccounts.Title;
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Contas independentes criadas para clientes de monitoramento e convites em andamento.</p></div>
+    @if (Model.Detail is null) { <a class="button primary" href="@Model.Link("/novo")">Criar conta para o cliente</a> }
+    else { <a class="button secondary" href="@Model.Link()">Voltar à carteira</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } row)
+{
+    <section class="panel">
+        <div class="section-title"><h2>@row.Code · @row.Business</h2><span class="pill">@row.Situation</span></div>
+        <dl class="info">
+            <dt>Responsável</dt><dd>@row.Owner</dd>
+            <dt>E-mail do convite</dt><dd>@row.Email</dd>
+            <dt>Pontos previstos</dt><dd>@row.PlannedPoints</dd>
+            @if (row.WhatsApp is { } phone)
+            {
+                <dt>Telefone</dt><dd>+@phone</dd>
+                <dt>Autorização para WhatsApp</dt><dd>@(row.WhatsAppConsent ? "Informada" : "Ausente")</dd>
+            }
+            <dt>Criada</dt><dd>@Ui.Date(row.Created)</dd>
+            @if (row.Accepted is { } accepted)
+            {
+                <dt>Ativada</dt><dd>@Ui.Date(accepted)</dd>
+                <dt>Assistência técnica</dt><dd>@(row.AssistanceGranted is { } granted ? $"Autorizada na ativação, em {Ui.Date(granted)}" : "O titular gerencia os acessos em Equipe")</dd>
+            }
+            else if (row.Cancelled is { } cancelled) { <dt>Cancelada</dt><dd>@Ui.Date(cancelled)</dd> }
+            else { <dt>Validade do convite</dt><dd>@Ui.Date(row.Expires)</dd> }
+        </dl>
+        @if (row.AssistanceGranted.HasValue)
+        { <p>O técnico autorizado pode selecionar @row.Business no seletor de empresa e filial para instalar os pontos.</p> }
+        @if (row.Accepted is null && row.Cancelled is null)
+        {
+            <div class="row-actions">
+                <a class="button secondary" href="@Model.Link($"/{row.Id:D}/editar")">Editar solicitação</a>
+                <form method="post" action="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.Link($"/{row.Id:D}"), "handler", "Cancelar")" asp-antiforgery="true">
+                    <input name="version" type="hidden" value="@row.Version">
+                    <button type="submit" class="button secondary">Cancelar solicitação</button>
+                </form>
+            </div>
+        }
+    </section>
+}
+else if (Model.Directory is { } result)
+{
+    var tabs = new[] { (ClimateOwnAccounts.Pending, "Pedidos em andamento", result.Pending),
+        (ClimateOwnAccounts.Active, "Contas próprias", result.Active), (ClimateOwnAccounts.History, "Histórico", result.History) };
+    <nav class="row-actions" aria-label="Situação das solicitações">
+        @foreach (var (key, label, count) in tabs)
+        {
+            <a class="button @(result.View == key ? "primary" : "secondary")" href="@Model.Link(tab: key, page: 1)"
+               aria-current="@(result.View == key ? "page" : null)">@label (@count)</a>
+        }
+    </nav>
+    <section class="panel">
+        <form class="filters" method="get" action="@Model.DirectoryPath">
+            <input type="hidden" name="aba" value="@result.View">
+            <label>Cliente, responsável, e-mail ou código<input name="q" type="search" maxlength="150" value="@Model.Search"></label>
+            <button class="button secondary" type="submit">Buscar</button>
+        </form>
+        @if (result.Rows.Count == 0) { <p class="empty-state">Nenhuma solicitação neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Negócio</th><th scope="col">Responsável</th><th scope="col">Pontos previstos</th><th scope="col">Situação</th></tr></thead>
+                <tbody>
+                    @foreach (var item in result.Rows)
+                    {
+                        <tr><th scope="row"><a href="@Model.Link($"/{item.Id:D}", result.View)">@item.Business</a><br><small>@item.Code</small></th>
+                            <td>@item.Owner</td><td>@item.PlannedPoints</td><td>@item.Situation</td></tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+        @if (result.Page > 1 || result.More)
+        {
+            <nav class="pagination" aria-label="Páginas das solicitações">
+                @if (result.Page > 1) { <a href="@Model.Link(tab: result.View, page: result.Page - 1)">Anterior</a> }
+                @if (result.More) { <a href="@Model.Link(tab: result.View, page: result.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

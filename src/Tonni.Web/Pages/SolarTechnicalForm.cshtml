@@ -1,0 +1,49 @@
+@page
+@model SolarTechnicalFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar documento técnico" : Model.Source is null ? "Novo documento técnico" : "Nova revisão do documento técnico"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    @if (Model.Project is { } project)
+    {
+        <section class="compact-card"><h2>@project.Code · @project.Title</h2><p>@project.Unit</p></section>
+        <form method="post" action="@Model.FormAddress" enctype="multipart/form-data" asp-antiforgery="true" class="form-grid">
+            <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Project" type="hidden"><input asp-for="Input.BasedOn" type="hidden">
+            <input asp-for="Input.Version" type="hidden">
+            <label class="wide">Título do documento<input asp-for="Input.Title" maxlength="150" required></label>
+            <label>Tipo de documento<select asp-for="Input.Kind" required><option value="">Selecione</option>
+                @foreach (var kind in SolarEngineering.TechnicalKinds) { <option value="@kind">@kind</option> }
+            </select></label>
+            <label>Responsável técnico<input asp-for="Input.Responsible" maxlength="150" aria-describedby="technical-responsible-help"></label>
+            <small class="wide" id="technical-responsible-help">Para procuração, anexe o PDF. O responsável será o engenheiro vinculado ao projeto.</small>
+            <label class="wide">Revisão de origem<input asp-for="Input.ExternalRevision" maxlength="60"><small>Referência indicada no arquivo, quando houver.</small></label>
+            <label class="wide">Observações<textarea asp-for="Input.Notes" rows="4" maxlength="1500"></textarea></label>
+            <label class="wide">Arquivo técnico<input asp-for="Attachment" type="file" accept="application/pdf,image/png,image/jpeg,image/webp"><small>PDF, PNG, JPEG ou WebP até 3 MB.</small></label>
+            @if ((Model.Existing ?? Model.Source)?.FileName is { } current)
+            { <p class="wide">Arquivo atual · @current. Selecionar outro arquivo substitui a cópia desta revisão.</p> }
+            @if (Model.Preview is { } preview)
+            {
+                <section class="compact-card wide" role="status"><h2>Prévia do documento técnico</h2>
+                    <p>@preview.Title · @preview.Kind · @preview.Responsible</p>
+                    @if (preview.ExternalRevision.Length > 0) { <p>Revisão de origem · @preview.ExternalRevision</p> }
+                    @if (preview.Notes.Length > 0) { <p class="document-text">@preview.Notes</p> }
+                    @if (preview.FileName is { } name) { <p>Arquivo · @name</p> }
+                    @if (Model.Attachment is not null) { <p>Selecione novamente o arquivo ao salvar.</p> }
+                </section>
+            }
+            <div class="record-form-actions wide"><button class="button primary">Salvar</button>
+                <button class="button secondary" formaction="@Model.PreviewAddress">Prévia de documento</button><a class="button secondary" href="@Model.Back">Cancelar</a></div>
+        </form>
+    }
+    else if (Model.Choices.Count > 0)
+    {
+        <form method="get" action="@Model.Base/novo" class="form-grid">
+            <input type="hidden" name="voltar" value="@Model.Back">
+            <label class="wide">Projeto<select name="projeto" required><option value="">Selecione</option>
+                @foreach (var item in Model.Choices) { <option value="@item.Id">@item.Label</option> }
+            </select></label>
+            <div class="record-form-actions wide"><button class="button primary">Carregar projeto</button><a class="button secondary" href="@Model.Back">Cancelar</a></div>
+        </form>
+    }
+    else { <p>Registre um <a href="@Request.PathBase/projetos">projeto técnico</a> para cadastrar sua documentação.</p> }
+</section>

@@ -1,0 +1,153 @@
+@page "/orcamentos/{id:guid?}"
+@model ClimateQuotesModel
+@inject Access ClimateAccess
+@{
+    ViewData["Title"] = Model.Detail?.Record.Title ?? ClimateCommercial.QuoteTitle;
+    var culture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>
+    @(Model.Detail is { } detail ? $"{detail.Code} · {detail.Record.Client} · {detail.Record.Status}" : "Propostas de serviços e peças da filial em uso.")
+</p></div>
+    @if (Model.Detail is null)
+    {
+        <div class="row-actions">
+            @if (ClimateAccess.CanReadSettings("climatizacao", companyOnly: true))
+            { <a class="button secondary" href="@(Request.PathBase + ClimateQuotePresentation.Path)">@ClimateQuotePresentation.Title</a> }
+            @if (Model.MayManage)
+            {
+                <a class="button secondary" href="@($"{Request.PathBase}{ClimateQuotePayments.Path}")">Pix e maquininha</a>
+                <a class="button primary" href="@Request.PathBase/orcamentos/novo">Novo orçamento</a>
+            }
+        </div>
+    }
+    else if (Model.Detail is not null) { <a class="button secondary" href="@Model.ListLink()">Voltar aos orçamentos</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-success" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } quote)
+{
+    var row = quote.Record;
+    var contract = row.Destination == ClimateCommercial.ContractDestination;
+    <section class="panel"><h2>Proposta</h2>
+        @if (quote.Expired) { <p role="status">Validade encerrada.</p> }
+        @if (row.Description.Length > 0) { <p style="white-space: pre-wrap">@row.Description</p> }
+        <dl class="info">
+            <dt>Cliente</dt><dd>@row.Client</dd>
+            @if (quote.OpportunityCode is not null) { <dt>Oportunidade</dt><dd><a asp-page="/ClimateOpportunities" asp-route-id="@row.OpportunityId">@quote.OpportunityCode</a></dd> }
+            @if (row.PlaceId.HasValue) { <dt>Local</dt><dd>@row.Site</dd> }
+            @if (row.EquipmentId.HasValue) { <dt>Equipamento</dt><dd><a href="@Request.PathBase/equipamentos/@row.EquipmentId">@row.Equipment</a></dd> }
+            <dt>Validade</dt><dd>@row.ValidUntil.ToString("dd/MM/yyyy")</dd><dt>Forma de pagamento</dt><dd>@row.Payment</dd>
+            <dt>Destino do aceite</dt><dd>@row.Destination @(row.AutoOrder ? "· geração automática" : "")</dd>
+            @if (row.ExecutionDay.HasValue) { <dt>Previsão de execução</dt><dd>@ClimateCommercial.FormatExecution(row.ExecutionDay.Value, row.ExecutionTime)</dd> }
+            @if (row.PaymentTerms.Length > 0) { <dt>Condições de pagamento</dt><dd>@row.PaymentTerms</dd> }
+            @if (row.Terms.Length > 0) { <dt>Prazo e condições de execução</dt><dd style="white-space: pre-wrap">@row.Terms</dd> }
+            @if (row.CustomerNotes.Length > 0) { <dt>Observações para o cliente</dt><dd style="white-space: pre-wrap">@row.CustomerNotes</dd> }
+            @if (row.Warranty.Length > 0) { <dt>Garantia</dt><dd>@row.Warranty</dd> }
+            @if (row.InternalNotes.Length > 0) { <dt>Notas internas</dt><dd style="white-space: pre-wrap">@row.InternalNotes</dd> }
+            @if (row.OrderId is Guid order && Model.MayOpenOrder) { <dt>Ordem gerada</dt><dd><a href="@Request.PathBase/ordens/@order">Abrir ordem de manutenção</a></dd> }
+            @if (row.ContractId is Guid contractId && Model.MayOpenContract) { <dt>Contrato gerado</dt><dd><a href="@Request.PathBase/contratos/@contractId">Abrir contrato de manutenção</a></dd> }
+        </dl>
+        <div class="row-actions">
+            @if (Model.MayManage && row.Status == ClimateCommercial.Draft) { <a class="button secondary" href="@Request.PathBase/orcamentos/@row.Id/editar">Editar orçamento</a> }
+            <a class="button secondary" asp-page-handler="Pdf" asp-route-id="@row.Id">Baixar orçamento em PDF</a>
+            @if (Model.MayManage && (row.Status is ClimateCommercial.Presented or ClimateCommercial.Approved or ClimateCommercial.Converted) && !quote.Expired)
+            { <a class="button secondary" href="@($"{Request.PathBase}{ClimatePortal.Path}/novo?origem={ClimatePortal.QuoteOrigin}&documento={row.Id:D}")">Preparar link para o cliente</a> }
+        </div>
+    </section>
+    <section class="panel"><h2>Itens</h2>
+        <div class="table-wrap"><table><thead><tr><th>Categoria</th><th>Descrição</th><th>Quantidade</th><th>Preço unitário</th><th>Total</th></tr></thead>
+            <tbody>@foreach (var item in quote.Items)
+            { <tr><td>@item.Kind</td><td>@ClimateCommercial.ItemDescription(item)</td><td>@item.Quantity.ToString("0.###", culture) @item.PricingUnit</td><td>@item.UnitPrice.ToString("C", culture)</td><td>@item.Total.ToString("C", culture)</td></tr> }</tbody>
+        </table></div>
+        <dl class="info"><dt>Subtotal</dt><dd>@quote.Items.Sum(item => item.Total).ToString("C", culture)</dd>
+            <dt>Desconto</dt><dd>@row.Discount.ToString("C", culture)</dd><dt>Acréscimo</dt><dd>@row.Surcharge.ToString("C", culture)</dd>
+            <dt>@(contract ? "Valor mensal" : "Valor total")</dt><dd><strong>@row.Total.ToString("C", culture)</strong></dd>
+        </dl>
+    </section>
+    @if (quote.Payment is { } payment) { <partial name="_ClimateQuotePayment" model="payment" /> }
+    @if (Model.MayManage && (row.Status is ClimateCommercial.Draft or ClimateCommercial.Presented or ClimateCommercial.Approved))
+    {
+        <section class="panel"><h2>Situação comercial</h2>
+            @if (row.Status == ClimateCommercial.Draft && !quote.Expired)
+            {
+                <form method="post" asp-page-handler="Situacao" asp-route-id="@row.Id">
+                    <input type="hidden" name="version" value="@row.Version">
+                    <button class="button primary" name="status" value="@ClimateCommercial.Presented">Marcar como apresentado</button>
+                </form>
+            }
+            @if (row.Status == ClimateCommercial.Presented)
+            {
+                <form method="post" asp-page-handler="Situacao" asp-route-id="@row.Id" class="form-grid">
+                    <input type="hidden" name="version" value="@row.Version">
+                    <label class="wide">Responsável, canal ou motivo da decisão<input name="note" maxlength="400" required></label>
+                    <div class="wide row-actions">
+                        @if (!quote.Expired && Model.CanAccept) { <button class="button primary" name="status" value="@ClimateCommercial.Approved">Registrar aceite</button> }
+                        <button class="button secondary" name="status" value="@ClimateCommercial.Rejected">Registrar recusa</button>
+                        <button class="button secondary" name="status" value="@ClimateCommercial.Draft" formnovalidate>Retomar rascunho</button>
+                    </div>
+                </form>
+            }
+            <form method="post" asp-page-handler="Situacao" asp-route-id="@row.Id" class="form-grid">
+                <input type="hidden" name="version" value="@row.Version">
+                <label>Motivo do cancelamento<input name="note" maxlength="400" required></label>
+                <div><button class="button secondary" name="status" value="@ClimateCommercial.Cancelled">Cancelar orçamento</button></div>
+            </form>
+        </section>
+    }
+    @if (Model.CanConvert && row.Status == ClimateCommercial.Approved && !quote.Expired)
+    {
+        <section class="panel"><h2>@(contract ? "Gerar contrato de manutenção" : "Gerar ordem de manutenção")</h2>
+            <form method="post" asp-page-handler="Converter" asp-route-id="@row.Id" class="form-grid">
+                <input type="hidden" name="operation" value="@Model.Operation"><input type="hidden" name="version" value="@row.Version">
+                <label>@(contract ? "Início da vigência" : "Prazo de atendimento")<input type="date" name="startsOrDue" min="@Model.Today.ToString("yyyy-MM-dd")" value="@((row.ExecutionDay ?? Model.Today).ToString("yyyy-MM-dd"))" required></label>
+                @if (contract)
+                {
+                    <label>Fim da vigência<input type="date" name="endsOn" min="@Model.Today.ToString("yyyy-MM-dd")" required></label>
+                    <label>Periodicidade<select name="months">@foreach (var interval in ClimatePlans.Intervals) { <option value="@interval.Months">@interval.Text</option> }</select></label>
+                }
+                else if (Model.MayAssign)
+                {
+                    <label>Técnico responsável<select name="technician"><option value="">Definir depois</option>
+                        @foreach (var person in Model.Technicians) { <option value="@person.Id" selected="@(row.TechnicianId == person.Id)">@person.Label</option> }
+                    </select></label>
+                }
+                <div class="wide"><button class="button primary">@(contract ? "Gerar contrato" : "Gerar ordem")</button></div>
+            </form>
+        </section>
+    }
+    <section class="panel"><h2>Histórico comercial</h2>
+        <ol>@foreach (var step in quote.History) { <li><strong>@step.Status</strong> · @step.Author · @Ui.Date(step.Created) @if (step.Note.Length > 0) { <p>@step.Note</p> }</li> }</ol>
+    </section>
+}
+else
+{
+    <section class="panel"><form method="get" class="form-grid">
+        @if (Model.OpportunityId.HasValue) { <input type="hidden" name="oportunidade" value="@Model.OpportunityId"> }
+        <label>Buscar por número, título ou cliente<input name="q" value="@Model.Search" maxlength="150"></label>
+        <label>Cliente<select name="cliente"><option value="">Todos</option>
+            @if (Model.ClientId.HasValue && !Model.Clients.Any(client => client.LocalId == Model.ClientId)) { <option value="@Model.ClientId" selected>Cliente arquivado</option> }
+            @foreach (var client in Model.Clients) { <option value="@client.LocalId" selected="@(client.LocalId == Model.ClientId)">@client.Name</option> }
+        </select></label>
+        <label>Situação<select name="situacao"><option value="">Todas</option>
+            @foreach (var status in ClimateCommercial.QuoteStates) { <option selected="@(Model.Status == status)">@status</option> }
+        </select></label>
+        <div><button class="button secondary">Filtrar</button></div>
+    </form></section>
+    <section class="panel"><h2>Orçamentos</h2>
+        @if (Model.Quotes.Rows.Count == 0) { <p>Nenhum orçamento encontrado.</p> }
+        else
+        {
+            <div class="table-wrap"><table><thead><tr><th>Orçamento</th><th>Cliente</th><th>Valor</th><th>Validade</th><th>Situação</th><th>Cadastro</th></tr></thead>
+                <tbody>@foreach (var row in Model.Quotes.Rows)
+                {
+                    <tr><td><a asp-page="/ClimateQuotes" asp-route-id="@row.Id">@RecordCode.Format(row.Number, ClimateCommercial.QuotePrefix) · @row.Title</a></td>
+                        <td>@row.Client</td><td>@row.Total.ToString("C", culture)</td><td>@row.ValidUntil.ToString("dd/MM/yyyy")</td><td>@row.Status</td><td>@Ui.Date(row.Created)</td></tr>
+                }</tbody>
+            </table></div>
+        }
+        <nav class="row-actions" aria-label="Páginas de orçamento">
+            @if (Model.CurrentPage > 1) { <a href="@Model.ListLink(Model.CurrentPage - 1)">Anterior</a> }
+            @if (Model.Quotes.More) { <a href="@Model.ListLink(Model.CurrentPage + 1)">Próxima</a> }
+        </nav>
+    </section>
+}

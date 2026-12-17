@@ -1,0 +1,34 @@
+@page "/atendimento-qr"
+@model ClimateQrInboxModel
+@{ ViewData["Title"] = ClimateQrRequests.Title; }
+<div class="page-heading"><div><h1>@ClimateQrRequests.Title</h1><p>Triagem dos pedidos recebidos nesta filial.</p></div></div>
+<section class="panel">
+    <form method="get" action="@Model.Root" class="filters">
+        <label>Protocolo ou código do equipamento<input type="search" name="q" maxlength="150" value="@Model.Search"></label>
+        <label>Situação
+            <select name="situacao">
+                @foreach (var status in new[] { ClimateQrRequests.Pending, ClimateQrRequests.Converted, ClimateQrRequests.Rejected, "Todas" })
+                { <option selected="@(Model.Selected == status)">@status</option> }
+            </select>
+        </label>
+        <button class="button secondary" type="submit">Consultar</button>
+    </form>
+    @if (Model.Result.Rows.Count == 0) { <p class="empty-state">Nenhuma solicitação neste recorte.</p> }
+    else
+    {
+        <div class="table-wrap"><table>
+            <thead><tr><th>Protocolo</th><th>Equipamento</th><th>Recebida em</th><th>Situação</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Result.Rows)
+            {
+                <tr><td><a href="@Model.Root/@row.Id">@row.Code</a></td><td>@row.Equipment</td>
+                    <td>@Ui.Date(row.Created)</td><td>@row.Status</td></tr>
+            }
+            </tbody>
+        </table></div>
+    }
+    <nav class="pagination" aria-label="Páginas das solicitações">
+        @if (Model.Index > 1) { <a href="@Model.Link(Model.Index - 1)">Anterior</a> }
+        @if (Model.Result.HasMore) { <a href="@Model.Link(Model.Index + 1)">Próxima</a> }
+    </nav>
+</section>

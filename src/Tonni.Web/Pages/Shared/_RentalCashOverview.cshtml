@@ -1,0 +1,46 @@
+@model WorkshopCashDirectoryModel
+@{ var overview = Model.RentalOverview!; }
+@if (overview.Day is { } activity)
+{
+    var day = Model.Report.From;
+    <section class="panel stack">
+        <div class="section-title">
+            <h2>Fechamento do dia · @day.ToString("dd/MM/yyyy")</h2>
+            <div class="row-actions">
+                <a class="button secondary" href="@Model.DayLink(day.AddDays(-1))">Dia anterior</a>
+                @if (day < WorkshopPayables.Today)
+                { <a class="button secondary" href="@Model.DayLink(day.AddDays(1))">Dia seguinte</a> }
+            </div>
+        </div>
+        <dl class="metrics">
+            <div><dt>Locações confirmadas</dt><dd>@activity.Rentals · @Ui.Money(activity.Agreed)</dd></div>
+            <div><dt>Devoluções totais registradas</dt><dd>@activity.CompleteReturns</dd></div>
+            <div><dt>Devoluções parciais registradas</dt><dd>@activity.PartialReturns</dd></div>
+            <div><dt>Cancelamentos registrados</dt><dd>@activity.Cancellations</dd></div>
+        </dl>
+    </section>
+}
+<section class="panel stack">
+    <h2>Resultado por competência</h2>
+    <p>O período considera a emissão das cobranças e contas a pagar e a data dos lançamentos avulsos. As baixas compõem o extrato.</p>
+    <dl class="metrics">
+        <div><dt>Receita</dt><dd>@Ui.Money(overview.Revenue)</dd></div>
+        <div><dt>Despesas</dt><dd>@Ui.Money(overview.Expenses)</dd></div>
+        <div><dt>Resultado</dt><dd>@Ui.Money(overview.Result)</dd></div>
+    </dl>
+</section>
+<section class="panel stack">
+    <h2>Previsão de recebimentos e pagamentos</h2>
+    <p>Saldo em aberto hoje por faixa de vencimento.</p>
+    <div class="table-scroll">
+        <table><thead><tr><th scope="col">Vencimento</th><th scope="col">A receber</th><th scope="col">A pagar</th><th scope="col">Diferença</th></tr></thead>
+            <tbody>
+            @foreach (var period in overview.Forecast)
+            {
+                <tr><th scope="row">@period.Window</th><td>@Ui.Money(period.Receivables)</td><td>@Ui.Money(period.Payables)</td>
+                    <td>@Ui.Money(period.Receivables - period.Payables)</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</section>

@@ -1,0 +1,69 @@
+@page "/ghe/importar"
+@model SstGroupImportFormModel
+@{ ViewData["Title"] = "Importar GHE"; }
+<div class="page-heading">
+    <div><h1>Importar GHE</h1><p>Cadastre grupos de exposição e seus vínculos a partir de uma planilha.</p></div>
+    <div class="row-actions">
+        <a asp-page-handler="Modelo" class="button secondary">Baixar modelo XLSX</a>
+        <a asp-page="/SstGroupImportHistory" asp-route-pai="@Model.Parent" class="button secondary">Histórico de importações</a>
+        <a href="@Model.GroupsUrl" class="button secondary">Voltar aos grupos</a>
+    </div>
+</div>
+<section class="panel">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    <form method="post" asp-page-handler="Verificar" asp-route-pai="@Model.Parent" enctype="multipart/form-data" class="form-grid">
+        <fieldset class="wide">
+            <legend>Estabelecimentos de destino</legend>
+            @if (Model.Parent is Guid parent)
+            {
+                <p>@Model.Establishments.Single(site => site.Id == parent).Label</p>
+                <input type="hidden" name="Sites" value="@parent" />
+            }
+            else
+            {
+                <p>Marque de um a @SstGroupSheet.MaxSites estabelecimentos da filial. A planilha será aplicada a cada estabelecimento selecionado.</p>
+                @foreach (var site in Model.Establishments)
+                {
+                    <label><span><input type="checkbox" name="Sites" value="@site.Id" checked="@Model.Sites.Contains(site.Id)" /> @site.Label</span></label>
+                }
+            }
+        </fieldset>
+        <label class="wide">Planilha de GHE<input asp-for="Sheet" type="file" accept=".xlsx" required aria-describedby="ghe-sheet-help" /></label>
+        <div class="wide" id="ghe-sheet-help">
+            <p>Use as três abas do modelo. Envie até @SstGroupSheet.MaxRows linhas de dados em um XLSX de até 2 MB.</p>
+            <ul>
+                <li><strong>GHE e Funções</strong> · Repita o nome do grupo para cada função ativa. Use o setor e o nome cadastrados em todos os destinos.</li>
+                <li><strong>GHE e Ambientes</strong> · Informe um ambiente por linha. O primeiro será o principal.</li>
+                <li><strong>Riscos e Medidas de Controle</strong> · Esta aba pode ficar sem linhas. Informe o perigo e a categoria.
+                    Use 1, 2 ou 3 para probabilidade e gravidade, ou deixe ambos os campos vazios para avaliar depois.
+                    Escolha EPI, EPC ou Outros para classificar cada medida. Para EPI, informe o CA. Repita os dados do risco para acrescentar medidas.</li>
+            </ul>
+            <p>Categorias aceitas no inventário · @string.Join(", ", SstPrevention.Categories).</p>
+        </div>
+        <div class="record-form-actions wide"><button type="submit" class="button primary">Verificar planilha</button></div>
+    </form>
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel">
+        <h2>Prévia da importação</h2>
+        @if (preview.Token is not null)
+        { <p role="status">@preview.Sites estabelecimento(s) · @preview.Groups GHE · @preview.Risks risco(s)</p> }
+        else
+        { <p role="alert">Corrija os problemas nas linhas indicadas e envie a planilha novamente.</p> }
+        <div class="table-scroll"><table><thead><tr><th scope="col">Aba</th><th scope="col">Linha</th><th scope="col">GHE</th>
+            <th scope="col">Item ou estabelecimento</th><th scope="col">Validação</th></tr></thead><tbody>
+            @foreach (var row in preview.Lines)
+            {
+                <tr><td>@row.Sheet</td><th scope="row">@row.Line</th><td>@row.Group</td><td>@row.Item</td><td>@(row.Error ?? "Conferido")</td></tr>
+            }
+        </tbody></table></div>
+        @if (preview.Token is { } token)
+        {
+            <form method="post" asp-page-handler="Confirmar" asp-route-pai="@Model.Parent" class="row-actions">
+                <input type="hidden" name="previa" value="@token" />
+                <button class="button primary" type="submit">Confirmar importação</button>
+            </form>
+        }
+    </section>
+}

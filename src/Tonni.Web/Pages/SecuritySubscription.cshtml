@@ -1,0 +1,145 @@
+@page "/ajustes/meu-plano"
+@model SecuritySubscriptionModel
+@using static Tonni.Application.SecuritySubscriptionRules
+@{
+    ViewData["Title"] = SecuritySubscriptionPortal.Title;
+}
+<div class="page-heading">
+    <div><h1>@SecuritySubscriptionPortal.Title</h1><p>@Model.Company · Segurança Eletrônica</p></div>
+</div>
+
+@if (TempData["RegistroSalvo"] is string notice)
+{
+    <p class="record-form-notice" role="status">@notice</p>
+}
+@if (Model.Error is string error)
+{
+    <p class="record-form-error" role="alert">@error</p>
+}
+<section class="panel">
+    <h2>Vigência</h2>
+    @if (Model.Directory.Active is { } active)
+    {
+        <p><strong>@active.Quote.Name</strong> · Em vigor · @PeriodLabel(active.Quote.Period)</p>
+        <p>De @active.StartsOn?.ToString("dd/MM/yyyy") até @active.EndsOn?.ToString("dd/MM/yyyy") · @(active.Quote.IncludedTechnicians + active.Quote.ExtraTechnicians) técnicos contratados</p>
+    }
+    @if (Model.Directory.Scheduled is { } scheduled)
+    {
+        <p><strong>Próxima vigência</strong> · @scheduled.Quote.Name · @scheduled.StartsOn?.ToString("dd/MM/yyyy") a @scheduled.EndsOn?.ToString("dd/MM/yyyy")</p>
+    }
+    @if (Model.Directory.Trial is { } trial)
+    {
+        <p><strong>Período de teste</strong> · @trial.Status · @trial.StartsOn.ToString("dd/MM/yyyy") a @trial.EndsOn.ToString("dd/MM/yyyy")</p>
+        @if (trial.DaysRemaining is int days)
+        {
+            <p>@(days == 1 ? "O teste termina hoje." : $"{days} dias de teste restantes, contando hoje.")</p>
+        }
+    }
+    @if (Model.Directory.Active is null && Model.Directory.Scheduled is null && Model.Directory.Trial is null)
+    {
+        <p>A empresa ainda não tem vigência registrada.</p>
+    }
+</section>
+
+@if (Model.Directory.Pending is { } pending)
+{
+    <section class="panel">
+        <h2>Solicitação @pending.Code</h2>
+        <p>@StatusLabel(pending.Status) · @PeriodLabel(pending.Quote.Period) · @pending.Quote.ExtraTechnicians adicionais · @Ui.Money(pending.Quote.Amount) por período</p>
+        <form method="post" asp-page-handler="Cancel">
+            <input type="hidden" name="id" value="@pending.Id">
+            <input type="hidden" name="version" value="@pending.Version">
+            <button class="button secondary" type="submit">Cancelar solicitação</button>
+        </form>
+    </section>
+}
+else if (Model.Quote is { } quote)
+{
+    <section class="panel">
+        <h2>Confira a solicitação</h2>
+        <p>@quote.Name · @PeriodLabel(quote.Period) · @quote.IncludedTechnicians técnicos inclusos e @quote.ExtraTechnicians adicionais</p>
+        <p><strong>@Ui.Money(quote.Amount)</strong> @(quote.Period == Annual ? "por ano" : "por mês")</p>
+        <p>A Tonni vai analisar o pedido antes de registrar a vigência.</p>
+        <form method="post" asp-page-handler="Request" class="form-grid">
+            <input type="hidden" asp-for="Input.Period">
+            <input type="hidden" asp-for="Input.ExtraTechnicians">
+            <input type="hidden" asp-for="Input.TermsVersion">
+            <input type="hidden" asp-for="Input.OperationId">
+            <div class="record-form-actions wide">
+                <button class="button primary" type="submit">Solicitar contratação</button>
+                <button class="button secondary" type="submit" asp-page-handler="Adjust">Alterar opções</button>
+            </div>
+        </form>
+    </section>
+}
+else
+{
+    <section class="panel">
+        <h2>Opções de contratação</h2>
+        @if (Model.Directory.Offer is { } offer)
+        {
+            <p><strong>@offer.Name</strong> · @offer.IncludedTechnicians técnicos inclusos</p>
+            <p>Mensal · @Ui.Money(offer.MonthlyPrice) por mês · @Ui.Money(offer.MonthlyExtraPrice) por técnico adicional no mês</p>
+            <p>Anual · @Ui.Money(offer.AnnualPrice) por ano · @Ui.Money(offer.AnnualExtraPrice) por técnico adicional no ano</p>
+            <form method="post" asp-page-handler="Preview" class="form-grid">
+                <input type="hidden" asp-for="Input.TermsVersion">
+                <input type="hidden" asp-for="Input.OperationId">
+                <label>Modalidade
+                    <select asp-for="Input.Period" required>
+                        <option value="@Monthly">Mensal</option>
+                        <option value="@Annual">Anual</option>
+                    </select>
+                </label>
+                <label>Técnicos adicionais
+                    <input asp-for="Input.ExtraTechnicians" type="number" min="0" max="@offer.MaximumExtraTechnicians" step="1" required>
+                </label>
+                <div class="record-form-actions wide"><button class="button primary" type="submit">Conferir valor</button></div>
+            </form>
+        }
+        else
+        {
+            <p>A Tonni ainda não disponibilizou condições de contratação para esta empresa.</p>
+        }
+    </section>
+}
+
+<section class="panel">
+    <h2>Histórico de solicitações</h2>
+    @if (Model.Directory.Rows.Count == 0)
+    {
+        <p>Ainda não há solicitações de plano.</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table>
+                <thead><tr><th scope="col">Protocolo</th><th scope="col">Solicitação</th><th scope="col">Plano</th><th scope="col">Adicionais</th><th scope="col">Valor por período</th><th scope="col">Situação</th></tr></thead>
+                <tbody>
+                @foreach (var row in Model.Directory.Rows)
+                {
+                    <tr>
+                        <th scope="row">@row.Code</th>
+                        <td>@LocalTime(row.RequestedAt).ToString("dd/MM/yyyy HH:mm")</td>
+                        <td>@row.Quote.Name · @PeriodLabel(row.Quote.Period)</td>
+                        <td>@row.Quote.ExtraTechnicians</td>
+                        <td>@Ui.Money(row.Quote.Amount)</td>
+                        <td>
+                            @StatusLabel(row.Status)
+                            @if (row.StartsOn.HasValue) { <div>@row.StartsOn?.ToString("dd/MM/yyyy") a @row.EndsOn?.ToString("dd/MM/yyyy")</div> }
+                            @if (row.ReviewReason.Length != 0) { <div>@row.ReviewReason</div> }
+                            @if (row.CancelledAt is { } cancelled) { <div>@LocalTime(cancelled).ToString("dd/MM/yyyy HH:mm")</div> }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        @if (Model.Directory.Page > 1 || Model.Directory.More)
+        {
+            <nav class="pagination" aria-label="Páginas do histórico">
+                @if (Model.Directory.Page > 1) { <a asp-page="/SecuritySubscription" asp-route-p="@(Model.Directory.Page - 1)">Anterior</a> }
+                @if (Model.Directory.More) { <a asp-page="/SecuritySubscription" asp-route-p="@(Model.Directory.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    }
+</section>

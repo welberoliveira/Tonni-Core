@@ -1,0 +1,75 @@
+@page "/configuracao/modelos"
+@model DocumentTemplatesModel
+@{ ViewData["Title"] = "Modelos de documentos"; }
+<div class="page-heading"><div><h1>Modelos de documentos</h1><p>Prepare textos e publique as revisões usadas nos documentos da empresa.</p></div>
+@if (Model.MayEdit)
+    {
+        <a class="button primary" href="@RecordForm.Address(Request,"configuracao/modelos",null,Model.Search,Model.PageNumber,Model.Archived)">Cadastrar modelo</a>
+    }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var entry = detail.Template;
+    var revision = detail.Revision;
+    <section class="panel stack">
+        <div class="section-title"><h2>@(revision?.Name ?? entry.Name)</h2>
+            <a class="button secondary" asp-page="/DocumentTemplates" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber" asp-route-arquivados="@Model.Archived">Voltar à lista</a></div>
+        <dl class="info"><dt>Tipo</dt><dd>@entry.Kind</dd><dt>Situação do modelo</dt><dd>@(!entry.Active ? "Arquivado" : entry.HasDraft ? "Em revisão" : "Publicado")</dd>
+            <dt>Conteúdo</dt><dd>@(revision is not null ? $"Revisão publicada {revision.Number}" : entry.HasDraft ? "Rascunho" : $"Revisão publicada {entry.Published}")</dd>
+            <dt>Cabeçalho</dt><dd>@(revision?.Heading ?? entry.Heading)</dd><dt>Revisão</dt><dd>@(revision?.Note ?? entry.Note)</dd></dl>
+        <div><h3>Texto do modelo</h3><p class="appearance-description">@(revision?.Body ?? entry.Body)</p></div>
+        <div class="row-actions">
+            @if (Model.MayEdit && entry.Active)
+            { <a class="button secondary" href="@RecordForm.Address(Request,"configuracao/modelos",entry.Id,Model.Search,Model.PageNumber,Model.Archived)">Editar modelo</a> }
+            <a class="button secondary" asp-page="/DocumentTemplates" asp-page-handler="Previa" asp-route-id="@entry.Id" asp-route-revisao="@revision?.Number">Baixar prévia em PDF</a>
+            @if (Model.MayEdit)
+            {
+            <form method="post" asp-page-handler="Situacao" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber" asp-route-arquivados="@Model.Archived">
+                <input type="hidden" name="id" value="@entry.Id"><input type="hidden" name="version" value="@entry.Version">
+                <input type="hidden" name="active" value="@(!entry.Active ? "true" : "false")">
+                <button class="button secondary">@(entry.Active ? "Arquivar" : "Restaurar")</button>
+            </form>
+            }
+        </div>
+    </section>
+    <section class="panel"><h2>Revisões publicadas</h2>
+        @if (detail.History.Count == 0) { <p class="empty-state">Este modelo ainda está em revisão.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Revisão</th><th>Publicação</th><th>Autor</th><th>Alteração</th></tr></thead><tbody>
+                @foreach (var version in detail.History)
+                {
+                    <tr><th scope="row"><a asp-page="/DocumentTemplates" asp-route-id="@entry.Id" asp-route-revisao="@version.Number"
+                        asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber" asp-route-arquivados="@Model.Archived">Revisão @version.Number · @version.Name</a></th>
+                        <td>@Ui.Date(version.Published)</td><td>@version.Author</td><td>@version.Note</td></tr>
+                }
+            </tbody></table></div>
+        }
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            <label>Nome ou tipo<input type="search" name="q" maxlength="120" value="@Model.Search"></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option>
+                <option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+            <button class="button secondary">Filtrar</button>
+        </form>
+        <div class="table-scroll"><table><thead><tr><th>Modelo</th><th>Tipo</th><th>Última revisão</th><th>Autor</th><th>Situação</th></tr></thead><tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr><th scope="row"><a asp-page="/DocumentTemplates" asp-route-id="@row.Id" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber"
+                    asp-route-arquivados="@Model.Archived">@row.Name</a></th><td>@row.Kind</td><td>@(row.Published == 0 ? "—" : row.Published.ToString())</td>
+                    <td>@(row.Author ?? "—")</td><td>@(Model.Archived ? "Arquivado" : row.HasDraft ? "Em revisão" : "Publicado")</td></tr>
+            }
+        </tbody></table></div>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum modelo encontrado.</p> }
+        <div class="pagination">
+            @if (Model.PageNumber > 1) { <a asp-page="/DocumentTemplates" asp-route-q="@Model.Search" asp-route-p="@(Model.PageNumber - 1)" asp-route-arquivados="@Model.Archived">Anterior</a> }
+            @if (Model.Rows.Count == DocumentTemplatesModel.PageSize) { <a asp-page="/DocumentTemplates" asp-route-q="@Model.Search" asp-route-p="@(Model.PageNumber + 1)" asp-route-arquivados="@Model.Archived">Próxima</a> }
+        </div>
+    </section>
+}

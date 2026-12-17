@@ -1,0 +1,11 @@
+@model IReadOnlyList<SstQuestionnaireResult>
+<div class="table-scroll"><table>
+    <thead><tr><th scope="col">Pergunta</th><th scope="col">Distribuição das respostas</th><th scope="col">Pontuação média</th></tr></thead>
+    <tbody>@foreach (var result in Model)
+    {
+        <tr><th scope="row">@result.Question<br><small>@string.Join(" · ", new[] { result.Kind, result.Category, result.Severity }.Where(value => !string.IsNullOrEmpty(value)))</small></th>
+            @if (result.IsDisclosed) { <td>@string.Join(" · ", result.Distribution())</td><td>@SstQuestionnaireOutput.Score(result.Score)</td> }
+            else { <td colspan="2">@SstQuestionnaireOutput.Disclosure(result)</td> }
+        </tr>
+    }</tbody>
+</table></div>

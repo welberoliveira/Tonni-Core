@@ -1,0 +1,112 @@
+@page "/loja-placas/pedidos/{id:guid?}"
+@model ClimateHardwareOrdersModel
+@{ ViewData["Title"] = Model.Detail is null ? "Meus pedidos de placas" : "Pedido de placas"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Acompanhe pagamentos, envios e entregas da filial.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@(Model.Detail is null ? Model.ShopPath : Model.Link())">@(Model.Detail is null ? "Loja de placas" : "Meus pedidos")</a>
+        @if (Model.MayOrder && Model.Detail is null) { <a class="button primary" href="@Model.OrdersPath/novo">Novo pedido</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } order)
+{
+    <section class="panel">
+        <div class="section-title"><h2>@order.Code</h2><span class="pill">@order.Situation</span></div>
+        <dl class="info">
+            <dt>Data do pedido</dt><dd>@Ui.Date(order.Created)</dd>
+            <dt>Total com entrega</dt><dd>@Ui.Money(order.Total)</dd>
+            <dt>Destinatário</dt><dd>@order.Address.Recipient</dd>
+            <dt>Endereço de entrega</dt>
+            <dd>@order.Address.Street, @order.Address.StreetNumber · @order.Address.District · @order.Address.City/@order.Address.State · CEP @order.Address.PostalCode
+                @if (!string.IsNullOrWhiteSpace(order.Address.Complement)) { <br>@order.Address.Complement }</dd>
+            @if (order.Tracking is not null)
+            {
+                <dt>Transportadora</dt><dd>@order.Carrier</dd>
+                <dt>Rastreio</dt><dd>@order.Tracking
+                    @if (order.TrackingUrl is not null)
+                    { <a href="@order.TrackingUrl" rel="noreferrer noopener" target="_blank">Acompanhar na transportadora</a> }
+                </dd>
+            }
+        </dl>
+        @if (order.Pending)
+        {
+            <p>@Model.PaymentInstructions</p>
+            @if (Model.MayOrder)
+            {
+                <div class="row-actions">
+                    <a class="button secondary" href="@Model.OrdersPath/@order.Id/editar">Editar pedido</a>
+                    <form method="post" action="@Model.OrdersPath/@order.Id?handler=Cancelar" asp-antiforgery="true">
+                        <input type="hidden" name="version" value="@order.Version">
+                        <button class="button secondary" type="submit">Cancelar pedido</button>
+                    </form>
+                </div>
+            }
+        }
+    </section>
+    <section class="panel">
+        <h2>Produtos</h2>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Placa</th><th scope="col">Quantidade</th><th scope="col">Valor unitário</th><th scope="col">Subtotal</th></tr></thead>
+            <tbody>
+                @foreach (var item in order.Items)
+                {
+                    <tr><th scope="row">@item.Name <small>@item.Sku</small></th><td>@item.Quantity</td><td>@Ui.Money(item.Amount)</td><td>@Ui.Money(item.Quantity * item.Amount)</td></tr>
+                }
+            </tbody>
+        </table></div>
+    </section>
+    <section class="panel">
+        <h2>Histórico do pedido</h2>
+        <ul class="climate-order-history">
+            @foreach (var entry in order.History)
+            {
+                <li><strong>@entry.Action</strong> <span>@Ui.Date(entry.Created) · @entry.Author</span></li>
+            }
+        </ul>
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form class="filters" method="get" action="@Model.OrdersPath">
+            <label>Pedido, placa ou rastreio<input name="q" type="search" maxlength="120" value="@Model.Search"></label>
+            <label>Situação<select name="situacao">
+                @foreach (var state in ClimateHardwareOrdersModel.States) { <option value="@state.Value" selected="@((Model.Situation ?? "") == state.Value)">@state.Label</option> }
+            </select></label>
+            <label>Itens por página<select name="tamanho">
+                @foreach (var size in new[] { 10, 25, 50, 100 }) { <option value="@size" selected="@(Model.Result.Size == size)">@size</option> }
+            </select></label>
+            <button class="button secondary" type="submit">Buscar</button>
+        </form>
+        @if (Model.Result.Rows.Count == 0)
+        {
+            <p class="empty-state">Nenhum pedido de placas neste recorte.</p>
+        }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Pedido</th><th scope="col">Data</th><th scope="col">Produtos</th><th scope="col">Situação</th><th scope="col">Total</th><th scope="col">Rastreio</th></tr></thead>
+                <tbody>
+                    @foreach (var item in Model.Result.Rows)
+                    {
+                        <tr>
+                            <th scope="row"><a href="@Model.Link($"/{item.Id:D}")">@item.Code</a></th>
+                            <td>@Ui.Date(item.Created)</td><td>@string.Join(", ", item.Items.Select(line => $"{line.Quantity} × {line.Name}"))</td>
+                            <td>@item.Situation</td><td>@Ui.Money(item.Total)</td><td>@(item.Tracking ?? "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+        @if (Model.Result.Page > 1 || Model.Result.Page * Model.Result.Size < Model.Result.Total)
+        {
+            <nav class="pagination" aria-label="Páginas de pedidos">
+                @if (Model.Result.Page > 1) { <a class="button secondary" href="@Model.Link(page: Model.Result.Page - 1)">Anterior</a> }
+                <span>Página @Model.Result.Page · @Model.Result.Total registros</span>
+                @if (Model.Result.Page * Model.Result.Size < Model.Result.Total) { <a class="button secondary" href="@Model.Link(page: Model.Result.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

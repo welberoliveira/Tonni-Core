@@ -1,0 +1,10 @@
+@model IReadOnlyList<WorkshopPurchaseItem>
+<div class="table-scroll"><table><thead><tr><th scope="col">Material</th><th scope="col">Lote</th><th scope="col">Pedido</th>
+    <th scope="col">Recebido</th><th scope="col">Saldo do pedido</th></tr></thead><tbody>
+    @foreach (var line in Model)
+    {
+        <tr><th scope="row"><a asp-page="/WorkshopStock" asp-route-id="@line.MaterialId">@line.Code · @line.Material</a></th><td>@line.Batch</td>
+            <td>@WorkshopStockModel.Quantity(line.Ordered) @line.Unit</td><td>@WorkshopStockModel.Quantity(line.Received)</td>
+            <td>@WorkshopStockModel.Quantity(line.Pending)</td></tr>
+    }
+</tbody></table></div>

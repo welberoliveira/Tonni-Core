@@ -1,0 +1,97 @@
+@model ClientFormModel
+@{
+    var fields = Model.Fields;
+    var initialAddress = fields.InitialAddress;
+    var personType = Model.Climate ? fields.ClimateProfile?.PersonType ?? SecurityClientTypes.Infer(fields.Document) : fields.SecurityProfile?.PersonType;
+    var active = fields.Active ?? Model.Client?.Active ?? true;
+}
+@if (Model.Security)
+{
+    <fieldset class="stage-field-group wide" data-security-person-type>
+        <legend>Tipo de cliente</legend>
+        <div class="row-actions">
+            <label class="check"><input type="radio" name="securityProfile.PersonType" value="@SecurityClientTypes.Individual"
+                data-document-label="CPF" checked="@(personType == SecurityClientTypes.Individual)">Pessoa física</label>
+            <label class="check"><input type="radio" name="securityProfile.PersonType" value="@SecurityClientTypes.Business"
+                data-document-label="CNPJ" checked="@(personType == SecurityClientTypes.Business)">Pessoa jurídica</label>
+            <label class="check"><input type="radio" name="securityProfile.PersonType" value=""
+                data-document-label="CPF ou CNPJ" checked="@(string.IsNullOrEmpty(personType))">Pelo documento</label>
+        </div>
+    </fieldset>
+}
+@if (Model.Climate)
+{
+    <label>Tipo de cliente<select name="climateProfile.PersonType" data-climate-person-type required>
+        <option value="" data-document-label="CPF ou CNPJ">Selecione</option>
+        <option value="@SecurityClientTypes.Individual" data-document-label="CPF" selected="@(personType == SecurityClientTypes.Individual)">Pessoa física</option>
+        <option value="@SecurityClientTypes.Business" data-document-label="CNPJ" selected="@(personType == SecurityClientTypes.Business)">Pessoa jurídica</option>
+    </select></label>
+}
+<label>Nome ou razão social<input name="name" required maxlength="150" value="@fields.Name"></label>
+<label><span data-client-document-label>@SecurityClientTypes.DocumentLabel(personType)</span><input name="document" inputmode="@(Model.Sst ? "text" : "numeric")" maxlength="18" value="@fields.Document"></label>
+@if (Model.Security)
+{
+    <label>Nome fantasia<input name="securityProfile.TradeName" maxlength="150" value="@fields.SecurityProfile?.TradeName"></label>
+    <label>Situação na filial<select name="active" required>
+        <option value="true" selected="@active">Ativo</option>
+        <option value="false" selected="@(!active)" disabled="@Model.OrderDraft.HasValue">Inativo</option>
+    </select>
+        @if (Model.OrderDraft.HasValue) { <small>A ordem exige um cliente ativo.</small> }
+    </label>
+}
+<label class="wide">Endereço na filial<input name="address" maxlength="250" required="@(!Model.AddInitialAddress && !Model.Climate)" value="@fields.Address"></label>
+@if (Model.AddInitialAddress)
+{
+    <fieldset class="form-grid stage-field-group wide">
+        <legend>Endereço detalhado da filial</legend>
+        <p class="wide">Preencha o endereço na filial acima ou informe logradouro, número, cidade e UF abaixo.</p>
+        <label>CEP<input name="initialAddress.PostalCode" inputmode="numeric" maxlength="9" autocomplete="postal-code" value="@initialAddress?.PostalCode"></label>
+        <label>Logradouro<input name="initialAddress.Street" maxlength="150" value="@initialAddress?.Street"></label>
+        <label>Número<input name="initialAddress.Number" maxlength="20" value="@initialAddress?.Number"></label>
+        <label>Complemento<input name="initialAddress.Complement" maxlength="100" value="@initialAddress?.Complement"></label>
+        <label>Bairro<input name="initialAddress.District" maxlength="100" value="@initialAddress?.District"></label>
+        <label>Cidade<input name="initialAddress.City" maxlength="100" value="@initialAddress?.City"></label>
+        <label>UF<select name="initialAddress.State"><option value="">Selecione</option>
+            @foreach (var state in ClientDirectory.States) { <option value="@state" selected="@(initialAddress?.State == state)">@state</option> }
+        </select></label>
+    </fieldset>
+}
+<label>Contato<input name="contact" maxlength="150" value="@fields.Contact"></label>
+<label>E-mail<input name="email" maxlength="254" type="email" value="@fields.Email"></label>
+@if (Model.Climate)
+{
+    <label>Telefone<input name="climateProfile.Phone" type="tel" maxlength="30" autocomplete="tel" value="@fields.ClimateProfile?.Phone"></label>
+    <label class="wide">Observações<textarea name="climateProfile.Notes" maxlength="2000" rows="3">@fields.ClimateProfile?.Notes</textarea></label>
+    @if (Model.MayConfigureClimateAlarmOrder)
+    {
+        var mode = fields.ClimateProfile?.AlarmOrder?.Mode ?? ClimateAlarmOrderPolicy.Inherit;
+        var assignee = fields.ClimateProfile?.AlarmOrder?.Assignee;
+        <fieldset class="form-grid stage-field-group wide" data-climate-alarm-order>
+            <legend>OS automática por alarme</legend>
+            <label>Abrir OS automática para este cliente<select name="climateProfile.AlarmOrder.Mode" data-alarm-order-mode>
+                @foreach (var option in new[] { ClimateAlarmOrderPolicy.Inherit, ClimateAlarmOrderPolicy.Yes, ClimateAlarmOrderPolicy.No })
+                {
+                    <option value="@option" selected="@(mode == option)">@ClimateAlarmOrderPolicy.Label(option)</option>
+                }
+            </select></label>
+            <label>Responsável na opção Sim<select name="climateProfile.AlarmOrder.Assignee" data-alarm-order-assignee>
+                <option value="">Selecione</option>
+                @if (assignee is Guid saved && saved != Guid.Empty && !Model.ClimateAlarmAssignees.Any(person => person.Id == saved))
+                {
+                    <option value="@saved" selected>Responsável indisponível nesta filial</option>
+                }
+                @foreach (var person in Model.ClimateAlarmAssignees)
+                {
+                    <option value="@person.Id" selected="@(assignee == person.Id)">@person.Label</option>
+                }
+            </select></label>
+            <p class="wide">Herdar do geral segue a configuração da empresa e a regra do sensor. Sim usa o responsável informado nesta ficha.</p>
+        </fieldset>
+    }
+}
+@if (Model.Security)
+{
+    <label>Telefone<input name="securityProfile.Phone" type="tel" maxlength="30" value="@fields.SecurityProfile?.Phone"></label>
+    <label>WhatsApp<input name="securityProfile.WhatsApp" type="tel" maxlength="30" value="@fields.SecurityProfile?.WhatsApp"><small>Inclua o DDD ou o código internacional.</small></label>
+    <label class="wide">Observações<textarea name="securityProfile.Notes" maxlength="2000" rows="4">@fields.SecurityProfile?.Notes</textarea></label>
+}

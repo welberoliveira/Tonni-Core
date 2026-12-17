@@ -1,0 +1,24 @@
+@page
+@model ClimateWarrantyPolicyFormModel
+@{ ViewData["Title"] = Model.EditId.HasValue ? "Editar regra de garantia" : "Nova regra de garantia"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1></div>
+    <a class="button secondary" href="@Model.BasePath">Voltar às regras</a>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <form class="form-grid" method="post" action="@Model.FormPath" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        <label>Tipo de visita<select asp-for="Input.Kind" required>
+            <option value="">Selecione</option>
+            @foreach (var kind in ClimateAgenda.Kinds)
+            {
+                if (!Model.EditId.HasValue || Model.Input.Kind == kind) { <option value="@kind">@kind</option> }
+            }
+        </select></label>
+        <label>Prazo de garantia em dias<input asp-for="Input.Days" type="number" min="1" max="3650" required></label>
+        <label class="wide">Condições do serviço<textarea asp-for="Input.Conditions" rows="4" maxlength="2000" required></textarea></label>
+        <label class="wide"><input asp-for="Input.Enabled" type="checkbox"> Emitir o termo automaticamente ao fechar a ordem</label>
+        <div class="row-actions wide"><button class="button primary" type="submit">Salvar regra</button></div>
+    </form>
+</section>

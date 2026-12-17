@@ -1,0 +1,10 @@
+**/bin
+**/obj
+.git
+.tonni-local
+.env*
+dados-cadastro.local.json
+outputs
+Sistemas
+protótipo/js
+protótipo/*.html

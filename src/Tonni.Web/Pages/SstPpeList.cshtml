@@ -1,0 +1,135 @@
+@page
+@model SstPpeListModel
+@{ ViewData["Title"] = "Controle de EPIs"; }
+<div class="page-heading"><div><h1>Controle de EPIs</h1><p>Entregas, devoluções e trocas na filial em uso.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null)
+        {
+            <a class="button secondary" href="@Model.BasePath/tablet">Ficha no tablet</a>
+            <a class="button primary" href="@Model.Link("/nova")">Registrar entrega de EPI ou material</a>
+            <a class="button secondary" href="@Model.BasePath/estoque">Estoque de EPIs</a>
+            <a class="button secondary" href="@Model.BasePath/kits">Kits de EPIs</a>
+            @if (Model.MayReport)
+            {
+                <a class="button secondary" href="@Model.Link("/painel", page: 1)">Painel de EPIs</a>
+                <a class="button secondary" href="@Model.Link("/fichas", page: 1, keepThirdParty: false)">Fichas de entrega</a>
+                <a class="button secondary" href="@Model.BasePath/assinaturas">Fichas assinadas</a>
+            }
+        }
+        else if (Model.Tablet) { <a class="button secondary" href="@Model.TabletWorkerPath">Voltar à ficha no tablet</a> }
+        else { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } row)
+{
+    <section class="panel">
+        <div class="section-title"><h2>@SstPpePage.Code(row) · @row.Equipment</h2><span class="pill">@row.Status</span></div>
+        <dl class="info">
+            <dt>Estabelecimento</dt><dd>@row.Establishment</dd>
+            @if (row.ProjectId is Guid project)
+            { <dt>Projeto na entrega</dt><dd><a href="@($"{Request.PathBase}/contratos/{project:D}")">@row.ProjectLabel</a></dd> }
+            @if (row.ThirdPartyId is Guid party)
+            { <dt>Prestador na entrega</dt><dd><a href="@($"{Request.PathBase}/terceiros/{party:D}")">@row.ThirdPartyName</a></dd> }
+            <dt>Trabalhador</dt><dd><a href="@Request.PathBase/trabalhadores/@row.WorkerId">@row.Worker · @row.Registration</a></dd>
+            <dt>Classificação na entrega</dt><dd>@SstPpe.MaterialName(row.IsPpe)</dd>
+            <dt>CA e lote</dt><dd><a href="@Model.BasePath/estoque/@row.LotId">@SstPpe.ApprovalLabel(row.Approval) · lote @row.Batch</a></dd>
+            <dt>Quantidade</dt><dd>@row.Quantity</dd>
+            @if (row.KitIssueId is Guid kit)
+            { <dt>Origem</dt><dd><a href="@Model.BasePath/kits/entregas/@kit">Entrega de kit</a></dd> }
+            <dt>Data da entrega</dt><dd>@SstPpePage.Display(row.DeliveredOn)</dd>
+            <dt>Validade ou previsão de troca</dt><dd>@SstPpePage.Display(row.ReplacementOn)</dd>
+            <dt>Autor do registro</dt><dd>@row.Author</dd>
+            @if (row.ConfirmedAt is DateTimeOffset received)
+            {
+                <dt>Pessoa que recebeu</dt><dd>@row.ReceivedBy</dd>
+                <dt>Recebimento registrado por</dt><dd>@row.ConfirmedBy · @Ui.Date(received)</dd>
+            }
+            @if (row.ClosedAt is DateTimeOffset closed)
+            {
+                <dt>Encerramento</dt><dd>@row.ClosedBy · @Ui.Date(closed)</dd>
+                <dt>Motivo</dt><dd>@row.CloseNote</dd>
+                @if (row.ReturnedToStock) { <dt>Devolução</dt><dd>O equipamento retornou ao estoque.</dd> }
+            }
+            @if (Model.Replacement is { } old)
+            { <dt>Entrega anterior</dt><dd><a href="@Model.Link($"/{old.Id:D}")">@SstPpePage.Code(old)</a></dd> }
+        </dl>
+        <div class="row-actions">
+            @if (Model.MayEdit) { <a class="button primary" href="@Model.Link($"/{row.Id:D}/editar")">Editar e confirmar</a> }
+            @if (Model.MayExchange)
+            {
+                var exchange = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.Link("/nova"), "trocar", row.Id.ToString("D"));
+                <a class="button secondary" href="@exchange">@(row.IsPpe ? "Trocar EPI" : "Trocar material")</a>
+            }
+            @if (Model.MayReport && row.ConfirmedAt.HasValue)
+            { <a class="button secondary" href="@Model.Link($"/{row.Id:D}", handler: "Ficha")">Baixar ficha em PDF</a> }
+            @if (Model.MayReport && Model.Administrator && row.ConfirmedAt.HasValue)
+            {
+                var target = row.KitIssueId is Guid kitId ? $"kit/{kitId:D}" : $"entrega/{row.Id:D}";
+                <a class="button secondary" href="@($"{Model.BasePath}/assinaturas/{target}")">Assinatura da ficha</a>
+            }
+        </div>
+    </section>
+    @if (Model.MayClose)
+    {
+        <section class="panel" id="baixa">
+            <h2>@(row.Status == SstPpe.Pending ? "Cancelar entrega pendente" : "Dar baixa na entrega")</h2>
+            <form method="post" action="@Model.Link($"/{row.Id:D}", handler: "Baixa")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" name="Version" value="@row.Version">
+                <label class="wide">Motivo<textarea name="Reason" maxlength="400" required>@Model.Closure?.Reason</textarea></label>
+                @if (row.Status == SstPpe.InUse)
+                { <label class="field-check wide"><input type="checkbox" name="ReturnToStock" value="true" checked="@(Model.Closure?.ReturnToStock == true)"> Equipamento devolvido em condição de uso</label> }
+                <button class="button secondary">@(row.Status == SstPpe.Pending ? "Cancelar entrega" : "Confirmar baixa")</button>
+            </form>
+        </section>
+    }
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            @if (Model.Worker.HasValue) { <input type="hidden" name="trabalhador" value="@Model.Worker"> }
+            @if (Model.Group.HasValue) { <input type="hidden" name="ghe" value="@Model.Group"> }
+            <label>Busca por trabalhador ou código<input type="search" name="q" maxlength="150" value="@Model.Search"></label>
+            <label>Matrícula<input name="matricula" maxlength="150" value="@Model.Registration"></label>
+            <label>CA<input name="ca" maxlength="20" value="@Model.Approval"></label>
+            <label>Equipamento<input name="equipamento" maxlength="120" value="@Model.Equipment"></label>
+            <label>Estabelecimento<select name="pai"><option value="">Todos</option>
+                @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(Model.Site == site.Id)">@site.Label</option> }
+            </select></label>
+            <label>Prestador terceirizado<select name="terceiro"><option value="">Todos</option>
+                @foreach (var party in Model.ThirdParties) { <option value="@party.Id" selected="@(Model.ThirdParty == party.Id)">@party.Label</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var status in SstPpe.Statuses.Append(SstPpe.Closed)) { <option selected="@(Model.Status == status)">@status</option> }
+            </select></label>
+            <label>Entregas de<input type="date" name="de" value="@SstPpePage.Iso(Model.From)"></label>
+            <label>Até<input type="date" name="ate" value="@SstPpePage.Iso(Model.To)"></label>
+            <label class="field-check"><input type="checkbox" name="troca-prevista" value="true" checked="@Model.Due"> Com troca prevista até hoje</label>
+            <button class="button primary">Consultar</button>
+        </form>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma entrega neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Entrega</th><th scope="col">Trabalhador</th><th scope="col">Estabelecimento</th>
+                    <th scope="col">Equipamento</th><th scope="col">CA</th><th scope="col">Qtd.</th><th scope="col">Data</th>
+                    <th scope="col">Troca prevista</th><th scope="col">Situação</th></tr></thead>
+                <tbody>@foreach (var item in Model.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Link($"/{item.Id:D}")">@SstPpePage.Code(item)</a></th>
+                        <td>@item.Worker · @item.Registration
+                            @if (item.ThirdPartyName is not null) { <small class="block">@item.ThirdPartyName</small> }
+                        </td>
+                        <td>@item.Establishment</td><td>@item.Equipment <small class="block">@SstPpe.MaterialName(item.IsPpe)</small></td><td>@SstPpe.ApprovalLabel(item.Approval)</td><td>@item.Quantity</td>
+                        <td>@SstPpePage.Display(item.DeliveredOn)</td><td>@SstPpePage.Display(item.ReplacementOn)</td><td>@item.Status</td></tr>
+                }</tbody>
+            </table></div>
+        }
+        <nav class="pagination" aria-label="Paginação">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (Model.Rows.Count == SstPpe.PageSize) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </nav>
+    </section>
+}

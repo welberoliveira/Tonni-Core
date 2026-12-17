@@ -1,0 +1,86 @@
+@page "/instalacao/{id:guid?}"
+@model SolarInstallationModel
+@{ ViewData["Title"] = "Instalação, tarefas e evidências"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div>
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Back">Voltar</a> }
+    else if (Model.CanSchedule) { <a class="button primary" href="@Model.New()">Agendar tarefa</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } task)
+{
+    <section class="panel">
+        <div class="section-title"><div><h2>@task.Plan.Code · @task.Plan.Title</h2><p>@task.Status</p></div>
+            @if (task.CanEdit) { <a class="button secondary" href="@Model.Edit(task.Plan.Id)">Editar tarefa</a> }
+        </div>
+        <dl class="info">
+            <dt>Projeto</dt><dd><a href="@Request.PathBase/projetos/@task.Project">@task.ProjectCode · @task.ProjectTitle</a></dd>
+            <dt>Equipe</dt><dd>@task.Plan.Team · @task.Responsible</dd>
+            <dt>Programação</dt><dd>@Ui.Date(task.Plan.Starts) a @task.Plan.Ends.ToOffset(SolarEngineering.BrazilianOffset).ToString("HH:mm")</dd>
+            <dt>Checklist técnico</dt><dd class="document-text">@(string.IsNullOrEmpty(task.Checklist) ? "A preencher" : task.Checklist)</dd>
+            <dt>Relato técnico</dt><dd class="document-text">@(string.IsNullOrEmpty(task.Report) ? "A preencher" : task.Report)</dd>
+            @if (task.Completed is { } finished) { <dt>Conclusão</dt><dd>@Ui.Date(finished) · @task.CompletedBy</dd> }
+            @if (task.Cancelled is { } cancelled) { <dt>Cancelamento</dt><dd>@Ui.Date(cancelled) · @task.Cancellation</dd> }
+        </dl>
+        @if (task.Photos.Count > 0)
+        {
+            <h3>Fotos da tarefa</h3><ul>@foreach (var photo in task.Photos)
+            { <li><a href="@Request.PathBase/api/v1/instalacao/@task.Plan.Id/fotos/@photo.Id">@photo.Name</a></li> }</ul>
+        }
+        <div class="row-actions"><a class="button secondary" href="@Request.PathBase/operacao/instalacao/@task.Order">Abra a etapa e o histórico da instalação</a></div>
+    </section>
+    @if (task.CanEdit)
+    {
+        <section class="panel"><h2>Registro da equipe</h2>
+            @if (task.CanComplete)
+            {
+                <form method="post" asp-page-handler="Situacao" asp-route-id="@task.Plan.Id" asp-route-voltar="@Model.Back" class="row-actions">
+                    <input type="hidden" name="version" value="@task.Version"><button class="button primary" name="acao" value="concluir">Concluir tarefa</button>
+                </form>
+            }
+            <form method="post" asp-page-handler="Situacao" asp-route-id="@task.Plan.Id" asp-route-voltar="@Model.Back" class="form-grid">
+                <input type="hidden" name="version" value="@task.Version"><label class="wide">Motivo do cancelamento<input name="motivo" maxlength="300" required></label>
+                <div class="record-form-actions wide"><button class="button secondary" name="acao" value="cancelar">Cancelar tarefa</button></div>
+            </form>
+        </section>
+    }
+}
+else
+{
+    @if (Model.Project is { } project)
+    {
+        <section class="panel"><h2><a href="@Request.PathBase/projetos/@project.Id">@project.Code · @project.Title</a></h2><p>@project.Location · @project.Responsible</p>
+            @if (project.PlannedTasks.Count > 0 && Model.CanSchedule)
+            { <h3>Tarefas previstas no projeto</h3><ul>@foreach (var suggested in project.PlannedTasks)
+                { <li><a href="@Model.New(suggested)">@suggested</a></li> }</ul> }
+        </section>
+    }
+    <section class="panel"><form method="get" action="@Model.Base" class="filters">
+        @if (Model.ProjectId.HasValue) { <input type="hidden" name="projeto" value="@Model.ProjectId"> }
+        <label>Início<input type="date" name="inicio" value="@Model.From?.ToString("yyyy-MM-dd")" required></label>
+        <label>Fim<input type="date" name="fim" value="@Model.Through?.ToString("yyyy-MM-dd")" required></label>
+        <label>Situação<select name="situacao"><option value="">Todas</option>
+            @foreach (var value in new[] { SolarEngineering.TaskScheduled, SolarEngineering.TaskCompleted, SolarEngineering.TaskCancelled })
+            { <option value="@value" selected="@(value == Model.Status)">@value</option> }
+        </select></label>
+        <button class="button secondary">Consultar</button>
+        @if (Model.ProjectId.HasValue) { <a class="button secondary" href="@Model.Base">Todos os projetos</a> }
+    </form></section>
+    @if (Model.Agenda.Rows.Count == 0) { <p>Nenhuma tarefa neste período com os filtros selecionados.</p> }
+    @foreach (var day in Model.Agenda.Rows.GroupBy(row => row.Plan.Starts.ToOffset(SolarEngineering.BrazilianOffset).Date))
+    {
+        <section class="panel"><h2>@day.Key.ToString("dddd, dd/MM/yyyy", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))</h2>
+            <div class="stack">@foreach (var row in day)
+            {
+                <article class="compact-card"><h3><a href="@Model.Open(row.Plan.Id)">@row.Plan.Code · @row.Plan.Title</a></h3>
+                    <p>@row.Plan.Starts.ToOffset(SolarEngineering.BrazilianOffset).ToString("HH:mm") a @row.Plan.Ends.ToOffset(SolarEngineering.BrazilianOffset).ToString("HH:mm") · @row.Status</p>
+                    <p>@row.ProjectCode · @row.ProjectTitle · @row.Plan.Team · @row.Responsible</p>
+                </article>
+            }</div>
+        </section>
+    }
+    <div class="row-actions">
+        @if (Model.Index > 1) { <a href="@Model.List(Model.Index - 1)">Página anterior</a> }
+        @if (Model.Agenda.More) { <a href="@Model.List(Model.Index + 1)">Próxima página</a> }
+    </div>
+}

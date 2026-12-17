@@ -1,0 +1,31 @@
+@model SstPcmsoClinicalPeriod
+<h4>Doenças relacionadas ao trabalho</h4>
+<p>@SstPcmso.DiseaseIncidenceBasis</p>
+<p>@SstPcmso.DiseasePrevalenceBasis</p>
+@if (Model.Diseases is { } statistics)
+{
+    <p>Último dia observado <strong>@SstAgendaPage.Display(statistics.Through)</strong></p>
+    @if (statistics.WorkersWithoutFollowup is > 0)
+    {
+        <p class="record-form-error">Há @statistics.WorkersWithoutFollowup trabalhador(es) com caso registrado e sem acompanhamento coincidente.</p>
+    }
+    @if (statistics.Functions.Count == 0)
+    {
+        <p class="empty-state">Cadastre os períodos de acompanhamento para obter os percentuais neste recorte.</p>
+    }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Setor e função</th><th scope="col">Primeiros casos</th><th scope="col">População inicial em risco</th>
+                <th scope="col">Incidência</th><th scope="col">Com caso ativo no último dia</th><th scope="col">Acompanhados no último dia</th>
+                <th scope="col">Prevalência</th></tr></thead>
+            <tbody>@foreach (var row in statistics.Functions.Prepend(statistics.Total))
+            {
+                <tr><th scope="row">@row.Function</th><td>@row.NewlyConfirmed</td><td>@row.AtRisk</td>
+                    <td>@SstPcmsoClinicalPeriod.PercentText(row.Incidence)</td><td>@row.WithActiveDisease</td><td>@row.FollowedAtEnd</td>
+                    <td>@SstPcmsoClinicalPeriod.PercentText(row.Prevalence)</td></tr>
+            }</tbody>
+        </table></div>
+    }
+}
+else { <p class="empty-state">O período de observação ainda não começou.</p> }

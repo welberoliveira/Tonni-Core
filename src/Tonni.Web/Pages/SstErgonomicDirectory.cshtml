@@ -1,0 +1,181 @@
+@page
+@model SstErgonomicDirectoryModel
+@{ ViewData["Title"] = SstErgonomics.Title; }
+<div class="page-heading"><div><h1>@SstErgonomics.Title</h1><p>Avaliações de ambientes, inventário de riscos e medidas preventivas.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null)
+        {
+            @if (Model.Administrator && Model.MayExport)
+            { <a class="button secondary" href="@($"{Request.PathBase}{SstQuestionnaires.Path}")">Questionários psicossociais</a> }
+            @if (Model.MayExport) { <a class="button secondary" href="@Model.ListLink(handler: "Relatorio")">Relatório do recorte</a> }
+            <a class="button primary" href="@(Model.Root + "/novo")">Nova avaliação</a>
+        }
+        else
+        {
+            @if (Model.Administrator && Model.MayExport && Model.Detail.Row.Kind == SstErgonomics.Psychosocial)
+            { <a class="button secondary" href="@($"{Request.PathBase}{SstQuestionnaires.Path}?avaliacao={Model.Detail.Row.Id:D}")">Questionários desta avaliação</a> }
+            <a class="button secondary" href="@Model.Root">Voltar às avaliações</a>
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Results is { } results)
+{
+    <section class="panel">
+        <form class="filters" method="get" action="@Model.Root">
+            <label>Buscar<input name="q" type="search" value="@Model.Search" maxlength="150" placeholder="Código, título, ambiente ou responsável"></label>
+            <label>Empregador<select name="empregador"><option value="">Todos</option>
+                @foreach (var item in Model.Scopes.DistinctBy(row => row.EmployerId)) { <option value="@item.EmployerId" selected="@(Model.Employer == item.EmployerId)">@item.Employer</option> }
+            </select></label>
+            <label>Estabelecimento<select name="estabelecimento"><option value="">Todos</option>
+                @foreach (var item in Model.Scopes.DistinctBy(row => row.SiteId)) { <option value="@item.SiteId" selected="@(Model.Site == item.SiteId)">@item.Employer · @item.Site</option> }
+            </select></label>
+            <label>Grupo<select name="ghe"><option value="">Todos</option>
+                @foreach (var item in Model.Scopes) { <option value="@item.GroupId" selected="@(Model.Group == item.GroupId)">@item.Site · @item.Group</option> }
+            </select></label>
+            <label>Tipo<select name="tipo"><option value="">Todos</option>
+                @foreach (var kind in SstErgonomics.Kinds) { <option selected="@(Model.Kind == kind)">@kind</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var state in SstErgonomics.States) { <option selected="@(Model.Status == state)">@state</option> }
+            </select></label>
+            <label>De<input name="de" type="date" value="@Model.FromValue"></label>
+            <label>Até<input name="ate" type="date" value="@Model.ToValue"></label>
+            <button class="button secondary">Filtrar</button>
+        </form>
+    </section>
+    <section class="panel" aria-label="Indicadores de ergonomia">
+        <div class="row-actions"><a class="button secondary" href="@Model.ListLink(SstErgonomics.Draft)">Rascunhos · @results.Drafts</a>
+            <a class="button secondary" href="@Model.ListLink(SstErgonomics.Published)">Publicadas · @results.Published</a>
+            <a class="button secondary" href="@Model.ListLink(SstErgonomics.Archived)">Arquivadas · @results.Archived</a></div>
+    </section>
+    <section class="panel">
+        @if (results.Rows.Count == 0) { <p class="empty-state">Nenhuma avaliação no recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Avaliação</th><th scope="col">Ambiente</th><th scope="col">Tipo</th>
+                <th scope="col">Responsável</th><th scope="col">Data</th><th scope="col">Situação</th></tr></thead><tbody>
+                @foreach (var item in results.Rows)
+                { <tr><th scope="row"><a href="@($"{Model.Root}/{item.Id:D}")">@item.Code · @item.Title</a></th><td>@item.Employer · @item.Site · @item.Group</td>
+                    <td>@item.Kind</td><td>@item.Professional</td><td>@item.Day.ToString("dd/MM/yyyy")</td><td><span class="pill">@item.Status</span></td></tr> }
+            </tbody></table></div>
+        }
+        <nav class="row-actions" aria-label="Paginação das avaliações">
+            @if (Model.CurrentPage > 1) { <a class="button secondary" href="@Model.ListLink(page: Model.CurrentPage - 1)">Anterior</a> }
+            @if (results.HasNext) { <a class="button secondary" href="@Model.ListLink(page: Model.CurrentPage + 1)">Próxima</a> }
+        </nav>
+    </section>
+}
+else if (Model.Detail is { } detail)
+{
+    var item = detail.Row;
+    var path = $"{Model.Root}/{item.Id:D}";
+    <section class="panel">
+        <div class="section-title"><h2>@item.Code · @item.Title</h2><span class="pill">@item.Status</span></div>
+        <dl class="info"><dt>Tipo</dt><dd>@item.Kind</dd><dt>Empregador</dt><dd>@item.Employer</dd>
+            <dt>Ambiente</dt><dd>@item.Site · @item.Group · @detail.Scope.Environment</dd><dt>Responsável</dt><dd>@item.Professional</dd>
+            <dt>Data da avaliação</dt><dd>@item.Day.ToString("dd/MM/yyyy")</dd><dt>Revisões publicadas</dt><dd>@item.Published</dd>
+            @if (item.Kind == SstErgonomics.Aep) { <dt>Capa da AEP</dt><dd>@(detail.CoverName ?? "Sem imagem")</dd> }
+            @if (detail.Input.Preliminary is Guid preliminary) { <dt>Avaliação preliminar</dt><dd><a href="@($"{Model.Root}/{preliminary:D}")">Abrir AEP vinculada</a></dd> }
+        </dl>
+        <div class="row-actions">
+            @if (detail.Active)
+            {
+                <a class="button secondary" href="@(path + "/editar")">@(item.Status == SstErgonomics.Published ? "Criar revisão" : "Editar avaliação")</a>
+                @if (Model.MayExport && item.Status == SstErgonomics.Draft) { <a class="button primary" href="@(path + "?handler=Previa")">Prévia da avaliação</a> }
+                @if (item.Kind == SstErgonomics.Aep && item.Published > 0)
+                { <a class="button secondary" href="@($"{Model.Root}/novo?ghe={detail.Scope.GroupId:D}&preliminar={item.Id:D}")">Preparar AET</a> }
+            }
+            @if (Model.Administrator)
+            {
+                <form method="post" action="@(path + "?handler=Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@detail.Input.Version"><input type="hidden" name="active" value="@(!detail.Active ? "true" : "false")">
+                    <button class="button secondary">@(detail.Active ? "Arquivar avaliação" : "Restaurar avaliação")</button>
+                </form>
+            }
+        </div>
+    </section>
+    @if (Model.Preview is { } preview)
+    {
+        var download = path + "?handler=Arquivo&fingerprint=" + preview.Fingerprint;
+        <section class="panel"><h2>Prévia da revisão @preview.Number</h2>
+            @if (preview.Cover is { } cover) { <partial name="_SstReportCover" model="cover" /> }
+            @foreach (var line in preview.Report.StyledLines().Where(line => line.Text.Length > 0))
+            {
+                var style = line.Background is { } color ? $"background-color:#{color.Hex};color:{(color.LightInk ? "#fff" : "#000")}" : null;
+                <p class="record-note sst-document-line" style="@style">@line.Text</p>
+            }
+            <div class="row-actions"><a class="button secondary" href="@download">Baixar prévia em PDF</a>
+                <a class="button secondary" href="@(download + "&word=true")">Baixar prévia em Word</a></div>
+            @if (detail.MayPublish)
+            {
+                <form method="post" action="@(path + "?handler=Publicar")" class="form-grid" asp-antiforgery="true">
+                    <input type="hidden" name="input.Operation" value="@Guid.NewGuid()"><input type="hidden" name="input.Version" value="@preview.Version">
+                    <input type="hidden" name="input.Fingerprint" value="@preview.Fingerprint">
+                    <label class="check wide"><input type="checkbox" name="input.Confirmed" value="true" required> Conferi a origem, os fatores e a conclusão desta revisão.</label>
+                    <div class="row-actions wide"><button class="button primary">Publicar avaliação</button></div>
+                </form>
+            }
+        </section>
+    }
+    <section class="panel" id="inventario-acoes"><h2>Inventário de riscos e ações preventivas</h2>
+        @if (item.Published == 0) { <p>Publique a avaliação para encaminhar os fatores ao inventário.</p> }
+        else if (detail.PublishedFindings.Count == 0) { <p>Nenhum fator na última revisão publicada.</p> }
+        @foreach (var finding in detail.PublishedFindings)
+        {
+            var risk = detail.Risks.SingleOrDefault(row => row.Finding == finding.Id);
+            <article class="compact-card"><h3>@finding.Hazard</h3><p>@finding.Category · @finding.Exposure</p>
+                @if (!string.IsNullOrWhiteSpace(finding.Measure)) { <p>Ação sugerida · @finding.Measure</p> }
+                @if (risk is not null)
+                {
+                    <p>Risco vinculado · @risk.Code · @risk.Hazard @(risk.Active ? "" : "· arquivado")</p>
+                    <div class="row-actions"><a class="button secondary" href="@Request.PathBase/inventario-riscos/@risk.Risk">Consultar risco</a>
+                        <a class="button secondary" href="@Request.PathBase/acoes?origem=@risk.Risk">Ações · @risk.Actions (@risk.Open em aberto)</a>
+                        @if (risk.Active && detail.Active) { <a class="button primary" href="@Request.PathBase/acoes/novo?origem=@risk.Risk&amp;avaliacao=@item.Id">Criar ação preventiva</a> }
+                    </div>
+                }
+                else if (detail.Active && item.Status == SstErgonomics.Published)
+                {
+                    <form method="post" action="@(path + "?handler=Vincular")" class="filters" asp-antiforgery="true">
+                        <input type="hidden" name="input.Finding" value="@finding.Id"><input type="hidden" name="input.Operation" value="@Guid.NewGuid()">
+                        <input type="hidden" name="input.Revision" value="@item.Published">
+                        <label>Risco no inventário<select name="input.Risk"><option value="">Cadastrar novo risco</option>
+                            @foreach (var option in detail.CompatibleRisks.Where(row => row.Category == finding.Category))
+                            { <option value="@option.Id">@option.Code · @option.Hazard</option> }
+                        </select></label>
+                        <button class="button primary">Encaminhar ao inventário</button>
+                    </form>
+                }
+            </article>
+        }
+    </section>
+    <section class="panel" id="historico-revisoes"><h2>Histórico de revisões</h2>
+        @if (detail.Revisions.Count == 0) { <p class="empty-state">Nenhuma revisão publicada.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Revisão</th><th scope="col">Publicada por</th><th scope="col">Data</th><th scope="col">Arquivos</th></tr></thead><tbody>
+                @foreach (var revision in detail.Revisions)
+                {
+                    var url = path + "?handler=Arquivo&revisao=" + revision.Number;
+                    <tr><th scope="row">@revision.Number</th><td>@revision.Author</td><td>@Ui.Date(revision.Created)</td><td>
+                        @if (Model.MayExport)
+                        {
+                            <a href="@url">PDF</a> <a href="@(url + "&word=true")">Word</a>
+                            @if (revision.ArchiveId is Guid archive)
+                            { <a href="@Request.PathBase/arquivo-digital/@archive">Abrir no Arquivo Digital</a> }
+                            else if (item.Kind == SstErgonomics.Aep && Model.Administrator)
+                            {
+                                <form method="post" action="@(path + "?handler=RegistrarArquivo")" asp-antiforgery="true">
+                                    <input type="hidden" name="revisao" value="@revision.Number">
+                                    <button class="button secondary">Registrar no Arquivo Digital</button>
+                                </form>
+                            }
+                        }
+                        else { <span>Requer permissão de relatórios.</span> }
+                    </td></tr>
+                }
+            </tbody></table></div>
+        }
+    </section>
+}

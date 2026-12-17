@@ -1,0 +1,42 @@
+@page
+@model SolarAcceptanceFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar aceite" : "Cadastrar aceite"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    @if (Model.Basis is { } basis)
+    {
+        <form method="post" action="@Model.FormAddress" enctype="multipart/form-data" class="form-grid" asp-antiforgery="true">
+            <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Revision" type="hidden"><input asp-for="Input.Version" type="hidden">
+            <p class="wide"><a href="@Request.PathBase/propostas/@basis.Revision">@basis.ProposalCode · revisão @basis.RevisionNumber · @basis.Title</a></p>
+            <p class="wide">@basis.Client · Unidade @basis.Unit · validade até @basis.ValidUntil.ToString("dd/MM/yyyy")</p>
+            <label class="wide">Responsável pelo aceite<input asp-for="Input.Responsible" maxlength="150" required></label>
+            <label>Data do aceite<input asp-for="Input.Day" asp-format="{0:yyyy-MM-dd}" type="date" required readonly="@basis.PriorAcceptance.HasValue"></label>
+            <label>Comprovante (PDF ou imagem)<input asp-for="Proof" type="file" accept="application/pdf,image/png,image/jpeg,image/webp"></label>
+            @if (Model.Existing?.ProofName is { } proof) { <p class="wide">Comprovante atual: @proof</p> }
+            <label class="wide">Observações<textarea asp-for="Input.Notes" rows="4" maxlength="1500"></textarea></label>
+            @if (Model.Preview)
+            {
+                <section class="wide" role="status"><h2>Prévia do aceite</h2>
+                    <p>@Model.Input.Responsible · @Model.Input.Day?.ToString("dd/MM/yyyy") · @basis.ProposalCode revisão @basis.RevisionNumber</p>
+                    <p class="proposal-terms">@Model.Input.Notes</p>
+                    @if (Model.Proof is not null) { <p>Selecione o comprovante novamente ao salvar.</p> }
+                </section>
+            }
+            <div class="record-form-actions wide"><button class="button primary">Salvar</button>
+                <button class="button secondary" formaction="@Model.PreviewAddress">Ver prévia do aceite</button>
+                <a class="button secondary" href="@Model.Back">Cancelar</a></div>
+        </form>
+    }
+    else if (Model.Choices.Count > 0)
+    {
+        <form method="get" action="@Model.FormAddress" class="form-grid">
+            <label class="wide">Proposta registrada<select name="proposta" required><option value="">Selecione</option>
+                @foreach (var choice in Model.Choices) { <option value="@choice.Id">@choice.Label</option> }
+            </select></label>
+            <div class="record-form-actions wide"><button class="button primary">Carregar proposta</button>
+                <a class="button secondary" href="@Model.Back">Cancelar</a></div>
+        </form>
+    }
+    else { <p><a href="@Model.Back">Voltar aos aceites</a></p> }
+</section>

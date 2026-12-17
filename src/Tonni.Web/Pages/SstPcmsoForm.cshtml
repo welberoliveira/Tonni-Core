@@ -1,0 +1,80 @@
+@page
+@model SstPcmsoFormModel
+@{
+    ViewData["Title"] = Model.Detail is null ? "Novo PCMSO" : "Editar PCMSO";
+    var locked = Model.Detail is not null;
+    var rules = Model.Input.Protocols ?? [];
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Defina a vigência e o programa de exames do estabelecimento.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" class="form-grid" enctype="multipart/form-data" asp-antiforgery="true" data-sst-structure>
+        <input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.Operation">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Nome do programa<input asp-for="Input.Title" maxlength="150" required></label>
+        <label>Estabelecimento<select asp-for="Input.Site" required disabled="@locked" data-sst-parent><option value="">Selecione</option>
+            @foreach (var site in Model.Sites) { <option value="@site.Id" data-employer="@site.EmployerId">@site.Employer · @site.Establishment</option> }
+        </select></label>
+        <label>Grupo de exposição<select asp-for="Input.Group" disabled="@locked" data-sst-choices data-sst-pcmso-group><option value="">Sem grupo</option>
+            @foreach (var group in Model.Groups) { <option value="@group.Id" data-establishment="@group.Establishment">@group.Label</option> }
+        </select></label>
+        <label>Função<select asp-for="Input.Role" disabled="@locked" data-sst-choices data-sst-pcmso-role><option value="">Sem função</option>
+            @foreach (var role in Model.Roles) { <option value="@role.Id" data-establishment="@role.Establishment">@role.Label</option> }
+        </select></label>
+        @if (locked)
+        {
+            <input type="hidden" name="Input.Site" value="@Model.Input.Site"><input type="hidden" name="Input.Group" value="@Model.Input.Group">
+            <input type="hidden" name="Input.Role" value="@Model.Input.Role">
+        }
+        else { <p class="wide">Escolha um grupo ou uma função. Para incluir todo o estabelecimento, deixe ambos em branco.</p> }
+        <label>Médico responsável<select asp-for="Input.Doctor" required data-sst-employer-choices><option value="">Selecione</option>
+            @foreach (var doctor in Model.Doctors) { <option value="@doctor.Id" data-employer="@(doctor.Employer?.ToString("D") ?? "")">@doctor.Name · @doctor.Credential</option> }
+        </select></label>
+        <label>Responsável legal da empresa<input asp-for="Input.LegalRepresentative" maxlength="150"></label>
+        <label>Início da vigência<input asp-for="Input.StartsOn" type="date" required></label>
+        <label>Fim da vigência<input asp-for="Input.EndsOn" type="date" required></label>
+        <label>Modelo do documento<select asp-for="Input.Model" required>
+            @foreach (var template in SstPcmso.Models) { <option value="@template">@template</option> }
+        </select></label>
+        <label class="toggle-field"><input asp-for="Input.ShowWorkerCount"> Mostrar a quantidade de trabalhadores no documento</label>
+        <label class="wide">Descrição da revisão<textarea asp-for="Input.RevisionNote" maxlength="1000" rows="2"></textarea></label>
+        <label class="wide">Considerações finais<textarea asp-for="Input.Remarks" maxlength="4000" rows="3"></textarea></label>
+        <fieldset class="wide form-grid sst-document-presentation">
+            <legend>Apresentação do PCMSO</legend>
+            <label>Cor do GHE<input asp-for="Input.Presentation!.GroupColor" type="color"></label>
+            <label>Cor dos exames<input asp-for="Input.Presentation!.ExamColor" type="color"></label>
+            <label class="wide" for="Cover">Imagem da capa personalizada
+                <input asp-for="Cover" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" aria-describedby="pcmso-cover-help">
+            </label>
+            <p class="wide" id="pcmso-cover-help">PNG ou JPEG de até 3 MB e 16 megapixels.</p>
+            @if (Model.Detail?.Draft?.CoverName is string coverName)
+            {
+                <p class="wide">Capa atual · @coverName</p>
+                <label class="wide check"><input asp-for="Input.Presentation!.RemoveCover"> Remover a capa personalizada</label>
+            }
+        </fieldset>
+        <section class="wide" aria-labelledby="protocolos-pcmso" id="protocolos">
+            <h2 id="protocolos-pcmso">Programa de exames</h2>
+            <p>Preencha uma linha por protocolo. Em exames periódicos, informe o intervalo padrão e, se necessário, as faixas de idade.</p>
+            <p id="pcmso-idade-ajuda">Use 18-39:24, 40-65:12 para definir intervalos de 24 e 12 meses, respectivamente. Fora das faixas, vale o intervalo padrão informado.</p>
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Tipo de exame</th><th scope="col">Procedimento</th><th scope="col">Intervalo em meses</th><th scope="col">Faixas de idade</th></tr></thead>
+                <tbody>
+                @for (var i = 0; i < SstPcmso.ProtocolLimit; i++)
+                {
+                    var item = i < rules.Length ? rules[i] : null;
+                    <tr>
+                        <td><select name="Input.Protocols[@i].Kind" aria-label="Tipo do protocolo @(i + 1)"><option value="">Selecione</option>
+                            @foreach (var kind in SstExams.Kinds) { <option selected="@(item?.Kind == kind)">@kind</option> }
+                        </select></td>
+                        <td><input name="Input.Protocols[@i].Procedure" aria-label="Procedimento do protocolo @(i + 1)" maxlength="300" value="@item?.Procedure"></td>
+                        <td><input name="Input.Protocols[@i].IntervalMonths" aria-label="Intervalo do protocolo @(i + 1)" type="number" min="1" max="120" value="@item?.IntervalMonths"></td>
+                        <td><input name="Faixas[@i]" aria-label="Faixas de idade do protocolo @(i + 1)" aria-describedby="pcmso-idade-ajuda" maxlength="100" value="@Model.BandsAt(i, item)"></td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        </section>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@section Scripts { <script defer src="@Request.PathBase/js/sst-structure.js"></script> }

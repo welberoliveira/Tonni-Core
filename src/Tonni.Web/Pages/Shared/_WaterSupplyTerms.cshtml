@@ -1,0 +1,17 @@
+@model WaterSupplyView
+@{ var item = Model.Item; }
+<dl class="info">
+    <dt>Cliente</dt><dd>@item.ClientName</dd>
+    <dt>Produto</dt><dd>@item.ProductName</dd>
+    <dt>Vigência</dt><dd>@item.StartsOn.ToString("dd/MM/yyyy") a @item.EndsOn.ToString("dd/MM/yyyy")</dd>
+    <dt>Quantidade por entrega</dt><dd>@item.Quantity un.</dd>
+    <dt>Preço combinado por unidade</dt><dd>@Ui.Money(item.UnitPrice)</dd>
+    <dt>Taxa por entrega</dt><dd>@Ui.Money(item.DeliveryFee)</dd>
+    <dt>Total por entrega</dt><dd>@Ui.Money(Model.Delivery.Total)</dd>
+    <dt>Período de faturamento</dt><dd>@item.BillingPeriod</dd>
+    <dt>Primeiro faturamento previsto</dt><dd>@item.FirstBilling.ToString("dd/MM/yyyy")</dd>
+    <dt>Próximo faturamento previsto</dt><dd>@(Model.NextBilling?.ToString("dd/MM/yyyy") ?? "—")</dd>
+    <dt>Valor pactuado por período</dt><dd>@Ui.Money(item.PeriodAmount)</dd>
+    @if (item.Terms.Length > 0) { <dt>Termos</dt><dd>@item.Terms</dd> }
+    @if (item.Closed.HasValue) { <dt>Encerramento</dt><dd>@item.CloseReason · @Ui.Date(item.Closed.Value)</dd> }
+</dl>

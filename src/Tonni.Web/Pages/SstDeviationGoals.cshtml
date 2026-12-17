@@ -1,0 +1,90 @@
+@page
+@model SstDeviationGoalsModel
+@{
+    var item = Model.Item;
+    var title = !Model.IsForm ? "Metas de auditoria" : item is null ? "Cadastrar metas de auditoria" : "Editar metas de auditoria";
+    ViewData["Title"] = title;
+}
+<div class="page-heading"><div><h1>@title</h1></div><div class="row-actions">
+    @if (Model.IsForm) { <a class="button secondary" href="@Model.Address()">Voltar às metas</a> }
+    else if (!Model.Archived) { <a class="button primary" href="@Model.Address("/novo")">Cadastrar metas</a> }
+    <a class="button secondary" asp-page="/SstDeviationDashboard">Controle de desvios</a>
+</div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.IsForm)
+{
+    <section class="panel">
+        @if (item?.Record.Active == false) { <p>Metas arquivadas</p> }
+        <form method="post" action="@Model.FormPath" asp-antiforgery="true" class="form-grid">
+            <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+            <label>Auditor<select asp-for="Input.Auditor" required disabled="@(item is not null)"><option value="">Selecione</option>
+                @foreach (var person in Model.People) { <option value="@person.Id">@person.Label</option> }
+            </select></label>
+            @if (item is not null) { <input type="hidden" name="Input.Auditor" value="@item.Record.AuditorId"> }
+            <label>Ano<input asp-for="Input.Year" type="number" min="1000" max="9998" required readonly="@(item is not null)"></label>
+            <label>Líder<select asp-for="Input.Leader" disabled="@(item?.Record.Active == false)"><option value="">Sem líder definido</option>
+                @foreach (var person in Model.People) { <option value="@person.Id">@person.Label</option> }
+            </select></label>
+            <label>Estabelecimento principal<select asp-for="Input.Establishment" disabled="@(item?.Record.Active == false)"><option value="">Sem estabelecimento principal</option>
+                @foreach (var site in Model.Sites) { <option value="@site.Id">@site.Label</option> }
+            </select></label>
+            <label class="wide">Rota<input asp-for="Input.Route" maxlength="100" readonly="@(item?.Record.Active == false)"></label>
+            <fieldset class="wide stage-field-group"><legend>Metas mensais</legend>
+                <p>Deixe em branco os meses sem meta.</p>
+                <div class="table-scroll"><table>
+                    <thead><tr><th scope="col">Mês</th><th scope="col">Inspeções concluídas</th><th scope="col">Desvios registrados</th></tr></thead>
+                    <tbody>@for (var month = 0; month < 12; month++)
+                    {
+                        <tr><th scope="row">@Model.Months[month]</th>
+                            <td><input asp-for="Input.Inspections[month]" min="1" max="99999" type="number"
+                                aria-label="@($"Meta de inspeções em {Model.Months[month]}")" readonly="@(item?.Record.Active == false)"></td>
+                            <td><input asp-for="Input.Deviations[month]" min="1" max="99999" type="number"
+                                aria-label="@($"Meta de desvios em {Model.Months[month]}")" readonly="@(item?.Record.Active == false)"></td></tr>
+                    }</tbody>
+                </table></div>
+            </fieldset>
+            @if (item?.Record.Active != false) { <partial name="_FormActions" model="Model.Address()" /> }
+        </form>
+        @if (item is not null)
+        {
+            <form class="row-actions" method="post" action="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.FormPath, "handler", "Situacao")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@item.Record.Version">
+                <input type="hidden" name="active" value="@(!item.Record.Active ? "true" : "false")">
+                <button class="button secondary">@(item.Record.Active ? "Arquivar metas" : "Restaurar metas")</button>
+            </form>
+        }
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form class="filters" method="get" action="@Model.BasePath">
+            <label>Ano<input type="number" name="ano" min="1000" max="9998" value="@Model.SelectedYear" required></label>
+            <label>Busca<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Auditor, líder ou rota"></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativas</option><option value="true" selected="@Model.Archived">Arquivadas</option></select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        @if (Model.Rows.Length == 0) { <p class="empty-state">Nenhuma meta neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Auditor</th><th scope="col">Tipo</th>
+                    @foreach (var month in Model.Months) { <th scope="col">@month</th> }
+                </tr></thead>
+                <tbody>@foreach (var row in Model.Rows.Take(SstDeviationConfiguration.PageSize))
+                {
+                    var input = row.Input(Guid.Empty);
+                    <tr><th scope="row" rowspan="2"><a href="@Model.Address($"/{row.Record.Id:D}/editar")">@row.Auditor</a>
+                        @if (row.Record.Route.Length > 0) { <div>@row.Record.Route</div> }
+                    </th><td>Inspeções</td>@foreach (var target in input.Inspections) { <td>@(target?.ToString() ?? "—")</td> }</tr>
+                    <tr><td>Desvios</td>@foreach (var target in input.Deviations) { <td>@(target?.ToString() ?? "—")</td> }</tr>
+                }</tbody>
+            </table></div>
+        }
+        <nav class="pagination" aria-label="Páginas de metas">
+            @if (Model.Index > 1) { <a href="@Model.Address(page: Model.Index - 1)">Anterior</a> }
+            @if (Model.Rows.Length > SstDeviationConfiguration.PageSize) { <a href="@Model.Address(page: Model.Index + 1)">Próxima</a> }
+        </nav>
+    </section>
+}

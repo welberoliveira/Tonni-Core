@@ -1,0 +1,114 @@
+@page "/orcamentos/{id:guid}/editar"
+@model ClimateQuoteFormModel
+@{
+    var title = Model.Id.HasValue ? "Editar orçamento" : "Novo orçamento";
+    ViewData["Title"] = title;
+    var fixedClient = Model.Id.HasValue || Model.Opportunity is not null;
+}
+<div class="page-heading"><div><h1>@title</h1><p>Prepare os itens, a validade e as condições para o cliente.</p></div></div>
+<section class="panel"><form method="post" class="form-grid" asp-antiforgery="true" data-climate-quote>
+    <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden"><input asp-for="Input.OpportunityId" type="hidden">
+    <input type="hidden" name="q" value="@Model.Search"><input type="hidden" name="p" value="@Model.PageNumber">
+    @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+    @if (Model.Opportunity is { } opportunity) { <p class="wide">Oportunidade @opportunity.Code · @opportunity.Title</p> }
+    @if (fixedClient)
+    { <label>Cliente<input readonly value="@(Model.Clients.FirstOrDefault(row => row.LocalId == Model.Input.ClientId)?.Name ?? "Cliente indisponível")"></label><input asp-for="Input.ClientId" type="hidden" data-customer> }
+    else
+    {
+        <label>Cliente<select asp-for="Input.ClientId" required data-customer><option value="">Selecione</option>
+            @foreach (var client in Model.Clients) { <option value="@client.LocalId">@client.Name</option> }
+        </select></label>
+    }
+    <label>Local<select asp-for="Input.PlaceId" data-quote-place><option value="">Definir depois</option>
+        @foreach (var place in Model.Places) { <option value="@place.Id" data-client-id="@place.Client">@place.Name</option> }
+    </select></label>
+    <label>Equipamento<select asp-for="Input.EquipmentId" data-asset><option value="">Definir depois</option>
+        @foreach (var asset in Model.Assets)
+        { <option value="@asset.Id" data-client-id="@asset.ClientId" data-place-id="@asset.PlaceId" data-model-id="@asset.ModelId">@asset.Code · @asset.Model · @asset.Place</option> }
+    </select></label>
+    <label class="wide">Título<input asp-for="Input.Title" maxlength="120" required></label>
+    <label class="wide">Descrição dos serviços<textarea asp-for="Input.Description" maxlength="1600" rows="4"></textarea></label>
+    <div class="wide">
+        <h2>Itens, serviços e peças</h2>
+        <div data-item-list>
+            @for (var index = 0; index < Model.Input.Items.Count; index++)
+            {
+                <fieldset class="form-grid" data-item>
+                    <legend>Item @(index + 1)</legend>
+                    <label>Categoria<select asp-for="Input.Items[index].Kind" data-item-field="Kind">@foreach (var kind in ClimateCommercial.ItemKinds) { <option>@kind</option> }</select></label>
+                    @if (Model.MayLookupStock)
+                    {
+                        <label data-item-stock>Peça do estoque<select asp-for="Input.Items[index].StockPartId" data-item-field="StockPartId">
+                        <option value="">Item avulso</option>
+                        @if (Model.Input.Items[index].StockPartId is Guid missing && !Model.Parts.Any(part => part.Id == missing))
+                        { <option value="@missing" selected data-missing>Peça indisponível</option> }
+                        <partial name="_ClimateQuotePartOptions" model="@((Model.Parts, Model.Input.Items[index].StockPartId))" />
+                        </select></label>
+                    }
+                    else if (Model.Input.Items[index].StockPartId.HasValue)
+                    {
+                        <input type="hidden" asp-for="Input.Items[index].StockPartId" data-item-field="StockPartId">
+                        <p>Peça já vinculada ao orçamento.</p>
+                    }
+                    <label data-item-service>Serviço do catálogo<select asp-for="Input.Items[index].ServiceId" data-item-field="ServiceId">
+                        <option value="">Serviço avulso</option>
+                        @if (Model.Input.Items[index].ServiceId is Guid savedService && !Model.Services.Any(item => item.Id == savedService))
+                        { <option value="@savedService" selected>Serviço arquivado neste orçamento</option> }
+                        <partial name="_ClimateQuoteServiceOptions" model="@((Model.Services, Model.Input.Items[index].ServiceId))" />
+                    </select></label>
+                    <label>Descrição<input asp-for="Input.Items[index].Description" maxlength="240" required data-item-field="Description"></label>
+                    <label>Quantidade<input asp-for="Input.Items[index].Quantity" inputmode="decimal" maxlength="16" required data-item-field="Quantity"></label>
+                    <label>Preço unitário em reais<input asp-for="Input.Items[index].UnitPrice" inputmode="decimal" maxlength="16" required data-item-field="UnitPrice"></label>
+                    <button type="button" class="button secondary" data-remove-item>Remover item</button>
+                </fieldset>
+            }
+        </div>
+        <button type="button" class="button secondary" data-add-item>Adicionar item</button>
+        <template data-item-template>
+            <fieldset class="form-grid" data-item>
+                <legend>Item</legend>
+                <label>Categoria<select data-item-field="Kind">@foreach (var kind in ClimateCommercial.ItemKinds) { <option>@kind</option> }</select></label>
+                @if (Model.MayLookupStock)
+                {
+                    <label data-item-stock>Peça do estoque<select data-item-field="StockPartId">
+                        <option value="">Item avulso</option><partial name="_ClimateQuotePartOptions" model="@((Model.Parts, (Guid?)null))" />
+                    </select></label>
+                }
+                <label data-item-service>Serviço do catálogo<select data-item-field="ServiceId">
+                    <option value="">Serviço avulso</option><partial name="_ClimateQuoteServiceOptions" model="@((Model.Services, (Guid?)null))" />
+                </select></label>
+                <label>Descrição<input maxlength="240" required data-item-field="Description"></label>
+                <label>Quantidade<input value="1" inputmode="decimal" maxlength="16" required data-item-field="Quantity"></label>
+                <label>Preço unitário em reais<input inputmode="decimal" maxlength="16" required data-item-field="UnitPrice"></label>
+                <button type="button" class="button secondary" data-remove-item>Remover item</button>
+            </fieldset>
+        </template>
+    </div>
+    <label>Desconto em reais<input asp-for="Input.Discount" inputmode="decimal" maxlength="16"></label>
+    <label>Acréscimo em reais<input asp-for="Input.Surcharge" inputmode="decimal" maxlength="16"></label>
+    <div class="wide row-actions"><strong>Total estimado</strong> <output data-quote-total aria-live="polite">Confira os valores preenchidos</output></div>
+    <label>Válido até<input asp-for="Input.ValidUntil" type="date" min="@Model.Today" data-valid-until></label>
+    <label>Validade em dias <small>Opcional. Calcula a data a partir de hoje.</small>
+        <input asp-for="Input.ValidityDays" type="number" min="0" max="3650" data-validity-days data-today="@Model.Today">
+    </label>
+    <label>Forma de pagamento<select asp-for="Input.Payment" required><option value="">Selecione</option>
+        @foreach (var payment in ClimateCommercial.Payments) { <option>@payment</option> }
+    </select></label>
+    <label>Destino do aceite<select asp-for="Input.Destination" required data-destination data-contract="@ClimateCommercial.ContractDestination">
+        @foreach (var destination in ClimateCommercial.Destinations) { <option>@destination</option> }
+    </select></label>
+    <label>Data prevista de execução<input asp-for="Input.ExecutionDay" type="date" data-execution></label>
+    <label>Horário previsto<input asp-for="Input.ExecutionTime" type="time" asp-format="{0:HH:mm}" data-execution-time></label>
+    <label>Técnico responsável<select asp-for="Input.TechnicianId"><option value="">Definir depois</option>
+        @foreach (var person in Model.Technicians) { <option value="@person.Id">@person.Label</option> }
+    </select></label>
+    <label class="check wide" data-auto-label><input asp-for="Input.AutoOrder" data-auto-order>Gerar ordem ao registrar o aceite do cliente</label>
+    <p class="wide" data-contract-note hidden>Em contratos, os itens formam o valor mensal. Defina a vigência ao gerar o contrato.</p>
+    <label class="wide">Condições de pagamento<input asp-for="Input.PaymentTerms" maxlength="300"></label>
+    <label class="wide">Prazo e condições de execução<textarea asp-for="Input.Terms" maxlength="1000" rows="3"></textarea></label>
+    <label class="wide">Garantia<input asp-for="Input.Warranty" maxlength="300"></label>
+    <label class="wide">Observações para o cliente<textarea asp-for="Input.CustomerNotes" maxlength="1000" rows="3"></textarea></label>
+    <label class="wide">Notas internas<textarea asp-for="Input.InternalNotes" maxlength="1000" rows="3"></textarea></label>
+    <partial name="_FormActions" model="Model.Back" />
+</form></section>
+<script src="@Url.Content("~/js/climate-quote.js")" asp-append-version="true" defer></script>

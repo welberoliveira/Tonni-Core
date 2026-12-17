@@ -1,0 +1,31 @@
+@page "/oportunidades/{id:guid}/editar"
+@model ClimateOpportunityFormModel
+@{
+    var title = Model.Id.HasValue ? "Editar oportunidade" : "Nova oportunidade";
+    ViewData["Title"] = title;
+    var fixedClient = Model.Id.HasValue || Model.Input.SourceOrderId.HasValue;
+}
+<div class="page-heading"><div><h1>@title</h1><p>Registre a necessidade do cliente e a previsão de atendimento.</p></div></div>
+<section class="panel"><form method="post" class="form-grid" asp-antiforgery="true">
+    <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden"><input asp-for="Input.SourceOrderId" type="hidden">
+    @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+    @if (Model.SourceTitle is { } source) { <p class="wide">Ordem de origem · @source</p> }
+    @if (fixedClient)
+    { <label>Cliente<input readonly value="@(Model.Clients.FirstOrDefault(row => row.LocalId == Model.Input.ClientId)?.Name ?? "Cliente indisponível")"></label><input type="hidden" asp-for="Input.ClientId"> }
+    else
+    {
+        <label>Cliente<select asp-for="Input.ClientId" required><option value="">Selecione</option>
+            @foreach (var client in Model.Clients) { <option value="@client.LocalId">@client.Name</option> }
+        </select></label>
+    }
+    <label>Título<input asp-for="Input.Title" maxlength="120" required></label>
+    <label class="wide">Necessidade<textarea asp-for="Input.Demand" rows="4" maxlength="1800" required></textarea></label>
+    <label>Origem<input asp-for="Input.Origin" maxlength="80"></label>
+    <label>Contato local<input asp-for="Input.Contact" maxlength="150"></label>
+    <label>Urgência<select asp-for="Input.Urgency" required>
+        @foreach (var urgency in ClimateCommercial.Urgencies) { <option>@urgency</option> }
+    </select></label>
+    <label>Previsão de retorno<input asp-for="Input.FollowUp" type="date"></label>
+    @if (Model.Finance) { <label>Valor estimado em reais<input asp-for="Input.Estimate" maxlength="16" inputmode="decimal"></label> }
+    <partial name="_FormActions" model="Model.Back" />
+</form></section>

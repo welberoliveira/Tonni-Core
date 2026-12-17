@@ -1,0 +1,40 @@
+@page "/ferramentas"
+@model ToolsModel
+@{ ViewData["Title"] = Model.Product.Slug == "energia-solar" ? "Estimativa de geração" : "Roteirização de entregas"; }
+<div class="page-heading"><div><div class="eyebrow">@Model.Product.Name</div><h1>@ViewData["Title"]</h1></div>
+    @if (Model.MayUseRouteCosts && Model.Route is null)
+    { <a class="button secondary" href="@Model.RouteCostLink">Custo e margem da rota</a> }
+</div>
+@if (Model.Product.Slug == "energia-solar")
+{
+    <section class="panel"><h2>Dados do dimensionamento</h2>
+        <form method="post" asp-page-handler="Solar" class="form-grid">
+            <label>Latitude<input type="number" step="any" name="latitude" required></label>
+            <label>Longitude<input type="number" step="any" name="longitude" required></label>
+            <label>Potência em kWp<input type="number" step="any" min="0.001" name="power" required></label>
+            <label>Perdas em percentual<input type="number" name="loss" value="14" step="any" min="0" max="60" required></label>
+            <button class="button primary">Calcular no PVGIS</button>
+        </form>
+    </section>
+    @if (Model.Solar is { } result)
+    { <section class="panel"><h2>Geração anual de @result.AnnualKwh kWh</h2><p>@result.Source</p><p>@result.Premises</p><p>Registre a geração e as premissas na etapa de dimensionamento do projeto.</p></section> }
+}
+else
+{
+    <section class="panel"><h2>Origem e paradas</h2>
+        <form method="post" asp-page-handler="Rota" class="form-grid">
+            <label>Latitude de origem<input type="number" step="any" name="latitude" required></label>
+            <label>Longitude de origem<input type="number" step="any" name="longitude" required></label>
+            <label class="wide">Endereços de entrega, um por linha<textarea name="addresses" rows="6" maxlength="4000" required></textarea></label>
+            <button class="button primary">Sugerir sequência</button>
+        </form>
+    </section>
+    @if (Model.Route is { } route)
+    {
+        <section class="panel"><h2>Sequência sugerida</h2><p>@string.Join(" · ", route.Sequence)</p>
+            <p>@route.Minutes min · @(route.Kilometres > 0 ? WaterRouteCostForm.Display(route.Kilometres) + " km · " : "")@route.Source</p>
+            <p>Registre a sequência na etapa de rota dos pedidos.</p>
+            @if (Model.MayUseRouteCosts) { <a class="button secondary" href="@Model.RouteCostLink">Simular custo da rota</a> }
+        </section>
+    }
+}

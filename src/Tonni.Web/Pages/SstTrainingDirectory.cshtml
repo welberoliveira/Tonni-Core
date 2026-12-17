@@ -1,0 +1,150 @@
+@page
+@model SstTrainingDirectoryModel
+@{
+    var view = Model.ViewKind;
+    var section = string.IsNullOrEmpty(view) ? "" : "/" + view;
+    ViewData["Title"] = Model.Title;
+}
+<div class="page-heading"><div><h1>@Model.Title</h1><p>Turmas, solicitações e participantes da filial em uso.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link(Model.Directory)">Voltar à lista</a> }
+        else
+        {
+            <a class="button primary" href="@Model.Link(Model.Requests ? "/solicitar" : "/nova")">@(Model.Requests ? "Solicitar treinamento" : "Programar treinamento")</a>
+            @if (!Model.Requests)
+            {
+                var past = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.Link("/nova", page: 1), "realizado", "true");
+                <a class="button secondary" href="@past">Registrar treinamento já feito</a>
+            }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is not null)
+{
+    <partial name="_SstTrainingDetail" model="Model" />
+}
+else
+{
+    <nav class="row-actions" aria-label="Telas de treinamento">
+        <a href="@Model.BasePath">Lista de treinamentos</a>
+        <a href="@Model.Link("/calendario", page: 1)">Calendário</a>
+        <a href="@Model.Link("/pessoas", page: 1)">Participantes</a>
+        <a href="@Model.Link("/solicitacoes", page: 1)">Solicitações</a>
+        @if (Model.Requests && Model.Administrator)
+        { <a href="@(Request.PathBase + SstTrainingRequestPortal.Path)">Códigos para solicitações</a> }
+        <a href="@($"{Model.BasePath}/catalogo")">Catálogo de treinamentos</a>
+        @if (Model.Administrator) { <a href="@(Request.PathBase + SstPortal.Path)">Portal de cursos</a> }
+        @if (Model.MayReport) { <a href="@Model.Link("/painel", page: 1)">@(Model.Requests ? "Painel de solicitações" : "Painel de turmas")</a> }
+    </nav>
+    <section class="panel">
+        <form method="get" class="filters">
+            @if (Model.Worker.HasValue) { <input type="hidden" name="trabalhador" value="@Model.Worker"> }
+            @if (Model.Requests) { <input type="hidden" name="solicitacoes" value="true"> }
+            <label>Busca por código, sigla ou título<input name="q" maxlength="150" value="@Model.Search"></label>
+            <label>Estabelecimento<select name="pai"><option value="">Todos</option>
+                @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(site.Id == Model.Site)">@site.Label</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var status in SstTrainings.Statuses) { <option selected="@(status == Model.Status)">@status</option> }
+            </select></label>
+            @if (view == "calendario")
+            { <label>Mês<input type="month" name="mes" value="@(Model.MonthInput ?? Model.Month.ToString("yyyy-MM"))" required></label> }
+            else
+            {
+                <label>De<input type="date" name="de" value="@SstTrainingPage.Iso(Model.From)"></label>
+                <label>Até<input type="date" name="ate" value="@SstTrainingPage.Iso(Model.To)"></label>
+            }
+            <button class="button primary">Consultar</button>
+        </form>
+    </section>
+    @if (Model.Error is null)
+    {
+        if (view == "painel")
+        {
+            <section class="metrics" aria-label="Totais de treinamento">
+                <article><span>Solicitadas</span><strong>@Model.Totals.Requested</strong><a href="@Model.Link(Model.Directory, page: 1, state: SstTrainings.Requested)">Ver solicitadas</a></article>
+                <article><span>Programadas</span><strong>@Model.Totals.Planned</strong><a href="@Model.Link(Model.Directory, page: 1, state: SstTrainings.Planned)">Ver programadas</a></article>
+                <article><span>Realizadas</span><strong>@Model.Totals.Held</strong><a href="@Model.Link(Model.Directory, page: 1, state: SstTrainings.Held)">Ver realizadas</a></article>
+                <article><span>Canceladas</span><strong>@Model.Totals.Canceled</strong><a href="@Model.Link(Model.Directory, page: 1, state: SstTrainings.Canceled)">Ver canceladas</a></article>
+            </section>
+        }
+        else if (view == "calendario")
+        {
+            var offset = ((int)Model.Month.DayOfWeek + 6) % 7;
+            var days = DateTime.DaysInMonth(Model.Month.Year, Model.Month.Month);
+            var weeks = Enumerable.Range(1 - offset, days + offset).Chunk(7);
+            var trainings = Model.Rows.ToLookup(row => row.Day.Day);
+            <section class="panel">
+                <h2>@Model.Month.ToString("MMMM 'de' yyyy", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))</h2>
+                <div class="table-scroll"><table class="climate-calendar" aria-label="Calendário mensal">
+                    <thead><tr>@foreach (var weekday in new[] { "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom" }) { <th scope="col">@weekday</th> }</tr></thead>
+                    <tbody>@foreach (var week in weeks)
+                    {
+                        <tr>@for (var column = 0; column < 7; column++)
+                        {
+                            var day = column < week.Length ? week[column] : 0;
+                            <td>
+                                @if (day > 0)
+                                {
+                                    <strong>@day</strong>
+                                    <ul>@foreach (var item in trainings[day]) { <li><a href="@Model.Link($"/{item.Id:D}")">@SstTrainings.Code(item) · @item.Title</a></li> }</ul>
+                                }
+                            </td>
+                        }</tr>
+                    }</tbody>
+                </table></div>
+                @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma turma programada ou realizada no mês.</p> }
+            </section>
+        }
+        else if (view == "pessoas")
+        {
+            <section class="panel">
+                @if (Model.People.Count == 0) { <p class="empty-state">Nenhum participante neste recorte.</p> }
+                else
+                {
+                    <div class="table-scroll"><table>
+                        <thead><tr><th scope="col">Trabalhador</th><th scope="col">Turma</th><th scope="col">Data</th><th scope="col">Presença</th><th scope="col">Certificado</th></tr></thead>
+                        <tbody>@foreach (var row in Model.People)
+                        {
+                            <tr><th scope="row"><a href="@Request.PathBase/trabalhadores/@row.Participant.WorkerId">@row.Participant.Worker · @row.Participant.Registration</a></th>
+                                <td><a href="@Model.Link($"/{row.Training.Id:D}")">@SstTrainings.Code(row.Training) · @row.Training.Title</a></td>
+                                <td>@SstTrainingPage.Display(row.Training.Day)</td><td>@(row.Participant.Present is true ? "Presente" : row.Participant.Present is false ? "Ausente" : "Pendente")</td>
+                                <td>@if (Model.MayReport && row.Training.Status == SstTrainings.Held && row.Participant.Present is true)
+                                    { <a href="@Model.Link($"/{row.Training.Id:D}", handler: "Certificado", person: row.Participant.WorkerId)">Baixar PDF</a> }</td></tr>
+                        }</tbody>
+                    </table></div>
+                }
+            </section>
+        }
+        else
+        {
+            <section class="panel">
+                @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum treinamento neste recorte.</p> }
+                else
+                {
+                    <div class="table-scroll"><table>
+                        <thead><tr><th scope="col">Código</th><th scope="col">Título e turma</th><th scope="col">Estabelecimento</th><th scope="col">Data</th>
+                            <th scope="col">Carga</th><th scope="col">Vencimento</th><th scope="col">Situação</th></tr></thead>
+                        <tbody>@foreach (var item in Model.Rows)
+                        {
+                            <tr><th scope="row"><a href="@Model.Link($"/{item.Id:D}")">@SstTrainings.Code(item)</a></th>
+                                <td>@item.Title @if (item.ClassName.Length > 0) { <span>· @item.ClassName</span> }</td><td>@item.Establishment</td>
+                                <td>@SstTrainingPage.Display(item.Status == SstTrainings.Requested ? item.RequestedFor : item.Day)</td>
+                                <td>@(item.Hours > 0 ? $"{item.Hours:0.##} h" : "—")</td><td>@SstTrainingPage.Display(item.ExpiresOn)</td><td>@item.Status</td></tr>
+                        }</tbody>
+                    </table></div>
+                }
+            </section>
+        }
+        @if (view is "" or "solicitacoes" or "pessoas")
+        {
+            var count = view == "pessoas" ? Model.People.Count : Model.Rows.Count;
+            <nav class="pagination" aria-label="Paginação">
+                @if (Model.Index > 1) { <a href="@Model.Link(section, page: Model.Index - 1)">Anterior</a> }
+                @if (count == SstTrainings.PageSize) { <a href="@Model.Link(section, page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    }
+}

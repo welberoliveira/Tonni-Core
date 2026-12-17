@@ -1,0 +1,88 @@
+@model TransportReport
+@{
+    var root=Context.Request.PathBase+"/gestao";
+}
+<section class="tr-report" data-transport>
+    <nav class="expansion-actions" aria-label="Operação de transporte">
+        <a class="button secondary" href="@root/modelos-rota">Modelos de rota</a>
+        <a class="button secondary" href="@root/cotacoes/novo">Cotar frete</a>
+        <a class="button secondary" href="@root/mapa-armazem">Ocupação</a>
+        <a class="button secondary" href="@root/entregas">Entregas</a>
+        @if(Model.Billing){<a class="button secondary" href="@root/painel-transporte?mes=@Model.Month">Painel da transportadora</a>}
+        else if(Model.Finance && Model.Clients){<a class="button secondary" href="@root/conciliacao-armazenagem?mes=@Model.Month">Conciliação</a>}
+        @if(Model.Finance && Model.Clients){<a class="button secondary" href="@root/faturas-transporte">Faturas mensais</a>}
+    </nav>
+    <form method="get" class="panel tr-filter">
+        <label>Competência<input name="mes" type="month" required value="@Model.Month"></label>
+        @if(Model.Billing)
+        {
+            <label>Cliente, serviço ou unidade<input name="q" type="search" maxlength="120" value="@Model.Search"></label>
+            <label>Situação<select name="situacao">
+                <option value="">Todas</option>
+                @foreach(var value in new[]{"Rascunho","Aprovado","Faturado"})
+                { <option selected="@(Model.Status==value)" value="@value">@value</option> }
+            </select></label>
+        }
+        <button type="submit" class="button primary">Atualizar</button>
+    </form>
+    <dl class="tr-cards" data-transport-totals>
+        @foreach(var (key,value) in Model.Totals)
+        { <div><dt>@key</dt><dd>@value</dd></div> }
+    </dl>
+    @if(Model.Billing)
+    { <p>A fatura inclui todos os lançamentos aprovados do cliente no mês, mesmo quando a busca mostra apenas parte deles.</p> }
+    else
+    {
+        <details class="panel expansion-panel" data-warehouse-tasks>
+            <summary>Primeiros passos no armazém</summary>
+            <p>Confira a entrada, aloque os lotes e reúna os pedidos em ondas para separar as mercadorias.</p>
+            <nav class="expansion-actions" aria-label="Operação do armazém">
+                <a href="@root/recebimento">Recebimento</a>
+                <a href="@root/estoque">Ver estoque</a>
+                <a href="@root/pedidos">Pedidos</a>
+                <a href="@root/ondas">Ondas de separação</a>
+            </nav>
+        </details>
+        <p>Veículos em rota, alertas, estoque e filas do armazém mostram a posição atual. Os demais indicadores usam a competência selecionada.
+        O prazo considera apenas entregas com previsão. A satisfação usa as notas informadas no recebimento.</p>
+        @if(Model.Clients)
+        {
+            <p>Uma posição compartilhada entra na contagem de cada depositante. O percentual usa os endereços cadastrados e ativos.
+            @if(Model.Finance){<span>O valor em estoque considera o saldo físico dos lotes com custo informado.</span>}</p>
+        }
+        @if(Model.Finance)
+        { <p>O custo por km divide o custo da frota de cada veículo pelos quilômetros das viagens concluídas. O custo por entrega usa o total da frota no mês. Os recebimentos seguem as faturas da competência.</p> }
+    }
+    @for(var i=0;i<Model.Sections.Count;i++)
+    {
+        var table=Model.Sections[i];
+        var query=QueryString.Create("mes",Model.Month).Add("q",Model.Search).Add("situacao",Model.Status).Add("csv","1").Add("secao",i.ToString());
+        <section class="panel expansion-panel">
+            <div class="tr-title"><h2>@table.Title</h2>
+                <a href="@query.ToString()" aria-label="Exportar @table.Title em CSV">CSV</a></div>
+            @if(table.Rows.Length==0)
+            { <p>Sem registros para esta seleção.</p> }
+            else
+            {
+                <div class="table-scroll"><table>
+                    <thead><tr>@foreach(var label in table.Columns){<th>@label</th>}</tr></thead>
+                    <tbody>
+                    @foreach(var row in table.Rows)
+                    {
+                        <tr>
+                            @for(var col=0;col<row.Cells.Length;col++)
+                            {
+                                <td>
+                                    @if(col==0 && row.Link!=null)
+                                    { <a href="@root/@row.Link">@row.Cells[col]</a> }
+                                    else { @row.Cells[col] }
+                                </td>
+                            }
+                        </tr>
+                    }
+                    </tbody>
+                </table></div>
+            }
+        </section>
+    }
+</section>

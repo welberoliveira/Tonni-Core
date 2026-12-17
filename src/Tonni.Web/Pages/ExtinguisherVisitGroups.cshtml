@@ -1,0 +1,139 @@
+@page
+@model ExtinguisherVisitGroupsModel
+@{
+    ViewData["Title"] = "Agendamentos de visitas";
+    var group = Model.Detail?.Group;
+    string Iso(DateOnly date) => ExtinguisherValidityModel.IsoDate(date);
+    string Day(DateOnly date) => ExtinguisherValidityModel.Day(date);
+}
+<div class="page-heading">
+    <div>
+        <h1>@(group?.Title ?? "Agendamentos de visitas")</h1>
+        @if (group is not null) { <p>@group.Code · @group.Technician · @Day(group.StartsOn) a @Day(group.EndsOn)</p> }
+    </div>
+    <div class="row-actions">
+        @if (group is null)
+        {
+            <a class="button secondary" asp-page="/ExtinguisherAgenda" asp-route-id="">Agenda</a>
+            @if (Model.MayManage) { <a class="button primary" href="@(Request.PathBase + ExtinguisherSchedule.GroupPath + "/novo")">Novo agendamento</a> }
+        }
+        else
+        {
+            <a class="button secondary" asp-page="/ExtinguisherVisitGroups" asp-route-id="">Voltar aos agendamentos</a>
+            @if (Model.MayManage && !group.Archived)
+            { <a class="button secondary" href="@(Request.PathBase + ExtinguisherSchedule.GroupPath + $"/{group.Id:D}/editar")">Editar agendamento</a> }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail && group is not null)
+{
+    <section class="panel">
+        <div class="section-title"><h2>Visitas do agendamento</h2><span class="pill">@group.Status</span></div>
+        <dl class="info"><dt>Visitas ativas</dt><dd>@group.Visits</dd><dt>Confirmadas</dt><dd>@group.Confirmed</dd><dt>Concluídas</dt><dd>@group.Completed</dd></dl>
+        @if (detail.Visits.Count == 0) { <p class="empty-state">Nenhuma visita vinculada.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th>Visita</th><th>Cliente</th><th>Data e horário</th><th>Situação</th><th>Confirmação</th>
+                    @if (Model.MayManage && !group.Archived) { <th>Ação</th> }
+                </tr></thead>
+                <tbody>
+                @foreach (var visit in detail.Visits)
+                {
+                    var entry = visit.Appointment;
+                    <tr>
+                        <th scope="row"><a asp-page="/ExtinguisherAgenda" asp-route-id="@entry.Id">@(visit.OrderTitle ?? entry.Kind)</a></th>
+                        <td>@visit.Client</td><td>@Day(entry.Day) · @ExtinguisherAgendaModel.Time(entry.StartMinute)</td><td>@visit.Status</td>
+                        <td>@(entry.Cancelled.HasValue ? "—" : visit.ConfirmedAt is not null ? "Confirmada" : "Pendente")</td>
+                        @if (Model.MayManage && !group.Archived)
+                        {
+                            <td>
+                                @if (visit.CanEdit)
+                                {
+                                    <form method="post" asp-page-handler="Remover" asp-route-id="@group.Id">
+                                        <input type="hidden" name="version" value="@group.Version"><input type="hidden" name="visita" value="@entry.Id">
+                                        <button type="submit" class="button secondary" aria-label="Retirar visita de @visit.Client">Retirar</button>
+                                    </form>
+                                }
+                            </td>
+                        }
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        @if (Model.MayManage)
+        {
+            <div class="row-actions"><form method="post" asp-page-handler="Arquivar" asp-route-id="@group.Id">
+                <input type="hidden" name="version" value="@group.Version"><input type="hidden" name="arquivar" value="@((!group.Archived).ToString().ToLowerInvariant())">
+                <button type="submit" class="button secondary">@(group.Archived ? "Restaurar" : "Arquivar") agendamento</button>
+            </form></div>
+        }
+    </section>
+    @if (Model.MayManage && !group.Archived)
+    {
+        <section class="panel">
+            <div class="section-title"><h2>Adicionar visitas</h2><a asp-page="/ExtinguisherAppointmentForm" asp-route-id="">Agendar compromisso</a></div>
+            @if (Model.Choices.Items.Count == 0) { <p class="empty-state">Nenhum compromisso disponível para este técnico e período.</p> }
+            else
+            {
+                <form method="post" asp-page-handler="Adicionar" asp-route-id="@group.Id">
+                    <input type="hidden" name="version" value="@group.Version">
+                    <div class="table-scroll"><table>
+                        <thead><tr><th>Selecionar</th><th>Serviço</th><th>Cliente</th><th>Data e horário</th></tr></thead>
+                        <tbody>
+                        @foreach (var option in Model.Choices.Items)
+                        {
+                            <tr><td><input type="checkbox" name="visitas" value="@option.Appointment.Id" aria-label="Selecionar visita de @option.Client em @Day(option.Appointment.Day) às @ExtinguisherAgendaModel.Time(option.Appointment.StartMinute)"></td>
+                                <td>@(option.OrderTitle ?? option.Appointment.Kind)</td><td>@option.Client</td>
+                                <td>@Day(option.Appointment.Day) · @ExtinguisherAgendaModel.Time(option.Appointment.StartMinute)</td></tr>
+                        }
+                        </tbody>
+                    </table></div>
+                    <div class="row-actions"><button type="submit" class="button primary">Adicionar selecionadas</button></div>
+                </form>
+            }
+            <div class="pagination">
+                @if (Model.PageNumber > 1) { <a asp-route-id="@group.Id" asp-route-p="@(Model.PageNumber - 1)">Anterior</a> }
+                @if (Model.Choices.HasMore) { <a asp-route-id="@group.Id" asp-route-p="@(Model.PageNumber + 1)">Próxima</a> }
+            </div>
+        </section>
+    }
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters" aria-label="Filtrar agendamentos">
+            <label>De<input name="inicio" type="date" value="@Iso(Model.From)" required></label>
+            <label>Até<input name="fim" type="date" value="@Iso(Model.To)" required></label>
+            <label>Título ou código<input name="q" type="search" maxlength="150" value="@Model.Search"></label>
+            @if (Model.MayManage)
+            {
+                <label>Técnico<select name="tecnico"><option value="">Todos</option>
+                    @foreach (var technician in Model.Technicians)
+                    { <option value="@technician.Account" selected="@(Model.Technician == technician.Account)">@technician.Name</option> }
+                </select></label>
+            }
+            <label>Exibir<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Agendamentos ativos</option>
+                <option value="true" selected="@Model.Archived">Agendamentos arquivados</option></select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        <div class="table-scroll"><table>
+            <thead><tr><th>Título</th><th>Período</th><th>Técnico</th><th>Visitas</th><th>Confirmadas</th><th>Situação</th></tr></thead>
+            <tbody>
+            @foreach (var item in Model.Groups.Items)
+            {
+                <tr><th scope="row"><a asp-page="/ExtinguisherVisitGroups" asp-route-id="@item.Id">@item.Title</a><br><small>@item.Code</small></th>
+                    <td>@Day(item.StartsOn) a @Day(item.EndsOn)</td><td>@item.Technician</td><td>@item.Visits</td><td>@item.Confirmed</td><td>@item.Status</td></tr>
+            }
+            </tbody>
+        </table></div>
+        @if (Model.Groups.Items.Count == 0) { <p class="empty-state">Nenhum agendamento encontrado no período.</p> }
+        <div class="pagination">
+            @if (Model.PageNumber > 1) { <a asp-route-inicio="@Iso(Model.From)" asp-route-fim="@Iso(Model.To)" asp-route-q="@Model.Search" asp-route-tecnico="@Model.Technician" asp-route-arquivados="@Model.Archived" asp-route-p="@(Model.PageNumber - 1)">Anterior</a> }
+            @if (Model.Groups.HasMore) { <a asp-route-inicio="@Iso(Model.From)" asp-route-fim="@Iso(Model.To)" asp-route-q="@Model.Search" asp-route-tecnico="@Model.Technician" asp-route-arquivados="@Model.Archived" asp-route-p="@(Model.PageNumber + 1)">Próxima</a> }
+        </div>
+    </section>
+}

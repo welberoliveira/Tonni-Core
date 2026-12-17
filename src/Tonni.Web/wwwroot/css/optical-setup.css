@@ -1,0 +1,9 @@
+form:has([data-store-setup]) [hidden] { display:none!important; }
+[data-store-setup] { padding:.9rem 1rem; margin-bottom:1rem; border-radius:10px; background:#edf8f6; color:#153855; }
+[data-store-setup] h2 { margin:0; font-size:1.15rem; }
+[data-store-setup] p { margin:.35rem 0 0; line-height:1.55; }
+[data-store-setup] p:empty { display:none; }
+[data-store-setup]+.expansion-grid label:has(input[type=checkbox]) { display:flex; align-items:center;
+    gap:.7rem; padding:.8rem; border:1px solid #d3e3e6; border-radius:10px; cursor:pointer; }
+[data-store-setup]+.expansion-grid input[type=checkbox] { width:1.15rem; height:1.15rem; flex-shrink:0; accent-color:#06695f; }
+[data-store-setup]+.expansion-grid label:has(input:checked) { background:#edf8f6; border-color:#278b7d; }

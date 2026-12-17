@@ -1,0 +1,12 @@
+@model KeyValuePair<string, ClimateEquipmentField>
+@{
+    var name = $"Equipment.AdditionalFields[{Model.Key}]";
+}
+<fieldset class="wide form-grid" data-equipment-field>
+    <legend>Campo adicional</legend>
+    <label>Nome do campo<input name="@($"{name}.Name")" value="@Model.Value.Name" maxlength="@ClimateAssets.EquipmentFieldNameLength" required></label>
+    <label>Valor<input name="@($"{name}.Value")" value="@Model.Value.Value" maxlength="@ClimateAssets.EquipmentFieldValueLength" required></label>
+    <div class="row-actions wide">
+        <button class="button secondary" type="button" data-equipment-field-remove>Remover campo</button>
+    </div>
+</fieldset>

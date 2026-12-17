@@ -1,0 +1,32 @@
+@page "/ativar"
+@model InvitationModel
+@{ Layout = "_IdentityLayout"; ViewData["Title"] = "Aceitar convite"; }
+<h1>Aceitar convite</h1>
+@if (Model.Message is not null) { <p class="identity-message" role="alert">@Model.Message</p> }
+@if (Model.Code is null)
+{
+    <p>Abra o endereço enviado ao e-mail que recebeu o convite.</p>
+}
+else
+{
+    <form method="post" class="stack">
+        <input type="hidden" name="codigo" value="@Model.Code">
+        @if (Model.OwnAccount is { } account)
+        {
+            <p>Você será administrador de <strong>@account.Business</strong>. A prestadora @account.Provider informou @account.PlannedPoints @(account.PlannedPoints == 1 ? "ponto previsto de monitoramento" : "pontos previstos de monitoramento").</p>
+        }
+        @if (!Model.SignedIn)
+        {
+            <p>Preencha os dados para criar sua conta. Se já tem uma conta neste segmento, entre para aceitar o convite.</p>
+            <label>Nome completo<input name="nome" value="@Model.OwnAccount?.Owner" maxlength="150" autocomplete="name" required></label>
+            <label>Nome de usuário<input name="usuario" maxlength="100" autocomplete="username" required></label>
+            <partial name="_NewPassword" />
+        }
+        @if (Model.OwnAccount is not null)
+        {
+            <label class="check"><input type="checkbox" name="autorizarAssistencia" value="true"> Autorizar o responsável de @Model.OwnAccount.Provider a trabalhar como técnico e instalar pontos de monitoramento na matriz</label>
+        }
+        <button class="button primary">Aceitar convite</button>
+    </form>
+    @if (!Model.SignedIn) { <p><a asp-page="/Login" asp-route-voltar="@Model.InvitationUrl">Já tenho conta</a></p> }
+}

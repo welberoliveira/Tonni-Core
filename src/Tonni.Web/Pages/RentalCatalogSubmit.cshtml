@@ -1,0 +1,50 @@
+@page "/catalogo/{key:guid}/{listing:guid}"
+@model RentalCatalogSubmitModel
+@{
+    Layout = "_IdentityLayout";
+    ViewData["Title"] = "Solicitar orçamento";
+    ViewData["IdentityCardClass"] = "rental-request";
+}
+<h1>@ViewData["Title"]</h1>
+<p>@Model.Equipment.Name @if (Model.Equipment.Category.Length > 0) { <text>· @Model.Equipment.Category</text> }</p>
+@if (Model.Protocol is { } protocol)
+{
+    <section role="status">
+        <h2>Solicitação recebida</h2>
+        <p>Seu protocolo é <strong>@protocol</strong>. A filial fará o atendimento pelo telefone informado.</p>
+        <a class="button secondary" href="@Model.CatalogAddress">Voltar ao catálogo</a>
+    </section>
+}
+else
+{
+    <form method="post" action="@Model.Destination" class="form-grid" asp-antiforgery="true">
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Confirmation" type="hidden">
+        @if (Model.Error is { } error) { <p class="record-form-error wide" role="alert">@error</p> }
+        <label>Início<input asp-for="Input.From" type="date" asp-format="{0:yyyy-MM-dd}" min="@RentalAvailability.Today.ToString("yyyy-MM-dd")" required></label>
+        <label>Devolução<input asp-for="Input.Until" type="date" asp-format="{0:yyyy-MM-dd}" min="@RentalAvailability.Today.AddDays(1).ToString("yyyy-MM-dd")" required></label>
+        <label>Nome<input asp-for="Input.Customer" maxlength="150" autocomplete="name" required></label>
+        <label>Telefone com DDD<input asp-for="Input.Phone" type="tel" maxlength="30" autocomplete="tel" required></label>
+        <label class="wide">Local da obra ou de uso<input asp-for="Input.Site" maxlength="300" required></label>
+        <label class="wide">Observações<textarea asp-for="Input.Notes" maxlength="1000" rows="3"></textarea></label>
+        @if (Model.Estimate is { } estimate)
+        {
+            <section class="wide" role="status">
+                <h2>Prévia de pedido de orçamento</h2>
+                <p>@estimate.Equipment · @estimate.From.ToString("dd/MM/yyyy") a @estimate.Until.ToString("dd/MM/yyyy")</p>
+                @if (estimate.Available)
+                {
+                    <p>Disponível para o período consultado.</p>
+                    <p>Estimativa de locação · @(estimate.Amount.HasValue ? Ui.Money(estimate.Amount) : "Sob consulta")</p>
+                    <p>A filial revisará o valor e as condições de entrega. O envio registra o pedido de orçamento.</p>
+                }
+                else { <p>Equipamento indisponível no período. Consulte outras datas.</p> }
+            </section>
+        }
+        <div class="row-actions wide">
+            <button type="submit" class="button @(Model.Estimate is { Available: true } ? "secondary" : "primary")"
+                formaction="@(Model.Destination + "?handler=Previa")">Prévia de pedido de orçamento</button>
+            @if (Model.Estimate is { Available: true }) { <button type="submit" class="button primary">Enviar solicitação</button> }
+            <a class="button secondary" href="@Model.CatalogAddress">Voltar ao catálogo</a>
+        </div>
+    </form>
+}

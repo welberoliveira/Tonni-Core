@@ -1,0 +1,30 @@
+@using Microsoft.AspNetCore.WebUtilities
+@model IReadOnlyList<SecurityFleetUseRow>
+@if (Model.Count == 0)
+{
+    <p class="empty-state">Nenhum uso registrado neste período.</p>
+}
+else
+{
+    <div class="table-scroll">
+        <table>
+            <thead><tr><th scope="col">Uso</th><th scope="col">Data</th><th scope="col">Veículo</th><th scope="col">Condutor</th><th scope="col">Ordem</th><th scope="col">KM inicial</th><th scope="col">KM final</th><th scope="col">Distância</th><th scope="col">Situação</th></tr></thead>
+            <tbody>
+                @foreach (var row in Model)
+                {
+                    var request = ViewContext.HttpContext.Request;
+                    var back = request.PathBase + request.Path + request.QueryString;
+                    if (request.Path.StartsWithSegments("/ordens")) { back += "#deslocamentos-frota"; }
+                    var link = QueryHelpers.AddQueryString($"{request.PathBase}/frota/usos/{row.Id:D}/editar", "voltar", back);
+                    <tr>
+                        <th scope="row"><a href="@link">@row.Code</a></th>
+                        <td>@row.Day.ToString("dd/MM/yyyy")</td><td>@row.Vehicle</td><td>@row.Driver</td>
+                        <td>@if (row.OrderId.HasValue) { <a asp-page="/Orders" asp-route-id="@row.OrderId">@row.OrderCode</a> } else { <span>—</span> }</td>
+                        <td>@row.InitialOdometer</td><td>@(row.FinalOdometer?.ToString() ?? "—")</td><td>@(row.Distance is int km ? $"{km} km" : "—")</td>
+                        <td>@row.Status</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

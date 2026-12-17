@@ -1,0 +1,53 @@
+@page "/permissoes"
+@model GrantsModel
+@{ ViewData["Title"] = "Permissões"; var action = Request.PathBase.Add(Request.Path).ToUriComponent(); }
+<div class="page-heading"><div><h1>Permissões</h1><p>@Model.Units.Single(row => row.Id == Model.Unit).Name</p></div>
+    <div class="row-actions">
+        @if (Model.TechniciansUrl is { } technicians) { <a class="button secondary" href="@technicians">Voltar aos técnicos</a> }
+        else if (Model.UsersUrl is { } back) { <a class="button secondary" href="@back">Voltar aos usuários</a> }
+        else { <a class="button secondary" asp-page="/Team" asp-route-unidade="@Model.Unit">Selecionar pessoa</a> }
+        <a class="button secondary" asp-page="/AccessProfiles" asp-route-unidade="@Model.Unit">Perfis de acesso</a></div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel stack">
+    <form method="get" class="filters">
+        <label>Unidade<select name="unidade">@foreach (var unit in Model.Units) { <option value="@unit.Id" selected="@(unit.Id == Model.Unit)">@unit.Name</option> }</select></label>
+        <label>Perfil<select name="perfil">@foreach (var role in TeamAdministration.RolesAvailable) { <option selected="@(role == (Model.Profile?.Role ?? Model.Member?.Role))">@role</option> }</select></label>
+        <button class="button secondary">Consultar perfil</button>
+    </form>
+    @if (Model.Member is { } member)
+    {
+        <h2>@member.Name</h2><p>@member.Email · @member.Role · @(member.Active ? "Vínculo ativo" : "Vínculo inativo")</p>
+        @if (Model.ShowWaterLogin && member.Login is { } login) { <p>Login · @login</p> }
+        @if (Model.IsClimate)
+        {
+            <p>Último login · @(member.LastLogin is DateTimeOffset lastLogin ? Ui.Date(lastLogin) : "Sem login registrado")</p>
+            @if (member.AppliedModel is { } appliedModel)
+            { <p>Modelo aplicado · <a asp-page="/AccessProfiles" asp-route-unidade="@appliedModel.Branch" asp-route-modelo="@appliedModel.Id">@appliedModel.Name</a> · revisão @appliedModel.Version</p> }
+        }
+        @if (member.ThirdPartyId is Guid party) { <p><a href="@Request.PathBase/terceiros/@party">Prestador vinculado</a></p> }
+        <div class="table-scroll"><table><thead><tr><th>Permissão</th><th>Situação</th></tr></thead><tbody>
+        @foreach (var permission in Model.Options)
+        { <tr><th scope="row">@Ui.PermissionLabel(permission)</th><td>@(member.Active && member.Permissions.Contains(permission) ? "Concedida" : "Indisponível")</td></tr> }
+        </tbody></table></div>
+        @if (Model.MayEditMember) { <p><a class="button primary" asp-page="/GrantForm" asp-route-id="@member.Id" asp-route-voltarEquipe="@Model.UsersUrl" asp-route-voltarTecnicos="@Model.TechniciansUrl">Editar vínculo</a></p> }
+    }
+    else if (Model.Profile is { } profile && Model.MayEditProfile)
+    {
+        <h2>Padrão do perfil @profile.Role</h2><p>Carregue este padrão ao convidar alguém ou editar um vínculo da unidade.</p>
+        <form method="post" action="@action" asp-antiforgery="true" class="form-grid">
+            <input type="hidden" name="unidade" value="@Model.Unit"><input type="hidden" name="perfil" value="@profile.Role">
+            <input type="hidden" asp-for="Input.Version">
+            <partial name="_TeamPermissions" model="@(new TeamPermissionFields(Model.Options, Model.Input.Permissions))" />
+            <label class="wide">Observação da concessão<textarea asp-for="Input.Note" maxlength="500" rows="3"></textarea></label>
+            @if (Model.Reviewing) { <p class="record-form-notice wide" role="status">@("Permissões propostas: " + (Model.Selected.Length > 0 ? string.Join(", ", Model.Selected.Select(Ui.PermissionLabel)) : "nenhuma"))</p> }
+            <div class="record-form-actions wide"><button class="button primary">Salvar padrão</button>
+                <button class="button secondary" type="submit" formaction="@(action + "?handler=Revisar")">Revisar alteração</button></div>
+        </form>
+    }
+    else if (Model.Profile is { } readOnly)
+    {
+        <h2>Padrão do perfil @readOnly.Role</h2>
+        <ul>@foreach (var permission in readOnly.Permissions) { <li>@Ui.PermissionLabel(permission)</li> }</ul>
+    }
+</section>

@@ -1,0 +1,53 @@
+@page
+@model WaterSeparationModel
+@{ ViewData["Title"] = WaterDeliveryRouting.SeparationTitle; }
+<div class="page-heading">
+    <div><h1>@WaterDeliveryRouting.SeparationTitle</h1><p>Confira os itens de cada pedido e acompanhe o despacho por rota.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Request.PathBase/rotas">Rotas de entrega</a>
+        @if (Model.MayManage) { <a class="button primary" href="@Request.PathBase/rotas/novo">Montar rota</a> }
+    </div>
+</div>
+<section class="panel">
+    <nav class="row-actions" aria-label="Situações da separação">
+        @foreach (var status in WorkService.WaterSeparationStates)
+        {
+            <a class="button @(Model.Current == status ? "primary" : "secondary")" href="@Model.Link(status)" aria-current="@(Model.Current == status ? "page" : null)">@status</a>
+        }
+    </nav>
+    <form method="get" action="@Model.Root" class="form-grid">
+        <input type="hidden" name="situacao" value="@Model.Current">
+        <label>Pedido ou cliente<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+        <div class="record-form-actions"><button class="button secondary">Filtrar</button></div>
+    </form>
+    @if (Model.Queue.Items.Count == 0) { <p>Nenhum pedido nesta situação.</p> }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr><th>Pedido</th><th>Cliente</th><th>Itens</th><th>Quantidade</th><th>Separador</th><th>Rota</th><th>Situação</th><th>Ação</th></tr></thead><tbody>
+            @foreach (var row in Model.Queue.Items)
+            {
+                <tr><td><a href="@Request.PathBase/ordens/@row.Order.Id">@row.Order.Number</a></td><td>@row.Order.Client</td><td>@row.Item</td>
+                    <td>@row.Quantity</td><td>@(row.Separator.Length > 0 ? row.Separator : "A definir")</td>
+                    <td>@if (row.Route is { } route)
+                        {
+                            if (Model.MayManage || route.Status != WaterDeliveryRouting.Planned)
+                            { <a href="@Request.PathBase/rotas/@route.Id">@route.Code</a> }
+                            else { <span>@route.Code</span> }
+                        }
+                        else if (row.LastFailure is { MayOpenRoute: true } failure)
+                        { <a href="@Request.PathBase/rotas/@failure.RouteId">Última tentativa · @failure.RouteCode</a> }
+                        else { <span>Sem rota vinculada</span> }
+                    </td><td>@Model.Current</td><td>
+                        <a href="@Request.PathBase/operacao/separacao/@row.Order.Id">@(row.SeparationEvent.HasValue ? "Consultar separação" : "Conferir separação")</a>
+                        @if (Model.MayManage && Model.Current == WaterDeliveryRouting.RetryWaiting && row.Route is null && row.LastFailure is { } retry)
+                        { <a href="@Request.PathBase/rotas/novo?tentativa=@retry.StopId">Programar nova tentativa</a> }
+                    </td>
+                </tr>
+            }
+        </tbody></table></div>
+    }
+    <nav class="row-actions" aria-label="Paginação">
+        @if (Model.CurrentPage > 1) { <a class="button secondary" href="@Model.Link(Model.Current, Model.CurrentPage - 1)">Anterior</a> }
+        @if (Model.Queue.More) { <a class="button secondary" href="@Model.Link(Model.Current, Model.CurrentPage + 1)">Próxima</a> }
+    </nav>
+</section>

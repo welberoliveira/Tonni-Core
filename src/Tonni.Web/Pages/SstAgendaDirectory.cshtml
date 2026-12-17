@@ -1,0 +1,160 @@
+@page
+@model SstAgendaDirectoryModel
+@{ ViewData["Title"] = Model.Title; }
+<div class="page-heading"><div><h1>@Model.Title</h1>
+    <p>@(Model.Obligations && Model.Mine ? "Obrigações atribuídas a você na filial em uso." : "Atividades e prazos da filial em uso.")</p>
+    @if (Model.CheckedAt is { } checkedAt) { <small>Consulta atualizada em <time datetime="@checkedAt.ToString("O")">@Ui.Date(checkedAt)</time></small> }
+</div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link(Model.OriginScreen)">@(Model.FromObligations ? "Voltar às obrigações" : "Voltar à agenda")</a> }
+        else
+        {
+            <a class="button primary" href="@Model.Link("/nova", page: 1)">Agendar atividade</a>
+            <a class="button secondary" href="@(Model.Obligations ? Model.BasePath : Model.BasePath + "/obrigacoes")">@(Model.Obligations ? "Abrir agenda" : "Obrigações e vencimentos")</a>
+            @if (Model.Obligations)
+            {
+                <a class="button secondary" href="@Model.Link(Model.Screen, page: 1, state: "abertas", mine: false)" aria-current="@(!Model.Mine ? "page" : null)">Carteira</a>
+                <a class="button secondary" href="@Model.Link(Model.Screen, page: 1, state: "abertas", mine: true)" aria-current="@(Model.Mine ? "page" : null)">Minha jornada</a>
+                <a class="button primary" href="@Model.Link(Model.Screen, page: 1)">Atualizar agora</a>
+            }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is not null)
+{
+    <partial name="_SstAgendaDetail" model="Model" />
+}
+else
+{
+    @if (!Model.Obligations)
+    {
+        <nav class="row-actions" aria-label="Exibições da agenda">
+            <a class="button secondary" href="@Model.Link(page: 1, mode: "mes", day: SstAgenda.Today)">Hoje</a>
+            @foreach (var (key, label) in new[] { ("mes", "Mês"), ("semana", "Semana"), ("dia", "Dia"), ("lista", "Lista") })
+            { <a class="button @(Model.Mode == key ? "primary" : "secondary")" href="@Model.Link(page: 1, mode: key)" aria-current="@(Model.Mode == key ? "page" : null)">@label</a> }
+        </nav>
+    }
+    @if (Model.ObligationPage is { } obligations)
+    {
+        <nav class="metrics obligation-metrics" aria-label="Faixas de vencimento">
+            @foreach (var (state, label, total) in new[] {
+                (SstAgenda.Overdue, "Obrigações vencidas", obligations.Counts.Overdue),
+                (SstAgenda.NextSeven, "Vencem em até 7 dias", obligations.Counts.NextSeven),
+                (SstAgenda.DaysEightToThirty, "Vencem em 8 a 30 dias", obligations.Counts.DaysEightToThirty) })
+            {
+                <a class="product-card" href="@Model.Link(Model.Screen, page: 1, state: state)" aria-current="@(Model.State == state ? "true" : null)">
+                    <span>@label</span><strong>@total</strong>
+                </a>
+            }
+        </nav>
+    }
+    <section class="panel">
+        <form method="get" class="filters">
+            @if (!Model.Obligations) { <input type="hidden" name="modo" value="@Model.Mode"> }
+            <label>Busca<input type="search" name="q" maxlength="150" value="@Model.Search"
+                placeholder="@(Model.Obligations ? "Obrigação, trabalhador, EPI ou documento" : null)"></label>
+            <label>Empregador<select name="empregador"><option value="">Todos</option>
+                @foreach (var item in Model.Sites.DistinctBy(row => row.EmployerId)) { <option value="@item.EmployerId" selected="@(item.EmployerId == Model.Employer)">@item.Employer</option> }
+            </select></label>
+            <label>Estabelecimento<select name="pai"><option value="">Todos</option>
+                @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(site.Id == Model.Site)">@site.Employer · @site.Establishment</option> }
+            </select></label>
+            <label>Grupo de exposição<select name="ghe"><option value="">Todos</option>
+                @foreach (var group in Model.Groups) { <option value="@group.Id" selected="@(group.Id == Model.Group)">@group.Label</option> }
+            </select></label>
+            <label>Responsável<select name="responsavel"><option value="">Todos</option>
+                @foreach (var person in Model.People) { <option value="@person.Id" selected="@(person.Id == Model.Responsible)">@person.Label</option> }
+            </select></label>
+            <label>Tipo<select name="tipo"><option value="">Todos</option>
+                @foreach (var kind in SstAgenda.AllKinds) { <option selected="@(kind == Model.Kind)">@kind</option> }
+            </select></label>
+            <label>Situação<select name="situacao">
+                @if (Model.Obligations)
+                {
+                    @foreach (var item in SstAgenda.ObligationStates) { <option value="@item.Key" selected="@(item.Key == Model.State)">@item.Label</option> }
+                }
+                else
+                {
+                    <option value="">Todas</option>
+                    @foreach (var state in SstAgenda.Statuses) { <option selected="@(state == Model.State)">@state</option> }
+                }
+            </select></label>
+            @if (Model.Calendar) { <label>Data de referência<input type="date" name="data" value="@SstAgendaPage.Iso(Model.Anchor)" required></label> }
+            else
+            {
+                <label>De<input type="date" name="de" value="@SstAgendaPage.Iso(Model.From)"></label>
+                <label>Até<input type="date" name="ate" value="@SstAgendaPage.Iso(Model.To)"></label>
+            }
+            <label class="field-check"><input type="checkbox" name="minha" value="true" checked="@Model.Mine"> Só minha carteira</label>
+            @if (Model.Obligations)
+            {
+                <label>Mostrar por página<select name="por-pagina">
+                    @foreach (var size in SstAgenda.ObligationPageSizes)
+                    { <option value="@size" selected="@(size == (Model.PerPage ?? SstAgenda.PageSize))">@size</option> }
+                </select></label>
+                <a class="button secondary" href="@Model.Link(Model.Screen, page: 1, allEmployers: true)">Todas as empresas</a>
+            }
+            <button class="button primary">Consultar</button>
+        </form>
+    </section>
+    @if (Model.Error is null)
+    {
+        if (Model.Calendar) { <partial name="_SstAgendaCalendar" model="Model" /> }
+        else
+        {
+            <section class="panel">
+                @if (Model.ObligationPage is { } result) { <p role="status">Obrigações encontradas: <strong>@result.Total</strong></p> }
+                @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma @(Model.Obligations ? "obrigação" : "atividade") neste recorte.</p> }
+                else
+                {
+                    <div class="table-scroll"><table>
+                        <thead><tr><th scope="col">@(Model.Obligations ? "Prazo" : "Data")</th><th scope="col">@(Model.Obligations ? "Obrigação" : "Atividade")</th>
+                            @if (Model.Obligations) { <th scope="col">Referente a</th> }
+                            <th scope="col">Empregador e estabelecimento</th><th scope="col">Responsável</th><th scope="col">Situação</th>
+                            @if (Model.Obligations) { <th scope="col">Ações</th> }</tr></thead>
+                        <tbody>@foreach (var row in Model.Rows)
+                        {
+                            var overdue = Model.Obligations && row.Status == SstAgenda.Planned && !row.Ignored && row.Day < SstAgenda.Today;
+                            <tr><td>@SstAgendaPage.Display(row.Day)</td><th scope="row"><a href="@Model.Source(row)">@row.Code · @row.Title</a><br><small>@row.Kind</small>
+                                @if (row.LegalReferenceDay is DateOnly reference)
+                                { <br><small>Data de referência do prazo · @SstAgendaPage.Display(reference)</small> }
+                                @if (row.EsocialPreparation is not null)
+                                { <br><small>Confira as exceções do evento e o calendário fiscal local.</small> }
+                            </th>
+                                @if (Model.Obligations) { <td>@(row.Subject.Length > 0 ? row.Subject : "—")</td> }
+                                <td>@row.Employer · @row.Establishment</td><td>@row.Responsible</td>
+                                <td>
+                                    @(row.Ignored && row.Status == SstAgenda.Planned ? "Ignorada" : overdue ? (row.EsocialPreparation is null ? "Vencida" : "Referência ultrapassada") : Model.Obligations && row.Status == SstAgenda.Held ? "Resolvida" : row.Status)
+                                    @if (row.Dismissal is { Active: true } dismissed && row.Status == SstAgenda.Planned)
+                                    { <small>@dismissed.Reason · @dismissed.Author · @Ui.Date(dismissed.UpdatedAt)</small> }
+                                </td>
+                                @if (Model.Obligations)
+                                {
+                                    <td>@if (Model.MayMark(row))
+                                    {
+                                        <details>
+                                            <summary>@(row.Ignored ? "Reativar" : "Ignorar prazo")</summary>
+                                            <form method="post" action="@Model.Link(Model.Screen, handler: "Obrigacao")" asp-antiforgery="true">
+                                                <input type="hidden" name="Source" value="@row.Source"><input type="hidden" name="Id" value="@row.Id">
+                                                <input type="hidden" name="Day" value="@SstAgendaPage.Iso(row.Day)"><input type="hidden" name="Version" value="@(row.Dismissal?.Version ?? 0)">
+                                                <input type="hidden" name="Ignore" value="@(row.Ignored ? "false" : "true")">
+                                                <label>Motivo<input name="Reason" maxlength="400" required></label>
+                                                <button class="button secondary">@(row.Ignored ? "Reativar obrigação" : "Confirmar")</button>
+                                            </form>
+                                        </details>
+                                    }</td>
+                                }
+                            </tr>
+                        }</tbody>
+                    </table></div>
+                }
+            </section>
+            <nav class="pagination" aria-label="Paginação">
+                @if (Model.Index > 1) { <a href="@Model.Link(Model.Screen, page: Model.Index - 1)">Anterior</a> }
+                @if (Model.HasNext) { <a href="@Model.Link(Model.Screen, page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    }
+}

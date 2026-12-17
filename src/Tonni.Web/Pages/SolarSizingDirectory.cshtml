@@ -1,0 +1,89 @@
+@page "/dimensionamento/{id:guid?}"
+@model SolarSizingDirectoryModel
+@{ ViewData["Title"] = "Dimensionamento fotovoltaico"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Calcule potência e geração a partir do consumo, da área e das referências da filial.</p></div>
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.List()">Voltar aos cenários</a> }
+    else if (Model.MissingBasis is null) { <a class="button primary" href="@Model.NewLink">Cadastrar cenário</a> }
+    @if (Model.MayCompare)
+    {
+        var order = Model.Detail?.Order ?? Model.Order;
+        var comparison = $"{Request.PathBase}/cenarios" + (order.HasValue ? $"?ordem={order:D}" : "");
+        <a class="button secondary" href="@comparison">Comparar cenários</a>
+    }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } row)
+{
+    var address = $"{Model.Base}/{row.Id:D}";
+    var action = row.Active ? "arquivar" : "restaurar";
+    <section class="panel"><div class="section-title"><div><h2>@row.Code · @row.Name</h2><p>@row.Status · Revisão @row.Version</p></div>
+        @if (row.Active && !row.Confirmed) { <a class="button secondary" href="@address/editar">Editar cenário</a> }
+    </div>
+        <p><a href="@Request.PathBase/ordens/@row.Order">@row.OrderCode · @row.OrderTitle</a></p>
+        <partial name="_SolarSizingValues" model="row.Snapshot" />
+        <details><summary>Referências preservadas</summary>
+            <partial name="_SolarSourceValues" model="row.Snapshot.Source.Values" />
+            <p>@row.Snapshot.Module.Manufacturer · @row.Snapshot.Module.Model · @SolarNumber.Format(row.Snapshot.Module.Area) m² por módulo</p>
+        </details>
+        <div class="row-actions">
+            @if (row.Active && !row.Confirmed)
+            {
+                <form method="post" action="@(address + "?handler=Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="action" value="conferir">
+                    <button class="button primary">Conferir cenário</button>
+                </form>
+            }
+            @if (Model.CanSelect)
+            {
+                <form method="post" action="@(address + "?handler=Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="action" value="selecionar">
+                    <button class="button primary">Usar este cenário na operação</button>
+                </form>
+            }
+            @if (!row.Selected)
+            {
+                <form method="post" action="@(address + "?handler=Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="action" value="@action">
+                    <button class="button secondary">@(row.Active ? "Arquivar cenário" : "Restaurar cenário")</button>
+                </form>
+            }
+            @if (row.Selected)
+            {
+                <a class="button secondary" href="@Request.PathBase/operacao/dimensionamento/@row.Order">Abrir etapa de dimensionamento</a>
+                <a class="button secondary" href="@Request.PathBase/projeto-tecnico?ordem=@row.Order">Arranjos da operação</a>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        @if (Model.Origin is { } origin)
+        { <p><a href="@Request.PathBase/ordens/@origin.Order">@origin.Code · @origin.Title</a> · Unidade @origin.UnitCode · @SolarNumber.Format(origin.MonthlyUsage) kWh/mês</p> }
+        @if (Model.MissingBasis is { } message) { <p>@message</p> }
+        <form method="get" action="@Model.Base" class="filters">
+            @if (Model.Order.HasValue) { <input type="hidden" name="ordem" value="@Model.Order"> }
+            <label>Buscar cenário ou operação<input name="q" type="search" value="@Model.Search" maxlength="150"></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option>
+                <option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+            <button class="button secondary">Consultar</button>
+        </form>
+        @if (Model.Scenarios.Rows.Count == 0) { <p>Nenhum cenário neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Cenário</th><th>Operação e unidade</th><th>Módulos</th><th>Potência</th><th>Geração mensal</th><th>Situação</th></tr></thead><tbody>
+            @foreach (var scenario in Model.Scenarios.Rows)
+            {
+                <tr><th scope="row"><a href="@Model.Base/@scenario.Id">@scenario.Code · @scenario.Name</a></th><td>@scenario.OrderCode · @scenario.Snapshot.UnitCode</td>
+                    <td>@scenario.Snapshot.ModuleCount</td><td>@SolarNumber.Format(scenario.Snapshot.PowerKwp) kWp</td>
+                    <td>@SolarNumber.Format(scenario.Snapshot.MonthlyKwh) kWh</td><td>@scenario.Status</td></tr>
+            }
+            </tbody></table></div>
+        }
+        <div class="row-actions">
+            @if (Model.Index > 1) { <a href="@Model.List(Model.Index - 1)">Página anterior</a> }
+            @if (Model.Scenarios.More) { <a href="@Model.List(Model.Index + 1)">Próxima página</a> }
+        </div>
+    </section>
+}

@@ -1,0 +1,81 @@
+@page
+@model PestExpenseCatalogDirectoryModel
+@{ ViewData["Title"] = Model.ResourceTitle; }
+<div class="page-heading">
+    <div><h1>@Model.ResourceTitle</h1></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+        else
+        {
+            <a class="button secondary" href="@Model.Payables">Contas a pagar</a>
+            @if (Model.CanManage) { <a class="button primary" href="@Model.Form()">@Model.NewTitle</a> }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is string error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Detail is { } detail)
+{
+    <section class="panel stack">
+        <h2>@detail.Name</h2>
+        <dl class="info">
+            <dt>Situação</dt><dd>@(detail.Active ? "Ativo" : "Arquivado")</dd>
+            @if (Model.Supplier)
+            {
+                <dt>CPF ou CNPJ</dt><dd>@(detail.TaxId ?? "—")</dd>
+                <dt>Telefone</dt><dd>@(string.IsNullOrWhiteSpace(detail.Phone) ? "—" : detail.Phone)</dd>
+                <dt>E-mail</dt><dd>@(string.IsNullOrWhiteSpace(detail.Email) ? "—" : detail.Email)</dd>
+            }
+        </dl>
+        <div class="row-actions">
+            <a class="button secondary" href="@Model.PayablesFor(detail.Id)">Consultar despesas vinculadas</a>
+            @if (Model.CanManage && detail.Active) { <a class="button primary" href="@Model.Form(detail.Id)">Editar</a> }
+        </div>
+        @if (Model.CanManage)
+        {
+            <form method="post" asp-page-handler="Situacao" asp-route-resource="@Model.Resource" asp-route-id="@detail.Id"
+                  asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber" asp-route-arquivados="@Model.Archived">
+                <partial name="_RecordFormContext" />
+                <input type="hidden" name="version" value="@detail.Version">
+                <input type="hidden" name="active" value="@(!detail.Active ? "true" : "false")">
+                <button class="button secondary" type="submit">@(detail.Active ? "Arquivar" : "Restaurar")</button>
+            </form>
+        }
+    </section>
+}
+else if (Model.Items is { } items)
+{
+    <section class="panel stack">
+        <form method="get" action="@Model.Root" class="filters">
+            <label>Buscar<input name="q" type="search" value="@Model.Search" maxlength="150"></label>
+            <label>Situação<select name="arquivados">
+                <option value="false" selected="@(!Model.Archived)">Ativos</option>
+                <option value="true" selected="@Model.Archived">Arquivados</option>
+            </select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        @if (items.Rows.Count == 0) { <p class="empty-state">Nenhum cadastro encontrado.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Nome</th>
+                    @if (Model.Supplier) { <th scope="col">CPF ou CNPJ</th><th scope="col">Telefone</th> }
+                    <th scope="col">Situação</th>
+                </tr></thead>
+                <tbody>
+                    @foreach (var row in items.Rows)
+                    {
+                        <tr><th scope="row"><a href="@Model.Link(row.Id)">@row.Name</a></th>
+                            @if (Model.Supplier) { <td>@(row.TaxId ?? "—")</td><td>@row.Phone</td> }
+                            <td>@(row.Active ? "Ativo" : "Arquivado")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+        <div class="pagination">
+            @if (Model.PageIndex > 1) { <a href="@Model.Link(page: Model.PageIndex - 1)">Anterior</a> }
+            @if (items.More) { <a href="@Model.Link(page: Model.PageIndex + 1)">Próxima</a> }
+        </div>
+    </section>
+}

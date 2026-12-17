@@ -1,0 +1,55 @@
+@page "/administracao/dados-da-empresa"
+@model SolarCompanyExportsModel
+@{ ViewData["Title"] = "Seus dados e sua conta"; }
+
+<div class="page-heading">
+    <div><h1>Seus dados e sua conta</h1><p>Energia Solar</p></div>
+    <div class="row-actions"><a class="button secondary" asp-page="/Admin">Voltar à administração</a></div>
+</div>
+
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+
+<section class="panel">
+    <div class="section-title"><h2>Exportar meus dados</h2></div>
+    <p>Solicite um ZIP com dados de clientes, propostas e itens, documentos, produtos, marcas, agenda e usuários da empresa. O pacote inclui os PDFs das propostas e os arquivos registrados de documentos e assinaturas.</p>
+    <p>O download fica disponível por sete dias após a geração.</p>
+    @if (Model.History.Allowed)
+    {
+        <form method="post" class="row-actions">
+            <input type="hidden" asp-for="Operation">
+            <button class="button primary" type="submit">Solicitar exportação</button>
+        </form>
+    }
+    else
+    {
+        <p role="status">Para solicitar ou baixar uma cópia, seu perfil precisa administrar todas as filiais, inclusive as arquivadas, com permissões de Clientes, Operação, Relatórios e Financeiro.</p>
+    }
+</section>
+<section class="panel">
+    <div class="section-title">
+        <h2>Minhas exportações</h2>
+        <a class="button secondary" href="@Model.PageAddress">Atualizar lista</a>
+    </div>
+    @if (Model.History.Rows.Count == 0) { <p>Nenhuma exportação solicitada.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Protocolo</th><th scope="col">Solicitada em</th><th scope="col">Situação</th>
+                <th scope="col">Disponível até</th><th scope="col">Arquivo</th></tr></thead>
+            <tbody>
+                @foreach (var row in Model.History.Rows)
+                {
+                    <tr><th scope="row">@row.Code</th><td>@Ui.Date(row.Requested)</td><td>@row.Status</td>
+                        <td>@(row.Expires is { } end ? Ui.Date(end) : "—")</td>
+                        <td>@if (row.CanDownload) { <a asp-page-handler="Baixar" asp-route-id="@row.Id">Baixar ZIP</a> } else { <span>—</span> }</td></tr>
+                }
+            </tbody>
+        </table></div>
+    }
+</section>
+
+<section class="panel">
+    <div class="section-title"><h2>Encerrar a conta da empresa</h2></div>
+    <p>Suspenda o acesso dos usuários desta empresa no segmento Energia Solar. Para retomar, um administrador pode reativar a empresa em até 30 dias.</p>
+    <a class="button secondary" asp-page="/SolarCompanyClose">Encerrar conta</a>
+</section>

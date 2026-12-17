@@ -1,0 +1,8 @@
+@model Tonni.Application.WaterAdjustmentPreview
+<div class="wide" role="status">
+    <dl class="info">
+        <dt>Saldo disponível</dt><dd>@Model.Before un.</dd>
+        <dt>Movimento</dt><dd>@(Model.Delta > 0 ? "+" : "")@Model.Delta un.</dd>
+        <dt>Saldo após confirmar</dt><dd><strong>@Model.After un.</strong></dd>
+    </dl>
+</div>

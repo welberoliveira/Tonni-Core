@@ -1,0 +1,55 @@
+@page
+@model SstPcmsoCatDirectoryModel
+@{ ViewData["Title"] = "CATs emitidas"; }
+<div class="page-heading">
+    <div><h1>CATs emitidas</h1><p>@Model.ProgramInfo.Employer · @Model.ProgramInfo.Site · @Model.ProgramInfo.Scope</p></div>
+    <div class="row-actions">
+        <a class="button primary" href="@Model.DirectoryPath/nova">Registrar CAT emitida</a>
+        <a class="button secondary" href="@Model.ProgramPath/relatorio-anual">Relatório anual</a>
+        <a class="button secondary" href="@Model.ProgramPath">Voltar ao programa</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <form method="get" action="@Model.DirectoryPath" class="filters">
+        <label>Emissão a partir de<input type="date" asp-for="From" name="de"></label>
+        <label>Emissão até<input type="date" asp-for="To" name="ate"></label>
+        <label>Situação<select name="arquivadas">
+            <option value="false" selected="@(!Model.ShowArchived)">Ativas</option>
+            <option value="true" selected="@Model.ShowArchived">Arquivadas</option>
+        </select></label>
+        <button class="button primary">Filtrar</button>
+    </form>
+</section>
+<section class="panel">
+    @if (Model.Results.Rows.Count == 0) { <p class="empty-state">Nenhuma CAT neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Código</th><th scope="col">Empregado</th><th scope="col">Emissão</th>
+                <th scope="col">Comunicação</th><th scope="col">Evento</th><th scope="col">Ações</th></tr></thead>
+            <tbody>@foreach (var item in Model.Results.Rows)
+            {
+                <tr><th scope="row">@item.Code</th><td>@item.Worker · @item.Registration</td>
+                    <td>@SstAgendaPage.Display(item.Record.IssuedOn)</td><td>@item.Record.Communication</td><td>@item.Record.Occurrence</td>
+                    <td><div class="row-actions">
+                        @if (item.Record.Active) { <a class="button secondary" href="@Model.DirectoryPath/@item.Record.Id/editar">Editar</a> }
+                        <form method="post" action="@(Model.PageLink(Model.Index) + "&handler=Situacao")" asp-antiforgery="true">
+                            <input type="hidden" name="record" value="@item.Record.Id">
+                            <input type="hidden" name="version" value="@item.Record.Version">
+                            <input type="hidden" name="active" value="@((!item.Record.Active).ToString().ToLowerInvariant())">
+                            <button type="submit" class="button secondary">@(item.Record.Active ? "Arquivar" : "Restaurar")</button>
+                        </form>
+                    </div></td></tr>
+            }</tbody>
+        </table></div>
+    }
+    @if (Model.Index > 1 || Model.Results.HasNext)
+    {
+        <nav class="row-actions" aria-label="Páginas de CATs">
+            @if (Model.Index > 1) { <a class="button secondary" href="@Model.PageLink(Model.Index - 1)">Anterior</a> }
+            @if (Model.Results.HasNext) { <a class="button secondary" href="@Model.PageLink(Model.Index + 1)">Próxima</a> }
+        </nav>
+    }
+</section>

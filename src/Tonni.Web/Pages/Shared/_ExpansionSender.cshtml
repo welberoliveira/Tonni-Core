@@ -1,0 +1,91 @@
+@model Tonni.Web.Pages.ExpansionModel
+@{
+    var panel = Model.Sender!;
+    var root = Context.Request.PathBase + "/gestao";
+    var path = root + "/" + SenderDomain.Key;
+    var back = root + "/" + Model.SenderOrigin;
+    var active = panel.State == SenderDomain.Active;
+}
+<section class="sender" data-sender>
+    <div class="page-heading">
+        <div><div class="eyebrow">Comunicação da filial</div><h1>E-mail próprio</h1></div>
+        <a class="button secondary" href="@(Model.SenderDocument is Guid document ? back + "/" + document : back)">@(Model.SenderDocument.HasValue ? "Voltar à ficha" : Model.SenderOrigin == "honorarios" ? "Honorários" : "Orçamentos")</a>
+    </div>
+    @if (Model.SenderError != null) { <p class="sender-alert" role="alert">@Model.SenderError</p> }
+    @if (panel.Preview is { } preview)
+    {
+        <section class="panel expansion-panel sender-preview" data-sender-preview>
+            <span class="eyebrow">Prévia da mensagem</span>
+            <h2>@preview.Subject</h2>
+            <p>Para <strong>@preview.Recipient</strong></p>
+            <div class="sender-text">@preview.Body</div>
+            @if (active && panel.CanSend)
+            {
+                <form method="post" asp-page-handler="Remetente" asp-route-resource="@SenderDomain.Key" asp-route-proposta="@preview.Document" data-sender-send>
+                    <partial name="_SenderScope" model="Model" />
+                    <input type="hidden" name="f.documento" value="@preview.Version"><input type="hidden" name="f.cliente" value="@preview.ClientVersion">
+                    <label class="sender-check"><input type="checkbox" name="f.confirmar" value="sim" required>Conferi o destinatário e o conteúdo. Autorizo o envio por @panel.Email.</label>
+                    <button class="button primary" name="modo" value="enviar">Enviar proposta</button>
+                </form>
+            }
+            else { <p>Para enviar, verifique o domínio e habilite o serviço de e-mail.</p> }
+        </section>
+    }
+    <div class="sender-columns">
+        <div class="panel expansion-panel">
+            <span class="eyebrow">01 · Identidade</span>
+            <h2>Endereço do remetente</h2>
+            <form method="post" asp-page-handler="Remetente" asp-route-resource="@SenderDomain.Key" asp-route-proposta="@Model.SenderDocument" data-sender-form>
+                <partial name="_SenderScope" model="Model" />
+                <label>E-mail da empresa<input type="email" name="f.email" value="@panel.Email" placeholder="contato@empresa.com.br" maxlength="254" autocomplete="off" required></label>
+                <p>Use o domínio da empresa. Alterar o endereço exige uma nova confirmação e invalida os envios pendentes.</p>
+                <button class="button primary" name="modo" value="salvar">Salvar remetente</button>
+            </form>
+            @if (panel.Record != "")
+            {
+                <details><summary>Desativar remetente</summary>
+                    <form method="post" asp-page-handler="Remetente" asp-route-resource="@SenderDomain.Key" data-sender-disable>
+                        <partial name="_SenderScope" model="Model" />
+                        <p>O endereço deixará de enviar mensagens desta filial.</p>
+                        <button class="button secondary" name="modo" value="desativar">Confirmar desativação</button>
+                    </form>
+                </details>
+            }
+        </div>
+        <div class="panel expansion-panel">
+            <span class="eyebrow">02 · Domínio</span>
+            <h2>Confirmação por DNS</h2>
+            <strong class="sender-status @(active ? "verified" : "")" data-sender-status>@panel.State</strong>
+            @if (panel.Record.Length > 0)
+            {
+                <p>No provedor do domínio, publique o registro TXT abaixo. Mantenha o registro para autorizar cada envio.</p>
+                <dl><dt>Nome do registro TXT</dt><dd data-sender-host>@panel.Host</dd>
+                    <dt>Valor</dt><dd data-sender-txt>@panel.Record</dd></dl>
+                <form method="post" asp-page-handler="Remetente" asp-route-resource="@SenderDomain.Key" asp-route-proposta="@Model.SenderDocument" data-sender-dns>
+                    <partial name="_SenderScope" model="Model" />
+                    <button class="button secondary" name="modo" value="verificar" disabled="@(!panel.Configured)">Verificar domínio</button>
+                </form>
+            }
+            else { <p>Salve um remetente para gerar as instruções de confirmação. O Tonni não altera os registros no provedor.</p> }
+            @if (!panel.Configured) { <p>O servidor ainda precisa de um resolvedor DNS configurado.</p> }
+            else if (!panel.CanSend) { <p>O serviço de envio está desativado no servidor.</p> }
+            @if (active && panel.CanSend)
+            {
+                <form method="post" asp-page-handler="Remetente" asp-route-resource="@SenderDomain.Key" data-sender-test>
+                    <partial name="_SenderScope" model="Model" />
+                    <label class="sender-check"><input required type="checkbox" name="f.confirmar" value="sim">Enviar um teste somente para @panel.Email</label>
+                    <button class="button primary" name="modo" value="teste">Enviar teste</button>
+                </form>
+            }
+        </div>
+    </div>
+    <div class="panel expansion-panel">
+        <div class="sender-bar"><h2>Envios recentes</h2><a class="button secondary" href="@path">Atualizar</a></div>
+        <p>O processamento indica que o serviço aceitou a mensagem. A leitura pelo destinatário não é rastreada.</p>
+        @if (panel.History.Length == 0) { <p>Nenhum envio registrado nesta filial.</p> }
+        @foreach (var job in panel.History)
+        {
+            <div class="sender-row" data-sender-history><time>@job.Time.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</time><span>@job.Type</span><strong>@job.State</strong></div>
+        }
+    </div>
+</section>

@@ -1,0 +1,162 @@
+@model OrdersModel
+@{
+    var directory = Model.ClimateDirectory!;
+    var filter = directory.Filter;
+    var pathBase = Model.Request.PathBase;
+    var path = pathBase + ClimateOrderDirectory.Path;
+    var columns = ClimateOrderDirectorySettings.OptionalColumns.Where(column => Model.ClimateDirectoryPreference.Columns.Contains(column.Key)).ToArray();
+    var bulk = Model.MayCloseClimateOrders && filter.Status == ClimateOrderDirectory.ToBill && filter.Client.HasValue
+        && directory.Rows.Any(row => row.ReadyForClosing);
+    var states = new (string Key, string Label, int? Count)[]
+    {
+        (ClimateOrderDirectory.All, "Todas", directory.Counts.All),
+        (ClimateOrderDirectory.Overdue, "Atrasadas", directory.Counts.Overdue),
+        (ClimateOrderDirectory.ToBill, "A cobrar", directory.Counts.ToBill),
+        (ClimateOrderDirectory.Archived, "Arquivadas", null)
+    };
+}
+<div class="page-heading">
+    <div><h1>Ordens de serviço</h1><p>Acompanhe as ordens de Climatização da filial em uso.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Model.ClimateLink(ClimateOrderDirectorySettings.Suffix)">Configurações desta tela</a>
+        <a class="button secondary" href="@(pathBase + ClimateOrderBoard.Path)">Ver quadro de ordens</a>
+        @if (Model.MayCreate && !Model.Archived)
+        {
+            <a class="button secondary" href="@(pathBase + ClimateOrderDrafts.Path)">Meus rascunhos</a>
+            <a class="button primary" href="@Model.ClimateLink("/novo")">Nova ordem</a>
+        }
+    </div>
+</div>
+<nav class="metrics" aria-label="Recortes de ordens de serviço">
+    @foreach (var state in states.Where(item => item.Count.HasValue))
+    {
+        <a class="product-card" href="@Model.ClimateLink(page: 1, status: state.Key)" aria-current="@(filter.Status == state.Key ? "true" : null)">
+            <span>@state.Label</span><strong>@state.Count</strong>
+        </a>
+    }
+</nav>
+<section class="panel">
+    <form class="filters" method="get" action="@path">
+        <label>Buscar ordem<input name="q" type="search" maxlength="180" value="@filter.Search"></label>
+        <label>Cliente<select name="cliente">
+            <option value="">Todos</option>
+            @foreach (var client in directory.Clients)
+            { <option value="@client.Id" selected="@(filter.Client == client.Id)">@client.Name</option> }
+        </select></label>
+        <label>Técnico<select name="tecnico">
+            <option value="">Todos</option>
+            <option value="@Guid.Empty" selected="@(filter.Technician == Guid.Empty)">Sem técnico</option>
+            @foreach (var technician in directory.Technicians)
+            { <option value="@technician.Id" selected="@(filter.Technician == technician.Id)">@technician.Name</option> }
+        </select></label>
+        <label>Situação<select name="situacao">
+            @foreach (var state in states.Where(item => item.Key != ClimateOrderDirectory.ToBill || item.Count.HasValue))
+            { <option value="@state.Key" selected="@(filter.Status == state.Key)">@state.Label</option> }
+        </select></label>
+        <label>Prazos de atendimento<select name="prazo">
+            <option value="">Todos</option>
+            <option value="@ClimateOrderDirectory.WithTargets" selected="@(filter.Timing == ClimateOrderDirectory.WithTargets)">Com metas</option>
+            <option value="@ClimateOrderDirectory.TimingLate" selected="@(filter.Timing == ClimateOrderDirectory.TimingLate)">Em atraso ou fora do prazo</option>
+        </select></label>
+        <label>Ordens por página<select name="tamanho">
+            @foreach (var size in ClimateOrderDirectory.PageSizes)
+            { <option value="@size" selected="@(filter.Size == size)">@size</option> }
+        </select></label>
+        <button class="button primary">Buscar</button>
+        @if (filter.Client.HasValue)
+        { <a class="button secondary" href="@Model.ClimateLink(page: 1, clearClient: true)">Remover filtro de cliente</a> }
+        <a class="button secondary" href="@path">Limpar filtros</a>
+    </form>
+    @if (filter.Status == ClimateOrderDirectory.ToBill)
+    {
+        <p>Acompanhe ordens prontas para fechamento e cobranças com saldo pendente.</p>
+        @if (Model.MayCloseClimateOrders && !filter.Client.HasValue)
+        { <p>Selecione um cliente para encaminhar várias ordens ao mesmo fechamento.</p> }
+    }
+    @if (bulk)
+    {
+        <form id="ordens-fechamento" data-order-closing-selection method="get" action="@(pathBase + ClimateBilling.ClosingPath)">
+            <input type="hidden" name="cliente" value="@filter.Client">
+            <input type="hidden" name="periodo" value="qualquer">
+            <button type="submit" class="button secondary">Preparar fechamento das selecionadas</button>
+        </form>
+    }
+    @if (directory.Rows.Count == 0)
+    { <p class="empty-state">Nenhuma ordem neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr>
+                @if (bulk)
+                { <th scope="col"><input type="checkbox" data-select-order-page aria-label="Selecionar ordens disponíveis desta página"></th> }
+                <th scope="col">Número</th><th scope="col">Título</th>
+                @foreach (var column in columns) { <th scope="col" data-order-directory-column="@column.Key">@column.Label</th> }
+                <th scope="col">Ações</th>
+            </tr></thead>
+            <tbody>
+            @foreach (var row in directory.Rows)
+            {
+                var order = row.Order;
+                var target = Model.ClimateLink($"/{order.Id:D}");
+                <tr>
+                    @if (bulk)
+                    {
+                        <td>
+                            @if (row.ReadyForClosing)
+                            { <input type="checkbox" form="ordens-fechamento" name="selecionada" value="@order.Id" aria-label="@($"Incluir {order.Code} no fechamento")"> }
+                        </td>
+                    }
+                    <th scope="row"><a href="@target">@order.Code</a></th>
+                    <td>@order.Title</td>
+                    @foreach (var column in columns)
+                    {
+                        <td data-order-directory-column="@column.Key">
+                            @switch (column.Key)
+                            {
+                                case ClimateOrderDirectorySettings.Client:
+                                    @order.Client
+                                    break;
+                                case ClimateOrderDirectorySettings.Technician:
+                                    @(order.Technician ?? "Sem técnico")
+                                    break;
+                                case ClimateOrderDirectorySettings.Status:
+                                    <span class="pill">@row.Status</span>
+                                    @if (row.Overdue) { <small>Em atraso</small> }
+                                    break;
+                                case ClimateOrderDirectorySettings.Opened:
+                                    @ClimateAgenda.LocalDay(row.Created).ToString("dd/MM/yyyy")
+                                    break;
+                                case ClimateOrderDirectorySettings.Due:
+                                    @WorkService.DueDay(order.Due).ToString("dd/MM/yyyy")
+                                    break;
+                                case ClimateOrderDirectorySettings.Timing:
+                                    @if (order.Timing is { } timing)
+                                    {
+                                        <div>Chegada · @timing.ArrivalStatus</div>
+                                        <div>Resolução · @timing.ResolutionStatus</div>
+                                    }
+                                    else { <span>—</span> }
+                                    break;
+                            }
+                        </td>
+                    }
+                    <td>
+                        <div class="row-actions">
+                            <a href="@target" aria-label="@($"Abrir ordem {order.Code}")">Abrir</a>
+                            @if (row.OutstandingBill is Guid bill)
+                            { <a href="@pathBase/recebimentos/@bill" aria-label="@($"Consultar cobrança de {order.Code}")">Cobrança</a> }
+                            else if (row.ReadyForClosing && Model.MayCloseClimateOrders)
+                            { <a href="@Model.ClimateClosingLink(row.ClientId, order.Id)" aria-label="@($"Preparar fechamento de {order.Code}")">Preparar fechamento</a> }
+                        </div>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+    <nav class="pagination" aria-label="Páginas de ordens">
+        @if (filter.Page > 1) { <a href="@Model.ClimateLink(page: filter.Page - 1)">Anterior</a> }
+        <span>Página @filter.Page de @directory.Pages</span>
+        @if (filter.Page < directory.Pages) { <a href="@Model.ClimateLink(page: filter.Page + 1)">Próxima</a> }
+    </nav>
+</section>

@@ -1,0 +1,52 @@
+@page "/compras/{id:guid}/receber"
+@model WorkshopPurchaseReceiptFormModel
+@{ ViewData["Title"] = "Receber materiais"; }
+<div class="page-heading"><div><h1>Receber materiais</h1><p>Compra @Model.Detail.Header.Number · @Model.Detail.Header.Supplier</p></div></div>
+<section class="panel"><h2>Saldo da compra</h2><partial name="_WorkshopPurchaseItems" model="Model.Detail.Items" /></section>
+@if (Model.Open)
+{
+    <section class="panel"><form method="post" asp-page-handler="Prever" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Operation"><input type="hidden" name="Version" value="@Model.Version"><input type="hidden" name="Review" value="@Model.Review">
+        <input type="hidden" name="q" value="@Model.Search"><input type="hidden" name="p" value="@Model.PageNumber">
+        <input type="hidden" name="situacao" value="@Model.Status"><input type="hidden" name="fornecedor" value="@Model.Supplier">
+        <input type="hidden" name="inicio" value="@(Model.From?.ToString("yyyy-MM-dd"))"><input type="hidden" name="fim" value="@(Model.To?.ToString("yyyy-MM-dd"))">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Data da entrada<input asp-for="Day" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+        <label>Documento ou observação<input asp-for="Reference" maxlength="200"></label>
+        <label class="wide">Lotes e quantidades recebidas<textarea asp-for="Items" maxlength="4500" rows="5" required></textarea></label>
+        <p class="wide">Para receber parte da compra, informe apenas as quantidades que chegaram e retire as linhas dos lotes que ainda não chegaram.</p>
+        @if (Model.Finance)
+        { <p class="wide">O terceiro valor da linha é o custo unitário, como em <code>LOTE-A: 12: 6,1250</code>. O formulário sugere o preço cadastrado. Confira com o documento da compra antes de confirmar. Sem o terceiro valor, o custo da entrada fica a informar.</p> }
+        @if (Model.Preview is { } preview)
+        {
+            <section class="wide" aria-label="Prévia do recebimento"><h2>Prévia do recebimento</h2>
+                <div class="table-scroll"><table><thead><tr><th scope="col">Material</th><th scope="col">Lote</th><th scope="col">Pendente</th>
+                    <th scope="col">Entrada</th><th scope="col">Saldo atual</th><th scope="col">Saldo após entrada</th>
+                    @if (Model.Finance) { <th scope="col">Custo unitário</th><th scope="col">Valor da entrada</th><th scope="col">Valor do saldo após entrada</th> }
+                    </tr></thead><tbody>
+                    @foreach (var row in preview)
+                    {
+                        <tr><th scope="row">@row.Code · @row.Material</th><td>@row.Batch</td><td>@WorkshopStockModel.Quantity(row.Pending)</td>
+                            <td>@WorkshopStockModel.Quantity(row.Receiving) @row.Unit</td><td>@WorkshopStockModel.Quantity(row.Current)</td>
+                            <td>@WorkshopStockModel.Quantity(row.Result)</td>
+                            @if (Model.Finance)
+                            {
+                                <td>@WorkshopStockModel.Cost(row.UnitCost)</td><td>@(row.CostAmount.HasValue ? Ui.Money(row.CostAmount) : "A informar")</td>
+                                <td>@(row.StockValueAfter.HasValue ? Ui.Money(row.StockValueAfter) : "A informar")</td>
+                            }
+                        </tr>
+                    }
+                </tbody></table></div>
+            </section>
+        }
+        <div class="record-form-actions wide">
+            <button type="submit" class="button @(Model.Preview is null ? "primary" : "secondary")">Conferir recebimento</button>
+            @if (Model.Preview is not null) { <button class="button primary" asp-page-handler="Confirmar">Confirmar recebimento</button> }
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+        </div>
+    </form></section>
+}
+else
+{
+    <section class="panel"><p role="status">@(Model.Error ?? "A compra está encerrada.")</p><a class="button secondary" href="@Model.Back">Voltar à compra</a></section>
+}

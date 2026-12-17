@@ -1,0 +1,158 @@
+@page
+@model SstWorkPermitDirectoryModel
+@{ ViewData["Title"] = SstWorkPermits.Title; }
+<div class="page-heading"><div><h1>@SstWorkPermits.Title</h1><p>Prepare, autorize e encerre as permissões de trabalho desta filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null)
+        {
+            <a class="button primary" href="@Model.NewUrl">Nova permissão</a>
+            <a class="button secondary" href="@Model.Catalog">Atividades críticas</a>
+        }
+        else
+        {
+            <a class="button secondary" href="@Model.ListUrl">Voltar às permissões</a>
+            @if (Model.OriginUrl is { } origin && origin != Model.Root) { <a class="button secondary" href="@origin">Voltar à origem</a> }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Detail is not { } view)
+{
+    <section class="panel">
+        <nav class="row-actions" aria-label="Visões de permissões de trabalho">
+            <a class="button @(Model.CurrentView == "central" ? "primary" : "secondary")" href="@Model.ViewUrl("central")">Central</a>
+            <a class="button @(Model.CurrentView == "historico" ? "primary" : "secondary")" href="@Model.ViewUrl("historico")">Histórico</a>
+            <a class="button @(Model.CurrentView == "indicadores" ? "primary" : "secondary")" href="@Model.ViewUrl("indicadores")">Indicadores</a>
+        </nav>
+        <form class="filters" method="get" action="@Model.Root">
+            <input type="hidden" name="visao" value="@Model.CurrentView">
+            <label>Buscar permissão<input type="search" name="q" placeholder="Código, atividade, local ou responsável" maxlength="150" value="@Model.Search"></label>
+            <label>Estabelecimento<select name="estabelecimento"><option value="">Todos</option>
+                @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(site.Id == Model.Establishment)">@site.Label</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var state in SstWorkPermits.Statuses.Append(SstWorkPermits.Archived)) { <option selected="@(state == Model.Status)">@state</option> }
+            </select></label>
+            <button class="button secondary" type="submit">Buscar</button>
+            @if (Model.MayExport) { <a class="button secondary" href="@Model.ReportUrl">Exportar CSV</a> }
+        </form>
+    </section>
+    @if (Model.CurrentView == "indicadores")
+    {
+        <section class="panel">
+            <h2>Permissões por situação</h2>
+            <dl class="info">
+                @foreach (var state in SstWorkPermits.Statuses)
+                {
+                    <dt>@state</dt><dd>@Model.Total(state)</dd>
+                }
+            </dl>
+        </section>
+    }
+    else
+    {
+        <section class="panel">
+            @if (Model.Rows.Length == 0) { <p class="empty-state">Nenhuma permissão nesse recorte.</p> }
+            else
+            {
+                <div class="table-scroll"><table><thead><tr><th>Permissão</th><th>Atividade</th><th>Estabelecimento e local</th><th>Responsável</th><th>Validade em Brasília</th><th>Situação</th></tr></thead><tbody>
+                    @foreach (var row in Model.Rows)
+                    {
+                        <tr><th scope="row"><a href="@Model.DetailUrl(row.Id)">@RecordCode.Format(row.Number, "PT")</a></th><td>@row.Activity</td>
+                            <td>@row.Site · @row.Location</td><td>@row.Responsible</td><td>@SstWorkPermits.DisplayTime(row.Expires)</td><td><span class="pill">@row.Status</span></td></tr>
+                    }
+                </tbody></table></div>
+            }
+            <nav class="row-actions" aria-label="Páginas de permissões de trabalho">
+                @if (Model.CurrentPage > 1) { <a class="button secondary" href="@Model.PageUrl(Model.CurrentPage - 1)">Anterior</a> }
+                @if (Model.HasNext) { <a class="button secondary" href="@Model.PageUrl(Model.CurrentPage + 1)">Próxima</a> }
+            </nav>
+        </section>
+    }
+}
+else
+{
+    var permit = view.Permit;
+    var path = Model.Address(permit.Id);
+    var actionPath = Model.DetailUrl(permit.Id);
+    <section class="panel">
+        <div class="section-title"><h2>@SstWorkPermits.Code(permit) · @permit.Activity</h2><span class="pill">@view.Status</span></div>
+        <dl class="info">
+            <dt>Tipo</dt><dd>@permit.ActivityKind</dd>
+            <dt>Estabelecimento</dt><dd><a href="@Request.PathBase/empregadores/@permit.EstablishmentId">@view.Site</a></dd>
+            <dt>Local da execução</dt><dd>@permit.Location</dd>
+            <dt>Responsável pela execução</dt><dd>@permit.Responsible</dd>
+            <dt>Responsável pela autorização</dt><dd>@permit.Reviewer</dd>
+            <dt>Equipe envolvida</dt><dd class="preserve-lines">@permit.Team</dd>
+            <dt>Início da atividade</dt><dd>@SstWorkPermits.DisplayTime(permit.Starts) (Brasília)</dd>
+            <dt>Fim da validade</dt><dd>@SstWorkPermits.DisplayTime(permit.Expires) (Brasília)</dd>
+            <dt>Fim do turno</dt><dd>@SstWorkPermits.DisplayTime(permit.ShiftEnds) (Brasília)</dd>
+            <dt>Referência da análise de risco</dt><dd>@permit.Analysis</dd>
+            @if (permit.RiskId is Guid risk) { <dt>Risco do inventário</dt><dd><a href="@Request.PathBase/inventario-riscos/@risk">@permit.Risk</a></dd> }
+            @if (permit.ReferenceProcedure.Length > 0) { <dt>Procedimento de referência</dt><dd>@permit.ReferenceProcedure</dd> }
+        </dl>
+        <h3>Controles de segurança</h3><p class="preserve-lines">@permit.Controls</p>
+        <div class="row-actions">
+            @if (Model.MayEdit(view)) { <a class="button primary" href="@Model.EditUrl(permit.Id)">Editar permissão</a> }
+            @if (Model.MayExport && permit.Active && permit.Status is not (SstWorkPermits.Closed or SstWorkPermits.Canceled))
+            { <a class="button secondary" href="@(path + "?handler=Documento")">Prévia da permissão em PDF</a> }
+        </div>
+    </section>
+    @if (Model.MayEdit(view))
+    {
+        <section class="panel"><h2>Solicitar autorização</h2>
+            @await Html.PartialAsync("_SstPermitAction", (actionPath, permit, SstWorkPermits.Submit, "Enviar para revisão", "Conferi as informações, os horários e os controles descritos.", (string?)null))
+        </section>
+    }
+    @if (permit.Active && permit.Status == SstWorkPermits.Pending && Model.IsReviewer(view))
+    {
+        <section class="panel"><h2>Revisão do responsável pela autorização</h2>
+            @await Html.PartialAsync("_SstPermitAction", (actionPath, permit, SstWorkPermits.Approve, "Autorizar e emitir permissão",
+                "Revisei a equipe, a análise de risco e os controles aplicáveis no local e confirmo a validade dentro do turno.", (string?)null))
+            <details><summary>Devolver para ajuste</summary>
+                @await Html.PartialAsync("_SstPermitAction", (actionPath, permit, SstWorkPermits.Return, "Devolver permissão", "Confirmo a devolução para ajuste.", (string?)"Motivo da devolução"))
+            </details>
+        </section>
+    }
+    @if (permit.Active && permit.Status == SstWorkPermits.Approved && Model.IsReviewer(view) && permit.Starts <= Model.Now
+        && Model.Now < permit.Expires && permit.Expires < permit.ShiftEnds)
+    {
+        <section class="panel"><h2>Revalidar no mesmo turno</h2>
+            @await Html.PartialAsync("_SstPermitAction", (actionPath, permit, SstWorkPermits.Renew, "Revalidar permissão",
+                "Confirmo que a equipe e as condições aprovadas continuam as mesmas.", (string?)"Observação da revalidação"))
+        </section>
+    }
+    @if (Model.MayClose(view))
+    {
+        <section class="panel"><h2>Encerrar atividade</h2>
+            @await Html.PartialAsync("_SstPermitAction", (actionPath, permit, SstWorkPermits.Close, "Encerrar permissão",
+                "Conferi a situação da atividade e confirmo o encerramento.", (string?)"Registro do encerramento"))
+        </section>
+    }
+    @if (Model.MayCancel(view))
+    {
+        <section class="panel"><details><summary>Cancelar a permissão</summary>
+            @await Html.PartialAsync("_SstPermitAction", (actionPath, permit, SstWorkPermits.Cancel, "Cancelar permissão",
+                "Confirmo o cancelamento e a interrupção da autorização para esta atividade.", (string?)"Motivo do cancelamento"))
+        </details></section>
+    }
+    @if (Model.Administrator && permit.Status is SstWorkPermits.Closed or SstWorkPermits.Canceled)
+    {
+        <section class="panel"><h2>Arquivo</h2>
+            @await Html.PartialAsync("_SstPermitAction", (actionPath, permit, permit.Active ? SstWorkPermits.Archive : SstWorkPermits.Restore,
+                permit.Active ? "Arquivar permissão" : "Restaurar permissão", permit.Active ? "Confirmo o arquivamento." : "Confirmo a restauração para consulta.", (string?)null))
+        </section>
+    }
+    <section class="panel">
+        <h2>Histórico e documentos</h2>
+        <div class="table-scroll"><table><thead><tr><th>Ação</th><th>Responsável</th><th>Data e hora</th><th>Observação</th><th>Documento</th></tr></thead><tbody>
+            @foreach (var item in view.Events)
+            {
+                <tr><th scope="row">@SstWorkPermits.ActionLabel(item.Action)</th><td>@item.Author</td>
+                    <td>@SstWorkPermits.DisplayTime(item.At)</td><td class="preserve-lines">@item.Note</td>
+                    <td>@if (item.HasDocument && Model.MayExport) { <a href="@(path + "?handler=Documento&revisao=" + item.Id.ToString("D"))">Baixar PDF da revisão @item.Version</a> }</td></tr>
+            }
+        </tbody></table></div>
+    </section>
+}

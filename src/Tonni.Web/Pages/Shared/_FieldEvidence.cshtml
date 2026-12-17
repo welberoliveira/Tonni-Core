@@ -1,0 +1,48 @@
+@model string
+@if (!string.IsNullOrWhiteSpace(Model))
+{
+    using var data = System.Text.Json.JsonDocument.Parse(Model);
+    var field = FieldReportInput.Read(Model);
+    @if (field is not null)
+    {
+        <dl class="info">
+            <dt>Andamento informado</dt><dd>@field.Status</dd>
+            @if (field.Note?.Length > 0) { <dt>Observação de andamento</dt><dd>@field.Note</dd> }
+            @if (field.Checklist is { } check)
+            {
+                <dt>Identificação conferida</dt><dd>@(check.Identified ? "Sim" : "Não marcada")</dd>
+                <dt>Evidências conferidas</dt><dd>@(check.EvidenceChecked ? "Sim" : "Não marcada")</dd>
+                <dt>Conclusão validada</dt><dd>@(check.ConclusionChecked ? "Sim" : "Não marcada")</dd>
+                @if (check.Note?.Length > 0) { <dt>Observações do checklist</dt><dd>@check.Note</dd> }
+            }
+            @if (field.Photo is { } photo)
+            {
+                <dt>Descrição da evidência</dt><dd>@photo.Description</dd>
+                <dt>Data da captura</dt><dd>@photo.CapturedOn?.ToString("dd/MM/yyyy")</dd>
+                @if (photo.Note?.Length > 0) { <dt>Observações da evidência</dt><dd>@photo.Note</dd> }
+            }
+            @if (field.Signer is { } signer)
+            {
+                <dt>Responsável pela assinatura</dt><dd>@signer.Signer</dd>
+                @if (signer.Relation?.Length > 0) { <dt>Vínculo com a visita</dt><dd>@signer.Relation</dd> }
+                <dt>Confirmação de ciência</dt><dd>Registrada</dd>
+            }
+        </dl>
+    }
+    @if (data.RootElement.TryGetProperty("photo", out var photoData) && photoData.ValueKind == System.Text.Json.JsonValueKind.String)
+    {
+        <div class="evidence"><img src="@photoData.GetString()" alt="@(field?.Photo?.Description ?? "Foto da execução")" loading="lazy"></div>
+        @if (WorkService.ReadSecurityPhotoLocation(Model) is { } location)
+        {
+            <dl class="info">
+                <dt>Localização da evidência</dt><dd>@location.Coordinates</dd>
+                <dt>Localização registrada em</dt><dd>@location.LocalDateTime (Brasília)</dd>
+                @if (location.AccuracyMeters is decimal accuracy) { <dt>Precisão informada</dt><dd>@accuracy.ToString("0.#") m</dd> }
+            </dl>
+        }
+    }
+    @if (data.RootElement.TryGetProperty("signature", out var signatureData) && signatureData.ValueKind == System.Text.Json.JsonValueKind.String)
+    {
+        <div class="evidence"><img src="@signatureData.GetString()" alt="Assinatura da visita" loading="lazy"></div>
+    }
+}

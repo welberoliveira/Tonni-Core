@@ -1,0 +1,96 @@
+@model PestVisitDirectoryModel
+@{
+    var detail = Model.Detail!;
+    var item = detail.Item;
+    var row = item.Visit;
+    var suffix = $"/{row.Id:D}";
+    var root = Context.Request.PathBase;
+}
+<section class="panel">
+    <div class="section-title"><h2>@item.Code · @row.Kind</h2><span class="pill">@item.Status</span></div>
+    <dl class="info">
+        <dt>Cliente e local</dt><dd>@row.Client · @row.Site</dd>
+        <dt>Ordem de origem</dt><dd>@if (item.OpenOrder) { <a href="@root/ordens/@row.OrderId">@item.OrderCode · @item.OrderTitle</a> } else { <span>@item.OrderCode</span> }</dd>
+        <dt>Técnico responsável</dt><dd>@item.Technician</dd><dt>Horário</dt><dd>@Ui.Date(row.Starts) até @ClimateAgenda.LocalTime(row.Ends).ToString("HH:mm")</dd>
+        @if (row.Contract.Length > 0) { <dt>Contrato</dt><dd>@row.Contract @if (row.IntervalDays is int days) { <span>· a cada @days @(days == 1 ? "dia" : "dias")</span> }</dd> }
+        <dt>Motivo ou serviço</dt><dd>@row.Reason</dd>
+        @if (row.PreviousResult.Length > 0) { <dt>Resultado anterior</dt><dd>@row.PreviousResult</dd> }
+        @if (row.Result.Length > 0) { <dt>Resultado da visita</dt><dd>@row.Result</dd> }
+        @if (row.TreatedArea is decimal treated) { <dt>Área tratada</dt><dd>@PestReportOutput.Quantity(treated) m²</dd> }
+        @if (row.Cancelled.HasValue) { <dt>Motivo do cancelamento</dt><dd>@row.Cancellation</dd> }
+    </dl>
+    <div class="row-actions">
+        @if (Model.Route is { } route)
+        { <a class="button secondary" href="@root/rotas/@route.RouteId">Roteiro @route.Code · Parada @route.Position</a> }
+        @if (Model.Charge is { } charge)
+        {
+            @if (charge.Receivable is Guid receivable) { <a class="button secondary" href="@root/contas-a-receber/@receivable">Ver cobrança da competência</a> }
+            else { <a class="button secondary" href="@root/contas-a-receber/nova?visita=@charge.Visit">Cobrar visita recorrente</a> }
+        }
+        @if (item.Status == PestVisits.Scheduled && Model.MayManage && Model.Route?.Status != PestRouting.Planned)
+        {
+            <a class="button secondary" href="@Model.Link(suffix + "/editar")">Editar visita</a>
+            @if (ClimateAgenda.LocalDay(row.Starts) >= PestMonitoring.Today)
+            { <a class="button secondary" href="@root/rotas/novo?visita=@row.Id&amp;data=@PestVisitPageModel.Iso(ClimateAgenda.LocalDay(row.Starts))">Programar roteiro desta visita</a> }
+        }
+        @if (Model.Source is { CanBookReturn: true, Interval: not null } source && row.Completed.HasValue &&
+            (source.RecurringThrough is null || source.RecurringThrough >= PestMonitoring.Today && source.RecurringThrough > ClimateAgenda.LocalDay(row.Starts)) &&
+            !detail.Related.Any(visit => visit.Visit.PreviousId == row.Id && visit.Status != PestVisits.Cancelled))
+        {
+            <a class="button secondary" href="@root/retornos/novo?ordem=@row.OrderId&amp;anterior=@row.Id">Agendar próxima pelo contrato</a>
+        }
+        @if (item.OpenOrder)
+        {
+            <a class="button secondary" href="@root/mip?ordem=@row.OrderId">Consultar inspeções de manejo</a>
+            <a class="button secondary" href="@root/operacao/aplicacoes/@row.OrderId">Consultar aplicação da ordem</a>
+        }
+    </div>
+</section>
+@if (item.Status == PestVisits.Scheduled)
+{
+    <section class="panel">
+        @if (row.Starts <= DateTimeOffset.UtcNow)
+        {
+            <h2>Registrar resultado</h2>
+            <form method="post" action="@Model.Link(suffix, handler: "Concluir")" class="form-grid" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@row.Version">
+                <label>Área tratada em m²<input name="area" value="@Model.EnteredArea" inputmode="decimal" maxlength="16"></label>
+                <label class="wide">Resultado da visita<textarea name="nota" maxlength="3000" rows="3" required>@Model.EnteredNote</textarea></label>
+                <div class="row-actions wide"><button class="button primary">Concluir visita</button></div>
+            </form>
+        }
+        else { <p>Resultado disponível a partir do horário programado.</p> }
+        @if (Model.MayManage && Model.Route?.Status != PestRouting.Planned)
+        {
+            <form method="post" action="@Model.Link(suffix, handler: "Cancelar")" class="form-grid" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@row.Version">
+                <label class="wide">Motivo do cancelamento<textarea name="nota" maxlength="400" rows="2" required></textarea></label>
+                <div class="row-actions wide"><button class="button secondary">Cancelar visita</button></div>
+            </form>
+        }
+    </section>
+}
+@if (row.Completed.HasValue && Model.MayManage)
+{
+    <section class="panel">
+        <h2>Revisar área tratada</h2>
+        <form method="post" action="@Model.Link(suffix, handler: "Area")" class="form-grid" asp-antiforgery="true">
+            <input type="hidden" name="version" value="@row.Version">
+            <label>Área tratada em m²<input name="area" value="@(Model.EnteredArea ?? PestReportOutput.Quantity(row.TreatedArea))" inputmode="decimal" maxlength="16"></label>
+            <div class="row-actions wide"><button class="button secondary">Salvar área</button></div>
+        </form>
+    </section>
+}
+<section class="panel">
+    <h2>Histórico da visita</h2>
+    <ul>@foreach (var entry in detail.History)
+        { <li>@Ui.AuditAction(Products.Find("dedetizacao")!, entry.Action) · @entry.Author · @Ui.Date(entry.At) @entry.Detail</li> }
+    </ul>
+    @if (detail.Related.Count > 0)
+    {
+        <h3>Outras visitas da mesma ordem</h3>
+        <ul>@foreach (var entry in detail.Related)
+            { <li><a href="@Model.Link($"/{entry.Visit.Id:D}")">@entry.Code · @entry.Visit.Kind</a> · @Ui.Date(entry.Visit.Starts) · @entry.Status</li> }
+        </ul>
+    }
+</section>

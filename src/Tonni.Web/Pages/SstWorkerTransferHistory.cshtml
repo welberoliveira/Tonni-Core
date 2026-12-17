@@ -1,0 +1,72 @@
+@page "/trabalhadores/transferencias/{id:guid?}"
+@model SstWorkerTransferHistoryModel
+@{
+    ViewData["Title"] = "Histórico de transferências";
+    var root = Request.PathBase.Value;
+}
+<div class="page-heading">
+    <div><h1>Histórico de transferências</h1><p>Movimentações de trabalhadores entre estabelecimentos da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Receipt is not null)
+        { <a href="@Model.HistoryLink(Model.Index)" class="button secondary">Voltar ao histórico</a> }
+        else if (Model.MayTransfer)
+        { <a asp-page="/SstWorkerTransferForm" asp-route-voltar="@Model.Back" class="button primary">Transferir trabalhadores</a> }
+        <a href="@Model.Back" class="button secondary">Voltar aos trabalhadores</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Receipt is { } receipt)
+{
+    <section class="panel stack">
+        <h2>@receipt.Code · Transferência concluída</h2>
+        <dl class="info">
+            <dt>Origem</dt><dd>@receipt.Source</dd>
+            <dt>Destino</dt><dd>@receipt.Destination</dd>
+            <dt>Motivo</dt><dd>@receipt.Reason</dd>
+            <dt>Responsável</dt><dd>@receipt.Author</dd>
+            <dt>Confirmada em</dt><dd>@Ui.Date(receipt.Created)</dd>
+        </dl>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Trabalhador</th><th scope="col">Ficha de origem</th><th scope="col">Ficha de destino</th>
+                <th scope="col">Função de destino</th><th scope="col">Vínculo</th><th scope="col">Admissão</th></tr></thead>
+            <tbody>
+                @foreach (var row in receipt.Workers ?? [])
+                {
+                    <tr><th scope="row">@row.Name</th>
+                        <td><a href="@($"{root}/trabalhadores/{row.SourceWorker:D}")">@row.SourceRegistration</a></td>
+                        <td><a href="@($"{root}/trabalhadores/{row.DestinationWorker:D}")">@row.DestinationRegistration</a></td>
+                        <td>@row.DestinationRole</td><td>@row.Employment @if (row.ThirdPartyName is not null) { <small>· @row.ThirdPartyName</small> }</td>
+                        <td>@(row.Admission?.ToString("dd/MM/yyyy") ?? "—")</td></tr>
+                }
+            </tbody>
+        </table></div>
+    </section>
+}
+else
+{
+    <section class="panel stack">
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma transferência nesta página.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Transferência</th><th scope="col">Quando</th><th scope="col">Origem</th><th scope="col">Destino</th>
+                    <th scope="col">Trabalhadores</th><th scope="col">Responsável</th></tr></thead>
+                <tbody>
+                    @foreach (var row in Model.Rows)
+                    {
+                        <tr><th scope="row"><a asp-page="/SstWorkerTransferHistory" asp-route-id="@row.Id" asp-route-p="@Model.Index"
+                                             asp-route-voltar="@Model.Back">@row.Code</a></th>
+                            <td>@Ui.Date(row.Created)</td><td>@row.Source</td><td>@row.Destination</td><td>@row.Count</td><td>@row.Author</td></tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+        <nav class="pagination" aria-label="Paginação do histórico">
+            @if (Model.Index > 1)
+            { <a href="@Model.HistoryLink(Model.Index - 1)" class="button secondary">Anterior</a> }
+            @if (Model.HasNext)
+            { <a href="@Model.HistoryLink(Model.Index + 1)" class="button secondary">Próxima</a> }
+        </nav>
+    </section>
+}

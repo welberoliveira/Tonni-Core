@@ -1,0 +1,122 @@
+@page
+@model PestQuotesModel
+@{ ViewData["Title"] = Model.Detail is { } detail ? $"Orçamento {detail.Code}" : "Orçamentos de serviço"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Prepare propostas, registre decisões e acompanhe contratações.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is { } selected)
+        {
+            <a class="button secondary" href="@Model.Link()">Voltar à lista</a>
+            <a class="button secondary" href="@Model.Link($"/{selected.Record.Id:D}", handler: "Pdf")">Baixar orçamento em PDF</a>
+            @if (selected.Record.Status == PestCommercial.Draft)
+            { <a class="button primary" href="@Model.Link($"/{selected.Record.Id:D}/editar")">Editar</a> }
+        }
+        else { <a class="button primary" href="@Model.Link("/novo")">Novo orçamento</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } current)
+{
+    var row = current.Record;
+    var path = $"/{row.Id:D}";
+    <section class="panel">
+        <h2>@row.Client</h2><p><strong>@row.Status</strong>@if (current.Expired) { <span> · Validade vencida</span> }</p>
+        <dl class="detail-grid">
+            <div><dt>Contato local</dt><dd>@(row.Contact.Length > 0 ? row.Contact : "—")</dd></div>
+            <div><dt>Vendedor</dt><dd>@(row.SellerName ?? "Sem vendedor informado")</dd></div>
+            <div><dt>Local atendido</dt><dd>@row.Site</dd></div>
+            <div><dt>Serviços</dt><dd class="preline">@row.Services</dd></div>
+            <div><dt>Periodicidade</dt><dd>@row.Frequency</dd></div>
+            <div><dt>Valor</dt><dd>@PestCommercialPageModel.Currency(row.Amount)</dd></div>
+            <div><dt>Custo previsto interno</dt><dd>@(row.EstimatedCost is decimal cost ? Ui.Money(cost) : "Não informado")</dd></div>
+            <div><dt>Validade</dt><dd>@PestCommercialPageModel.Date(row.ValidUntil)</dd></div>
+            @if (row.OpportunityId is Guid opportunity)
+            { <div><dt>Oportunidade de origem</dt><dd><a href="@Request.PathBase/oportunidades/@opportunity">@current.OpportunityCode</a></dd></div> }
+            @if (row.OrderId is Guid order)
+            { <div><dt>Ordem da contratação</dt><dd><a href="@Request.PathBase/ordens/@order">@current.OrderCode</a></dd></div> }
+            @if (row.DecidedAt is DateTimeOffset decision)
+            { <div><dt>Última decisão · @row.DecidedBy · @Ui.Date(decision)</dt><dd>@row.DecisionNote</dd></div> }
+        </dl>
+    </section>
+    @if (row.Status is PestCommercial.Draft or PestCommercial.Approved)
+    {
+        <section class="panel"><h2>@(row.Status == PestCommercial.Draft ? "Prévia de aprovação" : "Situação do orçamento")</h2>
+            @if (row.Status == PestCommercial.Draft && (row.Amount is null || row.ValidUntil is null || current.Expired))
+            { <p>Complete o valor e informe uma validade vigente para aprovar.</p> }
+            <form method="post" action="@Model.Link(path, handler: "Decisao")" class="form-grid" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@row.Version">
+                <label class="wide">Registro da decisão<input name="reason" maxlength="400" required></label>
+                <div class="row-actions wide">
+                    @if (row.Status == PestCommercial.Draft)
+                    {
+                        <button class="button primary" name="decision" value="@PestCommercial.Approved" disabled="@(row.Amount is null || row.ValidUntil is null || current.Expired)">Registrar aprovação</button>
+                        <button class="button secondary" name="decision" value="@PestCommercial.Rejected">Registrar reprovação</button>
+                    }
+                    <button class="button secondary" name="decision" value="@PestCommercial.Cancelled">Cancelar orçamento</button>
+                </div>
+            </form>
+        </section>
+    }
+    @if (row.Status == PestCommercial.Approved && !current.Expired)
+    {
+        <section class="panel"><h2>Conversão em contrato</h2>
+            @if (Model.Preview is { } conversion)
+            {
+                <p role="status">Prévia de conversão pronta para @row.Client.</p>
+                <dl class="detail-grid">
+                    <div><dt>Prazo inicial</dt><dd>@PestCommercialPageModel.Date(conversion.Due)</dd></div>
+                    <div><dt>Técnico</dt><dd>@(conversion.Technician ?? "A definir")</dd></div>
+                    <div><dt>Intervalo</dt><dd>@(conversion.Interval is int days ? $"{days} dias" : "Serviço único")</dd></div>
+                </dl>
+                <form method="post" action="@Model.Link(path, handler: "Converter", confirm: true)" asp-antiforgery="true" class="row-actions">
+                    <input type="hidden" asp-for="Conversion.Operation"><input type="hidden" asp-for="Conversion.Version">
+                    <input type="hidden" asp-for="Conversion.Due" asp-format="{0:yyyy-MM-dd}"><input type="hidden" asp-for="Conversion.Technician">
+                    <button class="button primary">Confirmar conversão</button><a class="button secondary" href="@Model.Link(path)">Voltar à proposta</a>
+                </form>
+            }
+            else
+            {
+                <form method="post" action="@Model.Link(path, handler: "Converter")" class="form-grid" asp-antiforgery="true">
+                    <input type="hidden" name="Conversion.Operation" value="@(Model.Conversion.Operation == Guid.Empty ? Guid.NewGuid() : Model.Conversion.Operation)">
+                    <input type="hidden" name="Conversion.Version" value="@row.Version">
+                    <label>Prazo inicial<input asp-for="Conversion.Due" type="date" required></label>
+                    <label>Técnico responsável<select asp-for="Conversion.Technician"><option value="">A definir</option>
+                        @foreach (var technician in Model.Technicians) { <option value="@technician.Id">@technician.Name</option> }
+                    </select></label>
+                    <div class="row-actions wide"><button class="button primary">Prévia de conversão em contrato</button></div>
+                </form>
+            }
+        </section>
+    }
+}
+else
+{
+    <section class="panel">
+        <form method="get" action="@Model.BasePath" class="filters">
+            <input type="hidden" name="oportunidade" value="@Model.Opportunity">
+            <label>Buscar<input name="q" type="search" value="@Model.Search" maxlength="150" placeholder="Protocolo, cliente ou serviço"></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var state in PestCommercial.QuoteStates) { <option selected="@(Model.Status == state)">@state</option> }
+            </select></label>
+            <button class="button secondary">Filtrar</button>
+            @if (Model.Opportunity.HasValue) { <a class="button secondary" href="@Model.BasePath">Todas as oportunidades</a> }
+        </form>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum orçamento neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Orçamento</th><th>Cliente</th><th>Vendedor</th><th>Periodicidade</th><th>Valor</th><th>Validade</th><th>Situação</th></tr></thead><tbody>
+                @foreach (var item in Model.Rows)
+                {
+                    var row = item.Record;
+                    <tr><td><a href="@Model.Link($"/{row.Id:D}")">@item.Code</a></td><td>@row.Client</td><td>@(row.SellerName ?? "—")</td><td>@row.Frequency</td>
+                        <td>@PestCommercialPageModel.Currency(row.Amount)</td><td>@PestCommercialPageModel.Date(row.ValidUntil)</td>
+                        <td>@row.Status@if (item.Expired) { <span> · Validade vencida</span> }</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="row-actions">
+            @if (Model.PageIndex > 1) { <a class="button secondary" href="@Model.Link(page: Model.PageIndex - 1)">Anterior</a> }
+            @if (Model.HasNext) { <a class="button secondary" href="@Model.Link(page: Model.PageIndex + 1)">Próxima</a> }
+        </div>
+    </section>
+}

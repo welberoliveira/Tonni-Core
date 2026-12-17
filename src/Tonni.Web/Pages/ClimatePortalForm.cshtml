@@ -1,0 +1,49 @@
+@page "/portal-cliente/{id:guid}/editar"
+@model ClimatePortalFormModel
+@{
+    var title = Model.CreatedId.HasValue ? "Link de documentos gerado" : Model.Id.HasValue ? "Editar link de documentos" : "Novo link de documentos";
+    ViewData["Title"] = title;
+}
+<div class="page-heading"><div><h1>@title</h1><p>Compartilhe um PDF com a validade definida nesta filial.</p></div></div>
+@if (Model.CreatedId is Guid created && Model.Link is string link)
+{
+    <partial name="_ClimatePortalAddress" model="link" />
+    <p><a class="button secondary" href="@Request.PathBase/portal-cliente/@created">Abrir ficha do link</a></p>
+}
+else
+{
+    <section class="panel"><form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true">
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.Detail is { } row)
+        {
+            <label>Cliente<input value="@row.Client" readonly></label><input asp-for="Input.Client" type="hidden">
+            <label>Local<input value="@row.Place" readonly></label><input asp-for="Input.Place" type="hidden">
+            <label class="wide">Documento<input value="@row.Document" readonly></label><input asp-for="Input.Document" type="hidden">
+        }
+        else
+        {
+            <input asp-for="SourceDocument" type="hidden">
+            <label>Cliente<select asp-for="Input.Client" required><option value="">Selecione</option>
+                @foreach (var client in Model.Clients) { <option value="@client.LocalId">@client.Name</option> }
+            </select></label>
+            <label>Local<select asp-for="Input.Place" required><option value="">Selecione</option>
+                @foreach (var place in Model.Places) { <option value="@place.Id">@place.Name</option> }
+            </select></label>
+            <label>Busca por título ou protocolo<input asp-for="DocumentSearch" maxlength="150"></label>
+            <div><button formaction="@(Model.FormAddress + "?handler=Documentos")" type="submit" class="button secondary" formnovalidate>Carregar locais e documentos</button></div>
+            <label class="wide">Documento<select asp-for="Input.Document" required><option value="">Selecione</option>
+                @foreach (var document in Model.Documents)
+                { <option value="@ClimatePortalFormModel.Value(document.Origin, document.Id)">@document.Label @if (document.Equipment.Length > 0) { @(" · " + document.Equipment) }</option> }
+            </select></label>
+            @if (Model.Input.Place != Guid.Empty && Model.Documents.Count == 0) { <p class="wide">Nenhum documento disponível para o local e a busca informados.</p> }
+        }
+        <label>Validade do link<input asp-for="Input.ExpiresOn" type="date" min="@Model.Minimum" required></label>
+        <div class="wide row-actions">
+            <button formaction="@(Model.FormAddress + "?handler=Previa")" type="submit" class="button secondary">Prévia de acesso</button>
+            <button type="submit" class="button primary">@(Model.Id.HasValue ? "Salvar" : "Gerar link")</button>
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+        </div>
+    </form></section>
+}
+@if (Model.Preview is { } preview) { <partial name="_ClimatePortalPreview" model="preview" /> }

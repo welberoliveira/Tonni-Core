@@ -1,0 +1,137 @@
+@page
+@model ClimateSitradDirectoryModel
+@{
+    ViewData["Title"] = Model.Detail?.Connection.Name ?? ClimateSitradConnections.Title;
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Integre os pontos de temperatura ao coletor da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.ReadDevices) { <a class="button secondary" href="@Request.PathBase/sensores">Sensores</a> }
+        @if (Model.Detail is null && Model.Pair) { <a class="button primary" href="@Model.Link("/nova")">Nova conexão</a> }
+        else if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var connection = detail.Connection;
+    var suffix = $"/{connection.Id:D}";
+    <section class="panel stack">
+        <div class="section-title">
+            <h2>@connection.Code · @(connection.Active ? "Ativa" : "Inativa")</h2>
+            @if (Model.Configure) { <a class="button secondary" href="@Model.Link(suffix + "/editar")">Editar conexão</a> }
+        </div>
+        <dl class="info">
+            <dt>Cliente</dt><dd>@(connection.ClientName ?? "Todos os clientes da filial")</dd>
+            @if (Model.Configure)
+            {
+                <dt>Servidor Sitrad</dt><dd style="overflow-wrap:anywhere">@connection.Server</dd>
+                <dt>Usuário da API</dt><dd>@connection.Username</dd>
+                <dt>Certificado</dt><dd>@(connection.CertificateSha256 is null ? "Autoridade certificadora do sistema" : "Impressão SHA-256 conferida pelo coletor")</dd>
+            }
+            <dt>Credencial do coletor</dt><dd>@(connection.HasCollector ? "Emitida" : "Aguardando emissão")</dd>
+        </dl>
+        @if (Model.Key is string key)
+        {
+            <div class="record-form-notice" role="status">
+                <div class="form-grid">
+                    <label>Identificador da conexão<input type="text" readonly spellcheck="false" value="@connection.Id"></label>
+                    <label>Credencial do coletor<input type="text" readonly spellcheck="false" value="@key"></label>
+                </div>
+                <p>Copie os dois valores para a instalação do coletor. A credencial aparece uma única vez.</p>
+            </div>
+        }
+        @if (Model.Retire)
+        {
+            <form method="post" action="@Model.Link(suffix, handler: "Situacao")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@connection.Version">
+                <button class="button secondary" name="active" value="@((!connection.Active).ToString().ToLowerInvariant())">@(connection.Active ? "Desativar conexão" : "Reativar conexão")</button>
+            </form>
+        }
+        @if (connection.Active && Model.Pair || connection.HasCollector && Model.Retire)
+        {
+            <form class="row-actions" method="post" action="@Model.Link(suffix, handler: "Credencial")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@connection.Version">
+                @if (connection.Active && Model.Pair)
+                { <button class="button secondary" name="issue" value="true">@(connection.HasCollector ? "Substituir credencial" : "Emitir credencial")</button> }
+                @if (connection.HasCollector && Model.Retire) { <button class="button secondary" name="issue" value="false">Revogar credencial</button> }
+            </form>
+        }
+    </section>
+    <section class="panel stack">
+        <div class="section-title"><h2>Pontos de leitura</h2>
+            @if (connection.Active && Model.Pair)
+            {
+                <a class="button primary" href="@Model.Link(suffix + "/pontos/novo")">Vincular sensor</a>
+            }
+        </div>
+        @if (detail.Points.Count == 0)
+        {
+            <p class="empty-state">Vincule um sensor com origem Sitrad ao instrumento e ao canal do fabricante.</p>
+        }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Sensor</th><th scope="col">Instrumento</th><th scope="col">Canal</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
+                <tbody>
+                @foreach (var point in detail.Points)
+                {
+                    <tr>
+                        <th scope="row">@if (Model.ReadDevices) { <a href="@Request.PathBase/sensores/@point.Sensor">@point.SensorName</a> }
+                            else { @point.SensorName }</th>
+                        <td>@point.Instrument</td><td>@point.Channel</td><td>@(point.Active ? "Ativo" : "Inativo")</td>
+                        <td><div class="row-actions">
+                            @if (connection.Active && Model.Configure)
+                            { <a href="@Model.Link(suffix + $"/pontos/{point.Sensor:D}/editar")">Editar ponto</a> }
+                            @if (Model.Retire)
+                            {
+                            <details><summary>Desvincular</summary>
+                                <form method="post" action="@Model.Link(suffix, handler: "Desvincular")" asp-antiforgery="true">
+                                    <input type="hidden" name="sensor" value="@point.Sensor">
+                                    <input type="hidden" name="version" value="@point.Version">
+                                    <button class="button secondary">Confirmar desvinculação</button>
+                                </form>
+                            </details>
+                            }
+                        </div></td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    </section>
+}
+else if (Model.List is { } list)
+{
+    <section class="panel stack">
+        <form class="filters" method="get" action="@Model.Root">
+            <label>Buscar conexão<input type="search" name="q" maxlength="120" value="@Model.Search" placeholder="Nome ou código"></label>
+            <label class="check"><input type="checkbox" name="inativas" value="true" checked="@Model.Inactive">Mostrar inativas</label>
+            <button class="button secondary" type="submit">Consultar</button>
+        </form>
+        @if (list.Rows.Count == 0) { <p class="empty-state">Nenhuma conexão encontrada.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Código</th><th scope="col">Conexão</th><th scope="col">Cliente</th><th scope="col">Coletor</th><th scope="col">Ações</th></tr></thead>
+                <tbody>
+                @foreach (var connection in list.Rows)
+                {
+                    var suffix = $"/{connection.Id:D}";
+                    <tr>
+                        <th scope="row"><a href="@Model.Link(suffix)">@connection.Code</a></th>
+                        <td>@connection.Name</td><td>@(connection.ClientName ?? "Todos os clientes da filial")</td>
+                        <td>@(connection.HasCollector ? "Credencial emitida" : "Sem credencial")</td>
+                        <td>@if (Model.Configure) { <a href="@Model.Link(suffix + "/editar")">Editar</a> }</td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <nav class="row-actions" aria-label="Páginas de conexões">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Página anterior</a> }
+            @if (list.More) { <a href="@Model.Link(page: Model.Index + 1)">Próxima página</a> }
+        </nav>
+    </section>
+}

@@ -1,0 +1,36 @@
+@page "/configuracao/aprovacoes"
+@model ApprovalRulesModel
+@{ ViewData["Title"] = "Regras de aprovação"; }
+<div class="page-heading"><div><h1>Regras de aprovação</h1><p>Versão atual do fluxo @Model.Settings.Version. As alterações valem para novas ordens.</p></div>
+@if (Model.MayEdit)
+    {
+        <a class="button primary" href="@RecordForm.Address(Request,"configuracao/aprovacoes",null,null,null,false)">Cadastrar regra</a>
+    }
+</div>
+@if (TempData["RegistroSalvo"] is string message) { <p class="record-form-notice" role="status">@message</p> }
+<section class="panel stack">
+    <div class="row-actions"><a class="button secondary" asp-page="/ApprovalRules" asp-route-arquivadas="false">Regras ativas</a>
+        <a class="button secondary" asp-page="/ApprovalRules" asp-route-arquivadas="true">Regras arquivadas</a></div>
+    <div class="table-scroll"><table><thead><tr><th>Regra</th><th>Etapa</th><th>Aprovador</th><th>Condição</th><th>Vigência</th><th>Ações</th></tr></thead><tbody>
+    @foreach (var rule in Model.Settings.Rules.Where(rule => rule.Active != Model.Archived))
+    {
+        <tr><th scope="row">@rule.Name</th><td>@Model.StageName(rule.Stage)</td><td>@rule.Approver</td>
+            <td>@rule.Condition @if (rule.Field is not null) { <small>@Model.FieldName(rule) @rule.Value</small> }</td><td>@(rule.Starts?.ToString("dd/MM/yyyy") ?? "Imediata")</td>
+            <td>
+            @if (Model.MayEdit)
+            {
+            <div class="row-actions">
+                @if (rule.Active) { <a class="button secondary" href="@RecordForm.Address(Request,"configuracao/aprovacoes",rule.Id,null,null,false)">Editar e testar</a> }
+                <form method="post" asp-page-handler="Situacao" asp-route-arquivadas="@Model.Archived">
+                    <input type="hidden" name="id" value="@rule.Id"><input type="hidden" name="version" value="@Model.Settings.Version">
+                    <input type="hidden" name="active" value="@(!rule.Active ? "true" : "false")">
+                    <button class="button secondary">@(rule.Active ? "Arquivar" : "Restaurar")</button>
+                </form>
+            </div>
+            }
+            </td>
+        </tr>
+    }
+    </tbody></table></div>
+    @if (!Model.Settings.Rules.Any(rule => rule.Active != Model.Archived)) { <p class="empty-state">Nenhuma regra neste recorte.</p> }
+</section>

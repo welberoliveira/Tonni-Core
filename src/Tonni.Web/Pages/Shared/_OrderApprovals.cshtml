@@ -1,0 +1,42 @@
+@model WorkView
+@if (Model.Approvals is { Count: > 0 } approvals)
+{
+    <section class="panel" id="aprovacoes-da-ordem"><h2>Aprovações da ordem</h2><ol class="messages">
+    @foreach (var approval in approvals)
+    {
+        <li class="message">
+            <header><strong>@approval.Title</strong><span class="pill">@(approval.Approved is bool ok ? ok ? "Aprovada" : "Devolvida" : "Aguardando aprovação")</span></header>
+            <p>@string.Join(" · ", approval.Rules)</p>
+            <p>Solicitada por @approval.Requester · @Ui.Date(approval.Requested)</p>
+            @if (approval.Decided is DateTimeOffset decided)
+            { <p>Decisão de @approval.Reviewer · @Ui.Date(decided)</p><p>@approval.Note</p> }
+            @if (approval.Pending)
+            {
+                <p>@(approval.Headquarters ? ApprovalPolicies.HeadquartersAdministrator : ApprovalPolicies.BranchAdministrator)</p>
+                @if (approval.Values is not null)
+                {
+                    <dl class="info">@foreach (var pair in WorkService.DisplayValues(approval.Values))
+                    {
+                        var field = Model.Next?.Fields.FirstOrDefault(field => field.Key == pair.Key);
+                        <dt>@(field?.DisplayLabel ?? "Informação registrada")</dt><dd><partial name="_WorkValue" model="@((field, pair.Value, Model.Order.Id, approval.Id))" /></dd>
+                    }</dl>
+                }
+                @if (approval.Evidence is { Length: > 0 } evidence)
+                {
+                    <partial name="_FieldEvidence" model="evidence" />
+                }
+                @if (approval.CanDecide)
+                {
+                    <form method="post" asp-page="/Orders" asp-page-handler="Decidir" asp-route-id="@Model.Order.Id" class="form-grid">
+                        <input type="hidden" name="approval" value="@approval.Id">
+                        <input type="hidden" name="version" value="@Model.Order.Version">
+                        <label class="wide">Justificativa<textarea name="note" maxlength="500" rows="3"></textarea><small>Obrigatória para devolver a etapa.</small></label>
+                        <div class="row-actions wide"><button class="button primary" name="approve" value="true">Aprovar etapa</button>
+                            <button class="button secondary" name="approve" value="false">Devolver etapa</button></div>
+                    </form>
+                }
+            }
+        </li>
+    }
+    </ol></section>
+}

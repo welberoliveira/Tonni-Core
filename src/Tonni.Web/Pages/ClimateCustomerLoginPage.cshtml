@@ -1,0 +1,25 @@
+@page "/espaco-cliente/{cliente:guid}/entrar"
+@model ClimateCustomerLoginPageModel
+@{
+    Layout = "_IdentityLayout";
+    ViewData["Title"] = "Entrar no Espaço do Cliente";
+    ViewData["IdentityBrandHref"] = Model.Address;
+}
+<h1>Espaço do Cliente</h1>
+<p>Use o e-mail que recebeu o convite para solicitar um link de entrada.</p>
+@if (Model.Requested)
+{ <p class="record-form-notice" role="status">Se houver um acesso disponível, o link de entrada será enviado ao e-mail informado.</p> }
+@if (Model.InvalidCode)
+{ <p class="record-form-error" role="alert">Este link está indisponível. Solicite um novo link de entrada.</p> }
+<form method="post" action="@(Model.Address + "?handler=Solicitar")" asp-antiforgery="true" class="stack" data-space-email>
+    <label>E-mail convidado<input asp-for="Email" type="email" autocomplete="email" maxlength="254" required></label>
+    <button class="button primary" type="submit">Enviar link de entrada</button>
+</form>
+<details class="customer-space-code" data-space-code>
+    <summary>Já tenho um código de acesso</summary>
+    <form method="post" action="@(Model.Address + "?handler=Entrar")" asp-antiforgery="true" class="stack">
+        <label>Código de acesso<input name="codigo" maxlength="64" autocomplete="off" spellcheck="false" required></label>
+        <button class="button primary" type="submit">Entrar no espaço</button>
+    </form>
+</details>
+<script src="~/js/climate-customer-space.js" asp-append-version="true" defer></script>

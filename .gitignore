@@ -1,0 +1,12 @@
+**/bin/
+**/obj/
+**/TestResults/
+.vs/
+.env
+.env.*
+!.env.example
+dados-cadastro.local.json
+.tonni-local/
+*.pfx
+*.key
+*.user

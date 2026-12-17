@@ -1,0 +1,57 @@
+@model PestCommissionDirectoryModel
+@{ var data = Model.Detail!; var header = data.Closing; var path = $"/{header.Id:D}"; }
+<section class="panel">
+    <div class="section-title"><h2>@header.Payee · @PestCommissionPage.MonthLabel(header.Month)</h2><span class="pill">@data.Status</span></div>
+    <dl class="info">
+        <dt>Registrado por</dt><dd>@header.Actor · @Ui.Date(header.Created)</dd>
+        <dt>Valor conferido</dt><dd>@Ui.Money(data.Amount)</dd>
+        @if (header.Reopened is DateTimeOffset reopened)
+        { <dt>Reaberto por</dt><dd>@header.ReopenedBy · @Ui.Date(reopened)</dd><dt>Motivo</dt><dd>@header.ReopenReason</dd> }
+        else { <dt>Pago</dt><dd>@Ui.Money(data.Paid)</dd><dt>Saldo</dt><dd>@Ui.Money(data.Balance)</dd> }
+    </dl>
+    <div class="table-scroll"><table><thead><tr><th scope="col">Lançamento</th><th scope="col">Categoria</th><th scope="col">Valor</th>
+        @if (!header.Reopened.HasValue) { <th scope="col">Pago</th> }
+    </tr></thead><tbody>
+        @foreach (var item in data.Items)
+        { <tr><th scope="row"><a href="@($"{Context.Request.PathBase}/financeiro/{item.Id:D}")">@item.Code · @item.Description</a></th>
+            <td>@item.Category</td><td>@Ui.Money(item.Amount)</td>@if (!header.Reopened.HasValue) { <td>@Ui.Money(item.Paid)</td> }</tr> }
+    </tbody></table></div>
+</section>
+@if (!header.Reopened.HasValue && Model.CanManage)
+{
+    @if (data.Waiting) { <p class="panel">Há cobrança vinculada aguardando recebimento do cliente.</p> }
+    else if (data.Balance > 0)
+    {
+        <section class="panel"><h2>Baixa consolidada</h2><p>Registre o pagamento já realizado do saldo de @Ui.Money(data.Balance).</p>
+            <form method="post" action="@Model.Link(path, handler: "Pagar")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" asp-for="Payment.Operation"><input type="hidden" asp-for="Payment.Version"><input type="hidden" asp-for="Payment.ExpectedCents">
+                <label>Data do pagamento<input asp-for="Payment.PaidOn" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+                <label>Forma de pagamento<select asp-for="Payment.Method" required><option value="">Selecione</option>
+                    @foreach (var method in WorkshopPayables.Methods) { <option>@method</option> }
+                </select></label>
+                <label>Referência do pagamento<input asp-for="Payment.Reference" maxlength="150"></label>
+                <div class="row-actions wide"><button class="button primary">Registrar baixa consolidada</button></div>
+            </form>
+        </section>
+    }
+    @if (data.Paid == 0)
+    {
+        <details class="panel"><summary>Reabrir fechamento</summary>
+            <form method="post" action="@Model.Link(path, handler: "Reabrir")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" asp-for="Version">
+                <label class="wide">Motivo da reabertura<textarea asp-for="Reason" maxlength="350" required></textarea></label>
+                <div class="row-actions wide"><button class="button secondary">Confirmar reabertura</button></div>
+            </form>
+        </details>
+    }
+}
+<section class="panel"><h2>Histórico de baixas consolidadas</h2>
+    @if (data.Payouts.Count == 0) { <p class="empty-state">Nenhuma baixa consolidada neste fechamento.</p> }
+    else
+    {
+        <ul>@foreach (var payout in data.Payouts)
+        { <li>@PestExpensePageModel.Day(payout.PaidOn) · @Ui.Money(payout.Amount) · @payout.Method · @payout.Actor
+            @if (payout.Reference.Length > 0) { <small>· @payout.Reference</small> }
+            @if (payout.Reversed > 0) { <small>· Estornado @Ui.Money(payout.Reversed)</small> }</li> }</ul>
+    }
+</section>

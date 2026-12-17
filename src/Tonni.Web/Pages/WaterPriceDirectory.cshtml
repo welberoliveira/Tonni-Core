@@ -1,0 +1,86 @@
+@page
+@model WaterPriceDirectoryModel
+@{ ViewData["Title"] = Tonni.Application.WaterPricing.Title; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Consulte as tabelas que determinam o preço dos pedidos de entrega na filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null)
+        { <a class="button secondary" href="@Model.Link()">Voltar às tabelas</a> }
+        else
+        {
+            <a class="button secondary" asp-page="/Catalog">Produtos</a>
+            <a class="button secondary" asp-page="/OperationStage" asp-route-etapa="pedidos">Pedidos de venda</a>
+            @if (Model.MayManage) { <a class="button primary" href="@Model.Link("/novo")">Nova tabela de preços</a> }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p role="status" class="record-form-notice">@notice</p> }
+@if (Model.Error is not null) { <p role="alert" class="record-form-error">@Model.Error</p> }
+@if (Model.Detail is { } row)
+{
+    var price = row.Price;
+    <section class="panel">
+        <div class="section-title"><h2>@price.District · @row.ProductName</h2>
+            @if (Model.MayManage && price.Active && row.ProductActive)
+            { <a class="button primary" href="@Model.Link($"/{price.Id:D}/editar")">Editar</a> }
+        </div>
+        <dl class="info">
+            <dt>Produto</dt><dd><a asp-page="/Catalog" asp-route-id="@price.ProductId">@row.ProductCode · @row.ProductName</a></dd>
+            <dt>Início da vigência</dt><dd>@price.StartsOn.ToString("dd/MM/yyyy")</dd>
+            <dt>Preço com troca</dt><dd>@Ui.Money(price.Exchange)</dd>
+            <dt>Preço sem troca</dt><dd>@Ui.Money(price.WithoutExchange)</dd>
+            <dt>Venda avulsa</dt><dd>@Ui.Money(price.SingleSale)</dd>
+            <dt>Taxa de entrega</dt><dd>@Ui.Money(price.DeliveryFee)</dd>
+            <dt>Situação</dt><dd>@(price.Active ? "Ativa" : "Arquivada")</dd>
+            <dt>Revisão</dt><dd>@price.Version</dd>
+        </dl>
+        @if (!row.ProductActive) { <p>O produto está arquivado.</p> }
+        @if (Model.MayManage && (price.Active || row.ProductActive))
+        {
+            <form method="post" action="@Model.Link($"/{price.Id:D}", handler: "Situacao")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@price.Version">
+                <input type="hidden" name="active" value="@(!price.Active ? "true" : "false")">
+                <button class="button secondary">@(price.Active ? "Arquivar tabela" : "Restaurar tabela")</button>
+            </form>
+        }
+    </section>
+}
+else if (Model.Results is { } results)
+{
+    <section class="panel">
+        <form method="get" action="@Model.Root" class="filters">
+            <label>Área, bairro ou produto<input asp-for="Search" name="q" type="search" maxlength="150"></label>
+            <label>Produto<select name="produto"><option value="">Todos</option>
+                @foreach (var choice in Model.Products)
+                { <option value="@choice.Id" selected="@(Model.ProductFilter == choice.Id)">@choice.Code · @choice.Name</option> }
+            </select></label>
+            <label>Situação<select name="situacao">
+                <option value="">Todas</option>
+                <option value="ativa" selected="@(Model.Status == "ativa")">Ativas</option>
+                <option value="arquivada" selected="@(Model.Status == "arquivada")">Arquivadas</option>
+            </select></label>
+            <button class="button secondary">Consultar</button>
+        </form>
+        @if (results.Rows.Count == 0) { <p class="empty-state">Nenhuma tabela de preços neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll">
+                <table><thead><tr><th scope="col">Área ou bairro</th><th scope="col">Produto</th><th scope="col">Vigente a partir de</th>
+                    <th scope="col">Com troca</th><th scope="col">Sem troca</th><th scope="col">Venda avulsa</th>
+                    <th scope="col">Entrega</th><th scope="col">Situação</th></tr></thead>
+                    <tbody>@foreach (var item in results.Rows)
+                    {
+                        var itemPrice = item.Price;
+                        <tr><th scope="row"><a href="@Model.Link($"/{itemPrice.Id:D}")">@itemPrice.District</a></th>
+                            <td>@item.ProductCode · @item.ProductName</td><td>@itemPrice.StartsOn.ToString("dd/MM/yyyy")</td>
+                            <td>@Ui.Money(itemPrice.Exchange)</td><td>@Ui.Money(itemPrice.WithoutExchange)</td><td>@Ui.Money(itemPrice.SingleSale)</td>
+                            <td>@Ui.Money(itemPrice.DeliveryFee)</td><td>@(itemPrice.Active ? "Ativa" : "Arquivada")</td></tr>
+                    }</tbody>
+                </table>
+            </div>
+        }
+        <div class="pagination">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (results.More) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </div>
+    </section>
+}

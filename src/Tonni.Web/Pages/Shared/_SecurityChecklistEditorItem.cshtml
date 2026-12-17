@@ -1,0 +1,21 @@
+@model SecurityChecklistEditorRow
+@{
+    var item = Model.Item;
+    var showOptions = item.Kind == "select";
+}
+<fieldset class="form-grid stage-field-group" data-checklist-item>
+    <legend>@(Model.Index is int index ? $"Pergunta {index + 1}" : "Pergunta")</legend>
+    <label class="wide">Descrição da pergunta<input name="@Model.Name("Question")" value="@item.Question" maxlength="180" required data-checklist-field="Question"></label>
+    <label>Tipo de resposta
+        <select name="@Model.Name("Kind")" required data-checklist-field="Kind">
+            @foreach (var (key, label) in SecurityChecklistItem.Types)
+            { <option value="@key" selected="@(item.Kind == key)">@label</option> }
+        </select>
+    </label>
+    <label class="check"><input type="checkbox" name="@Model.Name("Required")" value="true" checked="@item.Required" data-checklist-field="Required">Resposta obrigatória</label>
+    <div class="wide" data-checklist-options hidden="@(!showOptions)">
+        <label>Opções de resposta<textarea name="@Model.Name("Options")" rows="3" maxlength="1480" required="@showOptions" disabled="@(!showOptions)" data-checklist-field="Options">@item.Options</textarea></label>
+        <small>Informe de 2 a 12 opções, uma por linha.</small>
+    </div>
+    <button type="button" class="button secondary" data-checklist-remove>Remover pergunta</button>
+</fieldset>

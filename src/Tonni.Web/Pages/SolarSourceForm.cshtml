@@ -1,0 +1,29 @@
+@page
+@model SolarSourceFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar fonte de geração" : "Cadastrar fonte de geração"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel"><form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true" data-solar-fields>
+    <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Proof">
+    @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+    <label>Localidade<input asp-for="Input.Location" maxlength="150" required></label>
+    <label>Fonte<select asp-for="Input.Provider" data-solar-selector><option>@SolarEngineering.Pvgis</option><option>@SolarEngineering.Manual</option></select></label>
+    <label>Latitude<input asp-for="Input.Latitude" inputmode="decimal" maxlength="12" required></label>
+    <label>Longitude<input asp-for="Input.Longitude" inputmode="decimal" maxlength="12" required></label>
+    <label>Inclinação (°)<input asp-for="Input.Tilt" inputmode="decimal" maxlength="8" required></label>
+    <label>Azimute a partir do norte (°)<input asp-for="Input.Azimuth" inputmode="decimal" maxlength="8" required></label>
+    <label>Perdas consideradas (%)<input asp-for="Input.Loss" inputmode="decimal" maxlength="8" required></label>
+    <label data-solar-options="@SolarEngineering.Manual">Versão ou referencial da fonte<input asp-for="Input.SourceVersion" maxlength="100" data-solar-required></label>
+    <label data-solar-options="@SolarEngineering.Manual">Data da referência<input asp-for="Input.ReferenceDay" asp-format="{0:yyyy-MM-dd}" type="date" data-solar-required></label>
+    <label data-solar-options="@SolarEngineering.Manual">Geração anual líquida (kWh/kWp)<input asp-for="Input.Yield" inputmode="decimal" maxlength="12" data-solar-required></label>
+    <label data-solar-options="@SolarEngineering.Manual">Irradiação anual no plano (kWh/m²)<input asp-for="Input.Irradiation" inputmode="decimal" maxlength="12" data-solar-required></label>
+    <label class="wide">Observação ou justificativa da fonte manual<textarea asp-for="Input.Note" maxlength="500" rows="3"></textarea></label>
+    <p class="wide">Na prévia do PVGIS, o servidor consulta as coordenadas, a orientação e as perdas informadas. Na fonte manual, confira a irradiação anual sugerida a partir das horas de sol da filial e informe a geração líquida com as perdas já consideradas.</p>
+    @if (Model.Preview is { } values)
+    { <div class="compact-card wide" role="status"><h2>Prévia de consulta</h2><partial name="_SolarSourceValues" model="values" /></div> }
+    <div class="record-form-actions wide">
+        <button class="button primary">Salvar</button>
+        <button class="button secondary" formaction="@(Model.FormAddress + "?handler=Prever")">Consultar prévia da fonte</button>
+        <a class="button secondary" href="@Model.Back">Cancelar</a>
+    </div>
+</form></section>
+@section Scripts { <script src="@Request.PathBase/js/solar-engineering.js" defer></script> }

@@ -1,0 +1,31 @@
+@page "/desempenho"
+@model SecurityPerformanceModel
+@{ ViewData["Title"] = "Atendimento por unidade e técnico"; }
+<div class="page-heading"><div><h1>Atendimento por unidade e técnico</h1><p>Reabertas conta cada ocorrência uma vez no período em que ela foi reaberta.</p></div></div>
+<section class="panel">
+    <form method="get" class="filters">
+        <label>Filial<select name="filial" data-branch>
+            @foreach (var branch in Model.Branches) { <option value="@branch.BranchId" selected="@(branch.BranchId == Model.Branch)">@branch.Branch</option> }
+        </select></label>
+        <label>Unidade<select name="unidade" data-selected-branch="@Model.Branch"><option value="">Todas no recorte</option>
+            @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(site.Id == Model.Site)">@site.Name</option> }
+        </select></label>
+        <label>Técnico<select name="tecnico" data-selected-branch="@Model.Branch"><option value="">Todos no recorte</option>
+            @foreach (var person in Model.Technicians) { <option value="@person.Id" selected="@(person.Id == Model.Technician)">@person.Name</option> }
+        </select></label>
+        <label>Categoria<select name="categoria"><option value="">Todas</option>
+            @foreach (var category in SecurityOperations.Categories) { <option selected="@(category == Model.Category)">@category</option> }
+        </select></label>
+        <label>De<input type="date" name="inicio" value="@Model.Start.ToString("yyyy-MM-dd")" required></label>
+        <label>Até<input type="date" name="fim" value="@Model.End.ToString("yyyy-MM-dd")" required></label>
+        <button class="button secondary">Consultar</button><button class="button primary" name="formato" value="csv">Exportar planilha (CSV)</button>
+    </form>
+    <div class="table-scroll"><table><thead><tr><th>Unidade</th><th>Técnico</th><th>Ocorrências</th><th>Abertas</th><th>Resolvidas</th><th>Reabertas</th><th>No prazo</th><th>Visitas</th><th>Minutos até a visita</th></tr></thead><tbody>
+        @foreach (var row in Model.Rows)
+        {
+            <tr><th scope="row">@row.Site</th><td>@row.Technician</td><td>@row.Occurrences</td><td>@row.Open</td><td>@row.Resolved</td><td>@row.Reopened</td>
+                <td>@row.WithinDeadline de @row.ResolvedWithDeadline</td><td>@row.Visits</td><td>@SecurityPerformanceModel.Minutes(row.AverageMinutes)</td></tr>
+        }
+    </tbody></table></div>
+    @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum atendimento neste recorte.</p> }
+</section>

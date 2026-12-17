@@ -1,0 +1,61 @@
+@page "/relatorios/consolidados/{id:guid}"
+@model ClimatePeriodReportPageModel
+@{
+    var detail = Model.Detail;
+    var report = detail.Report;
+    var target = $"{Model.ReportPath}/{report.Id:D}";
+    ViewData["Title"] = report.Title;
+}
+<div class="page-heading">
+    <div><h1>@report.Title</h1><p>@report.Code · @report.Status</p></div>
+    <div class="row-actions">
+        @if (detail.MayChange && Model.MayReadContent)
+        { <a class="button secondary" href="@(target + "/editar")">Editar rascunho</a> }
+        <a class="button secondary" href="@(Model.ReportPath + (report.Archived ? "?arquivados=true" : ""))">Voltar à carteira</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <h2>Cliente e período</h2>
+    <dl class="info">
+        <dt>Cliente</dt><dd>@report.Client</dd>
+        <dt>Período</dt><dd>@report.From.ToString("dd/MM/yyyy") a @report.To.ToString("dd/MM/yyyy")</dd>
+        <dt>Ordens selecionadas</dt><dd>@report.OrderCount</dd>
+        @if (report.Issued is { } issued) { <dt>Emitido em</dt><dd>@ClimateOrderTiming.Stamp(issued)</dd> }
+    </dl>
+    @if (!Model.MayReadContent) { <p>O PDF inclui valores e exige permissão financeira.</p> }
+    else if (report.Issued.HasValue)
+    { <a class="button primary" asp-page-handler="Pdf" asp-route-id="@report.Id">Baixar PDF emitido</a> }
+    else if (Model.Confirmation is { } confirmation)
+    {
+        <form method="post" asp-page-handler="Emitir" asp-route-id="@report.Id" asp-antiforgery="true" class="row-actions">
+            <input type="hidden" name="version" value="@confirmation.Version">
+            <input type="hidden" name="digest" value="@confirmation.Digest">
+            <a class="button secondary" asp-page-handler="Previa" asp-route-id="@report.Id" asp-route-digest="@confirmation.Digest"
+                target="_blank" rel="noopener">Visualizar prévia em PDF</a>
+            <button class="button primary" type="submit">Confirmar emissão</button>
+        </form>
+    }
+    else if (detail.MayChange && report.OrderCount > 0)
+    { <a class="button primary" href="@(target + "?conferir=true")">Preparar emissão</a> }
+    else if (detail.MayChange) { <p>Adicione uma ordem concluída ao rascunho para emitir o relatório.</p> }
+</section>
+<section class="panel">
+    <h2>Ordens de serviço</h2>
+    @if (detail.Orders.Count == 0) { <p>Nenhuma ordem selecionada.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th>Ordem</th><th>Serviço</th><th>Conclusão</th></tr></thead>
+            <tbody>
+            @foreach (var order in detail.Orders)
+            { <tr><td><a href="@Request.PathBase/ordens/@order.Id">@order.Code</a></td><td>@order.Title</td><td>@ClimateOrderTiming.Stamp(order.Closed)</td></tr> }
+            </tbody>
+        </table></div>
+    }
+</section>
+<section class="panel">
+    <h2>Seções selecionadas</h2>
+    <ol>@foreach (var section in detail.Layout.Sections.Where(section => section.Enabled)) { <li>@ClimateReportLayout.Labels[section.Key]</li> }</ol>
+</section>

@@ -1,0 +1,29 @@
+@model IntegrationDirectoryModel
+@{
+    var history = Model.History!;
+    var path = $"/{history.Check.IntegrationId:D}";
+}
+<section class="panel">
+    <div class="section-title"><h2>Retorno da verificação</h2><span class="pill">@history.Check.Result</span></div>
+    <dl class="info"><dt>Solicitação</dt><dd>@Ui.Date(history.Check.Requested) · @history.Check.Actor</dd>
+        @if (history.Check.Finished is DateTimeOffset finished) { <dt>Conclusão</dt><dd>@Ui.Date(finished)</dd> }
+        @if (history.Check.NextAttempt is DateTimeOffset next) { <dt>Próxima tentativa</dt><dd>@Ui.Date(next)</dd> }
+        @if (history.Check.PreviousId is Guid previous)
+        { <dt>Origem da retentativa</dt><dd><a href="@Model.Link(path, check: previous)">Ver verificação anterior</a></dd> }
+    </dl>
+    @if (history.Attempts.Count > 0)
+    {
+        <ul class="status-list">
+            @foreach (var attempt in history.Attempts)
+            { <li><strong>Tentativa @attempt.Number</strong> · @Ui.Date(attempt.Time) · @attempt.Result<small>@attempt.Message</small></li> }
+        </ul>
+    }
+    @if (Model.CanRetry)
+    {
+        <form method="post" action="@Model.Link(path, handler: "Verificar")" asp-antiforgery="true">
+            <input type="hidden" name="operation" value="@Guid.NewGuid()"><input type="hidden" name="version" value="@history.Check.Version">
+            <input type="hidden" name="previous" value="@history.Check.Id">
+            <button class="button secondary">Repetir verificação</button>
+        </form>
+    }
+</section>

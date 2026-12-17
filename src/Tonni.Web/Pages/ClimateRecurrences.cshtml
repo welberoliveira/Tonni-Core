@@ -1,0 +1,92 @@
+@page
+@model ClimateRecurrencesModel
+@{ ViewData["Title"] = Model.Detail?.Plan.Description ?? "Receitas e despesas recorrentes"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1></div>
+    <div class="row-actions">
+        @if (Model.Detail is null && Model.Manage)
+        { <a class="button primary" href="@Model.BasePath/nova">Nova recorrência</a> }
+        @if (Model.Detail is not null)
+        { <a class="button secondary" href="@Model.BasePath">Voltar às recorrências</a> }
+        else
+        { <a class="button secondary" href="@Request.PathBase/recebimentos">Voltar aos lançamentos</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var plan = detail.Plan;
+    var detailPath = $"{Model.BasePath}/{plan.Id:D}";
+    <section class="panel">
+        <dl class="info">
+            <dt>Tipo</dt><dd>@(plan.Kind == ClimateBilling.Income ? "Receita" : "Despesa")</dd>
+            @if (plan.ClientUnitId.HasValue || !plan.SupplierId.HasValue) { <dt>Cliente</dt><dd>@detail.Client</dd> }
+            @if (plan.SupplierId is Guid supplier)
+            { <dt>Fornecedor</dt><dd><a href="@($"{Request.PathBase}{ClimateSuppliers.Path}/{supplier:D}")">@plan.SupplierName</a></dd> }
+            @if (plan.CostCenterId is Guid center)
+            { <dt>Centro de custo</dt><dd><a href="@($"{Request.PathBase}{ClimateCostCenters.Path}/{center:D}")">@plan.CostCenterName</a></dd> }
+            <dt>Categoria</dt><dd>@(plan.Category.Length == 0 ? "Sem categoria" : plan.Category)</dd>
+            <dt>Valor</dt><dd>@ClimateBillPage.Money(plan.Amount)</dd>
+            <dt>Frequência</dt><dd>@plan.Frequency</dd>
+            <dt>Dia de vencimento</dt><dd>@plan.DueDay</dd>
+            <dt>Vigência</dt><dd>@plan.StartsOn.ToString("dd/MM/yyyy") a @(plan.EndsOn?.ToString("dd/MM/yyyy") ?? "Sem encerramento")</dd>
+            <dt>Situação</dt><dd>@detail.State</dd>
+            <dt>Próximo vencimento</dt><dd>@(detail.Next?.ToString("dd/MM/yyyy") ?? "Sem vencimento previsto")</dd>
+        </dl>
+        <div class="row-actions">
+            @if (Model.Manage && plan.Active)
+            { <a class="button secondary" href="@detailPath/editar">Editar recorrência</a> }
+            <a class="button secondary" href="@($"{Request.PathBase}/recebimentos?recorrencia={plan.Id:D}")">Ver lançamentos gerados</a>
+        </div>
+    </section>
+    @if (Model.Manage)
+    {
+        <section class="panel row-actions">
+            @if (detail.Next is DateOnly due)
+            {
+                <form method="post" action="@(detailPath + "?handler=Gerar")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@plan.Version"><input type="hidden" name="due" value="@due.ToString("yyyy-MM-dd")">
+                    <button type="submit" class="button primary">Gerar próximo lançamento</button>
+                </form>
+            }
+            <form method="post" action="@(detailPath + "?handler=Situacao")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@plan.Version"><input type="hidden" name="active" value="@(plan.Active ? "false" : "true")">
+                <button type="submit" class="button secondary">@(plan.Active ? "Arquivar recorrência" : "Restaurar recorrência")</button>
+            </form>
+        </section>
+    }
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            <label>Descrição, categoria, fornecedor ou centro de custo<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Tipo<select name="tipo"><option value="">Todos</option>
+                <option value="@ClimateBilling.Income" selected="@(Model.Kind == ClimateBilling.Income)">Receita</option>
+                <option value="@ClimateBilling.Expense" selected="@(Model.Kind == ClimateBilling.Expense)">Despesa</option>
+            </select></label>
+            <label><input type="checkbox" name="arquivados" value="true" checked="@Model.Archived"> Ver arquivadas</label>
+            <button class="button primary" type="submit">Filtrar</button>
+        </form>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma recorrência neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Descrição</th><th scope="col">Tipo</th><th scope="col">Categoria</th><th scope="col">Fornecedor</th><th scope="col">Frequência</th><th scope="col">Valor</th></tr></thead>
+                <tbody>@foreach (var row in Model.Rows.Take(25))
+                {
+                    <tr><th scope="row"><a href="@Model.BasePath/@row.Id">@row.Description</a></th>
+                        <td>@(row.Kind == ClimateBilling.Income ? "Receita" : "Despesa")</td><td>@row.Category</td>
+                        <td>@row.SupplierName</td><td>@row.Frequency
+                            @if (row.CostCenterId.HasValue) { <br><small>@row.CostCenterName</small> }
+                        </td><td>@ClimateBillPage.Money(row.Amount)</td></tr>
+                }</tbody>
+            </table></div>
+        }
+        <div class="pagination">
+            @if (Model.PageIndex > 1) { <a href="@Model.PageLink(Model.PageIndex - 1)">Anterior</a> }
+            @if (Model.Rows.Count > 25) { <a href="@Model.PageLink(Model.PageIndex + 1)">Próxima</a> }
+        </div>
+    </section>
+}

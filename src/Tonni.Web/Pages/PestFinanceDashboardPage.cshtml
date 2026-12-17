@@ -1,0 +1,195 @@
+@page
+@model PestFinanceDashboardPageModel
+@{
+    ViewData["Title"] = PestReports.FinanceDashboardTitle;
+    var panel = Model.Data;
+    var cash = panel.Basis == PestReports.FinanceCash;
+    var health = panel.Health;
+    var recurringLoss = panel.RecurringLoss;
+    var month = panel.Selected;
+    var prefix = Request.PathBase;
+    var today = panel.PositionDate.ToString("dd/MM/yyyy");
+    var portuguese = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    string Value(decimal? value, string unit) => value.HasValue ? value.Value.ToString("0.#", portuguese) + " " + unit : "—";
+    string Money(decimal? value) => value.HasValue ? Ui.Money(value) : "—";
+}
+<div class="page-heading">
+    <div><h1>@PestReports.FinanceDashboardTitle</h1><p>@Model.Branch</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@(prefix + PestReports.FinanceAnalysisPath)?mes=@month.Month.ToString("yyyy-MM")">@PestReports.FinanceAnalysisTitle</a>
+        <a class="button secondary" href="@prefix/contas-a-receber">Contas a receber</a>
+        <a class="button secondary" href="@prefix/financeiro">Contas a pagar</a>
+        @if (Model.MayManageCash)
+        { <a class="button secondary" href="@(prefix + PestCashPositions.Path)">@PestCashPositions.Title</a> }
+    </div>
+</div>
+<section class="panel">
+    <form method="get" action="@(prefix + PestReports.FinanceDashboardPath)" class="filters">
+        <label>Mês de referência<input type="month" name="mes" value="@month.Month.ToString("yyyy-MM")" min="2000-01" max="2100-12"></label>
+        <label>Regime<select name="regime">
+            <option value="@PestReports.FinanceCash" selected="@cash">Caixa</option>
+            <option value="@PestReports.FinanceAccrual" selected="@(!cash)">Competência</option>
+        </select></label>
+        <button class="button primary">Consultar</button>
+    </form>
+    <p>@(cash ? "O caixa considera a data das baixas e dos estornos." : "A competência usa o mês do atendimento ou a emissão dos lançamentos avulsos.")</p>
+</section>
+<section class="metrics" aria-label="Resultado do mês">
+    <article><span>@(cash ? "Recebimentos líquidos" : "Receitas do mês")</span><strong>@Ui.Money(month.Income)</strong></article>
+    <article><span>@(cash ? "Pagamentos líquidos" : "Despesas do mês")</span><strong>@Ui.Money(month.Expenses)</strong></article>
+    <article><span>Resultado do mês</span><strong>@Ui.Money(month.Net)</strong>
+        @if (month.MarginPercent is decimal margin) { <small>Margem de @margin.ToString("N1", portuguese)%</small> }
+    </article>
+    <article><span>@(cash ? "Valor médio por baixa" : "Valor médio por cobrança")</span>
+        <strong>@(panel.AverageIncome.HasValue ? Ui.Money(panel.AverageIncome) : "—")</strong>
+        @if (cash) { <small>Baixas positivas do mês</small> }
+    </article>
+    <article><span>Cobranças recorrentes emitidas na competência</span><strong>@Ui.Money(panel.RecurringIncome)</strong><small>@panel.RecurringContracts contratos</small></article>
+</section>
+<section class="metrics" aria-label="Posição financeira em @today">
+    <article><span>A receber em aberto</span><strong>@Ui.Money(panel.Position.Receivables)</strong></article>
+    <article><span>A pagar em aberto</span><strong>@Ui.Money(panel.Position.Payables)</strong></article>
+    <article><span>A receber em atraso</span><strong>@Ui.Money(panel.Position.Overdue)</strong></article>
+    <article><span>Saldo previsto em 30 dias</span><strong>@Ui.Money(panel.Position.ForecastNet)</strong><small>Vencimentos a partir de hoje</small></article>
+</section>
+<section class="panel">
+    <div class="section-title"><div><h2>Saúde financeira</h2><p>Movimentos de caixa até @health.Through.ToString("dd/MM/yyyy")</p></div></div>
+    <div class="metrics">
+        <article><span>Prazo médio de recebimento</span><strong>@Value(health.ReceiptDays, "dias")</strong></article>
+        <article><span>Prazo médio de pagamento</span><strong>@Value(health.PaymentDays, "dias")</strong></article>
+        <article><span>Consumo líquido de caixa no mês</span><strong>@Ui.Money(health.CashBurn)</strong></article>
+        @if (Model.MayManageCash)
+        {
+            <article><span>Saldo estimado de caixa</span><strong>@Money(health.CashAvailable)</strong>
+                @if (health.CashPositionOn is DateOnly reference) { <small>Posição de @reference.ToString("dd/MM/yyyy")</small> }
+                else { <small>Cadastre uma posição conferida</small> }
+            </article>
+            <article><span>Autonomia de caixa</span><strong>@Value(health.RunwayMonths, "meses")</strong>
+                @if (health.CashAvailable.HasValue && health.CashBurn == 0m) { <small>Caixa sem consumo líquido no mês</small> }
+            </article>
+            <article><span>Pontuação financeira do mês atual</span><strong>@Value(health.Score?.Total, "/ 100")</strong></article>
+        }
+    </div>
+    <p>Os prazos usam as baixas ativas do mês e consideram o valor de cada baixa no cálculo da média.</p>
+    @if (health.Score is { } score)
+    {
+        <details>
+            <summary>Composição da pontuação</summary>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Indicador</th><th>Pontos</th><th>Máximo</th></tr></thead>
+                <tbody>
+                    <tr><th scope="row">Margem de caixa</th><td>@score.Margin.ToString("0.#", portuguese)</td><td>30</td></tr>
+                    <tr><th scope="row">Inadimplência</th><td>@score.Delinquency.ToString("0.#", portuguese)</td><td>25</td></tr>
+                    <tr><th scope="row">Autonomia de caixa</th><td>@score.Runway.ToString("0.#", portuguese)</td><td>25</td></tr>
+                    <tr><th scope="row">Crescimento dos recebimentos</th><td>@score.Growth.ToString("0.#", portuguese)</td><td>20</td></tr>
+                </tbody>
+            </table></div>
+        </details>
+    }
+</section>
+<section class="panel">
+    <div class="section-title"><div><h2>Recebimento acumulado por cliente</h2><p>@health.PayingClients clientes com saldo recebido positivo até @health.Through.ToString("dd/MM/yyyy")</p></div>
+        <strong>Valor médio · @Money(health.AverageClientValue)</strong></div>
+    @if (health.TopClients.Count == 0) { <p class="empty-state">Nenhum cliente com recebimentos neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table><caption>Até dez clientes por valor recebido líquido acumulado</caption>
+            <thead><tr><th>Cliente</th><th>Baixas ativas</th><th>Recebido</th></tr></thead>
+            <tbody>@foreach (var item in health.TopClients)
+                { <tr><th scope="row">@item.Client</th><td>@item.Payments</td><td>@Ui.Money(item.Received)</td></tr> }
+            </tbody>
+        </table></div>
+    }
+</section>
+<section class="panel">
+    <h2>@(cash ? "Fluxo de caixa" : "Resultado por competência")</h2>
+    <div class="table-scroll"><table><caption>Últimos 13 meses até o mês selecionado</caption>
+        <thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Resultado</th></tr></thead>
+        <tbody>
+            @foreach (var item in panel.History)
+            { <tr><th scope="row">@item.Month.ToString("MM/yyyy")</th><td>@Ui.Money(item.Income)</td><td>@Ui.Money(item.Expenses)</td><td>@Ui.Money(item.Net)</td></tr> }
+        </tbody>
+    </table></div>
+</section>
+<section class="panel">
+    <div class="section-title"><div><h2>Vencimentos por faixa</h2><p>Posição em @today</p></div>
+        <a class="button secondary" href="@prefix/inadimplencia">Consultar inadimplência</a></div>
+    <div class="table-scroll"><table>
+        <thead><tr><th>Faixa</th><th>Parcelas a receber</th><th>Saldo a receber</th><th>Parcelas a pagar</th><th>Saldo a pagar</th></tr></thead>
+        <tbody>
+            @foreach (var item in panel.Aging)
+            { <tr><th scope="row">@item.Band</th><td>@item.ReceivableParts</td><td>@Ui.Money(item.ReceivableBalance)</td><td>@item.ExpenseParts</td><td>@Ui.Money(item.ExpenseBalance)</td></tr> }
+        </tbody>
+    </table></div>
+</section>
+<section class="panel">
+    <div class="section-title"><div><h2>Clientes com maior saldo em atraso</h2><p>Até dez clientes na posição em @today</p></div></div>
+    @if (panel.Debtors.Count == 0) { <p class="empty-state">Nenhuma parcela a receber em atraso.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th>Cliente</th><th>Vencimento mais antigo</th><th>Parcelas</th><th>Saldo</th></tr></thead>
+            <tbody>
+                @foreach (var item in panel.Debtors)
+                { <tr><th scope="row">@item.Client</th><td>@item.OldestDue.ToString("dd/MM/yyyy")</td><td>@item.Installments</td><td>@Ui.Money(item.Balance)</td></tr> }
+            </tbody>
+        </table></div>
+    }
+</section>
+<section class="panel">
+    <div class="section-title"><div><h2>Contratos em risco</h2><p>@panel.ContractsAtRisk contratos recorrentes com parcelas em atraso · @Ui.Money(panel.RecurringOverdue)</p></div></div>
+    @if (panel.AtRisk.Count == 0) { <p class="empty-state">Nenhum contrato recorrente tem parcelas em atraso.</p> }
+    else
+    {
+        <div class="table-scroll"><table><caption>Até dez contratos na posição em @today</caption>
+            <thead><tr><th>Contrato</th><th>Cliente</th><th>Vencimento mais antigo</th><th>Parcelas</th><th>Saldo</th></tr></thead>
+            <tbody>
+                @foreach (var item in panel.AtRisk)
+                {
+                    var contract = string.IsNullOrWhiteSpace(item.Contract) ? "Contrato vinculado" : item.Contract;
+                    <tr><th scope="row">
+                        @if (Model.MayOpenOrders) { <a href="@prefix/ordens/@item.Order">@contract</a> }
+                        else { @contract }
+                    </th><td>@item.Client</td><td>@item.OldestDue.ToString("dd/MM/yyyy")</td><td>@item.Installments</td><td>@Ui.Money(item.Balance)</td></tr>
+                }
+            </tbody>
+        </table></div>
+    }
+</section>
+<section class="panel pest-recurring-loss">
+    <div class="section-title"><div><h2>Perda de recorrência</h2><p>@recurringLoss.LostFromOpening de @recurringLoss.OpeningContracts na base de contratos ativos no início do mês</p></div>
+        <strong>@Value(recurringLoss.Rate, "%")</strong>
+        @if (Model.MayOpenOrders)
+        { <a class="button secondary" href="@(prefix + PestRecurringContracts.Path)?situacao=encerrados">Ver contratos encerrados</a> }
+    </div>
+    @if (recurringLoss.Latest.Count == 0) { <p class="empty-state">Nenhum encerramento no mês selecionado.</p> }
+    else
+    {
+        <div class="table-scroll"><table><caption>Encerramentos registrados no mês · @recurringLoss.TotalClosures</caption>
+            <thead><tr><th>Contrato</th><th>Cliente</th><th>Último dia de vigência</th><th>Último recebimento</th><th>Valor</th></tr></thead>
+            <tbody>@foreach (var row in recurringLoss.Latest)
+                {
+                    <tr><th scope="row">
+                        @if (Model.MayOpenOrders) { <a href="@(prefix + PestRecurringContracts.Path + $"/{row.Order:D}")">@row.Contract</a> }
+                        else { @row.Contract }
+                    </th><td>@row.Client</td><td>@row.Through.ToString("dd/MM/yyyy")</td>
+                        <td>@(row.LastReceivedOn?.ToString("dd/MM/yyyy") ?? "—")</td><td>@Money(row.LastReceived)</td></tr>
+                }
+            </tbody>
+        </table></div>
+    }
+</section>
+<section class="panel">
+    <h2>@(cash ? "Pagamentos por categoria no mês" : "Despesas por categoria no mês")</h2>
+    @if (panel.ExpensesByKind.Count == 0) { <p class="empty-state">Nenhuma despesa no recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th>Categoria</th><th>Valor</th></tr></thead>
+            <tbody>
+                @foreach (var item in panel.ExpensesByKind)
+                { <tr><th scope="row">@item.Name</th><td>@Ui.Money(item.Amount)</td></tr> }
+            </tbody>
+        </table></div>
+    }
+</section>

@@ -1,0 +1,27 @@
+@page
+@model SstExamFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Agendar exame" : "Editar exame"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Agendamento ocupacional da filial em uso.</p></div></div>
+<section class="panel">
+    @if (Model.Source is { } source)
+    { <dl class="info"><dt>Ordem</dt><dd>@source.Order.Number · @source.Client</dd></dl> }
+    <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.Operation">
+        <input type="hidden" name="Input.Order" value="@Model.Source?.Order.Id">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Trabalhador<select asp-for="Input.Worker" required disabled="@Model.FixedWorker.HasValue"><option value="">Selecione</option>
+            @foreach (var worker in Model.Workers) { <option value="@worker.Id">@worker.Label</option> }
+        </select></label>
+        @if (Model.FixedWorker.HasValue) { <input type="hidden" name="Input.Worker" value="@Model.FixedWorker"> }
+        <label>Tipo de exame<select asp-for="Input.Kind" required><option value="">Selecione</option>
+            @foreach (var kind in SstExams.Kinds) { <option value="@kind">@kind</option> }
+        </select></label>
+        <label>Data agendada<input asp-for="Input.Day" type="date" required></label>
+        <label>Profissional responsável<select asp-for="Input.Professional" required><option value="">Selecione</option>
+            @foreach (var person in Model.Professionals) { <option value="@person.Id">@person.Name · @person.Category</option> }
+        </select></label>
+        <label>Origem da convocação<input asp-for="Input.Origin" maxlength="150"></label>
+        <label>Procedimento previsto<input asp-for="Input.Procedure" maxlength="300"></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

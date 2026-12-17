@@ -1,0 +1,51 @@
+@page
+@model SstPcmsoAnnualModel
+@{ ViewData["Title"] = "Relatório anual do PCMSO"; }
+<div class="page-heading"><div><h1>Relatório anual do PCMSO</h1><p>Confira os exames vinculados às revisões do programa.</p></div>
+    <div class="row-actions">
+        @if (Model.MayUseCats)
+        {
+            <a class="button secondary" href="@Model.Link($"/{Model.Id:D}/relatorio-anual/emissoes")">Histórico de emissões</a>
+            <a class="button secondary" href="@Model.Link($"/{Model.Id:D}/acompanhamento")">Acompanhamento ocupacional</a>
+        }
+        <a class="button secondary" href="@Model.Link($"/{Model.Id:D}")">Voltar ao programa</a>
+    </div>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true">
+        <label>Início do período<input type="date" asp-for="De" required></label>
+        <label>Fim do período<input type="date" asp-for="Ate" required></label>
+        <label class="wide">Considerações finais<textarea asp-for="Consideracoes" maxlength="3000" rows="3"></textarea></label>
+        @if (Model.CanIssue)
+        {
+            <input type="hidden" asp-for="Operacao">
+            <label class="wide">Discussão das variações ou justificativa da correção
+                <textarea asp-for="Discussao" maxlength="3000" rows="3"></textarea>
+            </label>
+        }
+        <div class="row-actions wide">
+            <button class="button primary" name="formato" value="previa">Atualizar prévia</button>
+            <button class="button secondary" name="formato" value="pdf">Gerar PDF</button>
+            <button class="button secondary" name="formato" value="word">Gerar Word</button>
+            @if (Model.CanIssue) { <button class="button secondary" name="formato" value="revisar">Revisar para emissão</button> }
+        </div>
+    </form>
+</section>
+@if (Model.Report is { } report) { <partial name="_SstPcmsoAnnualReport" model="report" /> }
+@if (Model.Review is { } review)
+{
+    <section class="panel">
+        <h2>Confirmar emissão</h2>
+        <p>Confira o período e os totais da revisão. O PDF e o Word serão preservados no histórico.</p>
+        @if (review.Corrects is { } corrects) { <p>Esta emissão corrige @corrects para o mesmo período.</p> }
+        <form method="post" action="@Model.Link($"/{Model.Id:D}/relatorio-anual", handler: "Emitir")" asp-antiforgery="true">
+            <input type="hidden" name="proof" value="@review.Proof">
+            <input type="hidden" name="De" value="@Model.De?.ToString("yyyy-MM-dd")">
+            <input type="hidden" name="Ate" value="@Model.Ate?.ToString("yyyy-MM-dd")">
+            <input type="hidden" name="Consideracoes" value="@Model.Consideracoes">
+            <input type="hidden" name="Discussao" value="@Model.Discussao">
+            <button class="button primary" type="submit">Confirmar emissão</button>
+        </form>
+    </section>
+}

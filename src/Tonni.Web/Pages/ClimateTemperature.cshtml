@@ -1,0 +1,91 @@
+@page "/monitoramento/{id:guid?}"
+@model ClimateTemperatureModel
+@{ ViewData["Title"] = "Monitoramento de temperatura"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Consulte a última medição, a faixa de referência e o histórico de cada sensor.</p></div>
+    <div class="row-actions"><a class="button secondary" href="@Request.PathBase/sensores">Sensores e conexões</a>
+        @if (Model.ReadAlarms) { <a class="button secondary" href="@Request.PathBase/alarmes">Alarmes</a> }</div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } row)
+{
+    var sensor = row.Sensor;
+    <section class="panel">
+        <div class="section-title"><div><h2>@sensor.Name</h2><p>@row.Client · @row.Place · @row.Room</p></div><div class="row-actions">
+            <a class="button secondary" href="@Model.Base">Todos os sensores</a>
+            @if (Model.ReadAlarms) { <a class="button secondary" href="@Request.PathBase/alarmes?sensor=@sensor.Id">Alarmes deste sensor</a> }
+        </div></div>
+        <dl class="info">
+            <dt>Última temperatura</dt><dd>@(row.Temperature is decimal value ? $"{ClimateMonitoringFields.Number(value)} {sensor.Unit}" : "Sem leitura")</dd>
+            <dt>Horário da medição</dt><dd>@(row.Measured is DateTimeOffset at ? Ui.Date(at) : "Sem leitura")</dd>
+            <dt>Faixa de referência</dt><dd>@ClimateMonitoringFields.Number(sensor.Minimum) a @ClimateMonitoringFields.Number(sensor.Maximum) @sensor.Unit</dd>
+            <dt>Situação</dt><dd>@row.Status(Model.Now) @if (Model.ReadAlarms) { <span>· @row.ActiveAlarms alarme(s) em aberto</span> }</dd>
+        </dl>
+    </section>
+    @if (Model.CanReadLocally)
+    {
+        <section class="panel">
+            <h2>@(sensor.Connection == ClimateMonitoring.Test ? "Registrar leitura de teste" : "Registrar leitura manual")</h2>
+            <form method="post" action="@(Model.Address + "?handler=Leitura")" asp-antiforgery="true" class="form-grid">
+                @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+                <input type="hidden" name="operation" value="@Model.Operation">
+                <label>Temperatura medida (@sensor.Unit)<input name="temperature" value="@Model.Temperature" inputmode="decimal" maxlength="15" required></label>
+                <label>Data e hora da medição (Brasília)<input type="datetime-local" name="measured" value="@Model.Measured" step="1" required></label>
+                <label>Estado do equipamento<select name="equipmentRunning">
+                    <option value="">Não informado</option>
+                    <option value="true" selected="@(Model.EquipmentRunning == true)">Ligado</option>
+                    <option value="false" selected="@(Model.EquipmentRunning == false)">Desligado</option>
+                </select></label>
+                <div class="wide"><button class="button primary">Registrar leitura</button></div>
+            </form>
+        </section>
+    }
+    <section class="panel" id="leituras">
+        <h2>Histórico de leituras</h2>
+        <form method="get" action="@Model.Address" class="filters">
+            <label>Início<input type="date" name="inicio" value="@Model.Start?.ToString("yyyy-MM-dd")"></label>
+            <label>Fim<input type="date" name="fim" value="@Model.End?.ToString("yyyy-MM-dd")"></label>
+            <button class="button secondary">Atualizar leituras</button>
+        </form>
+        @if (Model.History.Rows.Count == 0) { <p>Nenhuma leitura neste período.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Medição</th><th>Valor recebido</th><th>Valor corrigido</th><th>Origem</th><th>Equipamento</th><th>Avaliação</th></tr></thead><tbody>
+                @foreach (var reading in Model.History.Rows)
+                {
+                    <tr><th scope="row">@Ui.Date(reading.Measured)</th><td>@ClimateMonitoringFields.Number(reading.Raw) @sensor.Unit</td>
+                        <td>@ClimateMonitoringFields.Number(reading.Temperature) @sensor.Unit</td><td>@reading.Source</td>
+                        <td>@(reading.EquipmentRunning is bool running ? running ? "Ligado" : "Desligado" : "Não informado")</td>
+                        <td>@(reading.Evaluated ? "Regras avaliadas" : "Leitura histórica")</td></tr>
+                }
+            </tbody></table></div>
+        }
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters"><label>Buscar sensor ou ambiente<input type="search" name="q" value="@Model.Search"></label>
+            <button class="button secondary">Atualizar painel</button></form>
+        @if (Model.Result.Rows.Count == 0) { <p>Nenhum sensor ativo neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Sensor</th><th>Ambiente</th><th>Temperatura</th><th>Faixa</th><th>Situação</th></tr></thead><tbody>
+                @foreach (var device in Model.Result.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Base/@device.Sensor.Id">@device.Sensor.Name</a></th><td>@device.Place · @device.Room</td>
+                        <td>@(device.Temperature is decimal value ? $"{ClimateMonitoringFields.Number(value)} {device.Sensor.Unit}" : "Sem leitura")
+                            @if (device.Measured is DateTimeOffset at) { <br><small>@Ui.Date(at)</small> }</td>
+                        <td>@ClimateMonitoringFields.Number(device.Sensor.Minimum) a @ClimateMonitoringFields.Number(device.Sensor.Maximum) @device.Sensor.Unit</td>
+                        <td>@device.Status(Model.Now)</td></tr>
+                }
+            </tbody></table></div>
+        }
+    </section>
+}
+@if (Model.Index > 1 || Model.Result.More || Model.History.More)
+{
+    <div class="row-actions">
+        @if (Model.Index > 1) { <a href="@Model.Link(Model.Index - 1)">Página anterior</a> }
+        @if (Model.Result.More || Model.History.More) { <a href="@Model.Link(Model.Index + 1)">Próxima página</a> }
+    </div>
+}

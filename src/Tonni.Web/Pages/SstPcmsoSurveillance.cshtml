@@ -1,0 +1,52 @@
+@page
+@model SstPcmsoSurveillanceModel
+@{ ViewData["Title"] = "Acompanhamento ocupacional"; }
+<div class="page-heading">
+    <div><h1>Acompanhamento ocupacional</h1><p>@Model.ProgramInfo.Employer · @Model.ProgramInfo.Site · @Model.ProgramInfo.Scope</p></div>
+    <div class="row-actions"><a class="button secondary" href="@Model.ProgramPath/relatorio-anual">Relatório anual</a>
+        <a class="button secondary" href="@Model.ProgramPath">Voltar ao PCMSO</a></div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <nav class="row-actions" aria-label="Acompanhamento ocupacional">
+        <a class="button @(!Model.Cases ? "primary" : "secondary")" href="@(Model.DirectoryPath + "?aba=vinculos")">Períodos de acompanhamento</a>
+        <a class="button @(Model.Cases ? "primary" : "secondary")" href="@(Model.DirectoryPath + "?aba=casos")">Casos confirmados</a>
+    </nav>
+</section>
+<section class="panel">
+    <div class="row-actions">
+        <a class="button primary" href="@Model.DirectoryPath/@Model.Kind/novo">@(Model.Cases ? "Registrar caso confirmado" : "Novo período de acompanhamento")</a>
+        <a class="button secondary" href="@Model.PageLink(1, !Model.Archived)">@(Model.Archived ? "Ver registros ativos" : "Ver registros arquivados")</a>
+    </div>
+    @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum registro neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Código</th><th scope="col">Trabalhador</th><th scope="col">@(Model.Cases ? "CID" : "Setor e função")</th>
+                <th scope="col">@(Model.Cases ? "Confirmação" : "Início")</th><th scope="col">@(Model.Cases ? "Primeiro dia sem doença ativa" : "Último dia acompanhado")</th>
+                <th scope="col">Ações</th></tr></thead>
+            <tbody>@foreach (var item in Model.Rows)
+            {
+                <tr><th scope="row">@item.Code</th><td>@item.Worker</td><td>@item.Context</td><td>@SstAgendaPage.Display(item.From)</td>
+                    <td>@(item.Through is { } ended ? SstAgendaPage.Display(ended) : "Em acompanhamento")</td>
+                    <td><div class="row-actions">
+                        @if (!Model.Archived) { <a class="button secondary" href="@Model.DirectoryPath/@Model.Kind/@item.Id/editar">Editar</a> }
+                        <form method="post" action="@(Model.PageLink(Model.Index) + "&handler=Situacao")" asp-antiforgery="true">
+                            <input type="hidden" name="record" value="@item.Id">
+                            <input type="hidden" name="version" value="@item.Version">
+                            <input type="hidden" name="active" value="@(Model.Archived ? "true" : "false")">
+                            <button type="submit" class="button secondary">@(Model.Archived ? "Restaurar" : "Arquivar")</button>
+                        </form>
+                    </div></td></tr>
+            }</tbody>
+        </table></div>
+    }
+    @if (Model.Index > 1 || Model.HasNext)
+    {
+        <nav class="row-actions" aria-label="Páginas de acompanhamento">
+            @if (Model.Index > 1) { <a class="button secondary" href="@Model.PageLink(Model.Index - 1)">Anterior</a> }
+            @if (Model.HasNext) { <a class="button secondary" href="@Model.PageLink(Model.Index + 1)">Próxima</a> }
+        </nav>
+    }
+</section>

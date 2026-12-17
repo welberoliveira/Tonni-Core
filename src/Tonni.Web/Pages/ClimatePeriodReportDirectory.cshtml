@@ -1,0 +1,69 @@
+@page "/relatorios/consolidados"
+@model ClimatePeriodReportDirectoryModel
+@{ ViewData["Title"] = ClimatePeriodReports.Title; }
+<div class="page-heading">
+    <div><h1>@ClimatePeriodReports.Title</h1><p>Reúna as ordens concluídas de um cliente em um PDF.</p></div>
+    <div class="row-actions">
+        @if (Model.MaySettings) { <a class="button secondary" href="@(Request.PathBase + ClimateReportLayout.Path)">Personalizar relatório de OS</a> }
+        <a class="button secondary" asp-page-handler="Exemplo" target="_blank" rel="noopener">Ver relatório de exemplo</a>
+        <a class="button primary" href="@(Model.ListingPath + "/novo")">Novo relatório do período</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <nav class="row-actions" aria-label="Situação dos relatórios">
+        <a href="@Model.Link(false)" aria-current="@(!Model.Archived ? "page" : null)">Ativos</a>
+        <a href="@Model.Link(true)" aria-current="@(Model.Archived ? "page" : null)">Arquivados</a>
+    </nav>
+    <form class="filter-bar" method="get" action="@Model.ListingPath">
+        <input type="hidden" name="arquivados" value="@Model.Archived.ToString().ToLowerInvariant()">
+        <label>Buscar título ou cliente<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+        <label>Itens por página
+            <select name="tamanho">@foreach (var size in ClimatePeriodReports.Sizes) { <option value="@size" selected="@(size == Model.PageSize)">@size</option> }</select>
+        </label>
+        <button class="button secondary" type="submit">Buscar</button>
+    </form>
+    @if (Model.Listing.Rows.Count == 0)
+    {
+        <p class="muted">Nenhum relatório neste recorte.</p>
+        @if (!Model.Archived && Model.MayRegister)
+        { <a class="button secondary" href="@Request.PathBase/visitas/nova">Registrar visita realizada</a> }
+    }
+    else
+    {
+        <form method="post" asp-page-handler="Arquivar" asp-antiforgery="true" data-climate-period-selection>
+            <input type="hidden" name="q" value="@Model.Search">
+            <input type="hidden" name="p" value="@Model.Listing.Page">
+            <input type="hidden" name="tamanho" value="@Model.Listing.PageSize">
+            <input type="hidden" name="arquivados" value="@Model.Archived.ToString().ToLowerInvariant()">
+            <div class="table-scroll">
+                <table>
+                    <thead><tr><th><input type="checkbox" aria-label="Selecionar todos os relatórios desta página" data-select-all></th>
+                        <th>Título</th><th>Cliente</th><th>Período</th><th>Situação</th><th>OS</th><th>Ações</th></tr></thead>
+                    <tbody>
+                    @foreach (var row in Model.Listing.Rows)
+                    {
+                        var details = $"{Model.ListingPath}/{row.Id:D}";
+                        <tr>
+                            <td><input type="checkbox" name="selecionados" value="@($"{row.Id:D}:{row.Version}")" aria-label="@($"Selecionar {row.Code}")"></td>
+                            <td><a href="@details">@row.Title</a><br><small>@row.Code</small></td><td>@row.Client</td>
+                            <td>@row.From.ToString("dd/MM/yyyy") a @row.To.ToString("dd/MM/yyyy")</td>
+                            <td>@row.Status</td><td>@row.OrderCount</td>
+                            <td><a href="@details">@(row.Issued.HasValue ? "Ver emissão" : "Ver rascunho")</a></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            <button class="button secondary" type="submit">@(Model.Archived ? "Restaurar selecionados" : "Arquivar selecionados")</button>
+        </form>
+    }
+    <nav class="row-actions" aria-label="Paginação dos relatórios">
+        @if (Model.Listing.Page > 1) { <a class="button secondary" href="@Model.Link(Model.Archived, Model.Listing.Page - 1)">Anterior</a> }
+        <span>@Model.Listing.Total relatório(s) · Página @Model.Listing.Page</span>
+        @if (Model.Listing.PageSize * Model.Listing.Page < Model.Listing.Total)
+        { <a class="button secondary" href="@Model.Link(Model.Archived, Model.Listing.Page + 1)">Próxima</a> }
+    </nav>
+</section>
+<script src="@Url.Content("~/js/climate-period-report.js")" asp-append-version="true" defer></script>

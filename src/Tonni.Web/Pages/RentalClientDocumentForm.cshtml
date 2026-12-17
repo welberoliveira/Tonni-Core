@@ -1,0 +1,31 @@
+@page "/lembretes/documentos/{id:guid}/editar"
+@model RentalClientDocumentFormModel
+@{ ViewData["Title"] = Model.Existing is null ? "Anexar documento" : "Editar documento"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>O arquivo fica disponível às pessoas autorizadas na filial.</p></div></div>
+<section class="panel">
+    <form asp-antiforgery="true" method="post" enctype="multipart/form-data" action="@Model.FormAddress" class="form-grid">
+        <input type="hidden" asp-for="Operation"><input type="hidden" asp-for="Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Título<input asp-for="Title" maxlength="150" required></label>
+        @if (Model.Existing is { } file)
+        {
+            <dl class="wide info"><dt>Cliente</dt><dd>@file.Row.Client</dd><dt>Tipo</dt><dd>@file.Row.Kind</dd><dt>Arquivo</dt><dd>@file.Name</dd></dl>
+        }
+        else
+        {
+            <label>Tipo<select asp-for="Kind" required><option value="">Selecione</option>
+                @foreach (var kind in RentalReminders.DocumentKinds) { <option>@kind</option> }
+            </select></label>
+            <label>Cliente<select asp-for="ClientId"><option value="">Usar cliente do contrato</option>
+                @foreach (var client in Model.Clients) { <option value="@client.LocalId">@client.Name</option> }
+            </select></label>
+            <label>Contrato ou ordem<select asp-for="OrderId"><option value="">Sem ordem vinculada</option>
+                @foreach (var order in Model.Orders) { <option value="@order.Id">@order.Code · @order.Title</option> }
+            </select></label>
+            <label class="wide">Arquivo<input asp-for="Attachment" type="file" accept=".pdf,.png,.jpeg,.jpg,.webp" required>
+                <small>PDF ou imagem de até 3 MB.</small>
+            </label>
+        }
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

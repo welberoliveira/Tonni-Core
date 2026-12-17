@@ -1,0 +1,64 @@
+@page
+@model PestInspectionDirectoryModel
+@{ ViewData["Title"] = Model.Detail is null ? "Manejo Integrado de Pragas" : "Inspeção de manejo"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Acompanhe as inspeções e a evolução dos pontos.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null) { <a class="button primary" href="@Model.Link("/novo")">Registrar inspeção</a> }
+        else { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+        <a class="button secondary" href="@Request.PathBase/areas-pragas">Áreas, pragas e pontos</a>
+        @if (Model.Order is Guid order) { <a class="button secondary" href="@Request.PathBase/ordens/@order">Voltar à ordem</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is not null) { <partial name="_PestInspectionDetail" model="Model" /> }
+else if (Model.Results is { } result)
+{
+    <section class="panel">
+        <form method="get" action="@Model.BasePath" class="filters">
+            @if (Model.Order.HasValue) { <input type="hidden" name="ordem" value="@Model.Order"> }
+            <label>Busca<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Ponto, área, cliente ou protocolo"></label>
+            <label>Cliente<select name="cliente"><option value="">Todos</option>
+                @foreach (var client in Model.Clients) { <option value="@client.Id" selected="@(Model.Client == client.Id)">@client.Name</option> }
+            </select></label>
+            <label>Área<select name="area"><option value="">Todas</option>
+                @foreach (var area in Model.Areas) { <option value="@area.Id" selected="@(Model.Area == area.Id)">@area.Name</option> }
+            </select></label>
+            <label>Ponto<select name="ponto"><option value="">Todos</option>
+                @foreach (var point in Model.Points) { <option value="@point.Id" selected="@(Model.Point == point.Id)">@point.Name</option> }
+            </select></label>
+            <label>Evidência<select name="evidencia"><option value="">Todas</option>
+                @foreach (var level in PestMonitoring.EvidenceLevels) { <option selected="@(Model.Evidence == level)">@level</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var state in PestMonitoring.States) { <option selected="@(Model.State == state)">@state</option> }
+            </select></label>
+            <label>De<input type="date" name="de" value="@PestInspectionPageModel.Iso(Model.From)"></label>
+            <label>Até<input type="date" name="ate" value="@PestInspectionPageModel.Iso(Model.To)"></label>
+            <button class="button primary">Consultar</button>
+        </form>
+    </section>
+    <section class="panel">
+        @if (Model.Point.HasValue) { <h2>Evolução do ponto</h2> }
+        @if (result.Rows.Count == 0) { <p class="empty-state">Nenhuma inspeção neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Inspeção e ponto</th><th scope="col">Cliente e área</th><th scope="col">Praga e evidência</th>
+                    <th scope="col">Data</th><th scope="col">Situação</th></tr></thead>
+                <tbody>@foreach (var row in result.Rows)
+                { <tr><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@PestMonitoring.InspectionCode(row.Number) · @row.Point</a></th>
+                    <td>@row.Client · @row.Area</td><td>@(row.Pest.Length > 0 ? $"{row.Pest} · {row.Evidence}" : row.Evidence)</td>
+                    <td>@row.InspectedOn.ToString("dd/MM/yyyy")</td><td>@row.Status</td></tr> }
+                </tbody>
+            </table></div>
+        }
+        @if (Model.Index > 1 || result.HasNext)
+        {
+            <nav class="row-actions" aria-label="Páginas de inspeções">
+                @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+                @if (result.HasNext) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

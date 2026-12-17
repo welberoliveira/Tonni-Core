@@ -1,0 +1,41 @@
+@model WorkshopCashReport
+@{
+    var scope = Model.CategoryScope is not null ? "da categoria" : Model.CashAccount is null ? "da filial" : "da conta";
+}
+@if (Model.CashAccount is { } account) { <h2>Extrato · @account</h2> }
+@if (Model.CategoryScope is { } category) { <p>Categoria · @category</p> }
+<dl class="metrics" aria-label="Totais do caixa">
+    <div><dt>Saldo inicial @scope</dt><dd>@Ui.Money(Model.Opening)</dd></div>
+    <div><dt>Entradas do recorte</dt><dd>@Ui.Money(Model.Incoming)</dd></div>
+    <div><dt>Saídas do recorte</dt><dd>@Ui.Money(Model.Outgoing)</dd></div>
+    <div><dt>Saldo final @scope</dt><dd>@Ui.Money(Model.Closing)</dd></div>
+</dl>
+@if (Model.Lines.Count == 0) { <p class="empty-state">Nenhum movimento neste recorte.</p> }
+else
+{
+    <div class="table-scroll"><table><thead><tr>
+        <th scope="col">Data</th><th scope="col">Tipo</th><th scope="col">Origem</th><th scope="col">Descrição</th>
+        <th scope="col">Valor</th><th scope="col">Saldo @scope</th><th scope="col">Responsável</th>
+    </tr></thead><tbody>
+        @foreach (var line in Model.Lines)
+        {
+            var path = line.Kind switch
+            {
+                WorkshopCash.EntryIn or WorkshopCash.EntryOut => $"/caixa/{line.Source:D}",
+                WorkshopCash.Receipt or WorkshopCash.ReverseReceipt => $"/contas-a-receber/{line.Source:D}",
+                WorkshopCash.CounterPayment or WorkshopCash.CounterRefund => $"/balcao/{line.Source:D}",
+                _ => $"/contas-a-pagar/{line.Source:D}"
+            };
+            <tr><td>@ExtinguisherValidityModel.Day(line.Day)</td><td>@line.Kind</td>
+                <th scope="row"><a href="@(Context.Request.PathBase + path)">@line.Code</a>
+                    @if (line.Part.HasValue) { <small>Parcela @line.Part</small> }
+                </th>
+                <td>@line.Description
+                    @if (line.Category is not null || line.Supplier is not null) { <small>@string.Join(" · ", new[] { line.Category, line.Supplier }.OfType<string>())</small> }
+                    @if (line.CashAccount is not null && Model.CashAccount is null) { <small>@line.CashAccount</small> }
+                    @if (line.Reference.Length > 0 || line.Method.Length > 0) { <small>@line.Method @line.Reference</small> }
+                </td><td>@Ui.Money(line.Amount)</td><td>@Ui.Money(line.Balance)</td><td>@line.Author</td>
+            </tr>
+        }
+    </tbody></table></div>
+}

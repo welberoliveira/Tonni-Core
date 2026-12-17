@@ -1,0 +1,11 @@
+@model (Guid? Selected, IReadOnlyList<ClimateCostCenterRow> Choices)
+@if (Model.Choices.Count > 0)
+{
+    <label>Centro de custo
+        <select name="Input.CostCenterId">
+            <option value="@Guid.Empty">@ClimateCostCenters.Unassigned</option>
+            @foreach (var center in Model.Choices)
+            { <option value="@center.Id" selected="@(center.Id == Model.Selected)">@center.Label</option> }
+        </select>
+    </label>
+}

@@ -1,0 +1,41 @@
+@page
+@model WaterPriceFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Nova tabela de preços" : "Editar tabela de preços"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Defina os valores de venda e entrega por produto e bairro na filial atual.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.Form()" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.Detail is { } row)
+        {
+            <input type="hidden" asp-for="Input.ProductId">
+            <label>Produto<input value="@row.ProductCode · @row.ProductName" readonly></label>
+        }
+        else
+        {
+            <label>Produto<select asp-for="Input.ProductId" required>
+                <option value="">Selecione</option>
+                @foreach (var choice in Model.Products) { <option value="@choice.Id">@choice.Code · @choice.Name</option> }
+            </select></label>
+            @if (Model.Products.Count == 0) { <p class="wide"><a asp-page="/Catalog">Cadastre ou restaure um produto da filial</a> para criar a tabela.</p> }
+        }
+        <label>Área ou bairro<input asp-for="Input.District" required maxlength="100" readonly="@(Model.Detail is not null)"></label>
+        <label>Início da vigência<input asp-for="Input.StartsOn" type="date" asp-format="{0:yyyy-MM-dd}" required readonly="@(Model.Detail is not null)"></label>
+        <label>Preço com troca<input asp-for="Input.Exchange" inputmode="decimal" maxlength="16" required></label>
+        <label>Preço sem troca<input asp-for="Input.WithoutExchange" inputmode="decimal" maxlength="16" required></label>
+        <label>Venda avulsa<input asp-for="Input.SingleSale" inputmode="decimal" maxlength="16" required></label>
+        <label>Taxa de entrega<input asp-for="Input.DeliveryFee" inputmode="decimal" maxlength="16" required></label>
+        <fieldset class="wide stage-field-group"><legend>Prévia da tabela</legend>
+            <div class="form-grid">
+                <label>Modalidade<select asp-for="Mode">
+                    @foreach (var mode in Tonni.Modules.WaterOrderFields.Modes) { <option>@mode</option> }
+                </select></label>
+                <label>Quantidade<input asp-for="Quantity" type="number" min="1" step="1"></label>
+                <div class="wide"><button type="submit" class="button secondary" formaction="@Model.Form("Previa")">Calcular prévia</button></div>
+            </div>
+            @if (Model.Preview is { } preview)
+            { <div role="status"><partial name="_WaterPriceTotals" model="preview" /></div> }
+        </fieldset>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

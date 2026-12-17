@@ -1,0 +1,132 @@
+@page "/captacao/solicitacoes/{id:guid?}"
+@model PestIntakeInboxModel
+@{ ViewData["Title"] = Model.Detail is { } detail ? $"Solicitação {detail.Request.Code}" : "Solicitações recebidas"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Revise os pedidos de orçamento recebidos nesta filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null)
+        { <a class="button secondary" href="@Model.List(Model.CurrentPage)">Voltar às solicitações</a> }
+        else
+        { <a class="button secondary" href="@Model.FormsPath">Formulários de captação</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } selected)
+{
+    var row = selected.Request;
+    <section class="panel stack">
+        <div class="section-title"><h2>@row.Name</h2><span class="pill">@row.Status</span></div>
+        <dl class="detail-grid">
+            <div><dt>Origem</dt><dd>@row.Origin</dd></div>
+            @if (row.FormId.HasValue)
+            { <div><dt>Formulário na data do envio</dt><dd>@row.Title · revisão @selected.FormVersion</dd></div> }
+            <div><dt>Recebida em</dt><dd>@PestIntakeInboxModel.LocalTime(row.Created) (Brasília)</dd></div>
+            <div><dt>Telefone</dt><dd>@(row.Phone.Length > 0 ? row.Phone : "—")</dd></div>
+            @if (row.Phone.Length == 0 && selected.WhatsAppUserId is { } whatsAppUser)
+            { <div><dt>Identificador do WhatsApp</dt><dd>@whatsAppUser</dd></div> }
+            <div><dt>E-mail</dt><dd>@(row.Email ?? "—")</dd></div>
+            <div><dt>Local do atendimento</dt><dd>@(row.Site.Length > 0 ? row.Site : "A confirmar na triagem")</dd></div>
+            <div><dt>@(row.FormId.HasValue ? "Demanda" : "Mensagem recebida")</dt><dd class="preline">@selected.Demand</dd></div>
+            @if (selected.Decided is { } decided)
+            { <div><dt>Decisão registrada em</dt><dd>@PestIntakeInboxModel.LocalTime(decided) (Brasília)</dd></div> }
+            @if (selected.Reason is not null)
+            { <div><dt>Motivo da recusa</dt><dd class="preline">@selected.Reason</dd></div> }
+        </dl>
+        <div class="row-actions">
+            @if (selected.Opportunity is Guid opportunity)
+            { <a class="button primary" href="@Request.PathBase/oportunidades/@opportunity">Abrir oportunidade</a> }
+            @if (row.FormId is Guid formId)
+            { <a class="button secondary" href="@Model.FormsPath/@formId">Abrir ficha do formulário</a> }
+        </div>
+    </section>
+    @if (row.Status == PestIntake.Pending)
+    {
+        <section class="panel stack">
+            <h2>Aproveitar solicitação</h2>
+            <p>Selecione um cliente da filial ou marque a opção para cadastrar uma ficha com os dados recebidos.</p>
+            <form method="post" action="@Model.RequestPath(row.Id, "Aproveitar")" asp-antiforgery="true" class="form-grid">
+                <input asp-for="Input.Version" type="hidden">
+                @if (row.FormId is null)
+                {
+                    <label>Nome do contato<input asp-for="Input.ContactName" maxlength="150" required></label>
+                    <label>Local do atendimento<input asp-for="Input.Site" maxlength="240" required></label>
+                    <label class="wide">Demanda da oportunidade<textarea asp-for="Input.Demand" maxlength="2400" rows="3" required></textarea></label>
+                    @if (selected.Demand.Length > 2400) { <p class="wide">Resuma a mensagem em até 2.400 caracteres para criar a oportunidade.</p> }
+                }
+                <label class="wide">Cliente existente<select asp-for="Input.Client">
+                    <option value="">Selecione, se já houver ficha</option>
+                    @foreach (var client in Model.Clients) { <option value="@client.Id">@client.Name</option> }
+                </select></label>
+                <label class="check-row wide"><input asp-for="Input.NewClient"> Cadastrar novo cliente</label>
+                <label>Endereço principal para novo cadastro<input asp-for="Input.Address" maxlength="250"></label>
+                <label>CPF ou CNPJ para novo cadastro<input asp-for="Input.Document" maxlength="22"></label>
+                <label>Vendedor<select asp-for="Input.Seller">
+                    <option value="">Sem vendedor informado</option>
+                    @foreach (var seller in Model.Sellers) { <option value="@seller.Id">@seller.Name</option> }
+                </select></label>
+                <label>Data da próxima ação<input asp-for="Input.FollowUp" type="date"></label>
+                <div class="row-actions wide"><button class="button primary" type="submit">Criar oportunidade</button></div>
+            </form>
+        </section>
+        <section class="panel stack">
+            <h2>Recusar solicitação</h2>
+            <form method="post" action="@Model.RequestPath(row.Id, "Recusar")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" name="version" value="@selected.Version">
+                <label class="wide">Motivo da recusa<textarea asp-for="Reason" rows="2" maxlength="350" required></textarea></label>
+                <div class="row-actions wide"><button class="button secondary" type="submit">Registrar recusa</button></div>
+            </form>
+        </section>
+    }
+}
+else if (Model.Requests is { } requests)
+{
+    @if (Model.WhatsAppLinks.Count > 0)
+    {
+        <section class="panel stack" aria-label="Links para solicitar orçamento por WhatsApp">
+            <p>Compartilhe o link do número de atendimento desta filial para receber pedidos de orçamento.</p>
+            <div class="row-actions">
+                @foreach (var link in Model.WhatsAppLinks)
+                { <a class="button secondary" href="@link.Url" target="_blank" rel="noopener noreferrer">WhatsApp @link.Number</a> }
+            </div>
+        </section>
+    }
+    <section class="panel stack">
+        <form method="get" action="@Model.Root" class="filters">
+            @if (Model.FormId is Guid form) { <input type="hidden" name="formulario" value="@form"> }
+            <label>Buscar solicitações<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Protocolo, nome, telefone ou local"></label>
+            <label>Situação<select name="situacao">
+                @foreach (var status in new[] { PestIntake.Pending, PestIntake.Accepted, PestIntake.Refused, PestIntake.All })
+                { <option value="@status" selected="@((Model.Status ?? PestIntake.Pending) == status)">@status</option> }
+            </select></label>
+            <label>Origem<select name="origem">
+                <option value="">Todas</option>
+                @foreach (var origin in new[] { PestCommercial.FormOrigin, PestCommercial.WhatsAppOrigin })
+                { <option value="@origin" selected="@(Model.Origin == origin)">@origin</option> }
+            </select></label>
+            <button class="button primary">Consultar</button>
+            @if (Model.FormId.HasValue) { <a class="button secondary" href="@Model.Root">Remover filtro de formulário</a> }
+        </form>
+        @if (requests.Rows.Count == 0) { <p class="empty-state">Nenhuma solicitação neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Protocolo</th><th scope="col">Solicitante</th><th scope="col">Origem</th><th scope="col">Recebida em</th><th scope="col">Situação</th></tr></thead>
+                <tbody>
+                    @foreach (var row in requests.Rows)
+                    {
+                        <tr><th scope="row"><a href="@Model.RequestPath(row.Id)">@row.Code</a></th><td>@row.Name</td><td>@row.Title</td>
+                        <td>@PestIntakeInboxModel.LocalTime(row.Created)</td><td>@row.Status</td></tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+        @if (Model.CurrentPage > 1 || requests.More)
+        {
+            <nav class="pagination" aria-label="Páginas de solicitações">
+                @if (Model.CurrentPage > 1) { <a href="@Model.List(Model.CurrentPage - 1)">Anterior</a> }
+                @if (requests.More) { <a href="@Model.List(Model.CurrentPage + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

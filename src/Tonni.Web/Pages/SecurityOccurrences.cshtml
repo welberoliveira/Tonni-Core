@@ -1,0 +1,83 @@
+@page "/ocorrencias"
+@model SecurityOccurrencesModel
+@{ ViewData["Title"] = "Ocorrências e chamados"; }
+<div class="page-heading"><div><h1>Ocorrências e chamados</h1><p>Monitore o atendimento da filial.</p></div>
+    <a class="button primary" href="@RecordForm.Address(Request, "ocorrencias", null, Model.Search, Model.PageNumber, false, Model.Site)">Nova ocorrência</a></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } row)
+{
+    var item = row.Occurrence;
+    <section class="panel"><div class="section-title"><h2>@item.Number · @item.Category <span class="pill">@item.Status</span></h2>
+        <a class="button secondary" asp-page="/SecurityOccurrences" asp-route-unidade="@Model.Site" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber">Voltar à lista</a></div>
+        <dl class="info">
+            <dt>Unidade</dt><dd><a asp-page="/SecuritySites" asp-route-id="@item.SiteId">@row.Site</a></dd>
+            <dt>Sistema</dt><dd>@row.System</dd><dt>Prioridade</dt><dd>@item.Priority</dd><dt>Data e hora</dt><dd>@Ui.Date(item.Occurred)</dd>
+            @if (item.AssetId is Guid asset)
+            { <dt>Equipamento</dt><dd><a href="@SecurityAssetDirectoryModel.Address(Request, $"/{asset:D}")">@row.Asset @row.AssetSerial</a></dd> }
+            <dt>Descrição</dt><dd>@item.Description</dd><dt>Responsável</dt><dd>@(row.Technician ?? "A definir")</dd>
+            <dt>Prazo</dt><dd>@(item.Due is { } due ? Ui.Date(due) : "A definir")</dd>
+            @if (item.ExternalSource is not null) { <dt>Protocolo da central</dt><dd>@item.ExternalSource · @item.ExternalProtocol · @item.SourceEnvironment</dd> }
+        </dl>
+        <div class="row-actions">
+            @if (item.Resolved is null)
+            {
+                <a class="button secondary" href="@RecordForm.Address(Request, "ocorrencias", item.Id, Model.Search, Model.PageNumber, false, Model.Site)">Editar</a>
+                @if (Model.MayTriage) { <a class="button primary" asp-page="/SecurityTriage" asp-route-id="@item.Id">Encaminhar ocorrência</a> }
+            }
+            @if (item.OrderId is Guid order) { <a class="button secondary" asp-page="/Orders" asp-route-id="@order">Abrir ordem de serviço</a> }
+        </div>
+    </section>
+    @if (item.Resolved is null && !row.RequiresNewOrder)
+    {
+        <section class="panel"><h2>Registrar resolução</h2>
+            <form method="post" asp-page-handler="Resolver" class="form-grid">
+                <input type="hidden" name="id" value="@item.Id"><input type="hidden" name="version" value="@item.Version">
+                <label class="wide">Resumo da resolução<textarea name="resolution" maxlength="2000" rows="3" required>@Model.Resolution</textarea></label>
+                <button class="button primary">Resolver ocorrência</button>
+            </form>
+        </section>
+    }
+    else if (item.Resolved.HasValue && Model.MayTriage)
+    {
+        <section class="panel"><h2>Reabrir ocorrência</h2>
+            <form method="post" asp-page-handler="Reabrir" class="form-grid">
+                <input type="hidden" name="id" value="@item.Id"><input type="hidden" name="version" value="@item.Version">
+                <label class="wide">Motivo da reabertura<textarea name="reason" maxlength="2000" rows="3" required>@Model.ReopeningReason</textarea></label>
+                <button class="button secondary">Reabrir ocorrência</button>
+            </form>
+        </section>
+    }
+    else if (row.RequiresNewOrder)
+    {
+        <p class="empty-state">Abra e conclua a ordem do novo atendimento antes de resolver a ocorrência.</p>
+    }
+    <section class="panel"><h2>Histórico da ocorrência</h2>
+        <ol class="messages">@foreach (var action in Model.History)
+        {
+            <li class="message"><header><strong>@action.Action</strong><time datetime="@action.Created.ToString("O")">@Ui.Date(action.Created)</time></header>
+                <p>@(action.Author ?? "Conta indisponível")</p>
+                @if (!string.IsNullOrWhiteSpace(action.Note)) { <p>@action.Note</p> }
+                @if (action.PreviousResolution is { } resolved) { <p>Resolução anterior em @Ui.Date(resolved).</p> }
+                @if (action.PreviousDeadline is { } previousDue) { <p>Prazo anterior em @Ui.Date(previousDue).</p> }
+                @if (action.PreviousOrderId is Guid oldOrder) { <a asp-page="/Orders" asp-route-id="@oldOrder">Abrir ordem anterior</a> }
+            </li>
+        }</ol>
+    </section>
+}
+else
+{
+    <section class="panel"><form method="get" class="filters">
+        <label>Código, unidade ou protocolo<input type="search" name="q" value="@Model.Search"></label>
+        <label>Situação<select name="status"><option value="">Todas</option>@foreach (var state in SecurityOperations.States)
+            { <option selected="@(state == Model.Status)">@state</option> }</select></label>
+        <label>Unidade<select name="unidade"><option value="">Todas</option>@foreach (var site in Model.Sites)
+            { <option value="@site.Id" selected="@(site.Id == Model.Site)">@site.Name</option> }</select></label>
+        <button class="button secondary">Buscar</button></form>
+        <partial name="_SecurityOccurrenceTable" model="Model.Rows" />
+        <div class="pagination">
+            @if (Model.PageNumber > 1) { <a asp-page="/SecurityOccurrences" asp-route-q="@Model.Search" asp-route-status="@Model.Status" asp-route-unidade="@Model.Site" asp-route-p="@(Model.PageNumber - 1)">Anterior</a> }
+            @if (Model.Rows.Count == SecurityOccurrencesModel.PageSize) { <a asp-page="/SecurityOccurrences" asp-route-q="@Model.Search" asp-route-status="@Model.Status" asp-route-unidade="@Model.Site" asp-route-p="@(Model.PageNumber + 1)">Próxima</a> }
+        </div>
+    </section>
+}

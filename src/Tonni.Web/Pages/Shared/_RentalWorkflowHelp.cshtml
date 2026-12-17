@@ -1,0 +1,44 @@
+@model Tonni.Web.RentalHelpResults
+@{
+    var root = Context.Request.PathBase;
+    var guide = $"{root}/fluxo#orientacoes";
+}
+<section class="panel stack" aria-labelledby="rental-help-title" id="orientacoes">
+    <h2 id="rental-help-title">Orientações de locação</h2>
+    <form method="get" action="@guide" class="filters">
+        <label>Buscar orientação<input name="q" type="search" maxlength="100" value="@Model.Search"></label>
+        <label>Categoria<select name="grupo">
+            <option value="">Todas</option>
+            @foreach (var category in Model.Categories)
+            {
+                <option value="@category" selected="@(Model.Category == category)">@category</option>
+            }
+        </select></label>
+        <button class="button primary">Consultar</button>
+        @if (Model.Search.Length != 0 || Model.Category is not null)
+        { <a class="button secondary" href="@guide">Limpar filtros</a> }
+    </form>
+    @if (Model.Topics.Count == 0)
+    {
+        <p class="empty-state" role="status">Nenhuma orientação encontrada neste recorte.</p>
+    }
+    else
+    {
+        @foreach (var group in Model.Topics.GroupBy(topic => topic.Category))
+        {
+            <section class="stack">
+                <h3>@group.Key</h3>
+                @foreach (var topic in group)
+                {
+                    <details id="@topic.Key" class="compact-card" name="rental-guide-topic">
+                        <summary>@topic.Title</summary>
+                        <ol>
+                            @foreach (var step in topic.Steps) { <li>@step</li> }
+                        </ol>
+                        <div><a class="button secondary" href="@(root + topic.Path)">@topic.Action</a></div>
+                    </details>
+                }
+            </section>
+        }
+    }
+</section>

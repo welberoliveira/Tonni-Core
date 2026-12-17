@@ -1,0 +1,106 @@
+@page "/disponibilidade"
+@model RentalAvailabilityModel
+@using Microsoft.AspNetCore.WebUtilities
+@{ ViewData["Title"] = RentalAvailability.Title; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div><div class="row-actions">
+    @if (Model.CurrentBranch)
+    {
+        <a class="button secondary" href="@Request.PathBase/cadastros">Abrir acervo</a>
+        <a class="button secondary" href="@Request.PathBase/reservas">Abrir reservas</a>
+    }
+    else { <a class="button secondary" href="@Request.PathBase/contexto">Trocar filial em uso</a> }
+</div></div>
+<div class="stack">
+<section class="panel">
+    <form method="get" action="@Model.Base" class="filters">
+        <label>Equipamento<input type="search" name="equipamento" value="@Model.Equipment" maxlength="150" placeholder="Código, nome ou categoria"></label>
+        <label>Filial<select name="filial" required>
+            @foreach (var unit in Model.Branches) { <option value="@unit.BranchId" selected="@(Model.Branch == unit.BranchId)">@unit.Branch</option> }
+        </select></label>
+        <label>Início<input type="date" name="inicio" value="@Model.From?.ToString("yyyy-MM-dd")" min="2000-01-01" max="2100-12-31" required></label>
+        <label>Devolução<input type="date" name="fim" value="@Model.Until?.ToString("yyyy-MM-dd")" min="2000-01-01" max="2100-12-31" required></label>
+        <label>Quantidade<input type="number" name="quantidade" value="@Model.Quantity" min="1" max="65535" required></label>
+        <button class="button primary">Consultar disponibilidade</button>
+    </form>
+    <p>O período termina na data de devolução, quando pode começar outra reserva.</p>
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+</section>
+@if (Model.Data is { } data)
+{
+    var days = data.Until.DayNumber - data.From.DayNumber;
+    var culture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    <section class="panel" aria-label="Resultado da disponibilidade">
+        <div class="section-title">
+            <div><h2>@data.BranchName</h2><p>@data.From.ToString("dd/MM/yyyy") até @data.Until.ToString("dd/MM/yyyy")</p></div>
+            <span class="pill" role="status">@(data.Available >= data.Requested ? "Quantidade disponível" : "Quantidade insuficiente")</span>
+        </div>
+        <dl class="info"><dt>Unidades no recorte</dt><dd>@data.Units</dd><dt>Quantidade solicitada</dt><dd>@data.Requested</dd>
+            <dt>Livres durante todo o período</dt><dd>@data.Available</dd></dl>
+    </section>
+    <section class="panel" aria-labelledby="calendario-locacao">
+        <div class="section-title"><h2 id="calendario-locacao">Calendário do acervo</h2>
+            <div class="row-actions">
+                @if (data.From.AddDays(-days).Year >= 2000) { <a class="button secondary" href="@Model.Link(from: data.From.AddDays(-days), until: data.From)">Período anterior</a> }
+                @if (data.Until.AddDays(days).Year <= 2100) { <a class="button secondary" href="@Model.Link(from: data.Until, until: data.Until.AddDays(days))">Próximo período</a> }
+            </div>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Disponibilidade por dia">
+            <table class="climate-calendar"><thead><tr><th scope="col">Dia</th>
+                @foreach (var day in data.Days) { <th scope="col">@day.Date.ToString("ddd dd/MM", culture)</th> }
+            </tr></thead><tbody><tr><th scope="row">Unidades livres</th>
+                @foreach (var day in data.Days) { <td><strong>@day.Available</strong>@if (day.Available < data.Requested) { <small>Abaixo da quantidade</small> }</td> }
+            </tr></tbody></table>
+        </div>
+    </section>
+    <section class="panel"><h2>Equipamentos e conflitos</h2>
+        @if (data.Items.Count == 0) { <p class="empty-state">Nenhum equipamento ativo encontrado neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Equipamento</th><th scope="col">Início</th><th scope="col">Devolução</th>
+                <th scope="col">Quantidade livre</th><th scope="col">Situação</th></tr></thead><tbody>
+                @foreach (var item in data.Items)
+                {
+                    <tr><th scope="row">@if (Model.CurrentBranch) { <a asp-page="/Catalog" asp-route-id="@item.Id">@item.Code · @item.Name</a> }
+                        else { <text>@item.Code · @item.Name</text> }</th>
+                        <td>@data.From.ToString("dd/MM/yyyy")</td><td>@data.Until.ToString("dd/MM/yyyy")</td>
+                        <td>@(item.Blocks.Count == 0 ? 1 : 0)</td><td>
+                        @if (item.Blocks.Count == 0)
+                        {
+                            <span class="pill">Disponível</span>
+                            @if (Model.CanQuote)
+                            {
+                                var origin = new Dictionary<string, string?>
+                                { ["equipamento"] = item.Id.ToString("D"), ["inicio"] = data.From.ToString("yyyy-MM-dd"),
+                                    ["fim"] = data.Until.ToString("yyyy-MM-dd"), ["voltar"] = Model.Link(data.Page) };
+                                <a href="@QueryHelpers.AddQueryString($"{Request.PathBase}/orcamentos/novo", origin)">Orçar equipamento</a>
+                                <a href="@QueryHelpers.AddQueryString($"{Request.PathBase}/reservas/novo", origin)">Preparar reserva</a>
+                            }
+                        }
+                        else
+                        {
+                            <details><summary>Ver conflitos (@item.Blocks.Count)</summary>
+                                <ul>@foreach (var block in item.Blocks)
+                                {
+                                    <li><strong>@block.Status</strong> · @block.Starts.ToString("dd/MM/yyyy") até @(block.Ends?.ToString("dd/MM/yyyy") ?? "liberação")
+                                        @if (block.HoldUntil is { } limit) { <small>· validade até @limit.ToString("dd/MM/yyyy")</small> }
+                                        @if (Model.CurrentBranch && block.Booking is Guid booking)
+                                        { <a href="@QueryHelpers.AddQueryString($"{Request.PathBase}/reservas/{booking:D}", "voltar", Model.Link(data.Page))">Ver reserva</a> }
+                                        else if (Model.CurrentBranch && block.Order is Guid order)
+                                        { <a href="@Request.PathBase/operacao/reservas/@order">Reserva @block.OrderCode</a> }
+                                        @if (Model.CurrentBranch && block.Maintenance is Guid maintenance)
+                                        { <a href="@QueryHelpers.AddQueryString($"{Request.PathBase}/manutencao/{maintenance:D}", "voltar", Model.Link(data.Page))">Ver manutenção</a> }
+                                    </li>
+                                }</ul>
+                            </details>
+                        }
+                        </td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="pagination">
+            @if (data.Page > 1) { <a class="button secondary" href="@Model.Link(data.Page - 1)">Página anterior</a> }
+            @if (data.More) { <a class="button secondary" href="@Model.Link(data.Page + 1)">Próxima página</a> }
+        </div>
+    </section>
+}
+</div>

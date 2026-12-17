@@ -1,0 +1,58 @@
+@page "/conta/meus-dados"
+@model WorkshopAccountPageModel
+@{
+    ViewData["Title"] = WorkshopCompanyAccount.Title;
+    var current = Model.Data;
+}
+<div class="page-heading">
+    <div><h1>@WorkshopCompanyAccount.Title</h1><p>Dados da conta e logotipo dos documentos de @(Model.Water ? "Água e Gás" : "Extintores").</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Request.PathBase/conta/perfil">Meu perfil</a>
+        <a class="button secondary" href="@Request.PathBase/conta/seguranca">Segurança da conta</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <h2>Dados da conta</h2>
+    <dl class="info">
+        <dt>Empresa</dt><dd>@current.Company</dd>
+        <dt>Filial atual</dt><dd>@current.Branch</dd>
+        <dt>Nome de exibição</dt><dd>@current.Account</dd>
+        <dt>Usuário</dt><dd>@current.Login</dd>
+        <dt>Perfil</dt><dd>@current.Role</dd>
+        <dt>Situação da operação</dt><dd>@(current.Active ? "Ativa" : "Suspensa")</dd>
+        <dt>Acessos registrados</dt><dd>@current.RecordedSignIns</dd>
+    </dl>
+</section>
+<section class="panel stack">
+    <h2>Logotipo dos documentos</h2>
+    @if (Model.Water)
+    {
+        <p>O logotipo é aplicado aos novos orçamentos, recibos, pedidos concluídos, comprovantes de entrega, contratos, termos e fechamentos.</p>
+    }
+    else { <p>O logotipo aparece nos próximos PDFs de orçamento, recibo, ordem de serviço, certificado e fechamento mensal.</p> }
+    @if (current.LogoUrl is { } logo)
+    {
+        <div class="appearance-logo"><img src="@logo" alt="Logotipo dos documentos da empresa" width="72" height="72"></div>
+    }
+    else { <p class="empty-state">Nenhum logotipo cadastrado.</p> }
+    @if (current.MayEditLogo)
+    {
+        <form method="post" enctype="multipart/form-data" asp-antiforgery="true" class="form-grid">
+            <input type="hidden" name="version" value="@current.LogoVersion">
+            <label>Imagem do logotipo<input asp-for="Logo" type="file" accept="image/png,image/jpeg" required>
+                <small>PNG ou JPG de até 2 MB.</small>
+            </label>
+            <div class="row-actions wide"><button type="submit" class="button primary">Salvar logotipo</button></div>
+        </form>
+        @if (current.LogoUrl is not null)
+        {
+            <form method="post" asp-page-handler="Retirar" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@current.LogoVersion">
+                <button type="submit" class="button secondary">Retirar logotipo</button>
+            </form>
+        }
+    }
+    else { <p>O administrador da matriz pode atualizar o logotipo.</p> }
+</section>

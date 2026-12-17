@@ -1,0 +1,123 @@
+@page "/marketing/contatos-meta/{id:guid?}"
+@model SolarMetaLeadInboxModel
+@{ ViewData["Title"] = Model.Detail is { } contact ? $"Contato {contact.Record.Code}" : SolarMetaConnections.InboxTitle; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null || Model.Forms is not null || Model.Preview is not null)
+        { <a class="button secondary" href="@Model.ListAddress">Voltar à caixa de contatos</a> }
+        else
+        {
+            <a class="button secondary" href="@Request.PathBase/marketing">Voltar ao marketing</a>
+            <a class="button primary" href="@Model.MetaPage(null, null)">Consultar formulários da Meta</a>
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var row = detail.Record;
+    <section class="panel">
+        <div class="section-title"><h2>@row.Name</h2><span class="pill">@row.Status</span></div>
+        <dl class="info">
+            <dt>E-mail</dt><dd>@(detail.Email ?? "Sem e-mail informado")</dd>
+            <dt>Telefone</dt><dd>@(detail.Phone ?? "Sem telefone informado")</dd>
+            <dt>Formulário</dt><dd>@row.Form</dd>
+            <dt>Recebido no Facebook</dt><dd>@Ui.Date(row.Submitted)</dd>
+            <dt>Importado no Tonni</dt><dd>@Ui.Date(detail.Imported)</dd>
+        </dl>
+        <div class="row-actions">
+            @if (row.Opportunity is Guid opportunity)
+            { <a class="button primary" href="@Request.PathBase/oportunidades/@opportunity">Abrir oportunidade</a> }
+            else
+            {
+                @if (!row.Archived)
+                { <a class="button primary" href="@Request.PathBase/oportunidades/novo?contatoMeta=@row.Id">Encaminhar ao CRM</a> }
+                <form method="post" action="@(Model.Lead(row.Id) + "?handler=Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@detail.Version">
+                    <button name="archived" value="@(!row.Archived ? "true" : "false")" class="button secondary" type="submit">@(row.Archived ? "Restaurar" : "Arquivar")</button>
+                </form>
+            }
+        </div>
+    </section>
+}
+else if (Model.Forms is { } forms)
+{
+    <section class="panel stack">
+        <h2>Formulários na página @forms.Page.Name</h2>
+        @if (forms.Rows.Length == 0) { <p>Nenhum formulário disponível.</p> }
+        else
+        {
+            <form class="filters" method="get" action="@Model.ListAddress">
+                <input type="hidden" name="consultar" value="true">
+                <label>Formulário<select name="formulario" required>
+                    <option value="">Selecione</option>
+                    @foreach (var item in forms.Rows) { <option value="@item.Ticket">@item.Name</option> }
+                </select></label>
+                <button class="button primary" type="submit">Consultar contatos</button>
+            </form>
+        }
+        @if (forms.Next is { } next) { <a href="@Model.MetaPage(null, next)">Próxima página de formulários</a> }
+    </section>
+}
+else if (Model.Preview is { } preview)
+{
+    <section class="panel stack">
+        <div class="section-title"><h2>@preview.Form</h2><a href="@Model.MetaPage(null, null)">Escolher outro formulário</a></div>
+        @if (preview.Rows.Length == 0) { <p>Nenhum contato disponível neste recorte.</p> }
+        else
+        {
+            <form method="post" action="@(Model.ListAddress + "?handler=Importar")" class="stack" asp-antiforgery="true">
+                <div class="table-scroll"><table>
+                    <thead><tr><th scope="col">Importar</th><th scope="col">Nome</th><th scope="col">E-mail</th><th scope="col">Telefone</th><th scope="col">Recebido em</th></tr></thead>
+                    <tbody>
+                        @foreach (var item in preview.Rows)
+                        {
+                            <tr>
+                                <td>
+                                    @if (item.ExistingCode is { } code) { <a href="@Model.ListAddress?q=@code&amp;situacao=todos">@code</a> }
+                                    else { <input type="checkbox" name="selection" value="@item.Ticket" aria-label="Importar @item.Name"> }
+                                </td>
+                                <th scope="row">@item.Name</th><td>@(item.Email ?? "—")</td><td>@(item.Phone ?? "—")</td><td>@Ui.Date(item.Submitted)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table></div>
+                @if (preview.Rows.Any(item => item.Ticket is not null))
+                { <div><button type="submit" class="button primary">Importar selecionados</button></div> }
+            </form>
+        }
+        @if (preview.Next is { } next) { <a href="@Model.MetaPage(Model.FormTicket, next)">Próxima página de contatos</a> }
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form class="filters" method="get" action="@Model.ListAddress">
+            <label>Buscar contato<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Nome, formulário ou código"></label>
+            <label>Situação<select name="situacao"><option value="triagem">Em triagem</option>
+                <option value="encaminhados" selected="@(Model.Status == "encaminhados")">Encaminhados</option>
+                <option value="arquivados" selected="@(Model.Status == "arquivados")">Arquivados</option>
+                <option value="todos" selected="@(Model.Status == "todos")">Todos</option></select></label>
+            <button class="button primary" type="submit">Filtrar</button>
+        </form>
+        @if (Model.List.Rows.Count == 0) { <p>Nenhum contato neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Contato</th><th scope="col">Nome</th><th scope="col">Formulário</th><th scope="col">Recebido em</th><th scope="col">Situação</th></tr></thead>
+                <tbody>@foreach (var item in Model.List.Rows)
+                { <tr><th scope="row"><a href="@Model.Lead(item.Id)">@item.Code</a></th><td>@item.Name</td><td>@item.Form</td><td>@Ui.Date(item.Submitted)</td><td>@item.Status</td></tr> }</tbody>
+            </table></div>
+        }
+        @if (Model.Index > 1 || Model.List.More)
+        {
+            <nav class="pagination" aria-label="Páginas da caixa de contatos">
+                @if (Model.Index > 1) { <a href="@Model.ListPage(Model.Index - 1)">Anterior</a> }
+                <span>Página @Model.Index</span>
+                @if (Model.List.More) { <a href="@Model.ListPage(Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

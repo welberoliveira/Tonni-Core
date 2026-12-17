@@ -1,0 +1,117 @@
+@page
+@model SolarProposalFormModel
+@inject Access CurrentAccess
+@{
+    ViewData["Title"] = Model.Id.HasValue ? "Editar proposta" : Model.BasedOn.HasValue ? "Nova revisão da proposta" : "Cadastrar proposta";
+    var extras = Model.Catalog.Where(row => row.Category is SolarEngineering.Structure or SolarEngineering.Service).ToArray();
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    @if (!Model.Order.HasValue)
+    {
+        @if (Model.Orders.Count > 0)
+        {
+            <form method="get" action="@Model.FormAddress" class="form-grid">
+                <label class="wide">Operação fotovoltaica<select name="ordem" required><option value="">Selecione</option>
+                    @foreach (var order in Model.Orders) { <option value="@order.Id">@order.Label</option> }
+                </select></label>
+                <div class="record-form-actions wide"><button class="button primary">Carregar operação</button>
+                    <a class="button secondary" href="@Model.Back">Cancelar</a></div>
+            </form>
+        }
+        else { <p>O cadastro fica disponível para operações com arranjo aprovado e sem proposta cadastrada.</p> }
+    }
+    else if (Model.Basis is { } basis)
+    {
+        <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true" data-solar-proposal
+            data-item-limit="@SolarEngineering.ProposalItemsLimit">
+            <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Order" type="hidden"><input asp-for="Input.Version" type="hidden">
+            <p class="wide"><a href="@Request.PathBase/ordens/@basis.Order">@basis.OrderCode · @basis.OrderTitle</a> · @basis.Client · @basis.Unit</p>
+            <p class="wide"><a href="@Request.PathBase/dimensionamento/@basis.Sizing.Id">Cenário @basis.Sizing.Code</a> ·
+                <a href="@Request.PathBase/projeto-tecnico/@basis.Layout.Id">Arranjo @basis.Layout.Code</a>
+                @if (basis.Comparison is { } comparison)
+                {
+                    @if (CurrentAccess.SolarModuleEnabled(SolarPlanModules.Comparison))
+                    { <span>· <a href="@Request.PathBase/cenarios/@comparison.Id">Comparativo @comparison.Code</a></span> }
+                    else { <span>· Comparativo @comparison.Code</span> }
+                    <span>· investimento de referência R$ @SolarNumber.Format(comparison.Investment)</span>
+                }
+            </p>
+            <label class="wide">Título da proposta<input asp-for="Input.Title" maxlength="120" required></label>
+            <label>Margem sobre o preço final (%)<input asp-for="Input.Margin" maxlength="8" inputmode="decimal" placeholder="0"></label>
+            <label>Validade<input asp-for="Input.ValidUntil" asp-format="{0:yyyy-MM-dd}" type="date" required></label>
+            <label class="wide">Modelo de proposta<select asp-for="Input.Template"><option value="">Usar modelo padrão</option><option value="@Guid.Empty">Sem modelo</option>
+                @foreach (var item in Model.Templates) { <option value="@item.Id">@item.Label</option> }
+            </select></label>
+            <label class="wide">Responsável comercial<select asp-for="Input.Seller" aria-describedby="proposal-seller-help">
+                <option value="@Guid.Empty">Sem responsável comercial</option>
+                @foreach (var person in Model.Sellers.People) { <option value="@person.Id">@person.Label</option> }
+                @if (Model.Existing?.Snapshot.Seller is { } seller && Model.Sellers.People.All(person => person.Id != seller.Id))
+                { <option value="@seller.Id">@seller.Name · salvo na revisão anterior</option> }
+            </select></label>
+            <small id="proposal-seller-help" class="wide">O nome e o cargo selecionados aparecem na proposta.</small>
+            <label class="wide">Condições de pagamento<textarea asp-for="Input.Payment" maxlength="2000" rows="3" required></textarea></label>
+            <label class="wide">Observações e condições comerciais<textarea asp-for="Input.CommercialNotes" maxlength="2000" rows="3"></textarea></label>
+            <label class="wide">Termos da proposta<textarea asp-for="Input.Terms" maxlength="3000" rows="4"></textarea></label>
+            <div class="wide comparison-options">
+                <h2>Itens e serviços</h2>
+                <p>As quantidades do módulo e do inversor vêm do arranjo. Deixe o custo unitário vazio para usar o preço de referência do catálogo.</p>
+                <div class="comparison-options" data-proposal-items>
+                @for (var i = 0; i < Model.Input.Items.Count; i++)
+                {
+                    var item = Model.Input.Items[i];
+                    var equipment = item.Item == basis.Module || item.Item == basis.Inverter;
+                    var catalogItem = Model.Catalog.SingleOrDefault(row => row.Id == item.Item);
+                    <fieldset class="comparison-option" data-proposal-line><legend data-proposal-legend>Item @(i + 1)</legend>
+                        @if (equipment)
+                        {
+                            <input asp-for="Input.Items[i].Item" type="hidden" data-proposal-field="Item">
+                            <p><strong>@(item.Item == basis.Module ? basis.ModuleSpec.Name : basis.InverterSpec.Name)</strong><br>
+                                @(item.Item == basis.Module ? "Módulo do arranjo" : "Inversor do arranjo")</p>
+                        }
+                        else
+                        {
+                            <label>Item do catálogo<select asp-for="Input.Items[i].Item" data-proposal-field="Item"><option value="">Selecione</option>
+                                @foreach (var extra in extras) { <option value="@extra.Id">@extra.Code · @extra.Name</option> }
+                                @if (item.Item.HasValue && extras.All(row => row.Id != item.Item))
+                                { <option value="@item.Item">Item indisponível · selecione outro</option> }
+                            </select></label>
+                        }
+                        <label>Quantidade<input asp-for="Input.Items[i].Quantity" maxlength="15" inputmode="decimal"
+                            readonly="@equipment" data-proposal-field="Quantity"></label>
+                        <label>Custo unitário (R$)<input asp-for="Input.Items[i].Cost" maxlength="15" inputmode="decimal"
+                            placeholder="@SolarNumber.Format(catalogItem?.Price)" data-proposal-field="Cost"></label>
+                        @if (!equipment) { <button type="button" class="button secondary" data-proposal-remove>Remover item</button> }
+                    </fieldset>
+                }
+                </div>
+                @if (extras.Length > 0)
+                {
+                    <template data-proposal-template>
+                        <fieldset class="comparison-option" data-proposal-line><legend data-proposal-legend>Item</legend>
+                            <label>Item do catálogo<select data-proposal-field="Item"><option value="">Selecione</option>
+                                @foreach (var extra in extras) { <option value="@extra.Id">@extra.Code · @extra.Name</option> }
+                            </select></label>
+                            <label>Quantidade<input data-proposal-field="Quantity" maxlength="15" inputmode="decimal"></label>
+                            <label>Custo unitário (R$)<input data-proposal-field="Cost" maxlength="15" inputmode="decimal"></label>
+                            <button type="button" class="button secondary" data-proposal-remove>Remover item</button>
+                        </fieldset>
+                    </template>
+                    <button type="button" class="button secondary" data-proposal-add>Incluir item ou serviço</button>
+                }
+            </div>
+            @if (Model.Preview is { } preview)
+            {
+                <section class="wide" role="status"><h2>Prévia da proposta</h2><partial name="_SolarProposalValues" model="preview" /></section>
+            }
+            <div class="record-form-actions wide">
+                <button class="button primary">Salvar</button>
+                <button class="button secondary" formaction="@Model.PreviewAddress">Calcular prévia</button>
+                <a class="button secondary" href="@Model.Back">Cancelar</a>
+            </div>
+        </form>
+    }
+    else { <a class="button secondary" href="@Model.Back">Voltar</a> }
+</section>
+@section Scripts { <script src="@Request.PathBase/js/solar-proposal.js" defer></script> }

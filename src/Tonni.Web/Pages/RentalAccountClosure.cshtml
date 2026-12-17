@@ -1,0 +1,65 @@
+@page "/ajustes/encerramento"
+@model RentalAccountClosureModel
+@{ ViewData["Title"] = RentalAccountClosure.Title; }
+<div class="page-heading">
+    <div><h1>Encerramento da conta</h1><p>@Model.Company · Locação de equipamentos</p></div>
+    <a class="button secondary" href="@Request.PathBase/ajustes">Voltar a Ajustes</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is string error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel stack">
+    @if (Model.Status.Pending is { } pending)
+    {
+        <h2>Pedido em andamento</h2>
+        <p>Solicitado em @RentalAccountClosureModel.LocalTime(pending.RequestedAt).</p>
+        <p>O prazo para desistir termina em <strong>@RentalAccountClosureModel.LocalTime(pending.EffectiveAt)</strong>, no horário de Brasília.</p>
+        @if (Model.Status.Now < pending.EffectiveAt)
+        {
+            <form method="post" asp-page-handler="Desistir">
+                <input type="hidden" asp-for="Withdrawal.Company" />
+                <input type="hidden" asp-for="Withdrawal.Branch" />
+                <input type="hidden" asp-for="Withdrawal.Id" />
+                <input type="hidden" asp-for="Withdrawal.Version" />
+                <button type="submit" class="button secondary">Desistir do encerramento</button>
+            </form>
+        }
+        else
+        {
+            <p>O prazo terminou. O pedido está aguardando a conclusão automática.</p>
+        }
+    }
+    else
+    {
+        <h2>Solicitar encerramento</h2>
+        <p>O pedido vale para a empresa @Model.Company e todas as suas filiais em Locação. A empresa continua ativa por @RentalAccountClosure.WithdrawalDays dias. Nesse período, um administrador da matriz pode desistir por esta tela.</p>
+        <p>Depois do prazo, o Tonni encerra o acesso à empresa e tira seu catálogo público do ar. O histórico e os registros são preservados.</p>
+        <form method="post" asp-page-handler="Solicitar" class="stack">
+            <input type="hidden" asp-for="Input.Company" />
+            <input type="hidden" asp-for="Input.Branch" />
+            <input type="hidden" asp-for="Input.Operation" />
+            <label for="Input_Confirmation">Digite ENCERRAR para confirmar</label>
+            <input asp-for="Input.Confirmation" maxlength="8" autocomplete="off" required />
+            <div><button type="submit" class="button primary">Solicitar encerramento</button></div>
+        </form>
+    }
+    @if (Model.ShowPlan) { <p><a href="@Request.PathBase@RentalPlanPortal.Path">Consultar plano e faturas</a></p> }
+</section>
+@if (Model.Status.History.Length > 0)
+{
+    <section class="panel stack">
+        <h2>Histórico recente dos pedidos</h2>
+        <ul class="stack">
+            @foreach (var item in Model.Status.History)
+            {
+                <li>
+                    <strong>@(item.WithdrawnAt.HasValue ? "Desistência registrada" : item.CompletedAt.HasValue ? "Concluído" : "Em andamento")</strong>
+                    <span> · Pedido de @RentalAccountClosureModel.LocalTime(item.RequestedAt)</span>
+                    @if ((item.WithdrawnAt ?? item.CompletedAt) is { } ended)
+                    {
+                        <span> · Atualizado em @RentalAccountClosureModel.LocalTime(ended)</span>
+                    }
+                </li>
+            }
+        </ul>
+    </section>
+}

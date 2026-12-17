@@ -1,0 +1,151 @@
+@page "/pesquisas/{tela}"
+@model LegalResearchModel
+@{
+    var title=Model.Vehicles?"Veículos por CPF/CNPJ":"Pesquisar terceiros";
+    ViewData["Title"]=title;
+    var root=Request.PathBase;
+    var source=Model.Office.Provider;
+    var kind=Model.Value("tipo");
+    var manual=Model.Error!=null && Model.Value("modo")=="registro";
+    var cases=Model.Matters.ToDictionary(m=>m.Id);
+}
+<link rel="stylesheet" href="~/css/legal-research.css" asp-append-version="true">
+<script defer src="~/js/legal-research.js" asp-append-version="true"></script>
+<section class="lr" data-research>
+    <header><span>Escritório · Consultas</span><h1>@title</h1></header>
+    <nav aria-label="Consultas do escritório">
+        <a href="@root/pesquisas/terceiros" aria-current="@(!Model.Vehicles?"page":null)">Processos</a>
+        <a href="@root/gestao/publicacoes">Diário Oficial</a>
+        @if(Model.Office.CanRegister)
+        { <a href="@root/pesquisas/veiculos" aria-current="@(Model.Vehicles?"page":null)">Veículos</a> }
+        @if(Model.Office.CanRegister){<a href="@root/escritorio/duvidas">Dúvidas</a>}
+    </nav>
+    @if(Model.Error!=null){<p class="lr-alert" role="alert" tabindex="-1" data-focus>@Model.Error</p>}
+    @if(!Model.Vehicles)
+    {
+        <form method="post" class="lr-box" autocomplete="off" data-party>
+            <input type="hidden" name="operacao" value="@Guid.NewGuid()">
+            <input type="hidden" name="filial" value="@Model.Branch">
+            <h2>Busca de processos</h2>
+            <p>Localize clientes, partes e advogados da filial. A busca por inscrição considera o número e a UF nos monitoramentos ativos.</p>
+            <div class="lr-fields">
+                <label>Tipo de busca<select name="tipo" required>
+                    <option value="nome" selected="@(kind=="nome")">Por nome</option>
+                    <option value="documento" selected="@(kind=="documento")">Por CPF ou CNPJ</option>
+                    <option value="oab" selected="@(kind=="oab")">Por OAB</option>
+                </select></label>
+                <label>Termo de busca<input name="termo" maxlength="120" value="@Model.Value("termo")" required></label>
+                <label data-uf>UF da OAB<select name="uf">
+                    <option value="">Selecione</option>
+                    @foreach(var state in LegalResearch.States)
+                    {<option value="@state" selected="@(state==Model.Value("uf"))">@state</option>}
+                </select></label>
+                <button name="acao" value="local">Pesquisar na filial</button>
+            </div>
+            @if(source!=null)
+            {
+                <details open="@(Model.Value("acao")=="fonte")"><summary>Pesquisa externa · @source</summary>
+                    <label class="lr-check"><input type="checkbox" name="confirmar" value="sim">Tenho autorização para enviar o termo e a UF a @source para esta pesquisa.</label>
+                    <button name="acao" value="fonte">Consultar na fonte</button>
+                </details>
+            }
+            else {<small>A busca usa apenas dados desta filial. Nenhum termo é enviado a terceiros.</small>}
+        </form>
+        @if(Model.Hits is { } hits)
+        {
+            <section class="lr-box" data-party-results data-focus tabindex="-1">
+                <h2>Resultados da filial · @hits.Length</h2>
+                @if(hits.Length==0){<p>Nenhum cadastro ou processo corresponde à pesquisa.</p>}
+                @foreach(var hit in hits)
+                {
+                    <article data-hit="@hit.Kind"><a href="@root/gestao/@hit.Kind/@hit.Id">@hit.Title</a><p>@hit.Detail</p></article>
+                }
+            </section>
+        }
+        @if(Model.External is { Cases: {} results } reply)
+        {
+            <section class="lr-box" data-remote-results data-focus tabindex="-1">
+                <h2>@source · @results.Length</h2>
+                <p>Referência @reply.Reference · Confirme a identidade das partes na fonte, especialmente em casos de homônimos.</p>
+                @if(results.Length==0){<p>A fonte não encontrou processos.</p>}
+                @foreach(var hit in results){<article><strong>@hit.Number</strong><p>@hit.Court · @hit.Relationship</p></article>}
+            </section>
+        }
+    }
+    else
+    {
+        <form method="post" autocomplete="off" class="lr-box" data-vehicle>
+            <input type="hidden" name="operacao" value="@Guid.NewGuid()">
+            <input type="hidden" name="filial" value="@Model.Branch">
+            <h2>Consulta de veículos</h2>
+            <div class="lr-fields">
+                <label>Processo e cliente<select name="processo" required>
+                    <option value="">Escolha o processo</option>
+                    @foreach(var item in Model.Matters)
+                    {
+                        <option value="@item.Id" data-document="@BrazilianTaxDocument.Format(item.Client.Document)" selected="@(Model.Process==item.Id)">@item.Client.Name · @item.Name @item.Number</option>
+                    }
+                </select></label>
+                <label>CPF ou CNPJ do cliente<input name="documento" value="@Model.Value("documento")" maxlength="20" required placeholder="Confira o cadastro"></label>
+            </div>
+            <div class="lr-fields">
+                <label>Origem da consulta<select name="modo">
+                    <option value="historico">Consultar histórico local</option>
+                    <option value="registro" selected="@manual">Registrar retorno já obtido</option>
+                    @if(source!=null){<option value="fonte">Consultar em @source</option>}
+                </select></label>
+                <a href="@root/gestao/clientes">Conferir cadastro de clientes</a>
+            </div>
+            <div data-manual>
+                <p>Use um retorno autorizado que o escritório já recebeu. Para corrigir um registro, retire o anterior do histórico e registre a nova versão.</p>
+                <div class="lr-fields">
+                    <label>Fonte<input name="origem" maxlength="80" value="@(manual?Model.Value("origem"):"")"></label>
+                    <label>Protocolo<input name="protocolo" maxlength="100" value="@(manual?Model.Value("protocolo"):"")"></label>
+                    <label>Data do retorno<input type="date" name="data" value="@(manual?Model.Value("data"):"")"></label>
+                </div>
+                <label>Placa e modelo, um por linha<textarea rows="3" name="veiculos" maxlength="12000" placeholder="ABC1D23; Modelo">@(manual?Model.Value("veiculos"):"")</textarea></label>
+                <label class="lr-check"><input type="checkbox" name="vazio" value="sim" checked="@(manual && Model.Value("vazio")=="sim")">A fonte confirmou que não há veículos.</label>
+            </div>
+            <label data-confirm class="lr-check"><input type="checkbox" name="confirmar" value="sim"><span data-consent>Confirmo a finalidade e a autorização para esta consulta.</span></label>
+            <button name="acao" value="consultar">Consultar</button>
+            <details><summary>Configuração da fonte</summary>
+                @if(source!=null)
+                { <p>@source · A opção externa envia somente o CPF ou CNPJ e o identificador da solicitação. O processo permanece no escritório.</p> }
+                else {<p>Nenhuma fonte externa habilitada para esta filial. O administrador do servidor pode configurar uma fonte autorizada.</p>}
+            </details>
+        </form>
+        <section class="lr-box" id="historico" tabindex="-1" data-history data-focus="@(Model.Error==null && Request.HasFormContentType?"yes":null)">
+            <h2>Histórico de consultas</h2>
+            @if(Model.Notice!=null){<p role="status">@Model.Notice</p>}
+            <form method="post" class="lr-fields" data-filter>
+                <input type="hidden" name="filial" value="@Model.Branch">
+                <label>Cliente<select name="cliente">
+                    <option value="">Todos os clientes</option>
+                    @foreach(var c in Model.Matters.Select(m=>m.Client).DistinctBy(c=>c.Id).OrderBy(c=>c.Name))
+                    { <option value="@c.Id" selected="@(c.Id==Model.Client)">@c.Name</option> }
+                </select></label>
+                <button class="secondary" name="acao" value="filtrar">Filtrar histórico</button>
+            </form>
+            @if(Model.History.Length==0){<p>Nenhum retorno registrado para esta seleção.</p>}
+            @foreach(var item in Model.History)
+            {
+                var matter=cases[item.Process];
+                <article data-return="@item.Id">
+                    <strong>@matter.Client.Name · <a href="@root/gestao/processos/@matter.Id">@matter.Name</a></strong>
+                    <p>@item.Day.ToString("dd/MM/yyyy") · @item.Origin · @item.Reference</p>
+                    <small>@(item.Manual?"Informado pelo escritório":"Consulta à fonte")</small>
+                    @if(item.Vehicles.Length==0){<p>Sem veículos no retorno da fonte.</p>}
+                    @foreach(var car in item.Vehicles){<p data-car><b>@car.Plate</b> · @car.Model</p>}
+                    <details><summary>Retirar do histórico</summary>
+                        <form method="post">
+                            <input type="hidden" name="filial" value="@Model.Branch">
+                            <input type="hidden" name="registro" value="@item.Id">
+                            <label class="lr-check"><input type="checkbox" name="retirada" value="sim" required>Confirmo a retirada deste retorno. O evento fica na auditoria.</label>
+                            <button class="secondary" name="acao" value="retirar">Confirmar retirada</button>
+                        </form>
+                    </details>
+                </article>
+            }
+        </section>
+    }
+</section>

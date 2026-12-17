@@ -1,0 +1,103 @@
+@page "/entregas/{id:guid?}"
+@model RentalDeliveryAgendaModel
+@using Microsoft.AspNetCore.WebUtilities
+@{ ViewData["Title"] = RentalDeliveries.Title; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Entregas programadas da filial em uso.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Back">Voltar</a> }
+        else
+        {
+            <a class="button secondary" href="@Request.PathBase/operacao/saidas">Retiradas e saídas</a>
+            @if (Model.CanManage) { <a class="button primary" href="@Model.NewLink">Agendar entrega</a> }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+<div class="stack">
+@if (Model.Detail is { } detail)
+{
+    var stage = $"{Request.PathBase}/operacao/saidas/{detail.Order:D}";
+    <section class="panel">
+        <div class="section-title"><div><h2>@detail.Code · @detail.Client</h2><p>@detail.Status</p></div>
+            @if (Model.CanEdit)
+            { <a class="button secondary" href="@Model.Edit(detail.Id)">@(detail.Status == RentalDeliveries.Cancelled ? "Reagendar entrega" : "Editar entrega")</a> }
+        </div>
+        <dl class="info">
+            <dt>Contrato</dt><dd><a href="@Request.PathBase/operacao/contratos/@detail.Order">@detail.Code</a></dd>
+            <dt>Endereço local</dt><dd>@detail.Address</dd>
+            <dt>Data e horário</dt><dd>@Ui.Date(detail.ScheduledAt)</dd>
+            <dt>Responsável</dt><dd>@detail.Responsible</dd>
+            @if (detail.Cancelled.HasValue)
+            { <dt>Cancelamento</dt><dd>@Ui.Date(detail.Cancelled.Value) · @detail.CancellationReason</dd> }
+            @if (Model.Confirmation is { } confirmation)
+            {
+                var fields = WorkService.Parse(confirmation.Values);
+                <dt>Confirmação registrada em</dt><dd>@Ui.Date(confirmation.Created)</dd>
+                <dt>Data da saída</dt><dd>@Ui.FieldValue(new("data", "Data", "date"), fields.GetValueOrDefault("data") ?? "")</dd>
+                <dt>Responsável pelo recebimento</dt><dd>@fields.GetValueOrDefault("recebedor")</dd>
+                <dt>Equipamentos entregues</dt><dd>@fields.GetValueOrDefault("equipamentos")</dd>
+                @foreach (var (key, label) in new[] { ("foto_retirada", "Foto da saída"), ("comprovante_entrega", "Comprovante anexado") })
+                {
+                    @if (fields.TryGetValue(key, out var name))
+                    { <dt>@label</dt><dd><a href="@Request.PathBase/api/v1/ordens/@detail.Order/arquivos/@confirmation.Id/@key">@name</a></dd> }
+                }
+            }
+        </dl>
+        <div class="row-actions">
+            @if (Model.CanConfirm) { <a class="button primary" href="@stage">Confirmar entrega</a> }
+            else if (detail.Event.HasValue)
+            {
+                <a class="button secondary" href="@stage">Ver registro da saída</a>
+                <a class="button secondary" href="@stage/documentos">Comprovante de retirada ou entrega</a>
+                <a class="button secondary" href="@Request.PathBase/operacao/devolucoes/@detail.Order">Abrir devolução</a>
+            }
+        </div>
+    </section>
+    @if (Model.CanEdit && detail.Status == RentalDeliveries.Planned)
+    {
+        <section class="panel">
+            <h2>Cancelar agendamento</h2>
+            <form method="post" action="@QueryHelpers.AddQueryString(Model.Open(detail.Id), "handler", "Cancelar")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" name="version" value="@detail.Version">
+                <label class="wide">Motivo do cancelamento<textarea name="motivo" maxlength="500" rows="3" required></textarea></label>
+                <button class="button secondary" type="submit">Cancelar agendamento</button>
+            </form>
+        </section>
+    }
+}
+else
+{
+    <section class="panel">
+        <form method="get" action="@Model.Base" class="filters">
+            @if (Model.Order.HasValue) { <input type="hidden" name="contrato" value="@Model.Order"> }
+            <label>Buscar contrato, cliente ou responsável<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Início<input type="date" name="inicio" value="@Model.From?.ToString("yyyy-MM-dd")"></label>
+            <label>Fim<input type="date" name="fim" value="@Model.Until?.ToString("yyyy-MM-dd")"></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var status in RentalDeliveries.States) { <option selected="@(status == Model.Status)">@status</option> }
+            </select></label>
+            <button class="button secondary">Consultar</button><a class="button secondary" href="@Model.Base">Limpar filtros</a>
+        </form>
+    </section>
+    <section class="panel">
+        <h2>Entregas da filial</h2>
+        @if (Model.Agenda.Rows.Count == 0) { <p>Nenhuma entrega encontrada neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Contrato</th><th scope="col">Cliente</th><th scope="col">Data e horário</th>
+                <th scope="col">Endereço</th><th scope="col">Responsável</th><th scope="col">Situação</th></tr></thead><tbody>
+                @foreach (var row in Model.Agenda.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Open(row.Id)">@row.Code</a></th><td>@row.Client</td><td>@Ui.Date(row.ScheduledAt)</td>
+                        <td>@row.Address</td><td>@row.Responsible</td><td>@row.Status</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="pagination">
+            @if (Model.Agenda.Page > 1) { <a href="@Model.List(Model.Agenda.Page - 1)">Página anterior</a> }
+            @if (Model.Agenda.More) { <a href="@Model.List(Model.Agenda.Page + 1)">Próxima página</a> }
+        </div>
+    </section>
+}
+</div>

@@ -1,0 +1,81 @@
+@page
+@using System.Globalization
+@model WaterSalesResultModel
+@{
+    ViewData["Title"] = WaterSalesResults.Title;
+    var prefix = Request.PathBase;
+    string Figure(decimal? amount) => amount.HasValue ? Ui.Money(amount) : "Pendente";
+    string Margin(decimal? value) => value?.ToString("P1", CultureInfo.GetCultureInfo("pt-BR")) ?? "—";
+}
+<div class="page-heading">
+    <div><h1>@WaterSalesResults.Title</h1><p>Receitas e custos por competência na filial atual.</p></div>
+    <div class="row-actions">
+        @if (Model.MayReadCosts) { <a class="button secondary" asp-page="/WaterStockCosts">Conferir custos das entradas</a> }
+        <a class="button secondary" href="@prefix/relatorios">Voltar aos relatórios</a>
+    </div>
+</div>
+<section class="panel">
+    <form class="filters" method="get">
+        <label>De<input type="date" name="inicio" value="@Model.From.ToString("yyyy-MM-dd")" required></label>
+        <label>Até<input type="date" name="fim" value="@Model.To.ToString("yyyy-MM-dd")" required></label>
+        <button class="button primary" type="submit">Apurar</button>
+    </form>
+    @if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+</section>
+@if (Model.Report is { } report)
+{
+    var total = report.Summary;
+    <section class="panel" data-water-sales-result>
+        <h2>Composição do resultado</h2>
+        <dl class="metrics obligation-metrics water-report-metrics">
+            <div><dt>Receita de vendas e entregas</dt><dd>@Ui.Money(total.Sales)</dd></div>
+            <div><dt>Custo das mercadorias vendidas</dt><dd>@(total.MissingSalesCosts == 0 ? Ui.Money(total.KnownSalesCost) : "Pendente")</dd></div>
+            <div><dt>Lucro bruto</dt><dd>@Figure(total.GrossProfit)</dd></div>
+            <div><dt>Margem bruta</dt><dd>@Margin(total.GrossMargin)</dd></div>
+            <div><dt>Outras receitas registradas</dt><dd>@Ui.Money(total.MiscellaneousIncome)</dd></div>
+            <div><dt>Despesas registradas</dt><dd>@Ui.Money(total.Expenses)</dd></div>
+            <div><dt>Baixas de estoque</dt><dd>@(total.MissingStockLossCosts == 0 ? Ui.Money(total.KnownStockLosses) : "Pendente")</dd></div>
+            <div><dt>Resultado gerencial</dt><dd>@Figure(total.OperatingResult)</dd></div>
+        </dl>
+        @if (total.MissingSalesCosts + total.MissingStockLossCosts > 0)
+        {
+            <p role="status" class="record-form-notice">Há @(total.MissingSalesCosts + total.MissingStockLossCosts) movimentos sem custo comprovado. Confira as entradas do produto para completar a apuração.</p>
+        }
+    </section>
+    <section class="panel">
+        <h2>Vendas, entregas e estornos</h2>
+        @if (report.Sales.Count == 0) { <p class="empty-state">Nenhuma venda ou entrega no período.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th>Data</th><th>Tipo</th><th>Origem</th><th>Descrição</th><th>Quantidade</th><th>Receita</th><th>Custo</th></tr></thead>
+                <tbody>
+                @foreach (var row in report.Sales)
+                {
+                    <tr><td>@row.Day.ToString("dd/MM/yyyy")</td><td>@row.Kind</td>
+                        <th scope="row"><a href="@(prefix + row.Source)">@row.Code</a></th><td>@row.Description</td>
+                        <td>@row.Quantity</td><td>@Ui.Money(row.Revenue)</td><td>@Figure(row.Cost)</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    </section>
+    <section class="panel">
+        <h2>Demais lançamentos</h2>
+        @if (report.Entries.Count == 0) { <p class="empty-state">Nenhuma receita avulsa, despesa ou baixa no período.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th>Data</th><th>Tipo</th><th>Origem</th><th>Descrição</th><th>Valor</th></tr></thead>
+                <tbody>
+                @foreach (var row in report.Entries)
+                {
+                    <tr><td>@row.Day.ToString("dd/MM/yyyy")</td><td>@row.Kind</td>
+                        <th scope="row"><a href="@(prefix + row.Source)">@row.Code</a></th><td>@row.Description</td>
+                        <td>@Figure(row.Amount)</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    </section>
+}

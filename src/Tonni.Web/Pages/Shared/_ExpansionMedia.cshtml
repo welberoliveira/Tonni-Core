@@ -1,0 +1,18 @@
+@model Tonni.Application.MeetingToken
+<section class="panel expansion-panel" data-livekit-room data-channel="@Model.Channel" data-publish="@(Model.CanPublish?"true":"false")"
+         data-camera="@Model.Camera" data-screen="@Model.Screen" data-microphone="@Model.Microphone" data-endpoint="@Model.Endpoint" data-token="@Model.Token">
+    <h2>Sala de reunião</h2>
+    <p role="status" data-room-status>Preparando a conexão.</p>
+    <div class="meeting-feeds"><video data-monitor autoplay muted playsinline hidden></video><div data-remote-media></div></div>
+    <div class="expansion-actions">
+        @if (Model.CanPublish)
+        {
+            <button class="button secondary" type="button" data-media-control="camera" disabled>Câmera</button>
+            <button class="button secondary" type="button" data-media-control="microphone" disabled>Microfone</button>
+            <button class="button secondary" type="button" data-media-control="screen" disabled>Compartilhar tela</button>
+        }
+        <button class="button secondary" type="button" data-media-control="leave" disabled>Sair</button>
+    </div>
+</section>
+<script src="@Url.Content("~/js/vendor/livekit-client.umd.js")" asp-append-version="true" defer></script>
+<script src="@Url.Content("~/js/expansion-media.js")" asp-append-version="true" defer></script>

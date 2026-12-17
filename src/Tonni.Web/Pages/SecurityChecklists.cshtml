@@ -1,0 +1,65 @@
+@page
+@model SecurityChecklistsModel
+@{ ViewData["Title"] = "Checklists por sistema"; }
+<div class="page-heading"><div><h1>Checklists por sistema</h1><p>Modelos versionados para as visitas técnicas.</p></div>
+    @if (Model.MayEdit) { <a class="button primary" href="@RecordForm.Address(Request,"checklists",null,Model.Search,Model.PageNumber,Model.Archived)">Cadastrar modelo</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } row)
+{
+    var template = row.Template;
+    var spec = row.Spec;
+    <section class="panel"><div class="section-title"><h2>@spec.Name · revisão @spec.Revision</h2>
+        <a class="button secondary" asp-page="/SecurityChecklists" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber" asp-route-arquivados="@Model.Archived">Voltar à lista</a></div>
+        <p>@template.SystemKind · @Ui.Date(row.Revision.Published) · @(row.Author ?? "Conta indisponível") · @(template.Active ? "Ativo" : "Arquivado")</p>
+        <form method="get" class="filters">
+            <input name="id" type="hidden" value="@template.Id">
+            <label>Revisão<select name="revisao">
+                @foreach (var revision in Model.Revisions) { <option value="@revision" selected="@(revision == spec.Revision)">Revisão @revision</option> }
+            </select></label><button class="button secondary">Consultar</button>
+        </form>
+        <dl class="info"><dt>Foto obrigatória</dt><dd>@(spec.RequirePhoto ? "Sim" : "Opcional")</dd>
+            <dt>Assinatura obrigatória</dt><dd>@(spec.RequireSignature ? "Sim" : "Opcional")</dd></dl>
+        @if (spec.Description is { } description) { <p>@description</p> }
+        <h3>Perguntas</h3><ol class="steps">
+            @foreach (var item in spec.Items)
+            {
+                <li><strong>@item.Question</strong>
+                    <div>@SecurityChecklistItem.Types[item.Kind] · @(item.Required ? "Obrigatória" : "Opcional")</div>
+                    @if (item.Options is { } options) { <div>@string.Join(" · ", options)</div> }
+                </li>
+            }
+        </ol>
+        @if (Model.MayEdit)
+        {
+            <div class="row-actions">
+                @if (template.Active) { <a class="button primary" href="@RecordForm.Address(Request,"checklists",template.Id,Model.Search,Model.PageNumber,Model.Archived)">Editar e publicar revisão</a> }
+                <form method="post" asp-page-handler="Situacao">
+                    <input type="hidden" name="id" value="@template.Id"><input type="hidden" name="version" value="@template.Version">
+                    <input type="hidden" name="active" value="@(!template.Active ? "true" : "false")">
+                    <button class="button secondary">@(template.Active ? "Arquivar" : "Restaurar")</button>
+                </form>
+            </div>
+        }
+    </section>
+}
+else
+{
+    <section class="panel"><form method="get" class="filters">
+        <label>Nome ou sistema<input type="search" name="q" value="@Model.Search"></label>
+        <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option><option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+        <button class="button secondary">Buscar</button></form>
+        <div class="table-scroll"><table><thead><tr><th>Modelo</th><th>Sistema</th><th>Revisão</th><th>Perguntas</th><th>Publicado em</th></tr></thead><tbody>
+        @foreach (var item in Model.Rows)
+        {
+            <tr><th scope="row"><a asp-page="/SecurityChecklists" asp-route-id="@item.Template.Id" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber" asp-route-arquivados="@Model.Archived">@item.Template.Name</a></th>
+                <td>@item.Template.SystemKind</td><td>@item.Revision.Revision</td><td>@item.Spec.Items.Length</td><td>@Ui.Date(item.Revision.Published)</td></tr>
+        }
+        </tbody></table></div>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum modelo neste recorte.</p> }
+        <div class="pagination">
+            @if (Model.PageNumber > 1) { <a asp-page="/SecurityChecklists" asp-route-q="@Model.Search" asp-route-arquivados="@Model.Archived" asp-route-p="@(Model.PageNumber-1)">Anterior</a> }
+            @if (Model.Rows.Count == SecurityChecklistsModel.PageSize) { <a asp-page="/SecurityChecklists" asp-route-q="@Model.Search" asp-route-arquivados="@Model.Archived" asp-route-p="@(Model.PageNumber+1)">Próxima</a> }
+        </div>
+    </section>
+}

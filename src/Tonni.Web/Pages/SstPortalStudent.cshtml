@@ -1,0 +1,63 @@
+@page
+@model SstPortalStudentModel
+@{ Layout = "_IdentityLayout"; ViewData["Title"] = "Portal do aluno"; }
+<h1>Portal do aluno</h1>
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Study is not { } study)
+{
+    <p>Informe o código de matrícula que você recebeu para acessar seu curso.</p>
+    <form method="post" action="@(Model.StudentAddress + "?handler=Abrir")" class="stack" asp-antiforgery="true" autocomplete="off">
+        <label>Código da matrícula<input type="password" name="codigo" minlength="48" maxlength="48" required autocomplete="off"></label>
+        <button class="button primary">Acessar curso</button>
+    </form>
+}
+else
+{
+    <section class="stack">
+        <div><h2>@study.Course</h2><p>@study.Worker · Versão @study.Revision</p></div>
+        <p><strong>@study.Status</strong> · @study.LessonsDone de @study.Lessons.Count aulas concluídas</p>
+        <progress max="@study.Lessons.Count" value="@study.LessonsDone" aria-label="Aulas concluídas"></progress>
+        @if (study.LastScore is int score) { <p role="status">Última nota: @score% · Mínimo: @study.PassScore% · Tentativas: @study.Attempts</p> }
+        @if (study.Passed)
+        {
+            @if (study.TrainingNumber is ushort number)
+            { <p>Curso concluído. Solicite o certificado ao responsável, indicando a turma @RecordCode.Format(number, "TR").</p> }
+            else { <p>A avaliação foi aprovada. Combine a etapa prática com o responsável pelo treinamento.</p> }
+        }
+        else if (study.LessonsDone < study.Lessons.Count)
+        {
+            var lesson = study.Lessons[study.LessonsDone];
+            <article class="stack">
+                <h3>Aula @(study.LessonsDone + 1) · @lesson.Title</h3>
+                @if (!string.IsNullOrEmpty(lesson.Text)) { <p class="sst-portal-text">@lesson.Text</p> }
+                @if (!string.IsNullOrEmpty(lesson.Video)) { <p><a href="@lesson.Video" target="_blank" rel="noopener noreferrer">Assistir ao vídeo (abre em outra aba)</a></p> }
+                <form method="post" action="@(Model.StudentAddress + "?handler=Aula")" asp-antiforgery="true">
+                    <input type="hidden" name="ticket" value="@study.Ticket">
+                    <input type="hidden" name="versao" value="@study.Version">
+                    <input type="hidden" name="aula" value="@study.LessonsDone">
+                    <button class="button primary">Concluir aula</button>
+                </form>
+            </article>
+        }
+        else
+        {
+            <h3>Avaliação</h3>
+            <form method="post" action="@(Model.StudentAddress + "?handler=Avaliacao")" class="stack" asp-antiforgery="true" autocomplete="off">
+                <input type="hidden" name="ticket" value="@study.Ticket">
+                <input type="hidden" name="versao" value="@study.Version">
+                @for (var question = 0; question < study.Questions.Count; question++)
+                {
+                    var item = study.Questions[question];
+                    <fieldset class="stack"><legend>@item.Prompt</legend>
+                        @for (var option = 0; option < item.Choices.Length; option++)
+                        {
+                            <label class="check"><input type="radio" name="respostas[@question]" value="@option" required> @item.Choices[option]</label>
+                        }
+                    </fieldset>
+                }
+                <button class="button primary">Enviar avaliação</button>
+            </form>
+        }
+        <a href="@Model.StudentAddress">Sair do portal</a>
+    </section>
+}

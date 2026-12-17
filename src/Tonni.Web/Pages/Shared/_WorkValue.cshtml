@@ -1,0 +1,8 @@
+@model (Tonni.Modules.Field? Field, string Value, Guid Order, Guid Entry)
+@if (Model.Field is { Kind: "file" } file)
+{
+    <a href="@(Context.Request.PathBase + $"/api/v1/ordens/{Model.Order:D}/arquivos/{Model.Entry:D}/{file.Key}")">@Model.Value</a>
+}
+else if (Model.Field is { Key: "risco_origem" } && Guid.TryParse(Model.Value, out var risk))
+{ <a href="@($"{Context.Request.PathBase}/inventario-riscos/{risk:D}")">Consultar avaliação de origem</a> }
+else { @Ui.FieldValue(Model.Field, Model.Value) }

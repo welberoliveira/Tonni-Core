@@ -1,0 +1,13 @@
+@model ClimateScreenPinControl
+<form method="post" asp-page="/ScreenMap" asp-page-handler="Fixar" class="screen-pin-form">
+    <input type="hidden" name="tela" value="@Model.Link.Path">
+    <input type="hidden" name="fixada" value="@(!Model.Pinned ? "true" : "false")">
+    <input type="hidden" name="versao" value="@Model.Version">
+    <input type="hidden" name="voltar" value="@Model.ReturnTo">
+    <button type="submit" class="button secondary screen-pin-button"
+            aria-label="@($"{(Model.Pinned ? "Desafixar" : "Fixar")} {Model.Link.Label} {(Model.Pinned ? "do" : "no")} menu")">
+        <span aria-hidden="true">@(Model.Pinned ? "★" : "☆")</span>
+        @(Model.Pinned ? (Model.Compact ? "Desafixar" : "Desafixar do menu") : (Model.Compact ? "Fixar" : "Fixar no topo do menu"))
+    </button>
+    <small role="status" data-screen-pin-message hidden></small>
+</form>

@@ -1,0 +1,22 @@
+@page "/configuracao/tempos-visita"
+@model SecurityVisitTimeSettingsModel
+@{ ViewData["Title"] = "Tempos da visita"; }
+<div class="page-heading">
+    <div><h1>Tempos da visita</h1><p>@Model.Company</p></div>
+    <a class="button secondary" asp-page="/Configuration">Voltar às etapas</a>
+</div>
+<section class="panel">
+    <form method="post" class="form-grid">
+        <input type="hidden" asp-for="Input.Version">
+        @if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice wide" role="status">@notice</p> }
+        @if (Model.Error is { } error) { <p class="record-form-error wide" role="alert">@error</p> }
+        <label>Tempo de execução<select asp-for="Input.Execution" required>
+            @foreach (var (key, label) in SecurityVisitTiming.Modes) { <option value="@key">@label</option> }
+        </select></label>
+        <label>Tempo de deslocamento<select asp-for="Input.Travel" required>
+            @foreach (var (key, label) in SecurityVisitTiming.Modes) { <option value="@key">@label</option> }
+        </select></label>
+        <p class="wide">O técnico registra os minutos efetivos no checklist, inclusive no modo de campo. Informe zero quando dispensar o deslocamento. A revisão publicada vale para novas ordens de todas as filiais da empresa.</p>
+        <partial name="_FormActions" model="@(Request.PathBase + "/configuracao")" />
+    </form>
+</section>

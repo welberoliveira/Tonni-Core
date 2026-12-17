@@ -1,0 +1,126 @@
+@page "/placas/{id:guid?}"
+@model ClimateBoardsModel
+@{ ViewData["Title"] = Model.Detail is null ? "Placas" : "Detalhes da placa"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Equipamentos vinculados e comunicação dos dispositivos da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Directory">Voltar às placas</a> }
+        else if (Model.MayPair) { <a class="button primary" href="@Model.Directory/novo">Instalar nova placa</a> }
+        @if (Model.ReadDevices) { <a class="button secondary" href="@Request.PathBase/sensores">Sensores e conexões</a> }
+        @if (Model.MayShop) { <a class="button secondary" href="@Request.PathBase/loja-placas">Loja de placas</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } board)
+{
+    var address = $"{Model.Directory}/{board.Id:D}";
+    <section class="panel">
+        <div class="section-title"><h2>@board.Hardware</h2>
+            @if (Model.Manage) { <a class="button secondary" href="@address/editar">Editar placa</a> }
+        </div>
+        <dl class="info">
+            <dt>Modelo e conexão</dt><dd>@board.Model · @board.Connection</dd>
+            <dt>Número de série</dt><dd>@board.Serial</dd>
+            <dt>Cliente e local</dt><dd>@board.Client · @board.Place · @board.Room</dd>
+            <dt>Equipamento</dt><dd><a href="@Request.PathBase/equipamentos/@board.EquipmentId">@board.Equipment</a></dd>
+            <dt>Sensor</dt><dd>
+                @if (Model.ReadDevices) { <a href="@Request.PathBase/sensores/@board.SensorId">@board.Sensor</a> }
+                else { @board.Sensor }
+            </dd>
+            <dt>Firmware informado</dt><dd>@(board.Firmware ?? "—")</dd>
+            <dt>Comunicação</dt><dd>@board.Communication</dd>
+            <dt>Último sinal</dt><dd>@(board.SignalDbm is int signal ? $"{signal} dBm" : "—")</dd>
+            <dt>Última leitura recebida</dt><dd>@ClimateBoardsModel.DisplayDate(board.LastContactAt)</dd>
+            <dt>Instalação cadastrada</dt><dd>@ClimateBoardsModel.DisplayDate(board.CreatedAt)</dd>
+            <dt>Último provisionamento</dt><dd>@ClimateBoardsModel.DisplayDate(board.ProvisionedAt)</dd>
+            <dt>Credencial</dt><dd>@(board.HasKey ? "Emitida" : "Ausente ou revogada")</dd>
+        </dl>
+        <div class="row-actions">
+            @if (Model.ReadDevices) { <a href="@Request.PathBase/monitoramento/@board.SensorId">Consultar histórico de temperatura</a> }
+            @if (Model.Retire)
+            {
+                <form method="post" action="@address?handler=Situacao" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@board.Version">
+                    <button class="button secondary" name="active" value="@((!board.Active).ToString().ToLowerInvariant())">@(board.Active ? "Desativar placa" : "Reativar placa")</button>
+                </form>
+            }
+        </div>
+    </section>
+    @if (Model.MayPair || Model.Retire && board.HasKey)
+    {
+        <section class="panel">
+            <h2>Configurar o coletor de telemetria</h2>
+            <p>Envie medições por HTTPS ao endereço <code>@Model.Telemetry</code>. Use o identificador da placa no campo <code>hardware</code> e a credencial no cabeçalho de autorização.</p>
+            <p>A emissão substitui qualquer credencial anterior da placa. A chave aparece apenas nesta resposta.</p>
+            @if (Model.IssuedKey is string key)
+            {
+                <div class="compact-card" role="status">
+                    <strong>Credencial emitida</strong>
+                    <label>Copie para a configuração do coletor<input type="text" readonly autocomplete="off" spellcheck="false" value="@key"></label>
+                </div>
+            }
+            <div class="row-actions">
+                @if (Model.MayPair && board.Active && board.SensorActive)
+                {
+                    <form method="post" action="@address?handler=Gerar" asp-antiforgery="true">
+                        <input type="hidden" name="version" value="@board.Version">
+                        <button class="button primary" type="submit">@(board.HasKey ? "Substituir credencial" : "Gerar credencial")</button>
+                    </form>
+                }
+                @if (Model.Retire && board.HasKey)
+                {
+                    <form method="post" action="@address?handler=Revogar" asp-antiforgery="true">
+                        <input type="hidden" name="version" value="@board.Version">
+                        <button class="button secondary" type="submit">Revogar credencial</button>
+                    </form>
+                }
+            </div>
+        </section>
+    }
+}
+else
+{
+    <section class="panel">
+        <form class="filters" action="@Model.Directory" method="get">
+            <label>Identificador, modelo ou número de série<input type="search" name="q" value="@Model.Search"></label>
+            <label>Modelo<select name="modelo"><option value="">Todos</option>
+                @foreach (var item in Model.Filters.Models) { <option value="@item" selected="@(Model.BoardModel == item)">@item</option> }
+            </select></label>
+            <label>Cliente<select name="cliente"><option value="">Todos</option>
+                @foreach (var item in Model.Filters.Clients) { <option value="@item.Id" selected="@(Model.Client == item.Id)">@item.Label</option> }
+            </select></label>
+            <label>Por página<select name="tamanho">
+                @foreach (var size in ClimateMonitoring.BoardPageSizes) { <option value="@size" selected="@(Model.Result.Size == size)">@size</option> }
+            </select></label>
+            <button class="button secondary">Filtrar</button>
+            @if (Model.Client.HasValue) { <a class="button secondary" href="@Model.ListUrl(1, null)">Remover filtro de cliente</a> }
+        </form>
+        <p role="status">@Model.Result.Total placa(s) encontrada(s).</p>
+        @if (Model.Result.Rows.Count > 0)
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th>Placa</th><th>Modelo e conexão</th><th>Equipamento</th><th>Firmware</th><th>Comunicação</th><th>Sinal</th><th>Provisionamento</th><th>Ações</th></tr></thead>
+                <tbody>
+                    @foreach (var row in Model.Result.Rows)
+                    {
+                        <tr>
+                            <th scope="row"><a href="@Model.Directory/@row.Id">@row.Hardware</a><br>@row.Serial</th>
+                            <td>@row.Model<br>@row.Connection</td><td>@row.Equipment<br>@row.Client</td>
+                            <td>@(row.Firmware ?? "—")</td><td>@row.Communication</td>
+                            <td>@(row.SignalDbm is int signal ? $"{signal} dBm" : "—")</td>
+                            <td>@ClimateBoardsModel.DisplayDate(row.ProvisionedAt)</td>
+                            <td><a href="@Model.Directory/@row.Id">Detalhes</a>
+                                @if (Model.Manage) { <a href="@Model.Directory/@row.Id/editar">Editar</a> }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table></div>
+            <div class="row-actions">
+                @if (Model.Result.Page > 1) { <a href="@Model.ListUrl(Model.Result.Page - 1, Model.Client)">Página anterior</a> }
+                @if (Model.Result.More) { <a href="@Model.ListUrl(Model.Result.Page + 1, Model.Client)">Próxima página</a> }
+            </div>
+        }
+    </section>
+}

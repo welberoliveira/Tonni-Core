@@ -1,0 +1,289 @@
+@page "/{recurso:regex(^(locais|ambientes|equipamentos|modelos-equipamentos|fabricantes|tipos-equipamentos)$)}/{id:guid}/editar"
+@model ClimateFormModel
+@{
+    var heading = (Model.Linking ? "Vincular " : Model.RecordId.HasValue ? "Editar " : "Cadastrar ") + Model.Name;
+    ViewData["Title"] = heading;
+}
+<div class="page-heading"><div><h1>@heading</h1><p>@Model.Title da filial em uso.</p></div></div>
+@if (TempData["RegistroSalvo"] is string message) { <p class="record-form-notice" role="status">@message</p> }
+<section class="panel">
+    <form method="post" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Version">
+        @if (Model.EquipmentDraftId is Guid equipmentDraft)
+        { <input type="hidden" name="rascunhoEquipamento" value="@equipmentDraft"> }
+        @if (Model.ModelDraftId is Guid modelDraft)
+        { <input type="hidden" name="rascunhoModelo" value="@modelDraft"> }
+        @if (Model.ReturnToPmoc) { <input type="hidden" name="origemPmoc" value="true"> }
+        @if (Model.PlaceOrigin) { <input type="hidden" name="origemLocal" value="true"> }
+        @if (Model.IsEquipment && Model.OriginPlaceId is Guid site) { <input type="hidden" name="local" value="@site"> }
+        @if (Model.RoomOrigin) { <input type="hidden" name="origemAmbiente" value="true"> }
+        @if (Model.HasClientFilter) { <input type="hidden" name="cliente" value="@Model.RoomClient"> }
+        @if (Model.IsRoom) { <input type="hidden" name="tipo" value="@Model.RoomType"> }
+        @if (Model.IsModel) { <partial name="_ClimateModelFilters" model="Model" /> }
+        <input type="hidden" name="pai" value="@Model.Parent"><input type="hidden" name="q" value="@Model.Search">
+        <input type="hidden" name="p" value="@Model.PageNumber"><input type="hidden" name="arquivados" value="@(Model.Archived ? "true" : "false")">
+        @if (Model.HasDirectoryFilters)
+        { <input type="hidden" name="situacao" value="@Model.Situation"><input type="hidden" name="tamanho" value="@Model.PageSize"> }
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.IsLocation && Model.RecordId.HasValue)
+        {
+            <input type="hidden" asp-for="Input.ParentId">
+            <label>Cliente<input value="@Model.Parents.FirstOrDefault(row => row.Id == Model.Input.ParentId)?.Label" readonly></label>
+        }
+        else if (Model.IsRoom && Model.RecordId.HasValue && Model.Input.ParentId.HasValue)
+        {
+            <input type="hidden" asp-for="Input.ParentId">
+            <label>Local<input value="@Model.Parents.FirstOrDefault(row => row.Id == Model.Input.ParentId)?.Label" readonly></label>
+        }
+        else if (Model.IsRoom)
+        {
+            <label>Local<select asp-for="Input.ParentId" required="@Model.RoomRequiresPlace">
+                <option value="">@(Model.RoomRequiresPlace ? "Selecione" : "Sem local")</option>
+                @foreach (var option in Model.Parents) { <option value="@option.Id">@option.Label</option> }
+            </select>
+            @if (!Model.RoomRequiresPlace)
+            { <small>Deixe sem local para um ambiente de teste ou cujo vínculo ainda será definido.</small> }
+            </label>
+        }
+        else if (Model.IsEquipment)
+        {
+            <label>Local<select asp-for="Input.PlaceId" required data-equipment-place>
+                <option value="">Selecione</option>
+                @foreach (var option in Model.EquipmentPlaces) { <option value="@option.Id">@option.Label</option> }
+            </select></label>
+            <label>Ambiente<select asp-for="Input.ParentId" aria-describedby="climate-general-room" data-equipment-room>
+                <option value="">Geral (automático)</option>
+                @foreach (var option in Model.Parents) { <option value="@option.Id" data-place="@option.PlaceId">@option.Label</option> }
+            </select><small id="climate-general-room">O Tonni cria ou reaproveita o ambiente Geral do local ao salvar.</small></label>
+            <div class="row-actions">
+                <button class="button secondary" type="submit" formnovalidate formaction="@Model.NewRoom">Cadastrar ambiente</button>
+            </div>
+        }
+        else if (!Model.IsModel && !Model.IsReference)
+        {
+            <label>@Model.ParentLabel<select asp-for="Input.ParentId" required>
+                <option value="">Selecione</option>
+                @foreach (var option in Model.Parents) { <option value="@option.Id">@option.Label</option> }
+            </select></label>
+        }
+        @switch (Model.Resource)
+        {
+            case "locais":
+                <label>Nome do local<input asp-for="Input.Name" maxlength="150" required></label>
+                <label>Responsável no local<input asp-for="Input.Contact" maxlength="150"></label>
+                <label>Telefone do local<input asp-for="Place.Phone" type="tel" maxlength="30" autocomplete="tel"></label>
+                <fieldset class="form-grid stage-field-group wide">
+                    <legend>Endereço</legend>
+                    <label>CEP<input asp-for="Place.PostalCode" maxlength="9" inputmode="numeric" autocomplete="postal-code"></label>
+                    <label>Logradouro<input asp-for="Place.Street" maxlength="150" autocomplete="address-line1"></label>
+                    <label>Número<input asp-for="Place.Number" maxlength="20"></label>
+                    <label>Complemento<input asp-for="Place.Complement" maxlength="100" autocomplete="address-line2"></label>
+                    <label>Bairro<input asp-for="Place.District" maxlength="100"></label>
+                    <label>Município<input asp-for="Input.City" maxlength="@ClimateAssets.CityLimit" autocomplete="address-level2"></label>
+                    <label>UF<select asp-for="Input.State" autocomplete="address-level1"><option value="">Selecione</option>
+                        @foreach (var state in Tonni.Modules.BrazilianStates.Codes) { <option value="@state">@state</option> }
+                    </select></label>
+                    <label class="wide">Endereço em texto livre<input asp-for="Input.Address" maxlength="300">
+                        <small>Use quando o endereço não estiver detalhado nos campos acima.</small>
+                    </label>
+                </fieldset>
+                <label class="wide">Preventivas deste local viram<select asp-for="Place.PreventiveMode">
+                    <option value="">@ClimatePreventiveModes.Label(null)</option>
+                    <option value="@ClimatePreventiveModes.Grouped">@ClimatePreventiveModes.Label(ClimatePreventiveModes.Grouped)</option>
+                    <option value="@ClimatePreventiveModes.PerEquipment">@ClimatePreventiveModes.Label(ClimatePreventiveModes.PerEquipment)</option>
+                </select><small>Aplica às ordens automáticas futuras deste local.</small></label>
+                <label class="wide">Dados de acesso<textarea asp-for="Input.Notes" maxlength="1000" rows="3"></textarea></label>
+                <label class="wide">Observação<textarea asp-for="Place.Observation" maxlength="1000" rows="3"></textarea></label>
+                <label class="check"><input asp-for="LocationActive"> Ativo</label>
+                break;
+            case "ambientes":
+                <label>Nome do ambiente<input asp-for="Input.Name" maxlength="150" required></label>
+                <label>Tipo de ambiente<select asp-for="Room.Type" required="@(!Model.RecordId.HasValue)"><option value="">Selecione</option>
+                    @foreach (var type in ClimateAssets.RoomTypes) { <option value="@type">@type</option> }
+                </select></label>
+                <label>Uso<select asp-for="Input.Kind" required><option value="">Selecione</option>
+                    @foreach (var use in ClimateAssets.RoomUses) { <option>@use</option> }
+                </select></label>
+                <fieldset class="form-grid wide">
+                    <legend>Dados para PMOC</legend>
+                    <label>Área em m²<input asp-for="AreaText" inputmode="decimal" maxlength="14"></label>
+                    <label>Entrada de ar exterior<select asp-for="Room.OutsideAir"><option value="">Selecione</option>
+                        @foreach (var source in ClimateAssets.RoomAirSources) { <option value="@source">@source</option> }
+                    </select></label>
+                    <details class="wide" open="@(Model.Room.Length is not null || Model.Room.Width is not null)">
+                        <summary>Calcular pela largura e pelo comprimento</summary>
+                        <div class="form-grid">
+                            <label>Comprimento em metros<input asp-for="Room.Length" inputmode="decimal" maxlength="14"></label>
+                            <label>Largura em metros<input asp-for="Room.Width" inputmode="decimal" maxlength="14"></label>
+                        </div>
+                        <small>Ao preencher as duas medidas, a área será calculada ao salvar.</small>
+                    </details>
+                    <label>Ocupantes fixos<input asp-for="Room.FixedOccupants" type="number" min="0" max="1000000"></label>
+                    <label>Ocupantes flutuantes<input asp-for="Room.FloatingOccupants" type="number" min="0" max="1000000"></label>
+                    <label class="wide">Ocupação simultânea<input asp-for="Input.Occupants" type="number" min="0" max="1000000">
+                        <small>Se houver ocupantes fixos ou flutuantes informados, a soma será usada.</small></label>
+                </fieldset>
+                <fieldset class="form-grid wide">
+                    <legend>Conforto térmico</legend>
+                    <label>Temperatura de referência (°C)<input asp-for="Room.Target" inputmode="decimal" maxlength="14"></label>
+                    <label>Umidade-alvo (%)<input asp-for="Room.Humidity" inputmode="decimal" maxlength="14"></label>
+                    <label>Temperatura mínima (°C)<input asp-for="Room.Minimum" inputmode="decimal" maxlength="14"></label>
+                    <label>Temperatura máxima (°C)<input asp-for="Room.Maximum" inputmode="decimal" maxlength="14"></label>
+                </fieldset>
+                <label class="wide">Dados do PMOC<textarea asp-for="Input.Notes" maxlength="1000" rows="3"></textarea></label>
+                @if (!Model.RoomRequiresPlace) { <label class="check"><input asp-for="RoomActive"> Ativo</label> }
+                break;
+            case "modelos-equipamentos":
+                <label>Nome comercial<input asp-for="Input.Name" maxlength="150" required></label>
+                <label>Código do modelo<input asp-for="Input.ModelCode" maxlength="@ClimateAssets.ModelCodeLimit" spellcheck="false">
+                    <small>Informe o código do fabricante que consta na plaqueta, quando disponível.</small>
+                </label>
+                <div class="stack" data-model-reference>
+                    <label hidden data-reference-filter>Pesquisar fabricante<input type="search" maxlength="@ClimateAssets.ReferenceNameLimit(ClimateAssets.Manufacturers)" aria-controls="Input_ManufacturerId"></label>
+                    <label>Fabricante<select asp-for="Input.ManufacturerId" required><option value="">Selecione</option>
+                        @foreach (var item in Model.Manufacturers) { <option value="@item.Id">@item.Label</option> }
+                    </select></label>
+                    <small data-reference-status role="status" hidden>Nenhum fabricante corresponde à busca.</small>
+                </div>
+                <div class="stack" data-model-reference>
+                    <label hidden data-reference-filter>Pesquisar tipo<input type="search" maxlength="@ClimateAssets.EquipmentTypeNameLimit" aria-controls="Input_EquipmentTypeId"></label>
+                    <label>Tipo<select asp-for="Input.EquipmentTypeId" required><option value="">Selecione</option>
+                        @foreach (var item in Model.Types) { <option value="@item.Id">@item.Label</option> }
+                    </select></label>
+                    <small data-reference-status role="status" hidden>Nenhum tipo corresponde à busca.</small>
+                </div>
+                <div class="row-actions wide">
+                    <button class="button secondary" type="submit" formnovalidate formaction="@Model.NewManufacturer">Cadastrar fabricante</button>
+                    <button class="button secondary" type="submit" formnovalidate formaction="@Model.NewType">Cadastrar tipo</button>
+                </div>
+                <label>Capacidade em BTU/h<input asp-for="Input.Capacity" type="number" min="1" max="10000000"></label>
+                <label>Refrigerante<input asp-for="Input.Refrigerant" maxlength="50"></label>
+                <label class="wide">Dados técnicos<textarea asp-for="Input.Notes" maxlength="1000" rows="3"></textarea></label>
+                break;
+            case ClimateAssets.Manufacturers:
+            case ClimateAssets.EquipmentTypes:
+                <label>Nome<input asp-for="Input.Name" maxlength="@ClimateAssets.ReferenceNameLimit(Model.Resource)" required></label>
+                <label class="check"><input asp-for="ReferenceActive"> Ativo</label>
+                @if (Model.IsEquipmentType)
+                {
+                    <label class="check wide"><input asp-for="TypeIncludesInPmoc"> É sistema de climatização (entra no PMOC)</label>
+                    <label class="wide">Plano de manutenção sugerido<select asp-for="PlanSuggestion">
+                        <option value="">Nenhum · selecionar na ficha</option>
+                        <option value="@ClimateFormModel.AutomaticSuggestion">Usar a sugestão padrão do Tonni</option>
+                        @foreach (var plan in Model.PlanChoices) { <option value="@plan.Id">@plan.Label</option> }
+                    </select></label>
+                }
+                <label class="wide">Observações<textarea asp-for="Input.Notes" maxlength="1000" rows="3"></textarea></label>
+                break;
+            default:
+                <details class="wide stage-field-group" data-nameplate data-nameplate-url="@Model.NameplateAddress"
+                         data-nameplate-limit="@ClimateMediaReader.UploadLimit">
+                    <summary>Ler plaqueta</summary>
+                    @if (Model.CanReadNameplate)
+                    {
+                        <div class="stack">
+                            <label>Foto da plaqueta<input type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" data-nameplate-photo></label>
+                            <small>Use uma foto legível em PNG, JPEG ou WebP, de até 8 MB.</small>
+                            <div class="row-actions"><button type="button" class="button secondary" data-nameplate-read disabled>Ler foto</button></div>
+                            <p role="status" data-nameplate-status hidden></p>
+                            <fieldset class="stack" data-nameplate-review hidden>
+                                <legend>Confira as sugestões</legend>
+                                <div class="stack" data-nameplate-options></div>
+                                <div class="row-actions"><button type="button" class="button secondary" data-nameplate-apply>Aplicar selecionados</button></div>
+                            </fieldset>
+                        </div>
+                    }
+                    else
+                    {
+                        <p>A leitura de fotos está indisponível neste servidor. Preencha os dados no formulário.</p>
+                    }
+                </details>
+                <fieldset class="wide form-grid" data-equipment-models>
+                    <legend>Modelo</legend>
+                    <div class="wide" data-model-filters hidden>
+                        <div class="form-grid">
+                            <label>Pesquisar modelo<input asp-for="ModelPicker.Search" type="search" data-model-search maxlength="150"></label>
+                            <label>Fabricante<select asp-for="ModelPicker.Manufacturer" data-model-maker><option value="">Todos</option>
+                                @foreach (var maker in Model.Models.Select(option => option.Manufacturer).OfType<string>().Distinct().Order())
+                                { <option value="@maker">@maker</option> }
+                            </select></label>
+                            <label>Tipo de equipamento<select asp-for="ModelPicker.Type" data-model-kind><option value="">Todos</option>
+                                @foreach (var type in Model.Models.Select(option => option.EquipmentType).OfType<string>().Distinct().Order())
+                                { <option value="@type">@type</option> }
+                            </select></label>
+                            <label class="check"><input asp-for="ModelPicker.FavoritesOnly" data-model-favorites> Só favoritos</label>
+                        </div>
+                        <small role="status" data-model-count></small>
+                    </div>
+                    <label class="wide">Modelo e fabricante<select asp-for="Input.ModelId" data-equipment-model required><option value="">Selecione</option>
+                        @foreach (var option in Model.Models)
+                        {
+                            <option value="@option.Id" data-maker="@option.Manufacturer" data-kind="@option.EquipmentType"
+                                    data-favorite="@(option.Favorite ? "true" : "false")">@option.Label</option>
+                        }
+                    </select></label>
+                    <div class="row-actions wide">
+                        <button class="button secondary" type="submit" formnovalidate formaction="@Model.NewModel">Cadastrar modelo</button>
+                    </div>
+                </fieldset>
+                <label>Identificação do equipamento<input asp-for="Input.Code" maxlength="150" readonly="@(Model.RecordId.HasValue)">
+                    @if (!Model.RecordId.HasValue) { <small>Se ficar em branco, o sistema gera o próximo código da filial.</small> }
+                </label>
+                <label>Série ou patrimônio<input asp-for="Input.Serial" maxlength="100" required></label>
+                <label>Capacidade em BTU/h<input asp-for="Input.Capacity" type="number" min="1" max="10000000"><small>Em branco, usa a capacidade do modelo para equipamentos sem faixa de temperatura.</small></label>
+                <label>Refrigerante<input asp-for="Input.Refrigerant" maxlength="50"><small>Em branco, usa o refrigerante do modelo.</small></label>
+                <label>Data de instalação<input asp-for="Input.InstalledOn" type="date" asp-format="{0:yyyy-MM-dd}"></label>
+                <label>Garantia do equipamento até<input asp-for="Equipment.WarrantyUntil" type="date" asp-format="{0:yyyy-MM-dd}"></label>
+                @if (Model.CanSeeReplacement)
+                { <label>Valor de reposição estimado (R$)<input asp-for="Equipment.ReplacementEstimate" inputmode="decimal" maxlength="14"></label> }
+                <fieldset class="wide form-grid">
+                    <legend>Dados técnicos</legend>
+                    <label>Modo de funcionamento<select asp-for="Equipment.OperatingMode"><option value="">Selecione</option>
+                        @foreach (var mode in ClimateAssets.EquipmentOperatingModes) { <option value="@mode">@mode</option> }
+                    </select></label>
+                    <label>Criticidade<select asp-for="Equipment.Criticality"><option value="">Selecione</option>
+                        @foreach (var level in ClimateAssets.EquipmentCriticalities) { <option value="@level">@level</option> }
+                    </select></label>
+                    <label>Capacidade da plaqueta<input asp-for="Equipment.RatedCapacity" inputmode="decimal" maxlength="12"></label>
+                    <label>Unidade indicada na plaqueta<select asp-for="Equipment.RatedUnit"><option value="">Selecione</option>
+                        @foreach (var unit in ClimateAssets.EquipmentRatedUnits) { <option value="@unit">@unit</option> }
+                    </select></label>
+                    <label>Temperatura mínima (°C)<input asp-for="Equipment.MinimumTemperature" inputmode="decimal" maxlength="14"></label>
+                    <label>Temperatura máxima (°C)<input asp-for="Equipment.MaximumTemperature" inputmode="decimal" maxlength="14"></label>
+                    <label>Tipo de filtro de ar<input asp-for="Equipment.AirFilter" maxlength="100"></label>
+                    <label>Tensão<input asp-for="Equipment.Voltage" maxlength="40"></label>
+                    <label>Corrente elétrica (A)<input asp-for="Equipment.Current" inputmode="decimal" maxlength="12"></label>
+                    <label class="wide">Detalhe da localização<input asp-for="Equipment.Position" maxlength="300"></label>
+                    <div class="wide form-grid" data-equipment-fields data-limit="@ClimateAssets.EquipmentFieldLimit">
+                        <input type="hidden" name="editarCamposAdicionais" value="true">
+                        <div class="wide form-grid" data-equipment-field-list>
+                            @for (var index = 0; index < Model.Equipment.AdditionalFields.Count; index++)
+                            {
+                                <partial name="_ClimateEquipmentField" model="@(new KeyValuePair<string, ClimateEquipmentField>(index.ToString(), Model.Equipment.AdditionalFields[index]))" />
+                            }
+                        </div>
+                        <template data-equipment-field-template>
+                            <partial name="_ClimateEquipmentField" model="@(new KeyValuePair<string, ClimateEquipmentField>("__index__", new(null, null)))" />
+                        </template>
+                        <div class="row-actions wide">
+                            <button class="button secondary" type="button" data-equipment-field-add>Adicionar campo</button>
+                        </div>
+                    </div>
+                </fieldset>
+                <label class="wide">Observações<textarea asp-for="Input.Notes" maxlength="300" rows="3"></textarea></label>
+                break;
+        }
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+
+@section Scripts {
+    @if (Model.IsEquipment || Model.IsModel)
+    {
+        <script type="module" src="~/js/climate-equipment-form.js" asp-append-version="true"></script>
+    }
+    @if (Model.IsEquipment && Model.CanReadNameplate)
+    {
+        <script type="module" src="~/js/climate-nameplate.js" asp-append-version="true"></script>
+    }
+}

@@ -1,0 +1,40 @@
+@page "/configuracao/versoes"
+@model PublishedVersionsModel
+@{ ViewData["Title"] = "Versões publicadas"; }
+<div class="page-heading"><div><h1>Versões publicadas</h1><p>A versão @Model.Latest é usada nas novas operações.</p></div>
+    <a class="button secondary" asp-page="/Configuration">Consultar fluxo</a></div>
+<section class="panel">
+    <div class="table-scroll"><table><thead><tr><th>Versão</th><th>Publicação</th><th>Autor</th><th>Documento final</th><th>Ações</th></tr></thead><tbody>
+        @foreach (var item in Model.Versions)
+        {
+            <tr><th scope="row">@item.Version @if (item.Version == Model.Latest) { <span class="pill">Atual</span> }</th>
+                <td>@Ui.Date(item.Published)</td><td>@(item.Author ?? "Indisponível")</td>
+                <td>
+                    @if (item.Template is { } template)
+                    {
+                        <strong>@template.Name · revisão @template.Revision</strong><br><small>Título padrão: @item.DocumentTitle</small>
+                    }
+                    else { @item.DocumentTitle }
+                </td>
+                <td><div class="row-actions"><a class="button secondary" asp-page="/Configuration" asp-route-versao="@item.Version">Consultar</a>
+                    @if (Model.MayEdit && item.Version != Model.Latest)
+                    {
+                        <form method="post" asp-page-handler="Restaurar">
+                            <input type="hidden" name="selection" value="@item.Version"><input type="hidden" name="version" value="@Model.Latest">
+                            <button class="button secondary">Republicar</button>
+                        </form>
+                    }</div></td>
+            </tr>
+        }
+        <tr><th scope="row">1 @if (Model.Latest == 1) { <span class="pill">Atual</span> }</th><td colspan="3">Padrão inicial do segmento</td>
+            <td><div class="row-actions"><a class="button secondary" asp-page="/Configuration" asp-route-versao="1">Consultar</a>
+                @if (Model.MayEdit && Model.Latest > 1)
+                {
+                    <form method="post" asp-page-handler="Restaurar">
+                        <input type="hidden" name="selection" value="1"><input type="hidden" name="version" value="@Model.Latest">
+                        <button class="button secondary">Republicar</button>
+                    </form>
+                }</div></td>
+        </tr>
+    </tbody></table></div>
+</section>

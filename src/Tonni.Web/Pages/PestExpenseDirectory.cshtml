@@ -1,0 +1,87 @@
+@page
+@model PestExpenseDirectoryModel
+@{ ViewData["Title"] = "Contas a pagar, comissões e reembolsos"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Acompanhe despesas, vencimentos e pagamentos da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar às despesas</a> }
+        else
+        {
+            <a class="button secondary" href="@Request.PathBase/contas-a-receber">Contas a receber</a>
+            <a class="button secondary" href="@(Request.PathBase + PestExpenseCatalog.Path(PestExpenseCatalog.Suppliers))">Fornecedores</a>
+            <a class="button secondary" href="@(Request.PathBase + PestExpenseCatalog.Path(PestExpenseCatalog.Categories))">Categorias de despesas</a>
+            <a class="button secondary" href="@($"{Request.PathBase}{PestCommissionClosings.Path}")">Fechamentos de comissões</a>
+            @if (Model.MayReport)
+            {
+                <a class="button secondary" href="@(Request.PathBase + PestReports.FinanceDashboardPath)">@PestReports.FinanceDashboardTitle</a>
+                <a class="button secondary" href="@Request.PathBase/relatorios/atendimento?visao=financeiro">Relatório de receitas e despesas</a>
+            }
+            <a class="button secondary" href="@Model.Link(format: "csv")">Exportar CSV</a>
+            <a class="button secondary" href="@Model.Link(format: "xlsx")">Exportar Excel</a>
+            @if (Model.CanManage) { <a class="button primary" href="@Model.Link("/novo")">@(Model.Receivable.HasValue ? "Nova comissão" : "Nova despesa")</a> }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is not null)
+{
+    <partial name="_PestExpenseDetail" model="Model" />
+}
+else if (Model.Results is { } results)
+{
+    <section class="panel">
+        @if (Model.Scope?.OrderId is Guid order)
+        {
+            <p>Ordem @Model.Scope.OrderCode
+                @if (Model.Scope.CanOpenOrder) { <a href="@Request.PathBase/ordens/@order">Abrir ordem</a> }
+                @if (Model.Scope.ReceivableId is Guid receipt) { <a href="@Request.PathBase/contas-a-receber/@receipt">Cobrança @Model.Scope.ReceivableCode</a> }
+                <a href="@Model.Root">Ver todas as despesas</a>
+            </p>
+        }
+        <form method="get" action="@Model.Root" class="filters">
+            <input type="hidden" name="ordem" value="@Model.Order"><input type="hidden" name="voltar" value="@Model.Origin">
+            <input type="hidden" name="cobranca" value="@Model.Receivable">
+            <label>Protocolo, favorecido ou descrição<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Tipo<select name="tipo"><option value="">Todos</option>
+                @foreach (var item in PestExpenses.Kinds) { <option selected="@(item == Model.Kind)">@item</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var item in PestExpenses.States) { <option selected="@(item == Model.State)">@item</option> }
+            </select></label>
+            <label>Fornecedor<select name="fornecedor">
+                <option value="">Todos</option><option value="@Guid.Empty" selected="@(Model.SupplierFilter == Guid.Empty)">Sem fornecedor vinculado</option>
+                @foreach (var supplier in Model.SupplierOptions)
+                { <option value="@supplier.Id" selected="@(Model.SupplierFilter == supplier.Id)">@supplier.Label</option> }
+            </select></label>
+            <label>Categoria<select name="categoria">
+                <option value="">Todas</option><option value="@Guid.Empty" selected="@(Model.CategoryFilter == Guid.Empty)">Sem categoria</option>
+                @foreach (var category in Model.CategoryOptions)
+                { <option value="@category.Id" selected="@(Model.CategoryFilter == category.Id)">@category.Label</option> }
+            </select></label>
+            <label>Vencimento inicial<input type="date" name="inicio" value="@PestVisitPageModel.Iso(Model.From)"></label>
+            <label>Vencimento final<input type="date" name="fim" value="@PestVisitPageModel.Iso(Model.To)"></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        <dl class="info"><dt>Despesas ativas</dt><dd>@Ui.Money(results.Amount)</dd><dt>Pago</dt><dd>@Ui.Money(results.Paid)</dd>
+            <dt>Saldo a pagar</dt><dd>@Ui.Money(results.Balance)</dd></dl>
+        @if (results.Rows.Count == 0) { <p class="empty-state">Nenhuma despesa neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Despesa</th><th scope="col">Tipo</th>
+                <th scope="col">Favorecido</th><th scope="col">Categoria</th><th scope="col">Parcela</th><th scope="col">Vencimento</th><th scope="col">Valor</th><th scope="col">Pago</th>
+                <th scope="col">Saldo</th><th scope="col">Situação</th></tr></thead><tbody>
+                @foreach (var row in results.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.PartLink(row)">@row.Code · @row.Description</a></th>
+                        <td>@row.Kind</td><td>@row.Payee</td><td>@(row.CategoryName ?? "—")</td><td>@row.PartNumber de @row.PartCount</td><td>@PestExpensePageModel.Day(row.DueOn)</td><td>@Ui.Money(row.Amount)</td>
+                        <td>@Ui.Money(row.Paid)</td><td>@Ui.Money(row.Balance)</td><td>@row.Status</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="pagination">
+            @if (Model.PageIndex > 1) { <a href="@Model.Link(page: Model.PageIndex - 1)">Anterior</a> }
+            @if (results.More) { <a href="@Model.Link(page: Model.PageIndex + 1)">Próxima</a> }
+        </div>
+    </section>
+}

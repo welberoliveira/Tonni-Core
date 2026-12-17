@@ -1,0 +1,82 @@
+@page
+@model ClimateLabelsModel
+@{ ViewData["Title"] = "Etiquetas QR de equipamentos"; }
+<div class="page-heading label-screen-controls">
+    <div><h1>Etiquetas QR de equipamentos</h1><p>Imprima etiquetas da filial ou use um QR para abrir a ficha do equipamento.</p></div>
+    <div class="row-actions">
+        @if (Model.Labels.Count == 1) { <a class="button secondary" href="@Model.EquipmentLink(Model.Labels[0].Id)">Voltar à ficha</a> }
+        <a class="button secondary" href="@Model.EquipmentLink()">Voltar a equipamentos</a>
+    </div>
+</div>
+@if (Model.Labels.Count > 0)
+{
+    <section class="panel equipment-label-preview" aria-labelledby="etiquetas-titulo">
+        <div class="section-title label-screen-controls">
+            <h2 id="etiquetas-titulo">Prévia das etiquetas</h2>
+            <button type="button" class="button primary" data-print-equipment-labels>Imprimir etiquetas</button>
+        </div>
+        <ul class="equipment-labels" aria-label="Etiquetas selecionadas">
+            @foreach (var label in Model.Labels)
+            {
+                <li class="equipment-label">
+                    <img width="112" height="112" src="@Model.Image(label.Id)" alt="QR do equipamento @label.Form.Code">
+                    <strong>@label.Form.Code</strong>
+                </li>
+            }
+        </ul>
+    </section>
+}
+<section class="panel label-screen-controls" aria-labelledby="etiqueta-leitura">
+    <h2 id="etiqueta-leitura">Escanear etiqueta</h2>
+    <div class="form-grid">
+        <div>
+            <label for="foto-etiqueta">Fotografar etiqueta ou escolher imagem</label>
+            <input id="foto-etiqueta" type="file" accept="image/*" capture="environment"
+                   data-scan-label="@($"{Request.PathBase}/api/v1/equipamentos/escanear")" data-image-limit="@ClimateLabelCode.ImageLimit"
+                   aria-describedby="resultado-etiqueta">
+            <p id="resultado-etiqueta" class="label-scan-status" role="status" aria-live="polite"></p>
+        </div>
+        <form method="post" action="@(Model.Root + "?handler=Codigo")" data-label-code>
+            @Html.AntiForgeryToken()
+            <label asp-for="Code">Código impresso no equipamento</label>
+            <div class="row-actions">
+                <input asp-for="Code" type="search" maxlength="150" required>
+                <button type="submit" class="button secondary">Abrir ficha</button>
+            </div>
+            @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+        </form>
+    </div>
+</section>
+<section class="panel label-screen-controls" aria-labelledby="selecao-etiquetas">
+    <h2 id="selecao-etiquetas">Equipamentos ativos</h2>
+    <form method="get" action="@Model.Root" class="filters">
+        <input type="hidden" name="pai" value="@Model.Parent">
+        <label>Nome, código ou vínculo<input type="search" name="q" maxlength="150" value="@Model.Search"></label>
+        <button type="submit" class="button secondary">Consultar</button>
+    </form>
+    @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum equipamento ativo neste recorte.</p> }
+    else
+    {
+        <form method="get" action="@Model.Root" class="label-picker">
+            <input type="hidden" name="q" value="@Model.Search">
+            <input type="hidden" name="pai" value="@Model.Parent">
+            <input type="hidden" name="p" value="@Model.Index">
+            <fieldset>
+                <legend>Selecione os equipamentos para a prévia</legend>
+                @foreach (var row in Model.Rows)
+                {
+                    <label class="label-option">
+                        <input type="checkbox" name="equipamento" value="@row.Id" checked="@Model.Labels.Any(label => label.Id == row.Id)">
+                        <span><strong>@row.Name</strong><small>@row.Context</small></span>
+                    </label>
+                }
+            </fieldset>
+            <button class="button primary" type="submit">Gerar prévia</button>
+        </form>
+    }
+    <div class="pagination">
+        @if (Model.Index > 1) { <a href="@Model.Link(Model.Index - 1)">Anterior</a> }
+        @if (Model.Rows.Count == 25) { <a href="@Model.Link(Model.Index + 1)">Próxima</a> }
+    </div>
+</section>
+@section Scripts { <script defer src="@Request.PathBase/js/climate-labels.js"></script> }

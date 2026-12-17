@@ -1,0 +1,36 @@
+.ot-share{display:flex;align-items:center;flex-wrap:wrap;gap:1.6rem}
+.ot-code,.ot-controls{min-width:0;flex:1 1 18rem}
+.ot-code{display:grid;justify-items:center;gap:.25rem;text-align:center;max-width:19rem;margin-inline:auto}
+.ot-code img{width:100%;max-width:14rem;height:auto}
+.ot-code h2,.ot-controls h2{margin:0}
+.ot-buttons{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem}
+.ot-controls input{box-sizing:border-box;width:100%;min-width:0}
+.ot-kicker{font-size:.76rem;font-weight:750;letter-spacing:.1em;text-transform:uppercase;color:#096759}
+.ot-public{margin:0;background:linear-gradient(148deg,#e4f5f2,#f7f9fc 65%);min-height:100vh;color:#112e49;font:1rem/1.45 system-ui,sans-serif}
+.ot-public main{max-width:32rem;padding:clamp(1rem,5vw,3rem) 1rem;margin:auto}
+.ot-public header{display:flex;align-items:center;gap:.6rem;color:#056e66;font-weight:650;margin:0 0 1.05rem}
+.ot-public b{font-size:1.85rem;letter-spacing:-.07em;color:#102846}
+.ot-public b span{color:#ed6e30}
+.ot-public article{padding:clamp(1.2rem,5vw,2rem);border-radius:1.4rem;background:white;box-shadow:0 16px 45px #17385010;border:1px solid #dde7ec;overflow-wrap:anywhere}
+.ot-public h1{font-size:clamp(1.55rem,5vw,2.05rem);line-height:1.12;margin:0 0 1.25rem;letter-spacing:-.04em}
+.ot-public p{margin:0 0 .8rem}
+.ot-public .ot-stage{display:grid;gap:.3rem;padding:1rem;border-radius:.9rem;background:#e3f6f1;color:#08534e;font-size:.92rem}
+.ot-stage strong{font-size:1.12rem}
+.ot-public ol{list-style:none;padding:0;margin:1.1rem 0}
+.ot-public li{display:flex;align-items:center;gap:.8rem;color:#526679;min-height:2.9rem;position:relative}
+.ot-public li span{display:grid;place-items:center;border-radius:50%;background:#eff3f7;width:1.75rem;height:1.75rem;font-size:.85rem;font-weight:650}
+.ot-public li:not(:last-child)::after{content:"";position:absolute;left:.82rem;top:calc(50% + .875rem);height:1.15rem;width:2px;background:#dae6e8}
+.ot-public .done span,.ot-public .done::after{background:#b9e3d8!important;color:#0b564a}
+.ot-public .current{font-weight:700;color:#065949}
+.ot-public .current span{background:#0a7568;color:white;box-shadow:0 0 0 4px #dcf5ee}
+.ot-message{white-space:pre-wrap;padding:.85rem 0;border-top:1px solid #d8e4ed}
+.ot-public footer{font-size:.84rem;color:#53647a}
+.ot-public input,.ot-public button{display:block;padding:.85rem;font:inherit;box-sizing:border-box;width:100%;margin:.5rem 0 1rem;border-radius:.65rem;border:1px solid #6d8097}
+.ot-public button{background:#086d62;color:white;border:none;font-weight:650;cursor:pointer}
+@media print{
+    body.ot-print > :not(.ot-code){display:none!important}
+    body.ot-print .ot-code{position:absolute;inset:0 auto auto 0;width:60mm;max-width:none;break-inside:avoid;color:black}
+    body.ot-print .ot-code img{width:48mm}
+    body.ot-print .ot-code h2{font-size:12pt}
+    body.ot-print .ot-code span,body.ot-print .ot-code strong{font-size:10pt}
+}

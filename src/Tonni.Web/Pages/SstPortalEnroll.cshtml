@@ -1,0 +1,44 @@
+@page
+@model SstPortalEnrollModel
+@{ ViewData["Title"] = "Matricular trabalhador"; var address = Model.BasePath + "/matricular"; var listAddress = Model.BasePath + "/matriculas"; }
+<div class="page-heading"><div><h1>Matricular trabalhador</h1><p>Vincule um trabalhador à versão publicada do curso.</p></div>
+    <a class="button secondary" href="@(Model.BasePath + "/matriculas")">Voltar às matrículas</a>
+</div>
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Issued is { } access)
+{
+    <section class="panel stack">
+        <h2>Matrícula registrada</h2>
+        @if (access.Code is { } code) { <partial name="_SstPortalCode" model="(code, Model.StudentPath)" /> }
+        <div><a class="button primary" href="@(Model.BasePath + $"/matriculas/{access.Id:D}")">Ver matrícula</a></div>
+    </section>
+}
+else if (Model.Courses.Length == 0)
+{
+    <section class="panel stack"><p>Publique um curso para abrir matrículas.</p><a href="@(Model.BasePath + "/novo")">Criar curso</a></section>
+}
+else
+{
+    <section class="panel stack">
+        <form method="get" action="@address" class="filters">
+            <label>Curso publicado<select name="curso" required><option value="">Selecione</option>
+                @foreach (var item in Model.Courses) { <option value="@item.Id" selected="@(item.Id == Model.Curso)">@item.Label</option> }
+            </select></label>
+            <button class="button secondary">Consultar trabalhadores</button>
+        </form>
+        @if (Model.Curso.HasValue && Model.Workers.Length == 0)
+        { <p>Não há trabalhadores elegíveis para o curso selecionado.</p> }
+        @if (Model.Workers.Length > 0)
+        {
+            <form method="post" action="@address" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" asp-for="Curso">
+                <input type="hidden" asp-for="Operacao">
+                <label>Trabalhador<select asp-for="Trabalhador" required><option value="">Selecione</option>
+                    @foreach (var item in Model.Workers) { <option value="@item.Id">@item.Label</option> }
+                </select></label>
+                <label>Validade do código em dias<input type="number" asp-for="Dias" min="1" max="365" required></label>
+                <partial name="_FormActions" model="listAddress" />
+            </form>
+        }
+    </section>
+}

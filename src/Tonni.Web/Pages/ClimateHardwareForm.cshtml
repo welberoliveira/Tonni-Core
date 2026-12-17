@@ -1,0 +1,58 @@
+@page "/loja-placas/pedidos/{id:guid}/editar"
+@model ClimateHardwareFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar pedido de placas" : "Novo pedido de placas"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Selecione as placas e informe o endereço de entrega.</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar</a>
+</div>
+<section class="panel">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    @if (Model.Products.Count == 0)
+    {
+        <p class="empty-state">Nenhuma placa disponível para compor o pedido.</p>
+        <a class="button secondary" href="@Request.PathBase/loja-placas">Voltar à loja</a>
+    }
+    else
+    {
+        <form method="post" class="form-grid" action="@Model.FormPath" asp-antiforgery="true" data-climate-hardware-order>
+            <input asp-for="Operation" type="hidden">
+            <input asp-for="Version" type="hidden">
+            <fieldset class="form-grid stage-field-group wide">
+                <legend>Produtos</legend>
+                <div class="wide climate-order-lines">
+                    @for (var i = 0; i < Model.Products.Count; i++)
+                    {
+                        var product = Model.Products[i];
+                        var line = Model.Items[i];
+                        <div class="climate-order-line">
+                            <div><strong>@product.Name</strong><small>@product.Sku · @Ui.Money(product.Amount) por unidade · @product.Available disponíveis</small></div>
+                            <input type="hidden" name="Items[@i].OfferId" value="@line.OfferId">
+                            <input type="hidden" name="Items[@i].Amount" value="@line.Amount">
+                            <label>Quantidade
+                                <input type="number" name="Items[@i].Quantity" aria-label="Quantidade de @product.Name" data-price-cents="@decimal.ToInt64(product.Amount * 100)" value="@line.Quantity" min="0" max="@Math.Min(product.Available, 99)" inputmode="numeric">
+                            </label>
+                        </div>
+                    }
+                </div>
+                <p class="wide">Informe zero para deixar um produto fora do pedido. A entrega está incluída nos preços.</p>
+                <p class="wide" hidden><strong>Total com entrega</strong> <output data-order-total aria-live="polite"></output></p>
+            </fieldset>
+            <fieldset class="form-grid stage-field-group wide">
+                <legend>Entrega</legend>
+                <label class="wide">Destinatário<input asp-for="Delivery.Recipient" maxlength="150" autocomplete="name" required></label>
+                <label>CEP<input asp-for="Delivery.PostalCode" maxlength="9" autocomplete="postal-code" required></label>
+                <label>UF<input asp-for="Delivery.State" maxlength="2" autocomplete="address-level1" required></label>
+                <label>Cidade<input asp-for="Delivery.City" maxlength="100" autocomplete="address-level2" required></label>
+                <label>Bairro<input asp-for="Delivery.District" maxlength="100" autocomplete="address-level3" required></label>
+                <label>Logradouro<input asp-for="Delivery.Street" maxlength="150" autocomplete="address-line1" required></label>
+                <label>Número<input asp-for="Delivery.StreetNumber" maxlength="24" required></label>
+                <label>Complemento<input asp-for="Delivery.Complement" maxlength="100" autocomplete="address-line2"></label>
+            </fieldset>
+            <div class="record-form-actions wide">
+                <button class="button primary" type="submit">@(Model.Id.HasValue ? "Salvar alterações" : "Registrar pedido")</button>
+                <a class="button secondary" href="@Model.Back">Cancelar</a>
+            </div>
+        </form>
+    }
+</section>
+@section Scripts { <script type="module" src="~/js/climate-hardware-order.js" asp-append-version="true"></script> }

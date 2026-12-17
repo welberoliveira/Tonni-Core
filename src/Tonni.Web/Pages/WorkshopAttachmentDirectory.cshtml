@@ -1,0 +1,97 @@
+@page
+@model WorkshopAttachmentDirectoryModel
+@{
+    ViewData["Title"] = Model.Selected?.FileName ?? (Model.IsWater ? "Anexos de Água e Gás" : "Anexos de Extintores");
+    var description = Model.IsWater ? "Arquivos vinculados aos pedidos e às paradas de entrega da filial."
+        : "Arquivos vinculados às ordens e aos compromissos da filial.";
+    var root = Request.PathBase;
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>@description</p></div>
+    <div class="row-actions">
+        @if (Model.Selected is { } record)
+        {
+            @if (record.MayEdit) { <a class="button primary" href="@Model.Edit(record.Id)">Editar anexo</a> }
+            <a class="button secondary" href="@Model.List">Voltar à lista</a>
+        }
+        else { <a class="button primary" href="@Model.Create">Enviar arquivo ou foto</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Selected is { } row)
+{
+    <section class="panel stack">
+        <div class="row-actions"><strong>@row.Code</strong><span>@(row.Archived ? "Arquivado" : "Ativo")</span></div>
+        <dl class="info">
+            <dt>Origem</dt><dd>@row.Origin · <a href="@(root + $"/ordens/{row.Order:D}")">@row.OrderCode · @row.OrderTitle</a></dd>
+            @if (row.Appointment is Guid agenda)
+            { <dt>Compromisso</dt><dd><a href="@(root + $"/agenda/{agenda:D}")">Abrir compromisso</a></dd> }
+            @if (row.DeliveryRoute is Guid route)
+            { <dt>Entrega</dt><dd><a href="@(root + $"/rotas/{route:D}")">Abrir rota da parada</a></dd> }
+            <dt>Tipo</dt><dd>@row.MediaType</dd>
+            <dt>Adicionado por</dt><dd>@row.Author · @Ui.Date(row.Created)</dd>
+            <dt>Descrição</dt><dd>@(row.Description.Length == 0 ? "—" : row.Description)</dd>
+        </dl>
+        @if (!row.Archived)
+        {
+            @if (row.Image)
+            { <img class="workshop-attachment-preview" src="@Model.FileLink(row.Id, true)" alt="@row.FileName"> }
+            <div class="row-actions"><a class="button secondary" href="@Model.FileLink(row.Id)">Baixar arquivo</a></div>
+        }
+    </section>
+}
+else if (Model.Listing is { } listing)
+{
+    <section class="panel stack">
+        <form method="get" class="filters">
+            @if (Model.Order is Guid order) { <input type="hidden" name="ordem" value="@order"> }
+            <label>Busca<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Origem<select name="origem">
+                <option value="">Todas</option>
+                @if (Model.IsWater)
+                {
+                    <option value="pedido" selected="@(Model.Origin == "pedido")">Pedido</option>
+                    <option value="entrega" selected="@(Model.Origin == "entrega")">Parada da rota</option>
+                }
+                else
+                {
+                    <option value="ordem" selected="@(Model.Origin == "ordem")">Ordem de serviço</option>
+                    <option value="agenda" selected="@(Model.Origin == "agenda")">Agenda da ordem</option>
+                }
+                </select>
+            </label>
+            <label class="check"><input type="checkbox" name="arquivados" value="true" checked="@Model.Archived">Arquivados</label>
+            <button class="button secondary" type="submit">Buscar</button>
+        </form>
+        @if (listing.Rows.Count == 0) { <p class="empty-state">Nenhum anexo neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th>Código</th><th>Arquivo</th><th>Origem</th><th>Tipo</th><th>Adicionado em</th><th>Ações</th></tr></thead>
+                <tbody>
+                @foreach (var file in listing.Rows)
+                {
+                    <tr>
+                        <th scope="row">@file.Code</th>
+                        <td><a href="@Model.Details(file.Id)">@file.FileName</a>
+                            @if (file.Image && !file.Archived)
+                            { <img class="workshop-attachment-thumbnail" loading="lazy" src="@Model.FileLink(file.Id, true)" alt=""> }
+                        </td>
+                        <td>@file.Origin · <a href="@(root + $"/ordens/{file.Order:D}")">@file.OrderCode</a></td>
+                        <td>@file.MediaType</td><td>@Ui.Date(file.Created)</td>
+                        <td><div class="row-actions">
+                            @if (!file.Archived) { <a href="@Model.FileLink(file.Id)">Baixar</a> }
+                            @if (file.MayEdit) { <a href="@Model.Edit(file.Id)">Editar</a> }
+                        </div></td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <div class="pagination">
+            @if (Model.Index > 1) { <a href="@Model.PageLink(Model.Index - 1)">Anterior</a> }
+            @if (listing.More) { <a href="@Model.PageLink(Model.Index + 1)">Próxima</a> }
+        </div>
+    </section>
+}

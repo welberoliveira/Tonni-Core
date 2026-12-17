@@ -1,0 +1,71 @@
+@page
+@model SstTrainingRequestPassesModel
+@{ ViewData["Title"] = Model.Detail is null ? "Códigos para solicitações" : "Código de solicitação"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Permita que um cliente solicite treinamento para um estabelecimento da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null)
+        {
+            <a class="button primary" href="@Model.Link("/novo")">Novo código</a>
+            <a class="button secondary" href="@(Request.PathBase + SstTrainingRequestPortal.PublicPath)">Abrir portal</a>
+            <a class="button secondary" href="@Request.PathBase/treinamentos/solicitacoes">Solicitações</a>
+        }
+        else { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Detail is { } item)
+{
+    <section class="panel">
+        <dl class="info">
+            <dt>Estabelecimento</dt><dd>@item.Establishment</dd>
+            <dt>Emitido em</dt><dd>@Ui.Date(item.Created)</dd>
+            <dt>Válido até</dt><dd>@Ui.Date(item.Expires)</dd>
+            <dt>Situação</dt><dd>@item.Status</dd>
+            @if (item.Revoked is DateTimeOffset revoked) { <dt>Revogado em</dt><dd>@Ui.Date(revoked)</dd> }
+            @if (item.TrainingId is Guid training)
+            { <dt>Solicitação recebida</dt><dd><a href="@Request.PathBase/treinamentos/@training?solicitacoes=true">Abrir solicitação</a></dd> }
+        </dl>
+        @if (item.CanChange)
+        {
+            <div class="row-actions">
+                <a class="button secondary" href="@Model.Link($"/{item.Id:D}/editar")">Editar validade</a>
+                <form method="post" asp-antiforgery="true" action="@Model.Link($"/{item.Id:D}", handler: "Revogar")">
+                    <input type="hidden" name="versao" value="@item.Version">
+                    <button class="button secondary">Revogar acesso</button>
+                </form>
+            </div>
+        }
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            <label>Estabelecimento <select name="pai"><option value="">Todos</option>
+                @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(Model.Site == site.Id)">@site.Label</option> }
+            </select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        @if (Model.Rows.Length == 0) { <p>Nenhum código neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Estabelecimento</th><th scope="col">Emissão</th><th scope="col">Validade</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
+                <tbody>@foreach (var row in Model.Rows.Take(SstTrainingRequestPortal.PageSize))
+                {
+                    <tr><th scope="row">@row.Establishment</th><td>@Ui.Date(row.Created)</td><td>@Ui.Date(row.Expires)</td>
+                        <td>@row.Status</td><td><a href="@Model.Link($"/{row.Id:D}")">Detalhes</a></td></tr>
+                }</tbody>
+            </table></div>
+        }
+        @if (Model.Index > 1 || Model.Rows.Length > SstTrainingRequestPortal.PageSize)
+        {
+            <nav class="row-actions" aria-label="Páginas de códigos">
+                @if (Model.Index > 1) { <a href="@Model.Link(number: Model.Index - 1)">Anterior</a> }
+                @if (Model.Rows.Length > SstTrainingRequestPortal.PageSize) { <a href="@Model.Link(number: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

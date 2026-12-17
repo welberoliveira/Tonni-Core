@@ -1,0 +1,698 @@
+@page
+@model ExpansionModel
+@{
+    var root = Request.PathBase + "/gestao";
+    var resource = Model.Resource;
+    var listUrl = root + "/" + resource?.Key;
+    ViewData["Title"] = Model.Detail?.Record.Name ?? resource?.Label ?? "Visão geral";
+}
+<link rel="stylesheet" href="@Url.Content("~/css/expansion.css")" asp-append-version="true">
+<script src="@Url.Content("~/js/expansion.js")" asp-append-version="true" defer></script>
+@if(Model.Logistics)
+{ <link rel="stylesheet" href="@Url.Content("~/css/transport.css")" asp-append-version="true"> }
+@if(Model.Logistics && resource?.Key is "guia-armazem" or "portal-depositante" or "arquivos-logistica" or "auditoria-logistica")
+{ <link rel="stylesheet" href="@Url.Content("~/css/depositor-portal.css")" asp-append-version="true"> }
+@if(Model.MenuSetup != null || Model.Billing != null)
+{ <link rel="stylesheet" href="@Url.Content("~/css/optical-office.css")" asp-append-version="true"> }
+@if(Model.Sender != null)
+{ <link rel="stylesheet" href="@Url.Content("~/css/expansion-sender.css")" asp-append-version="true"> }
+@if(Model.Trace!=null)
+{
+    <link rel="stylesheet" href="@Url.Content("~/css/warehouse-trace.css")" asp-append-version="true">
+    <script src="@Url.Content("~/js/warehouse-trace.js")" asp-append-version="true" defer></script>
+}
+@if(Model.Logistics && resource?.Key==WarehouseInvoice.Key)
+{ <link rel="stylesheet" href="@Url.Content("~/css/warehouse-invoice.css")" asp-append-version="true"> }
+@if (Model.Logistics && (Model.StockMap is not null || Model.ImportColumns.Length>0 || resource?.Key==WarehouseInvoice.Key || Model.Trace!=null))
+{ <link rel="stylesheet" href="@Url.Content("~/css/warehouse.css")" asp-append-version="true"> }
+@if(Model.Logistics && resource!=null && LogisticsOrders.Restricted(resource.Key))
+{
+    <link rel="stylesheet" href="@Url.Content("~/css/work-orders.css")" asp-append-version="true">
+    <script src="@Url.Content("~/js/work-orders.js")" asp-append-version="true" defer></script>
+}
+@if (Model.Optical is not null || Model.OpticalSale!=null || Model.ExchangeFilters!=null)
+{ <link rel="stylesheet" href="@Url.Content("~/css/optical.css")" asp-append-version="true"> }
+@if(Model.OpticalSale!=null)
+{ <script src="@Url.Content("~/js/optical-returns.js")" asp-append-version="true" defer></script> }
+@if (Model.Accounting)
+{
+    <link rel="stylesheet" href="@Url.Content("~/css/accounting-office.css")" asp-append-version="true">
+    <link rel="stylesheet" href="@Url.Content("~/css/accounting.css")" asp-append-version="true">
+    <script src="@Url.Content("~/js/accounting.js")" asp-append-version="true" defer></script>
+}
+@if (Model.LawOffice)
+{ <link rel="stylesheet" href="@Url.Content("~/css/law-office.css")" asp-append-version="true"> }
+@if(Model.Logistics && resource!=null && ExpansionResource.FreightResource(resource.Key))
+{
+    <link rel="stylesheet" href="@Url.Content("~/css/freight-documents.css")" asp-append-version="true">
+    <script src="@Url.Content("~/js/freight-documents.js")" asp-append-version="true" defer></script>
+}
+@if(resource!=null && OfficeInvoices.Supports(resource.Key))
+{
+    <link rel="stylesheet" href="@Url.Content("~/css/office-invoices.css")" asp-append-version="true">
+    <script src="@Url.Content("~/js/office-invoices.js")" asp-append-version="true" defer></script>
+}
+@if (Model.Automation)
+{ <link rel="stylesheet" href="@Url.Content("~/css/legal-automation.css")" asp-append-version="true"> }
+@if (Model.Charging)
+{
+    <link rel="stylesheet" href="@Url.Content("~/css/charging.css")" asp-append-version="true">
+    <script src="@Url.Content("~/js/charging.js")" asp-append-version="true" defer></script>
+}
+@if (Model.Notice is not null) { <p class="expansion-notice" role="status">@Model.Notice</p> }
+@if (resource is null)
+{
+    @if (Model.Optical is { } dashboard)
+    {
+        <div class="page-heading"><h1>@dashboard.Label</h1></div>
+        <partial name="_OpticalView" model="dashboard" />
+        <h2>Rotinas da loja</h2>
+    }
+    else
+    { <div class="page-heading"><div><h1>Visão geral</h1><p>Escolha uma rotina para trabalhar no contexto selecionado.</p></div></div> }
+    <div class="expansion-groups">
+        @foreach (var group in Model.Groups)
+        {
+            <section class="panel expansion-panel">
+                <h2>@group.Label</h2>
+                <ul class="expansion-links">
+                    @foreach (var link in group.Links)
+                    {
+                        <li><a href="@(Request.PathBase + link.Path)">@link.Label</a></li>
+                    }
+                </ul>
+            </section>
+        }
+    </div>
+}
+else if (Model.MenuSetup != null)
+{ <partial name="_StoreMenu" model="Model" /> }
+else if (Model.Billing != null)
+{ <partial name="_StoreBilling" model="Model" /> }
+else if (Model.Sender != null)
+{ <partial name="_ExpansionSender" model="Model" /> }
+else if (Model.Detail is { } detail)
+{
+    <div class="page-heading">
+        <div><div class="eyebrow">@resource.Label</div><h1>@detail.Record.Name</h1><p>@(detail.Record.Archived ? "Arquivado" : detail.Record.State)</p></div>
+        <div class="expansion-actions">
+            @if(Model.Accounting && resource.Key=="fiscal" && Model.CanOpenBook(FiscalBooks.Import) && !detail.Record.Archived)
+            {
+                var url=root+"/notas-diario"+QueryString.Create(new Dictionary<string,string?>{
+                    ["empresa"]=detail.Fields["empresa"],["mes"]=detail.Fields["data"][..7],["q"]=detail.Fields["documento"].Length<=100?detail.Fields["documento"]:""});
+                <a class="button secondary" href="@url">Conferir no Diário</a>
+            }
+            @if(resource.Key == "receber" && Model.MayOpenBilling)
+            { <a class="button secondary" href="@root/regua-pix">Régua de cobrança Pix</a> }
+            @if(Model.MayShareProposal && !detail.Record.Archived)
+            { <a class="button secondary" href="@root/email-proprio?proposta=@detail.Record.Id" data-sender-link>Prévia por e-mail</a> }
+            @if(Model.Logistics && LogisticsOrders.Restricted(resource.Key))
+            { <a class="button secondary" href="@root/painel-ordens?area=@resource.Key">Painel de ordens</a> }
+            @if(Model.Logistics && Model.CanBill && !detail.Record.Archived && resource.Key=="viagens" && detail.Record.State!="Cancelada")
+            { <a class="button primary" href="@root/ordens-transporte/novo?viagem=@detail.Record.Id" data-trip-os>Abrir OS de transporte</a> }
+            @if(Model.Logistics && Model.CanBill && !detail.Record.Archived && resource.Key=="frota")
+            { <a class="button secondary" href="@root/ordens-oficina/novo?veiculo=@detail.Record.Id">Abrir OS de oficina</a> }
+            @if(Model.Counter)
+            {
+                <a class="button secondary" href="@root/atendimento-dia">Horários e fila</a>
+                @if(Guid.TryParse(detail.Fields.GetValueOrDefault("fila"),out var counterId))
+                {<a class="button primary" href="@root/fila-balcao/@counterId" data-open-counter>Abrir atendimento</a>}
+                @if(Guid.TryParse(detail.Fields.GetValueOrDefault("agenda"),out var bookingId))
+                {<a class="button secondary" href="@root/agenda/@bookingId" data-open-booking>Ver agendamento</a>}
+            }
+            <a class="button secondary" href="@(listUrl + Model.ListQuery)">Voltar à lista</a>
+            @if(Model.Logistics && !detail.Record.Archived && detail.Record.State=="Ativo")
+            {
+                @if(resource.Key=="tabelas-frete"){<a class="button primary" href="@root/cotacoes/novo?tabela=@detail.Record.Id">Cotar frete</a>}
+                @if(resource.Key=="regras-armazenagem"){<a class="button primary" href="@root/faturamento/novo?regra=@detail.Record.Id">Lançar serviço</a>}
+            }
+            @if(Model.Logistics && !detail.Record.Archived)
+            {
+                @if(resource.Key=="colaboradores-frota")
+                {
+                    <a class="button secondary" href="@root/avaliacoes-equipe/novo?colaborador=@detail.Record.Id">Avaliar</a>
+                    <a class="button secondary" href="@root/painel-comissoes?pessoa=@detail.Record.Id">Comissões</a>
+                    <a class="button secondary" href="@root/acertos-equipe/novo?colaborador=@detail.Record.Id">Novo acerto</a>
+                }
+                @if(resource.Key=="faturas-transporte" && detail.Record.State is "Em aberto" or "Parcial" or "Quitada")
+                { <a class="button secondary" href="@root/comissoes-frota/novo?fatura=@detail.Record.Id">Nova comissão</a> }
+                @if(resource.Key=="regras-comissao" && detail.Record.State=="Ativo")
+                { <a class="button secondary" href="@root/comissoes-frota/novo?regra=@detail.Record.Id">Nova comissão</a> }
+                @if(resource.Key is "vales-frota" or "comissoes-frota" && Guid.TryParse(detail.Fields.GetValueOrDefault("acerto"),out var settlement))
+                { <a class="button secondary" href="@root/acertos-equipe/@settlement">Ver acerto</a> }
+            }
+            @if (Model.Logistics && resource.Key == "frota")
+            { <a class="button secondary" href="@root/historico-frota?veiculo=@detail.Record.Id">Histórico do veículo</a> }
+            @if (Model.Logistics && resource.Key == "reservas-frota" && detail.Record.State=="Reservada" && !detail.Record.Archived)
+            { <a class="button primary" href="@root/viagens/novo?reserva=@detail.Record.Id">Programar viagem</a> }
+            @if (Model.Logistics && resource.Key=="viagens" && detail.Record.State is "Programada" or "Em viagem" && !detail.Record.Archived)
+            { <a class="button secondary" href="@root/checklists/novo?viagem=@detail.Record.Id">Novo checklist</a> }
+            @if (Model.Logistics && resource.Key is "viagens" or "abastecimentos" or "leituras" or "checklists" or "pneus" or "reservas-frota" &&
+                Guid.TryParse(detail.Fields.GetValueOrDefault("veiculo"),out var vehicleId))
+            { <a class="button secondary" href="@root/frota/@vehicleId">Ver veículo</a> }
+            @if (Model.Logistics && resource.Key=="checklists" && Guid.TryParse(detail.Fields.GetValueOrDefault("viagem"),out var tripId))
+            { <a class="button secondary" href="@root/viagens/@tripId">Abrir viagem</a> }
+            @if (Model.ShowCalendar && resource.Key is "agenda" or "ordens-atendimento" or "honorarios" or "receber" or "cobrancas")
+            { <a class="button secondary" href="@root/painel-prazos">Calendário</a> }
+            @if (Model.LawOffice && resource.Key is "agenda" or "ordens-atendimento" or "caixa" or "custo-hora" or "honorarios")
+            { <button type="button" class="button secondary" data-print-law>@(resource.Key == "caixa" && detail.Record.State == "Confirmado" ? "Imprimir comprovante" : "Imprimir ficha")</button> }
+            @if (resource.Key == "reunioes")
+            { <a class="button primary" href="@Request.PathBase/sala/@detail.Record.Id">Gerenciar sala</a> }
+            @if (resource.Key == "pedidos" && Guid.TryParse(detail.Fields.GetValueOrDefault("onda"), out var waveId))
+            { <a class="button secondary" href="@Request.PathBase/gestao/ondas/@waveId">Abrir onda</a> }
+            @if (detail.Record.VerifiedReceipt && Guid.TryParse(detail.Fields.GetValueOrDefault("conferenciaCega"), out var receiptId))
+            { <a class="button secondary" href="@Request.PathBase/gestao/conferencia-cega/@receiptId">Conferência de origem</a> }
+            @if (Model.MayManage)
+            {
+                <a class="button secondary" href="@(listUrl + "/" + detail.Record.Id + "/editar" + Model.ListQuery)">Editar</a>
+                <a class="button secondary" href="#excluir">Excluir</a>
+            }
+            else if (resource.Create)
+            { <button class="button secondary" disabled title="A situação do registro impede a alteração.">Editar</button>
+              <button class="button secondary" disabled title="A situação do registro exige manter o histórico.">Excluir</button> }
+        </div>
+    </div>
+    @if(Model.Logistics && LogisticsOrders.IsOrder(resource.Key))
+    { <partial name="_WorkOrder" model="Model" /> }
+    @if(Model.Logistics && DeliveryTracking.Restricted(resource.Key))
+    { <partial name="_DeliveryTracking" model="Model" /> }
+    @if(Model.Logistics && resource.Key=="entregas" && detail.Fields.TryGetValue("roteiro",out var routeId) && Model.CanOpenLogistics(DeliveryTracking.Route))
+    { <p class="panel"><a data-open-delivery href="@root/rotas-entrega/@routeId">Abrir rota de entrega</a></p> }
+    @if(Model.Logistics && resource.Key==DepositorPortal.Key)
+    { <partial name="_LogisticsOffice" model="Model" /> }
+    @if(Model.Logistics && resource.Key==DepositorPortal.Requests && Guid.TryParse(detail.Fields.GetValueOrDefault("pedido"),out var reviewed))
+    { <p><a class="button secondary" data-dp-order href="@root/pedidos/@reviewed">Abrir pedido gerado</a></p> }
+    @if(Model.TrackingTarget!=null)
+    { <p><a class="button secondary" href="@Model.TrackingTarget" data-order-tracking>Acompanhamento do cliente</a></p> }
+    @if(Model.Logistics && ExpansionResource.FreightResource(resource.Key)){<partial name="_FreightDocuments" model="Model" />}
+    @if(OfficeInvoices.Supports(resource.Key)){<partial name="_OfficeInvoices" model="Model" />}
+    @if(resource.Key==OpticalTracking.Key){<partial name="_OpticalTracking" model="Model" />}
+    @if(Model.OpticalSale!=null || Model.OpticalExchange)
+    { <partial name="_OpticalSale" model="Model" /> }
+    <section class="panel expansion-panel">
+        @if (Model.Automation) { <partial name="_LegalAutomation" model="Model" /> }
+        <h2>@(Model.OpticalSale!=null ? "Dados originais da venda" : "Dados do registro")</h2>
+        <dl class="expansion-detail">
+            @if (resource.Key == "sessoes" && detail.Record.State == "Solicitada" && detail.Fields.TryGetValue("identificadorRecarga", out var token))
+            { <div><dt>Identificador para iniciar no carregador</dt><dd>@token</dd></div> }
+            @foreach (var field in resource.Fields.Where(field => field.Kind != "file" && field.Key is not ("senha" or "pin")
+                && !(resource.Key == "conferencia-cega" && field.Key == "motivo" && !detail.Fields.ContainsKey("motivo"))))
+            {
+                <div><dt>@(field.Group is null ? field.Label : field.Group + " · " + field.Label)</dt><dd>@Model.Value(field)</dd></div>
+            }
+            @foreach (var column in detail.Fields.Where(item => (resource.Columns ?? []).Contains(item.Key) && !resource.Fields.Any(field => field.Key == item.Key)))
+            {
+                <div><dt>@ExpansionModel.ColumnLabel(resource,column.Key)</dt><dd>@column.Value</dd></div>
+            }
+        </dl>
+        @if (detail.Attachments.Count > 0)
+        {
+            <h3>Anexos</h3>
+            <ul>@foreach (var attachment in detail.Attachments)
+                { <li><a href="@Request.PathBase/api/v1/gestao/@resource.Key/@detail.Record.Id/anexos/@attachment.Id">@attachment.Name</a></li> }</ul>
+        }
+    </section>
+    @if (Model.Logistics && resource.Key is "modelos-rota" or "viagens" or "faturas-transporte" or "cotacoes" or "faturamento" or "acertos-equipe")
+    { <partial name="_TransportRecord" model="Model" /> }
+    @if (Model.Accounting)
+    {
+        <partial name="_AccountingRecord" model="Model" />
+        <partial name="_AccountingOffice" model="Model" />
+    }
+    @if (Model.LawOffice)
+    {
+        <partial name="_LawRecordLinks" model="Model" />
+        @if(Model.Statement is not null || resource.Key=="config-fechamento")
+        { <partial name="_LawStatement" model="Model" /> }
+    }
+    @if(Model.Charging && resource.Key is "meios-rede" or "dicionarios-rede")
+    {
+        var isPay=resource.Key=="meios-rede";
+        var rows=ChargingOffice.Rows(detail.Fields,isPay?"opcoesRecarga":"termosRede");
+        <section class="panel expansion-panel">
+            <h2>@(isPay?"Valores de pré-pagamento":"Itens do dicionário")</h2>
+            <div class="ev-terms">
+                @foreach(var entry in rows)
+                {
+                    <div data-network-entry>
+                        @if(isPay){<strong>@ExpansionModel.ChargingValue("valor",entry["valor"])</strong>}
+                        else{<strong>@entry["codigo"] · @entry["rotulo"]</strong><span>Ordem @entry["ordem"]</span>}
+                        <span>@entry["status"]</span>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+    @if (Model.Charging && (Model.ChargingLinks.Count > 0 || Model.MaySeeWallet && resource.Key == "motoristas"))
+    {
+        <section class="panel expansion-panel">
+            <h2>Vínculos da recarga</h2>
+            @if (Model.MaySeeWallet && resource.Key == "motoristas")
+            { <a class="button secondary" href="@root/movimentos-carteira?motorista=@detail.Record.Id">Saldo e extrato</a> }
+            <div class="ev-links">
+                @foreach (var link in Model.ChargingLinks)
+                { <a data-related="@link.Page" href="@root/@link.Page/@link.Id"><strong>@link.Label</strong><span>@link.State</span></a> }
+            </div>
+        </section>
+    }
+    @if (Model.Wave is { } wave)
+    { <partial name="_ExpansionWaveDetail" model="wave" /> }
+    @if(resource.Key==BlindReceipt.Key && Model.CanOpenLogistics(WarehouseInvoice.Key) && Guid.TryParse(detail.Fields.GetValueOrDefault("notaEntrada"),out var invoiceId))
+    { <p><a class="button secondary" href="@root/importacoes-nfe/@invoiceId">Ver NF-e de origem</a></p> }
+    @if (resource.Key == "conferencia-cega" && resource.Create)
+    { <partial name="_ExpansionReceiptReview" model="detail" /> }
+    @if (resource.Key == "conferencia-cega" && detail.Record.State == "Em análise")
+    { <p class="expansion-notice" role="status">Contagem enviada. Aguarde a decisão da supervisão.</p> }
+    @if (resource.Key == "pedidos" && detail.Fields.ContainsKey("verificacoesSaida"))
+    {
+        <section class="panel expansion-panel">
+            <h2>Conferências de saída</h2>
+            @foreach (var check in DispatchInspection.History(detail.Fields).Reverse())
+            {
+                <div class="expansion-operation">
+                    <strong>@(check.Matched ? "Conferência correta" : "Divergência na separação")</strong>
+                    <p>Separação por @check.Picker em @check.PickedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · Conferência por @check.Inspector em @check.CheckedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</p>
+                    <p>Lote previsto @check.Lot · Lote lido @check.ReadLot · Quantidade prevista @check.Expected · Contada @check.Counted</p>
+                    @if (check.Notes.Length > 0) { <p>@check.Notes</p> }
+                    @if (check.Correction is not null) { <p><strong>Correção</strong> · @check.Correction</p> }
+                </div>
+            }
+        </section>
+    }
+    @if (Model.Actions.Count > 0 || Model.MayManage)
+    {
+        <section class="panel expansion-panel">
+            <h2>Ações</h2>
+            @if (Model.MayManage)
+            {
+                <details class="expansion-operation" id="excluir">
+                    <summary>Excluir registro</summary>
+                    <p>Confirme a exclusão de <strong>@detail.Record.Name</strong> da lista ativa. O histórico da ficha ficará disponível.</p>
+                    <form method="post" asp-route-resource="@resource.Key" asp-route-id="@detail.Record.Id" asp-route-action="arquivar" enctype="multipart/form-data">
+                        <input type="hidden" name="company" value="@Model.Company"><input type="hidden" name="branch" value="@Model.Branch">
+                        <input type="hidden" name="version" value="@detail.Record.Version"><input type="hidden" name="operation" value="@Guid.NewGuid()">
+                        <input type="hidden" name="q" value="@Model.Query"><input type="hidden" name="p" value="@Model.ListPage">
+                        <button type="submit" class="button secondary">Confirmar exclusão</button>
+                    </form>
+                </details>
+            }
+            @foreach (var action in Model.Actions)
+            {
+                <details class="expansion-operation" id="acao-@action.Key" open="@(action.Key is "contar-entrada" or "conferir-saida")">
+                    <summary>@action.Label</summary>
+                    @if (action.Key == "cancelar-venda")
+                    { <p>Cancela todos os itens, restitui o crédito e estorna o caixa ou cancela as parcelas em aberto. Uma ordem entregue volta a Pronta com os itens reservados. Se houver documento fiscal vinculado, regularize-o e informe um motivo com pelo menos 15 caracteres. Confira o estorno externo no provedor.</p> }
+                    else if(action.Key=="duplicar-venda")
+                    { <p>Cria um rascunho com os itens e preços originais, sem reservar estoque, repetir a cobrança, aplicar cashback ou vincular a ordem de serviço.</p> }
+                    else if(action.Key=="confirmar-troca")
+                    { <p>Confira o produto, a quantidade, o motivo e a venda de origem. Se o produto se repetir, informe a linha na ficha da venda. Sem prazo informado, o crédito vale por 90 dias.</p> }
+                    else if(action.Key=="inutilizar-credito")
+                    { <p>Inutiliza todo o crédito de troca ainda intacto. A devolução dos produtos ao estoque será mantida.</p> }
+                    else if (action.Key == "receber-transf")
+                    { <p>Informe a quantidade conferida. Vincule o cadastro da filial quando houver entrada e justifique qualquer diferença.</p> }
+                    else if (action.Key == "retornar-transf")
+                    { <p>Confirme somente após o retorno físico de toda a quantidade despachada à origem.</p> }
+                    else if (action.Key == "conferir-onda")
+                    { <p>Informe a quantidade conferida e justifique qualquer diferença. A onda só pode ser concluída com todos os pedidos conferidos.</p> }
+                    else if (action.Key == "liberar-contagem")
+                    { <p>Confira a previsão. Após a liberação, apenas um operador sem perfil de administrador poderá contar os itens. O estoque aguarda aprovação.</p> }
+                    else if (action.Key == "aprovar-entrada")
+                    { <p>A confirmação cria os lotes conforme a última contagem. Itens zerados ficam sem entrada. A aprovação é definitiva.</p> }
+                    else if (action.Key == "recusar-entrada")
+                    { <p>A recusa encerra a conferência e conserva o histórico sem movimentar o estoque.</p> }
+                    else if (action.Key == "recontar-entrada")
+                    { <p>O operador receberá uma nova contagem em branco. A justificativa ficará visível apenas para a supervisão.</p> }
+                    else if (action.Key == "conferir-saida")
+                    { <p>Leia o lote na embalagem e conte as unidades separadas. Só envie após conferir todo o pedido.</p> }
+                    else if (Model.Accounting && action.Key == "conciliar-titulo")
+                    {
+                        <p>São exibidos apenas títulos liquidados da mesma empresa, de mesmo valor e sentido, ainda sem conciliação.</p>
+                        @if (Model.Options["titulo"].Count == 0)
+                        { <p>Nenhum título compatível. Confira os <a href="@root/financeiro">pagamentos e recebimentos</a>.</p> }
+                    }
+                    else if (Model.LawOffice && action.Key == "prazo")
+                    { <p>Confira a data fatal antes de salvar. Em audiências, preencha a hora e o local.</p> }
+                    else if (Model.LawOffice && action.Key == "receber-honorario")
+                    { <p>Use se o contrato já foi pago integralmente. O sistema cria as parcelas e registra todas as entradas no caixa. Sem data, será usado o dia de hoje.</p> }
+                    else if (Model.LawOffice && action.Key == "gerar-parcelas")
+                    { <p>Crie os títulos sem movimentar o caixa. Registre cada recebimento na parcela correspondente.</p> }
+                    else if (Model.LawOffice && action.Key == "gerar-repasse")
+                    { <p>O valor ficará reservado no contrato. Registre o pagamento na conta a pagar gerada para o parceiro.</p> }
+                    else if (Model.Charging && action.Key == "baixar")
+                    { <p>Na carteira, o saldo do motorista cobre o valor após o desconto. Para registrar um pagamento já recebido fora do sistema, informe a referência externa.</p> }
+                    else if (Model.Charging && action.Key is "reservar" or "aprovar" or "rejeitar")
+                    { <p>A reserva reduz o saldo disponível uma única vez. A rejeição o devolve. A aprovação é um registro interno, sem transferência bancária.</p> }
+                    else if (Model.Charging && action.Key == "estornar")
+                    { <p>O estorno devolve o saldo debitado e libera o cupom dentro da validade. Pagamentos externos precisam de reversão no provedor.</p> }
+                    else if (action.Key=="emitir-fatura")
+                    { <p>A confirmação vincula os serviços à fatura interna. Não há emissão fiscal nem envio a bancos.</p> }
+                    <form method="post" asp-route-resource="@resource.Key" asp-route-id="@detail.Record.Id" asp-route-action="@action.Key" enctype="multipart/form-data">
+                        <input type="hidden" name="company" value="@Model.Company"><input type="hidden" name="branch" value="@Model.Branch">
+                        <input type="hidden" name="version" value="@detail.Record.Version"><input type="hidden" name="operation" value="@Guid.NewGuid()">
+                        <input type="hidden" name="q" value="@Model.Query"><input type="hidden" name="p" value="@Model.ListPage">
+                        @if(action.Key=="devolver" && Model.OpticalSale!=null)
+                        { <partial name="_OpticalRefund" model="Model" /> }
+                        @if (action.Key == "contar-entrada")
+                        { <partial name="_ExpansionReceiptCount" model="detail" /> }
+                        <div class="expansion-grid">
+                            @foreach (var field in action.Fields)
+                            {
+                                if(action.Key=="devolver" && Model.OpticalSale!=null && field.Key is "quantidade" or "produto" or "destino" or "prazo" or "motivo") { continue; }
+                                var control = action.Key == "aprovar-entrada" && detail.Record.State == "Divergência" ? field with { Required = true } : field;
+                                <partial name="_ExpansionControl" model='new ExpansionControl(control, "f." + field.Key, action.Key=="ajustar-execucao" && field.Key=="revisao" ? detail.Fields.GetValueOrDefault("proposta") : null, Model.Options.GetValueOrDefault(field.Key) ?? field.Options ?? [])' />
+                            }
+                        </div>
+                        <button type="submit" class="button primary">@action.Label</button>
+                    </form>
+                </details>
+            }
+        </section>
+    }
+    @if (detail.History.Count > 0)
+    {
+        <section class="panel expansion-panel">
+            <h2>Histórico</h2>
+            <ul class="expansion-history">
+                @foreach (var item in detail.History) { <li><strong>@item.Action</strong> <span>@item.State</span>
+                    <time datetime="@item.Created.ToString("O")">@item.Created.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</time></li> }
+            </ul>
+        </section>
+    }
+}
+else
+{
+    <div class="page-heading">
+        <div><h1>@resource.Label</h1></div>
+        @if(Model.Accounting && resource.Key is "fiscal" or "lancamentos" or "diario" or "painel-contabil" && Model.CanOpenBook(FiscalBooks.Import))
+        {
+            var when=Model.Accounts?.Filter.Start;
+            var period=when?.Length>=7?when[..7]:"";
+            <a class="button secondary" data-notes-link href="@root/notas-diario?empresa=@Model.Accounts?.Filter.Company&mes=@period">Importar das NFs</a>
+        }
+        @if(Model.Counter){<a class="button secondary" href="@root/atendimento-dia">Horários e fila</a>}
+        @if (resource.Key == "recebimento")
+        {
+            <div class="expansion-actions">
+                @if(Model.CanOpenLogistics(WarehouseInvoice.Key))
+                { <a class="button secondary" href="@root/importacoes-nfe">Importações NF-e</a> }
+                <a class="button secondary" href="@root/conferencia-cega">Conferência cega</a>
+                <a class="button primary" href="@(listUrl + "/novo" + Model.ListQuery)">Novo registro</a>
+            </div>
+        }
+        else if(Model.Logistics && LogisticsOrders.Restricted(resource.Key))
+        {
+            <div class="expansion-actions">
+            @if(resource.Create)
+            {
+                <a href="@root/painel-ordens?area=@resource.Key" class="button secondary">Indicadores e filtros</a>
+                <a class="button primary" href="@(listUrl+"/novo"+Model.ListQuery)">Novo registro</a>
+            }
+            else
+            {
+                <a class="button secondary" href="@root/servicos-oficina">Catálogo</a>
+                <a class="button secondary" href="@root/ordens-transporte/novo">Nova OS de transporte</a>
+                <a class="button primary" href="@root/ordens-oficina/novo">Nova OS de oficina</a>
+            }
+            </div>
+        }
+        else if(Model.Logistics && resource.Create && ExpansionResource.TeamResource(resource.Key))
+        {
+            var reportKey=resource.Key switch {
+                "colaboradores-frota" or "avaliacoes-equipe"=>"painel-equipe",
+                "comissoes-frota" or "tipos-comissao" or "regras-comissao"=>"painel-comissoes", _=>"extrato-equipe"};
+            <div class="expansion-actions">
+                <a class="button secondary" href="@root/@reportKey">Indicadores e relatórios</a>
+                <a class="button primary" href="@(listUrl+"/novo"+Model.ListQuery)">Novo registro</a>
+            </div>
+        }
+        else if (Model.Logistics && ExpansionDirectory.WarehouseTargets.Contains(resource.Key))
+        {
+            <div class="expansion-actions">
+                @if (resource.Key is "armazens" or "enderecos" or "produtos")
+                { <a class="button secondary" href="@root/mapa-armazem">Ocupação</a> }
+                @if (Model.MayImport(resource.Key))
+                { <a class="button secondary" href="@root/importar-planilha?tipo=@resource.Key">Importar planilha</a> }
+                <a class="button primary" href="@(listUrl + "/novo" + Model.ListQuery)">Novo registro</a>
+            </div>
+        }
+        else if (Model.LawOffice)
+        {
+            <div class="expansion-actions">
+                @if (Model.Calendar is not null)
+                {
+                    <button type="button" class="button secondary" data-print-law>Imprimir lista</button>
+                    <a class="button secondary" href="@root/ordens-atendimento/novo">Novo atendimento</a>
+                    <a class="button primary" href="@root/agenda/novo">Novo compromisso</a>
+                }
+                else if (Model.ShowCalendar && resource.Key is "agenda" or "ordens-atendimento" or "honorarios" or "receber" or "cobrancas")
+                { <a class="button secondary" href="@root/painel-prazos">Calendário</a> }
+                @if (resource.Key == "caixa")
+                { <a class="button secondary" href="@root/extrato-financeiro">Extrato</a> }
+                @if(resource.Key is "financeiro" or "caixa" or "planilhas-escritorio")
+                { <a class="button secondary" href="@root/fechamento-escritorio">Fechamento mensal</a> }
+                @if(resource.Key=="fechamento-escritorio")
+                { <a class="button secondary" href="@root/planilhas-escritorio">Planilhas</a> }
+                @if(resource.Key=="monitoramentos")
+                { <a class="button secondary" href="@root/acompanhamento-processos">Ver publicações</a> }
+                @if(resource.Key=="clientes")
+                { <a class="button secondary" href="@root/carteira-clientes">Ver carteira</a> }
+                @if(resource.Key=="conversas")
+                { <a class="button secondary" href="@root/painel-conversas">Por projeto</a> }
+                @if (resource.Create)
+                { <a class="button primary" href="@(listUrl + "/novo" + Model.ListQuery)">Novo registro</a> }
+            </div>
+        }
+        else if (resource.Create) { <a class="button primary" href="@(listUrl + "/novo" + Model.ListQuery)">Novo registro</a> }
+    </div>
+    @if (Model.Automation) { <partial name="_LegalAutomation" model="Model" /> }
+    @if(Model.Logistics && ExpansionResource.FreightResource(resource.Key)){<partial name="_FreightDocuments" model="Model" />}
+    @if(OfficeInvoices.Supports(resource.Key)){<partial name="_OfficeInvoices" model="Model" />}
+    @if (Model.LawOffice && resource.Key is "ordens-atendimento" or LegalRoutes.Bases)
+    {
+        <p><a class="button secondary" href="@root/mapa-atendimentos">Mapas e rotas</a>
+            <a class="button secondary" href="@root/roteiro-atendimentos">Planejar rota</a></p>
+    }
+    @if (resource.Key == "conferencia-cega")
+    {
+        <p>@(resource.Create ? "Cadastre a previsão, libere para um operador e revise a contagem antes de lançar o estoque."
+            : "Abra uma entrada aguardando contagem ou recontagem e informe o que encontrou na descarga.")</p>
+    }
+    @if (resource.Key == Permission.DispatchCheck)
+    { <p>A fila mostra pedidos prontos para conferência por outra pessoa. Para registrar a leitura, use o acesso de conferente da filial.</p> }
+    @if (Request.PathBase.Value=="/videoconferencia" && resource.Key is "preferencias" or "participar")
+    {
+        @if(resource.Key=="participar")
+        {
+            <form class="panel expansion-panel" data-invite-entry="@Request.PathBase/participar/">
+                <label>Link ou código do convite<input required maxlength="512" autocomplete="off" placeholder="Cole o convite individual recebido" /></label>
+                <div class="expansion-actions"><button type="submit" class="button primary" disabled>Verificar convite</button>
+                <a href="@root/reunioes" class="button secondary">Minhas reuniões</a></div>
+                <p role="alert" hidden>Use um convite deste ambiente ou o código de 48 caracteres.</p>
+            </form>
+        }
+        <partial name="_MeetingPreferences" />
+    }
+    else if(Model.Orders is { } orders)
+    { <partial name="_WorkOrderBoard" model="orders" /> }
+    else if (Model.Team is { } team)
+    { <partial name="_TeamReport" model="team" /> }
+    else if (Model.Transport is { } transport)
+    { <partial name="_TransportReport" model="transport" /> }
+    else if(Model.Trace is { } trace)
+    { <partial name="_WarehouseTrace" model="trace" /> }
+    else if(Model.Logistics && resource.Key==WarehouseInvoice.Key)
+    { <partial name="_WarehouseInvoice" model="Model" /> }
+    else if (Model.Logistics && resource.Key=="guia-armazem")
+    { <partial name="_WarehouseGuide" model="Model" /> }
+    else if (Model.WarehouseOffice!=null)
+    { <partial name="_LogisticsOffice" model="Model" /> }
+    else if (Model.StockMap is { } map)
+    { <partial name="_WarehouseMap" model="map" /> }
+    else if (Model.ImportColumns.Length>0)
+    { <partial name="_WarehouseImport" model="Model" /> }
+    else if (Model.Schedule is { } schedule)
+    { <partial name="_OpticalSchedule" model="schedule" /> }
+    else if (Model.Optical is { } optical)
+    { <partial name="_OpticalView" model="optical" /> }
+    else if (Model.Fleet is { } fleet)
+    { <partial name="_FleetView" model="fleet" /> }
+    else if (Model.InvoiceBoard!=null) { }
+    else if (Model.Accounting && FiscalBooks.Supports(resource.Key))
+    { <partial name="_FiscalJournal" model="Model" /> }
+    else if (Model.Accounting && resource.Key=="guia-contabil")
+    { <partial name="_AccountingHelp" model="Model" /> }
+    else if (Model.Accounting && resource.Key is "central-escritorio" or "copias-contabeis")
+    { <partial name="_AccountingOffice" model="Model" /> }
+    else if (Model.Accounts is { } accounts)
+    { <partial name="_AccountingView" model="accounts" /> }
+    else if(Model.Network!=null)
+    { <partial name="_ChargingOffice" model="Model" /> }
+    else if (Model.ChargingData is { } charging)
+    { <partial name="_ChargingView" model="charging" /> }
+    else if(Model.DeliveryBoard!=null)
+    { <partial name="_DeliveryTracking" model="Model" /> }
+    else if (Model.Itinerary!=null)
+    { <partial name="_LegalRoutes" model="Model" /> }
+    else if (Model.Calendar is { } calendar)
+    { <partial name="_LawCalendar" model="calendar" /> }
+    else if (Model.OfficeDesk is not null)
+    { <partial name="_PracticeDesk" model="Model" /> }
+    else if (Model.LawCash is { } cash)
+    { <partial name="_LawCash" model="cash" /> }
+    else if (Model.LawFinance is { } finance)
+    { <partial name="_LawFinance" model="finance" /> }
+    else if (Model.Report is { } report)
+    {
+        var accounting = resource.Key is "balancete" or "diario" or "dre" or "razao";
+        <section class="panel expansion-panel">
+            <div class="table-scroll"><table>
+                <thead><tr><th>Referência</th><th>@(accounting ? "Débito" : "Movimento de entrada")</th><th>@(accounting ? "Crédito" : "Movimento de saída")</th><th>Saldo</th></tr></thead>
+                <tbody>
+                    @foreach (var item in report)
+                    { <tr><td>@item.Label</td><td>@item.In</td><td>@item.Out</td><td>@item.Balance</td></tr> }
+                    @if (report.Count == 0) { <tr><td colspan="4">Nenhum movimento para este relatório.</td></tr> }
+                </tbody>
+            </table></div>
+        </section>
+    }
+    else if (Model.Listing is { } list)
+    {
+        var columns = (resource.Columns ?? []).Where(key => key is not ("nome" or "status" or "senha" or "relato")).Distinct().ToArray();
+        <section class="panel expansion-panel">
+            @if(Model.ExchangeFilters!=null){<p>@Model.Store</p>}
+            @if(Model.BooksFilter!=null)
+            {
+                <div class="ao-tools">
+                    <a href="@root/central-escritorio">Central do escritório</a>
+                    @if(resource.Key=="convites-contabeis"){
+                        <a href="@root/convites-contabeis?situacao=Aguardando%20aceite">Convites pendentes</a>
+                        <a href="@root/importar-carteira/novo">Importar carteira</a>
+                    }
+                    @if(resource.Key=="encontros"){<a href="@root/financeiro/novo?origem=Adiantamento">Novo adiantamento</a>}
+                </div>
+            }
+            <form method="get" class="expansion-search @(Model.ExchangeFilters!=null?"or-search":Model.OfficeFilter!=null?"ev-search":"")">
+                @if(Model.ExchangeFilters is { } filter)
+                {
+                    <label>Situação do crédito
+                        <select name="situacao">
+                            <option value="">Todos os ativos</option>
+                            <option value="rascunho" selected="@(filter.Status=="rascunho")">Rascunho</option>
+                            <option value="disponivel" selected="@(filter.Status=="disponivel")">Não utilizado</option>
+                            <option value="utilizado" selected="@(filter.Status=="utilizado")">Utilizado total ou parcialmente</option>
+                            <option value="parcial" selected="@(filter.Status=="parcial")">Parcialmente utilizado</option>
+                            <option value="inutilizado" selected="@(filter.Status=="inutilizado")">Inutilizado</option>
+                            <option value="vencido" selected="@(filter.Status=="vencido")">Vencido</option>
+                            <option value="apagado" selected="@(filter.Status=="apagado")">Apagado</option>
+                        </select>
+                    </label>
+                    <label>Período
+                        <select name="tipoPeriodo">
+                            <option value="troca">Data da troca</option>
+                            <option value="uso" selected="@(filter.Period=="uso")">Data de utilização</option>
+                        </select>
+                    </label>
+                    <label>De <input type="date" name="inicio" value="@filter.Start"></label>
+                    <label>Até <input type="date" name="fim" value="@filter.End"></label>
+                }
+                @if(Model.Automation && resource.Key!=LegalAutomation.Queue)
+                {
+                    <label>Situação<select name="situacao">
+                        <option value="">Todas</option>
+                        @foreach(var state in LegalAutomation.States(resource.Key))
+                        { <option selected="@(Request.Query["situacao"]==state)">@state</option> }
+                    </select></label>
+                }
+                <label>Buscar <input type="search" name="q" value="@Model.Query" maxlength="120"></label>
+                <button class="button secondary" type="submit">Pesquisar</button>
+                @if(Model.Charging && resource.Key is "estacoes" or "conectores")
+                {
+                    <button type="submit" class="button secondary" name="csv" value="1">Exportar CSV</button>
+                }
+                @if(Model.BooksFilter!=null){<partial name="_AccountingOffice" model="Model" />}
+                @if(Model.OfficeFilter is { } ev)
+                {
+                    var types=resource.Fields.FirstOrDefault(x=>x.Key=="tipo");
+                    var languages=resource.Fields.FirstOrDefault(x=>x.Key=="idioma");
+                    string[] states=resource.Key switch {
+                        "comunicados"=>["Rascunho","Publicado"],
+                        "versoes-rede"=>["Rascunho","Vigente"],
+                        "retornos-rede"=>["Rascunho","Enviado","Reaberto","Respondido"],
+                        _=>["Ativo","Inativo"]
+                    };
+                    @if(types?.Options is {} typesList)
+                    {
+                        <label>@types.Label<select name="tipo"><option value="">Todos</option>
+                            @foreach(var opt in typesList){<option value="@opt.Value" selected="@(opt.Value==ev.Type)">@opt.Label</option>}
+                        </select></label>
+                    }
+                    else if(types!=null){<label>@types.Label<input type="text" name="tipo" value="@ev.Type"></label>}
+                    <label>Situação<select name="situacao"><option value="">Todas</option>
+                        @foreach(var state in states){<option value="@state" selected="@(state==ev.Status)">@state</option>}
+                    </select></label>
+                    @if(languages?.Options is {} languageList)
+                    {
+                        <label>Idioma<select name="idioma"><option value="">Todos</option>
+                            @foreach(var opt in languageList){<option value="@opt.Value" selected="@(opt.Value==ev.Language)">@opt.Label</option>}
+                        </select></label>
+                    }
+                    <label>Cadastro de<input type="date" name="inicio" value="@ev.Start"></label>
+                    <label>Até<input type="date" name="fim" value="@ev.End"></label>
+                    <a class="button secondary" href="@listUrl">Limpar</a>
+                    @if(resource.Key=="dicionarios-rede")
+                    {
+                        <button type="submit" class="button secondary" name="csv" value="1">Exportar itens CSV</button>
+                        <button type="submit" class="button secondary" data-refresh-network>Atualizar lista</button>
+                    }
+                }
+                @if(Model.ExchangeFilters!=null){<a href="@listUrl">Limpar filtros</a>}
+            </form>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Registro</th>
+                    @foreach (var column in columns) { <th>@ExpansionModel.ColumnLabel(resource,column)</th> }
+                    <th>Situação</th><th>Atualização</th><th>Ações</th></tr></thead>
+                <tbody>
+                    @foreach (var row in list.Items)
+                    {
+                        var detailUrl = listUrl + "/" + row.Id;
+                        <tr>
+                            <td><a href="@(detailUrl + Model.ListQuery)">@row.Name</a></td>
+                            @foreach (var column in columns)
+                            {
+                                var value=row.Columns?.GetValueOrDefault(column);
+                                <td>@(Model.ExchangeFilters!=null || resource.Key==OpticalTracking.Key ? ExpansionModel.ExchangeValue(column,value) :
+                                    Model.LawOffice ? ExpansionModel.LawValue(column,value) :
+                                    Model.Charging ? ExpansionModel.ChargingValue(column,value) : value ?? "—")</td>
+                            }
+                            <td>@(row.Archived?"Apagado":row.State)</td><td>@row.Changed.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                            <td class="expansion-table-actions">
+                                @if(resource.Key==OpticalTracking.Key)
+                                { <a href="@(detailUrl+"#compartilhar")">Link e QR</a> }
+                                @if (Model.Manageable.Contains(row.Id))
+                                {
+                                    <a href="@(detailUrl + "/editar" + Model.ListQuery)">Editar</a>
+                                    <a href="@(detailUrl + Model.ListQuery + "#excluir")">Excluir</a>
+                                }
+                                else
+                                {
+                                    <a href="@(detailUrl + Model.ListQuery)">Consultar</a>
+                                    @if (resource.Create)
+                                    {
+                                        <button class="button secondary" disabled title="A situação do registro impede a alteração.">Editar</button>
+                                        <button class="button secondary" disabled title="A situação do registro exige manter o histórico.">Excluir</button>
+                                    }
+                                }
+                            </td>
+                        </tr>
+                    }
+                    @if (list.Items.Count == 0) { <tr><td colspan="@(4 + columns.Length)">Nenhum registro encontrado.</td></tr> }
+                </tbody>
+            </table></div>
+            <div class="expansion-actions">
+                @if (list.Page > 1) { <a href="@(listUrl + Model.PageQuery(list.Page - 1))">Anterior</a> }
+                <span>@list.Total registro(s)</span>
+                @if (list.Page * list.PageSize < list.Total) { <a href="@(listUrl + Model.PageQuery(list.Page + 1))">Próxima</a> }
+            </div>
+        </section>
+    }
+}

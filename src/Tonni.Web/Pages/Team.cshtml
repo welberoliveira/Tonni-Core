@@ -1,0 +1,178 @@
+@page "/equipe"
+@model TeamModel
+@{
+    var title = Model.ShowWaterUsers ? "Usuários" : "Equipe e convites";
+    ViewData["Title"] = title;
+    var root = Request.PathBase;
+    var tab = Model.Invites ? "convites" : "vinculos";
+}
+<div class="page-heading"><div><h1>@title</h1><p>Vínculos e convites das unidades autorizadas.</p></div>
+    <div class="row-actions">
+        @if (Model.CanRevokeBatch || Model.HasModels) { <a class="button secondary" asp-page="/AccessProfiles" asp-route-unidade="@Model.Unit">Perfis de acesso</a> }
+        @if (Model.HasSecurityTechnicians) { <a class="button secondary" asp-page="/SecurityTechnicians" asp-route-unidade="@Model.Unit">Técnicos</a> }
+        @if (Model.HasWorkshopEmployees) { <a class="button secondary" href="@(root + WorkshopEmployees.Path)">Funcionários da filial atual</a> }
+        @if (Model.MayInvite)
+        { <a class="button primary" href="@Model.InviteUrl">@(Model.HasSolarTeam ? "Cadastrar usuário" : Model.HasModels || Model.ShowWaterUsers ? "Convidar usuário" : "Novo convite")</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.ShowWaterUsers)
+{
+    const string help = "Use a busca ou o campo Login e combine os filtros de unidade, perfil e situação. Convidar usuário inicia o cadastro por e-mail. Abra Gerenciar acesso e depois Editar vínculo para mudar o perfil, as permissões ou a situação de acesso na unidade.";
+    <partial name="_WorkshopSupportHelp" model="help" />
+}
+<section class="panel stack">
+    <nav class="row-actions" aria-label="Equipe"><a class="button secondary" asp-page="/Team" asp-route-unidade="@Model.Unit" aria-current="@(!Model.Invites ? "page" : null)">Vínculos</a>
+        <a class="button secondary" asp-page="/Team" asp-route-aba="convites" asp-route-unidade="@Model.Unit" aria-current="@(Model.Invites ? "page" : null)">Convites</a></nav>
+    @if (Model.ClimateUsers is { } climate)
+    {
+        <nav class="row-actions" aria-label="Situação dos vínculos">
+            <a class="button secondary" href="@Model.UserListUrl(1, state: string.Empty)" aria-current="@(string.IsNullOrEmpty(Model.Status) ? "page" : null)">Todos (@(climate.Active + climate.Inactive))</a>
+            <a class="button secondary" href="@Model.UserListUrl(1, state: "Ativo")" aria-current="@(Model.Status == "Ativo" ? "page" : null)">Ativos (@climate.Active)</a>
+            <a class="button secondary" href="@Model.UserListUrl(1, state: "Inativo")" aria-current="@(Model.Status == "Inativo" ? "page" : null)">Inativos (@climate.Inactive)</a>
+        </nav>
+    }
+    <form method="get" class="filters">
+        <input type="hidden" name="aba" value="@tab">
+        <label>@(Model.ShowUsers || Model.HasWorkshopEmployees && !Model.Invites ? "Busca geral" : "Nome ou e-mail")<input name="q" type="search" value="@Model.Search" maxlength="120"></label>
+        @if (Model.ShowUsers || Model.HasWorkshopEmployees && !Model.Invites)
+        {
+            <label>Login<input name="login" type="search" value="@Model.UserLogin" maxlength="254"></label>
+        }
+        @if (Model.ShowUsers)
+        {
+            <label>Nome<input name="nome" type="search" value="@Model.UserName" maxlength="150"></label>
+            <label>Empregador<input name="empregador" type="search" value="@Model.UserEmployer" maxlength="150"></label>
+            @if (Model.UserOrder is { } order) { <input type="hidden" name="ordem" value="@order"> }
+        }
+        <label>Unidade<select name="unidade"><option value="">Todas autorizadas</option>
+            @foreach (var unit in Model.Units) { <option value="@unit.Id" selected="@(Model.Unit == unit.Id)">@unit.Name</option> }
+        </select></label>
+        @if (!Model.Invites)
+        {
+            <label>Perfil<select name="perfil"><option value="">Todos</option>
+                @foreach (var role in TeamAdministration.RolesAvailable) { <option selected="@(Model.Role == role)">@role</option> }
+            </select></label>
+        }
+        <label>Situação<select name="situacao"><option value="">Todas</option>
+            @foreach (var item in Model.Invites ? new[] { "Pendente", "Aceito", "Revogado", "Expirado" } : new[] { "Ativo", "Inativo" })
+            { <option selected="@(Model.Status == item)">@item</option> }
+        </select></label>
+        @if (Model.ShowUsers)
+        {
+            <label>Linhas por página<select name="linhas">
+                @foreach (var size in SstDirectoryPagination.Sizes)
+                { <option value="@size" selected="@(size == (Model.UserLineLimit ?? 25))">@size</option> }
+            </select></label>
+        }
+        @if (Model.ClimateUsers is { } climatePage)
+        {
+            <label>Linhas por página<select name="linhas">
+                @foreach (var size in TeamAdministration.ClimateTeamPageSizes)
+                { <option value="@size" selected="@(size == climatePage.Size)">@size</option> }
+            </select></label>
+        }
+        <button class="button secondary">Buscar</button>
+    </form>
+    @if (Model.Invites)
+    {
+        <h2>Convites</h2>
+        @if (Model.Invitations.Count == 0) { <p class="empty-state">Nenhum convite neste recorte.</p> }
+        else
+        {
+            var canSelect = Model.CanRevokeBatch && Model.Invitations.Any(row => TeamModel.InviteStatus(row) == "Pendente");
+            @if (canSelect)
+            {
+                <form id="team-batch" method="post" class="row-actions" asp-page-handler="RevogarSelecionados" asp-route-unidade="@Model.Unit"
+                    asp-route-q="@Model.Search" asp-route-situacao="@Model.Status" asp-route-p="@Model.Number">
+                    <button class="button secondary">Revogar selecionados</button>
+                </form>
+            }
+            <div class="table-scroll"><table><thead><tr>
+                @if (canSelect) { <th scope="col"><input type="checkbox" data-team-select-all aria-label="Selecionar convites pendentes desta página" hidden></th> }
+                <th>Pessoa</th><th>Perfil</th><th>Unidades</th><th>Validade</th><th>Situação</th><th>Ações</th>
+            </tr></thead><tbody>
+            @foreach (var row in Model.Invitations)
+            {
+                var state = TeamModel.InviteStatus(row);
+                <tr>
+                    @if (canSelect)
+                    {
+                        <td>@if (state == "Pendente") { <input type="checkbox" form="team-batch" name="selected" value="@row.Id" aria-label="Selecionar convite de @(row.Name ?? row.Email)"> }</td>
+                    }
+                    <th scope="row">@(row.Name ?? row.Email)@if (row.Name is not null) { <small class="block">@row.Email</small> }</th>
+                    <td>@row.Role
+                        @if (row.ThirdPartyId.HasValue) { <small class="block">Equipe terceirizada</small> }
+                        @if (row.Model is { } applied) { <small class="block">@applied.Name · Revisão @applied.Version</small> }
+                    </td>
+                    <td>@Model.UnitNames(row.Branches)</td><td>@Ui.Date(row.Expires)</td><td>@state</td>
+                    <td>@if (state == "Pendente" && Model.MayRevoke(row))
+                    {
+                        <form method="post" asp-page-handler="Revogar" asp-route-unidade="@Model.Unit" asp-route-q="@Model.Search" asp-route-situacao="@Model.Status" asp-route-p="@Model.Number">
+                            <input type="hidden" name="id" value="@row.Id"><button class="button secondary">Revogar convite</button>
+                        </form>
+                    }</td></tr>
+            }
+            </tbody></table></div>
+        }
+    }
+    else if (Model.ShowUsers)
+    {
+        <partial name="_SstUserDirectory" model="Model" />
+    }
+    else
+    {
+        <h2>@(Model.ShowWaterUsers ? "Vínculos de acesso" : "Vínculos")</h2>
+        @if (Model.WaterUsers is { } users)
+        {
+            <p class="muted" data-water-user-total="@users.Total">@(users.Total == 1 ? "1 vínculo encontrado" : $"{users.Total} vínculos encontrados")</p>
+        }
+        @if (Model.Members.Count == 0) { <p class="empty-state">Nenhum vínculo neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Pessoa</th>@if (Model.HasWorkshopEmployees) { <th>Login</th> }<th>Perfil</th><th>Unidade</th>@if (Model.ShowClimateUsers) { <th scope="col">Último login</th> }<th>Situação</th>@if (Model.HasWorkshopEmployees) { <th>Funcionário vinculado</th> }<th>Ações</th></tr></thead><tbody>
+                @foreach (var row in Model.Members)
+                {
+                    <tr><th scope="row">@row.Name<small class="block">@row.Email</small></th>
+                        @if (Model.HasWorkshopEmployees) { <td>@(row.Login ?? "—")</td> }
+                        <td>@row.Role
+                            @if (row.AppliedModel is { } appliedModel) { <small class="block">@appliedModel.Name · revisão @appliedModel.Version</small> }
+                        </td><td>@row.Unit</td>
+                        @if (Model.ShowClimateUsers)
+                        {
+                            <td>@(row.LastLogin is DateTimeOffset lastLogin ? Ui.Date(lastLogin) : "Sem login registrado")</td>
+                        }
+                        <td>@(row.Active ? "Ativo" : "Inativo")</td>
+                        @if (Model.HasWorkshopEmployees)
+                        {
+                            <td>@if (row.EmployeeId is Guid employee && row.Branch == Model.CurrentBranch)
+                            { <a href="@(root + WorkshopEmployees.Path + $"/{employee:D}")">@row.EmployeeName</a> }
+                            else { @(row.EmployeeName ?? "—") }</td>
+                        }
+                        <td>
+                        @if (Model.HasSolarTeam)
+                        { <a class="button secondary" href="@Model.SolarEditUrl(row.Id)">@(row.Account == Model.CurrentUser ? "Consultar ficha" : "Editar usuário")</a> }
+                        else
+                        { <a class="button secondary" asp-page="/Grants" asp-route-unidade="@row.Branch" asp-route-pessoa="@row.Id" asp-route-voltarEquipe="@(Model.PreserveGrantFilter ? Model.CurrentListUrl() : null)">@(Model.MayManage(row) ? "Gerenciar acesso" : "Consultar")</a> }</td>
+                    </tr>
+                }
+            </tbody></table></div>
+        }
+    }
+    @if (!Model.ShowUsers)
+    {
+        <div class="pagination">
+            @if (Model.ClimateUsers is { Total: > 0 } teamPage)
+            {
+                <span>Mostrando @(((teamPage.Page - 1) * teamPage.Size) + 1) a @(((teamPage.Page - 1) * teamPage.Size) + teamPage.Rows.Count) de @teamPage.Total vínculos</span>
+            }
+            @if (Model.Number > 1) { <a href="@Model.CurrentListUrl(Model.Number - 1)">Anterior</a> }
+            @if (Model.HasNext) { <a href="@Model.CurrentListUrl(Model.Number + 1)">Próxima</a> }
+        </div>
+    }
+</section>
+@section Scripts {
+    @if (Model.CanRevokeBatch && Model.Invites) { <script src="@root/js/sst-team.js" defer></script> }
+    @if (Model.ShowWaterUsers) { <script src="@Url.Content("~/js/workshop-support-help.js")" asp-append-version="true" defer></script> }
+}

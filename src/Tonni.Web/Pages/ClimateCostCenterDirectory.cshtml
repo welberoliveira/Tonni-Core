@@ -1,0 +1,106 @@
+@page
+@model ClimateCostCenterDirectoryModel
+@{ ViewData["Title"] = Model.Detail?.Name ?? ClimateCostCenters.Title; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1></div>
+    <div class="row-actions">
+        @if (Model.Detail is null)
+        {
+            <a class="button secondary" href="@Request.PathBase/recebimentos">Lançamentos</a>
+            @if (Model.MayManage) { <a class="button primary" href="@Model.Link("/novo")">Adicionar centro de custo</a> }
+        }
+        else { <a class="button secondary" href="@Model.Link()">Voltar aos centros</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Detail is { } detail)
+{
+    <section class="panel">
+        <dl class="info"><dt>Situação</dt><dd>@(detail.Active ? "Ativo" : "Arquivado")</dd></dl>
+        <div class="row-actions">
+            <a class="button secondary" href="@Request.PathBase/recebimentos?centro=@detail.Id">Ver lançamentos do centro</a>
+            @if (Model.MayManage)
+            {
+                <a class="button secondary" href="@Model.Link($"/{detail.Id:D}/editar")">Editar centro</a>
+                <form method="post" asp-antiforgery="true" action="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.Link(Model.Suffix), "handler", "Situacao")">
+                    <input type="hidden" name="version" value="@detail.Version">
+                    <input type="hidden" name="active" value="@(detail.Active ? "false" : "true")">
+                    <button class="button secondary">@(detail.Active ? "Arquivar centro" : "Restaurar centro")</button>
+                </form>
+            }
+        </div>
+    </section>
+}
+<section class="panel">
+    <div class="section-title"><h2>Resultado do período</h2><a class="button secondary" href="@Model.Link(Model.Suffix, csv: true)">Exportar movimentos</a></div>
+    <form method="get" class="filters" action="@Model.CurrentPath">
+        <label>De<input type="date" name="inicio" value="@Model.Report.From.ToString("yyyy-MM-dd")"></label>
+        <label>Até<input type="date" name="fim" value="@Model.Report.To.ToString("yyyy-MM-dd")"></label>
+        @if (Model.Detail is null)
+        {
+            <label>Centro de custo<select name="centro">
+                <option value="">Todos os centros</option>
+                <option value="@Guid.Empty" selected="@(Model.Report.Selected == Guid.Empty)">@ClimateCostCenters.Unassigned</option>
+                @foreach (var center in Model.Report.Centers)
+                { <option value="@center.Id" selected="@(center.Id == Model.Report.Selected)">@center.Label</option> }
+            </select></label>
+        }
+        <button class="button primary" type="submit">Ver resultado</button>
+    </form>
+    <p>Regime de caixa pela data das baixas e dos estornos.</p>
+    <dl class="metrics" aria-label="Resultado em caixa">
+        <div><dt>Recebimentos líquidos</dt><dd>@Ui.Money(Model.Report.Receipts)</dd></div>
+        <div><dt>Pagamentos líquidos</dt><dd>@Ui.Money(Model.Report.Payments)</dd></div>
+        <div><dt>Resultado</dt><dd>@Ui.Money(Model.Report.Net)</dd></div>
+    </dl>
+    @if (Model.Report.Results.Count == 0) { <p class="empty-state">Nenhum movimento no período.</p> }
+    else if (Model.Detail is null)
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Centro</th><th scope="col">Recebimentos</th><th scope="col">Pagamentos</th>
+                <th scope="col">Resultado</th><th scope="col">Movimentos</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Report.Results)
+            {
+                <tr><th scope="row"><a href="@Model.Link(center: row.Id.GetValueOrDefault())">@row.Center</a></th>
+                    <td>@Ui.Money(row.Receipts)</td><td>@Ui.Money(row.Payments)</td><td>@Ui.Money(row.Net)</td><td>@row.Count</td></tr>
+            }
+            </tbody>
+        </table></div>
+    }
+</section>
+@if (Model.Report.Movements.Count > 0)
+{
+    <section class="panel">
+        <h2>Movimentos do período</h2>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Data</th><th scope="col">Movimento</th><th scope="col">Lançamento</th>
+                <th scope="col">Centro registrado</th><th scope="col">Efeito no caixa</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Report.Movements)
+            {
+                <tr><td>@row.Date.ToString("dd/MM/yyyy")</td><th scope="row">@row.Code · @(row.ReversesId.HasValue ? "Estorno" : "Baixa")</th>
+                    <td><a href="@Request.PathBase/recebimentos/@row.BillId">@row.BillCode · @row.Description</a></td>
+                    <td>@row.Center</td><td>@Ui.Money(row.Effect)</td></tr>
+            }
+            </tbody>
+        </table></div>
+        <nav class="pagination" aria-label="Páginas de movimentos">
+            @if (Model.Report.Page > 1) { <a href="@Model.Link(Model.Suffix, page: Model.Report.Page - 1)">Anterior</a> }
+            <span>Página @Model.Report.Page de @Model.Report.Pages</span>
+            @if (Model.Report.Page < Model.Report.Pages) { <a href="@Model.Link(Model.Suffix, page: Model.Report.Page + 1)">Próxima</a> }
+        </nav>
+    </section>
+}
+@if (Model.Detail is null)
+{
+    <section class="panel">
+        <h2>Centros cadastrados</h2>
+        @if (Model.Report.Centers.Count == 0) { <p class="empty-state">Nenhum centro de custo cadastrado nesta filial.</p> }
+        else
+        {
+            <ul>@foreach (var center in Model.Report.Centers) { <li><a href="@Model.Link($"/{center.Id:D}")">@center.Label</a></li> }</ul>
+        }
+    </section>
+}

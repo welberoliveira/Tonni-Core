@@ -1,0 +1,119 @@
+@page
+@model PestDocumentLibraryModel
+@{ ViewData["Title"] = Model.Detail is { } document ? $"Documento {document.Code}" : "Laudos, contratos e documentos digitais"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1>
+    @if (Model.Source is { } source) { <p>@source.Code · @source.Title · @source.Client</p> }
+    else { <p>Consulte documentos registrados nas ordens e arquivos recebidos pela filial.</p> }</div>
+    <div class="row-actions">
+        @if (Model.Detail is { } doc)
+        {
+            <a class="button secondary" href="@Model.Link()">Voltar à central</a>
+            @if (Model.CanEdit) { <a class="button secondary" href="@Model.Link($"/{doc.Record.Id:D}/editar")">Editar</a> }
+        }
+        else
+        {
+            @if (Model.Source is { } linkedOrder)
+            {
+                <a class="button secondary" href="@Request.PathBase/ordens/@linkedOrder.Id">Voltar à ordem</a>
+                <a class="button secondary" href="@Request.PathBase/ordens/@linkedOrder.Id/documentos">Emissões da ordem</a>
+            }
+            @if (Model.MayWrite && Model.Source?.Archived != true)
+            {
+                <a class="button primary" href="@Model.Link("/novo", mode: PestDocuments.Generated, returnToOrder: Model.Order.HasValue)">Novo laudo ou termo</a>
+                <a class="button secondary" href="@Model.Link("/novo", mode: PestDocuments.Received, returnToOrder: Model.Order.HasValue)">Registrar arquivo recebido</a>
+            }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } current)
+{
+    var row = current.Record;
+    var suffix = $"/{row.Id:D}";
+    <section class="panel">
+        <div class="section-title"><h2>@row.Title</h2><span class="pill">@current.Status</span></div>
+        <dl class="info">
+            <dt>Tipo</dt><dd>@row.Kind</dd><dt>Origem</dt><dd>@row.Mode</dd>
+            <dt>Ordem</dt><dd><a href="@Request.PathBase/ordens/@row.OrderId">@current.OrderCode · @current.OrderTitle</a></dd>
+            <dt>Cliente</dt><dd>@row.Client</dd><dt>Responsável</dt><dd>@row.Responsible</dd>
+            @if (row.RevisionLabel.Length > 0) { <dt>Modelo ou revisão</dt><dd>@row.RevisionLabel</dd> }
+            @if (row.InspectionId is Guid inspection)
+            { <dt>Inspeção de origem</dt><dd><a href="@Request.PathBase/mip/@inspection">@current.InspectionCode</a> · revisão @row.InspectionVersion</dd> }
+            @if (row.RegisteredAt is DateTimeOffset registered) { <dt>Registro</dt><dd>@Ui.Date(registered) · @row.RegisteredBy</dd> }
+            @if (row.Notes.Length > 0) { <dt>Observações</dt><dd class="preline">@row.Notes</dd> }
+        </dl>
+        <div class="row-actions">
+            @if (Model.CanPreview)
+            { <a class="button secondary" href="@Model.ApiRoot@suffix/previa" target="_blank" rel="noopener">Prévia de documento</a> }
+            @if (Model.CanEdit && (row.Mode == PestDocuments.Generated || current.Files.Count > 0))
+            {
+                <form method="post" action="@Model.Link(suffix, handler: "Registrar")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version">
+                    <button class="button primary">Registrar documento</button>
+                </form>
+            }
+            @if (Model.MayArchive)
+            {
+                <form method="post" action="@Model.Link(suffix, handler: "Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="active" value="@(row.Archived ? "true" : "false")">
+                    <button class="button secondary">@(row.Archived ? "Restaurar documento" : "Arquivar documento")</button>
+                </form>
+            }
+        </div>
+    </section>
+    <section class="panel"><h2>Versões de arquivo</h2>
+        @if (current.Files.Count == 0) { <p class="empty-state">Nenhum arquivo registrado nesta ficha.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Versão</th><th>Arquivo</th><th>Registrado por</th><th>Data e hora</th></tr></thead><tbody>
+                @foreach (var file in current.Files)
+                {
+                    <tr><th scope="row">@file.Revision</th><td><a href="@Model.ApiRoot@suffix/arquivos/@file.Id">@file.Name</a></td><td>@file.Author</td><td>@Ui.Date(file.Created)</td></tr>
+                }
+            </tbody></table></div>
+        }
+    </section>
+}
+else if (Model.Library is { } list)
+{
+    <section class="panel">
+        <form method="get" action="@Model.Root" class="filters">
+            @if (Model.Order.HasValue) { <input type="hidden" name="ordem" value="@Model.Order"> }
+            <label>Buscar<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Protocolo, título, ordem ou cliente"></label>
+            <label>Tipo<select name="tipo"><option value="">Todos</option>
+                @foreach (var kind in PestDocuments.Kinds.Append(PestDocuments.Certificate).Where(kind => kind != PestDocuments.Contract || Model.MayViewContracts))
+                { <option selected="@(Model.Kind == kind)">@kind</option> }
+            </select></label>
+            <label>Origem<select name="origem"><option value="">Todas</option>
+                @foreach (var origin in PestDocuments.Origins) { <option selected="@(Model.Origin == origin)">@origin</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Ativos</option>
+                @foreach (var state in PestDocuments.States) { <option selected="@(Model.State == state)">@state</option> }
+            </select></label>
+            <label>Início<input type="date" name="inicio" value="@PestVisitPageModel.Iso(Model.From)"></label>
+            <label>Fim<input type="date" name="fim" value="@PestVisitPageModel.Iso(Model.To)"></label>
+            <button class="button secondary">Filtrar</button>
+            @if (Model.Order.HasValue) { <a class="button secondary" href="@Model.Root">Todas as ordens</a> }
+        </form>
+        @if (list.Items.Count == 0) { <p class="empty-state">Nenhum documento neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Documento</th><th>Ordem</th><th>Cliente</th><th>Tipo e origem</th><th>Modelo ou revisão</th><th>Situação</th><th>Data</th></tr></thead><tbody>
+                @foreach (var entry in list.Items)
+                {
+                    <tr><th scope="row">
+                        @if (entry.Origin == PestDocuments.StageEmission)
+                        { <a href="@Request.PathBase/api/v1/ordens/@entry.Order/documentos/@entry.Id/pdf">@entry.Title</a> }
+                        else { <a href="@Model.Link($"/{entry.Id:D}")">@entry.Code · @entry.Title</a> }
+                        </th><td><a href="@Request.PathBase/ordens/@entry.Order">@entry.OrderCode</a></td><td>@entry.Client</td>
+                        <td>@entry.Kind · @entry.Origin</td><td>@(entry.Revision.Length == 0 ? "—" : entry.Revision)</td><td>@entry.Status</td><td>@Ui.Date(entry.At)</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="pagination">
+            @if (Model.PageIndex > 1) { <a href="@Model.Link(page: Model.PageIndex - 1)">Anterior</a> }
+            @if (list.HasNext) { <a href="@Model.Link(page: Model.PageIndex + 1)">Próxima</a> }
+        </div>
+    </section>
+}

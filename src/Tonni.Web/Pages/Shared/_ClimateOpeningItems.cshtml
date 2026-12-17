@@ -1,0 +1,26 @@
+@model OrderFormModel
+<fieldset class="form-grid stage-field-group wide" data-opening-items data-limit="@ClimateOpeningItems.Limit">
+    <legend>Itens e serviços previstos</legend>
+    <input type="hidden" name="Opening.ItemsSubmitted" value="true">
+    <p class="wide">Os itens previstos ficam na ordem. A baixa das peças é registrada durante a execução.</p>
+    <label class="wide">Buscar produto ou serviço
+        <input type="search" data-opening-search maxlength="120" placeholder="Nome ou código">
+    </label>
+    <div class="wide form-grid" data-opening-rows>
+        @for (var index = 0; index < Model.Opening.Items.Count; index++)
+        {
+            <partial name="_ClimateOpeningItem" model="@(new ClimateOpeningEditorRow(Model.Opening.Items[index], Model.OpeningItemChoices, index))" />
+        }
+        <template data-opening-template>
+            <partial name="_ClimateOpeningItem" model="@(new ClimateOpeningEditorRow(
+                new ClimateOpeningItemEditor { Kind = ClimateOpeningItems.Manual, Quantity = "1" }, Model.OpeningItemChoices, null))" />
+        </template>
+    </div>
+    <div class="wide row-actions">
+        <button type="button" class="button secondary" data-opening-add>Adicionar item</button>
+        @if (Model.MayRegisterOpeningService)
+        { <button type="submit" class="button secondary" formaction="@Model.NewCatalogItemAction("servico")" formnovalidate>Cadastrar serviço</button> }
+        @if (Model.MayRegisterOpeningProduct)
+        { <button type="submit" class="button secondary" formaction="@Model.NewCatalogItemAction("produto")" formnovalidate>Cadastrar produto</button> }
+    </div>
+</fieldset>

@@ -1,0 +1,117 @@
+@model ExpansionModel
+@inject ProductSession Session
+@using System.Text.Json
+@{
+    var root=Context.Request.PathBase+"/gestao";
+    var page=Model.Resource!.Key;
+    var live=root+"/"+DeliveryTracking.Map;
+    var detail=Model.Detail;
+}
+<link rel="stylesheet" href="@Url.Content("~/css/delivery-tracking.css")" asp-append-version="true">
+<script src="@Url.Content("~/js/delivery-tracking.js")" asp-append-version="true" defer></script>
+@if(Model.DeliveryBoard is {} board)
+{
+    <section class="dt-stack" data-live-board data-url="@(live+"?handler=Posicoes")" data-route="@(root+"/"+DeliveryTracking.Route+"/")"
+        data-initial="@JsonSerializer.Serialize(board,new JsonSerializerOptions(JsonSerializerDefaults.Web))">
+        <div class="dt-row">
+            <a class="button secondary" href="@root/rotas-entrega">Rotas de entrega</a>
+            @if(Model.CanConfigureTracking)
+            {
+                <a class="button secondary" href="@root/rastreadores-gps">Configurar rastreador</a>
+                <a class="button secondary" href="@root/acessos-motorista">Motoristas</a>
+                <a class="button secondary" href="@root/preferencias-entrega">Recursos</a>
+                <a class="button secondary" href="@root/avisos-entrega">Avisos e resumo</a>
+            }
+        </div>
+        <div class="dt-card">
+            <div class="dt-row">
+                <label class="dt-search">Pesquisar veículo, placa ou motorista
+                    <input data-filter type="search" maxlength="120" placeholder="Filtrar rotas">
+                </label>
+                <button class="button primary" type="button" data-refresh>Atualizar</button>
+                <button class="button secondary" type="button" data-pause>Pausar</button>
+            </div>
+            <p class="dt-info" data-result role="status" aria-live="polite"></p>
+            <div class="dt-metrics" data-metrics></div>
+        </div>
+        <section class="dt-card" data-map-section>
+            <div class="dt-row">
+                <h2>Última posição por veículo</h2>
+                <button type="button" class="button secondary" data-zoom="out" aria-label="Diminuir zoom">−</button>
+                <button type="button" class="button secondary" data-zoom="in" aria-label="Aumentar zoom">+</button>
+                <button type="button" class="button secondary" data-zoom="reset">Enquadrar</button>
+            </div>
+            <p class="dt-note">Projeção local com norte para cima. Os números ligam os veículos à lista. O tracejado indica a direção do destino. Arraste para mover o mapa.</p>
+            <svg class="dt-map" viewBox="0 0 760 352" role="img" aria-label="Posição dos veículos, com detalhes na lista de rotas" data-map></svg>
+        </section>
+        <div class="dt-grid" data-cards></div>
+        <p class="dt-note">Atualização automática a cada 20 segundos. Após cinco minutos sem sinal novo, a posição é marcada como desatualizada e deixa de gerar previsão.</p>
+    </section>
+}
+else if(detail!=null)
+{
+    <section class="dt-card dt-space">
+        @if(page is DeliveryTracking.Gps or DeliveryTracking.Driver or DeliveryTracking.Route)
+        {
+            var gps=page==DeliveryTracking.Gps;
+            var driver=page==DeliveryTracking.Driver;
+            var path=gps?"/api/v1/rastreamento/gps":driver?"/motorista":"/acompanhar-entrega";
+            var target=$"{Session.PublicOrigin}{Context.Request.PathBase}{path}";
+            @if(page==DeliveryTracking.Route)
+            {
+                <div class="dt-row">
+                    <a class="button secondary" href="@root/entregas/@detail.Fields["entrega"]">Abrir romaneio</a>
+                    <a class="button secondary" href="@live">Rotas ao vivo</a>
+                </div>
+                @if(detail.Record.State=="Aguardando encerramento"){<p>Entrega confirmada. Encerre a rota para liberar o veículo.</p>}
+                @if(detail.Record.State=="Reagendar"){<p>A reserva permanece com a entrega. Programe outra tentativa antes de confirmar o romaneio.</p>}
+            }
+            @if(Model.DeliveryCredential is {} credential)
+            {
+                <div class="dt-stack" data-access>
+                    <h2>@(gps?"Conectar rastreador":driver?"Acesso do motorista":"Avisos para o cliente")</h2>
+                    @if(gps)
+                    {
+                        <label>URL do webhook<input readonly data-endpoint value="@target"></label>
+                        <button type="button" class="button secondary" data-copy="url">Copiar URL</button>
+                    }
+                    <label>@(gps?"Token de autenticação":"Link individual")
+                        <input type="password" data-ticket value="@(gps?credential:target+"#"+credential)" autocomplete="off" readonly>
+                    </label>
+                    <div class="dt-row">
+                        <button type="button" class="button secondary" data-show>Mostrar</button>
+                        <button type="button" class="button secondary" data-copy="ticket">@(gps?"Copiar token":"Copiar link")</button>
+                        @if(gps){<button type="button" data-ping="@detail.Fields["veiculo"]" data-path="@Url.Content("~/api/v1/rastreamento/gps")" class="button primary">Enviar ping de teste</button>}
+                    </div>
+                    <p role="status" data-result></p>
+                    @if(gps)
+                    {
+                        <p>Faça POST com JSON e cabeçalho <code>X-Rastreio-Token</code>. Identifique o veículo por <code>placa</code> ou <code>frota_veiculo_id</code>. Informe <code>lat</code> e <code>lng</code> em graus decimais. Velocidade em km/h e instante ISO 8601 com fuso são opcionais.</p>
+                        <code>{"frota_veiculo_id":"@detail.Fields["veiculo"]","lat":-19.92,"lng":-43.94,"velocidade":32}</code>
+                        <p class="dt-note">O teste não altera a posição. O painel considera somente a última leitura recebida após a saída. Substituir ou editar a credencial invalida o token anterior.</p>
+                        <a href="@live">Voltar às rotas ao vivo</a>
+                    }
+                    else
+                    {
+                        <p class="dt-note">@(driver?"Cada edição ou substituição invalida o link anterior. Compartilhe apenas com o motorista cadastrado.":"O link mostra apenas os avisos desta entrega e expira 30 dias após a confirmação. Compartilhe somente com o destinatário.")</p>
+                    }
+                </div>
+            }
+            else if(page!=DeliveryTracking.Route){<p>Credencial indisponível. Confira a situação e a validade.</p>}
+        }
+        else if(page==DeliveryTracking.Settings)
+        {
+            <h2>O que acontece na rota</h2>
+            <p>Vincule o motorista ao gerar o romaneio. Sem encerramento automático, a equipe precisa encerrar a rota após a baixa. As viagens da agenda continuam exigindo o registro de retorno e quilometragem.</p>
+            <p>Os avisos exigem autorização do cliente e aparecem no link individual da rota. Use <code>{nome}</code>, <code>{pedido}</code> e <code>{previsao}</code> nas mensagens. Em branco, vale o texto padrão. A aproximação exige rastreador e coordenadas de destino.</p>
+            <p>A fila publica no portal em segundo plano. Desligar todos os avisos cancela os que ainda aguardam publicação. O resumo semanal fica disponível para compartilhar manualmente pelo WhatsApp.</p>
+            <div class="dt-row"><a href="@live">Rotas ao vivo</a><a href="@root/avisos-entrega">Avisos e resumo</a></div>
+        }
+        else if(page==DeliveryTracking.Notices)
+        {
+            @if(Model.WeeklyShare is {} url){<a href="@url" target="_blank" rel="noreferrer noopener" class="button secondary">Revisar no WhatsApp</a>}
+            @if(detail.Fields.TryGetValue("roteiro",out var route)){<a href="@root/rotas-entrega/@route">Consultar rota</a>}
+            <p class="dt-note">Disponível indica publicação no portal ou no painel da frota. A leitura pelo destinatário não é presumida.</p>
+        }
+    </section>
+}

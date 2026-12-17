@@ -1,0 +1,33 @@
+@page
+@model RentalDeliveryFormModel
+@{
+    ViewData["Title"] = Model.Existing is null ? "Agendar entrega" : "Editar entrega";
+    var editing = Model.Existing is not null;
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>A entrega utiliza os equipamentos da reserva vinculada ao contrato.</p></div></div>
+<section class="panel">
+    @if (Model.Contracts.Count == 0) { <p>Registre um contrato em uma reserva ativa para programar a entrega.</p> }
+    <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true" data-rental-delivery-form>
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+        @if (Model.Error is { } error) { <p class="record-form-error wide" role="alert">@error</p> }
+        @if (editing) { <input asp-for="Input.Order" type="hidden" id="delivery-existing-order"> }
+        <label class="wide">Contrato<select asp-for="Input.Order" required disabled="@editing"><option value="">Selecione</option>
+            @foreach (var row in Model.Contracts)
+            {
+                <option value="@row.Order">@row.Code · @row.Client · @row.Starts.ToString("dd/MM/yyyy") a @row.Ends.ToString("dd/MM/yyyy")</option>
+            }
+        </select></label>
+        <label class="wide">Endereço local<input asp-for="Input.Address" maxlength="300" required></label>
+        <label>Data<input asp-for="Input.Day" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+        <label>Horário<input asp-for="Input.Time" type="time" asp-format="{0:HH:mm}" required></label>
+        <label>Responsável<select asp-for="Input.Responsible" required><option value="">Selecione</option>
+            @foreach (var person in Model.People)
+            { <option value="@person.Account">@person.Name</option> }
+        </select></label>
+        <p class="wide">O responsável recebe a operação em sua fila. A foto e o comprovante podem ser anexados ao confirmar a saída.</p>
+        <div class="row-actions wide">
+            <button type="submit" class="button primary" disabled="@(Model.Contracts.Count == 0 || Model.People.Count == 0)">Salvar agendamento</button>
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+        </div>
+    </form>
+</section>

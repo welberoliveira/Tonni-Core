@@ -1,0 +1,61 @@
+@page
+@model SstArchiveFormModel
+@{
+    var editing = Model.Detail is not null;
+    ViewData["Title"] = Model.HistoricalWorker.HasValue ? "Cadastrar ficha retroativa de EPI" : editing ? "Editar documento" : "Cadastrar documento";
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@SstArchive.Title</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" enctype="multipart/form-data" class="form-grid" data-sst-structure>
+        <input asp-for="Input.Operation" type="hidden">
+        <input asp-for="Input.Version" type="hidden">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label class="wide">Título<input asp-for="Input.Title" required maxlength="150"></label>
+        <label>Categoria<select asp-for="Input.Category" required disabled="@Model.HistoricalWorker.HasValue"><option value="">Selecione</option>
+            @foreach (var category in Model.Categories) { <option value="@category">@category</option> }
+        </select></label>
+        <label>Nível de acesso<select asp-for="Input.Clinical" disabled="@editing" aria-describedby="arquivo-acesso">
+            <option value="false">Equipe autorizada</option>
+            @if (Model.CanUseClinical) { <option value="true">Área clínica</option> }
+        </select></label>
+        <small id="arquivo-acesso" class="wide">Selecione Área clínica para documentos de Saúde e outros arquivos com conteúdo clínico.</small>
+        <label>Empregador<select asp-for="Input.Employer" required data-sst-employer-parent disabled="@Model.FixedContext"><option value="">Selecione</option>
+            @foreach (var employer in Model.Employers) { <option value="@employer.Id">@employer.Name</option> }
+        </select></label>
+        <label>Prestador terceirizado<select asp-for="Input.ThirdParty" data-sst-archive-third-party data-sst-employer-choices disabled="@Model.FixedContext">
+            <option value="">Sem prestador específico</option>
+            @foreach (var party in Model.ThirdParties) { <option value="@party.Id" data-employer="@party.Employer">@party.Label</option> }
+        </select></label>
+        <label>Estabelecimento<select asp-for="Input.Site" data-sst-employer-choices data-sst-parent disabled="@Model.FixedContext">
+            <option value="">Sem estabelecimento específico</option>
+            @foreach (var site in Model.Sites) { <option value="@site.Id" data-employer="@site.EmployerId">@site.Establishment</option> }
+        </select></label>
+        <label>Trabalhador<select asp-for="Input.Worker" data-sst-choices disabled="@Model.FixedContext"><option value="">Sem trabalhador específico</option>
+            @foreach (var worker in Model.Workers) { <option value="@worker.Id" data-establishment="@worker.Establishment">@worker.Label</option> }
+        </select></label>
+        <label>Ciclo da CIPA<select asp-for="Input.Cipa" data-sst-cipa disabled="@Model.FixedContext">
+            <option value="">Sem vínculo com a CIPA</option>
+            @foreach (var cycle in Model.Cipas) { <option value="@cycle.Id" data-establishment="@cycle.Site">@cycle.Label</option> }
+        </select></label>
+        @if (Model.Detail is { } saved)
+        {
+            <input type="hidden" name="Input.Employer" value="@saved.Record.EmployerId">
+            <input type="hidden" name="Input.Site" value="@saved.Record.SiteId">
+            <input type="hidden" name="Input.Worker" value="@saved.Record.WorkerId">
+            <input type="hidden" name="Input.Cipa" value="@saved.Record.CipaId">
+            <input type="hidden" name="Input.ThirdParty" value="@saved.Record.ThirdPartyId">
+            <input type="hidden" name="Input.Clinical" value="@(saved.Record.Clinical ? "true" : "false")">
+        }
+        <label>@(Model.Historical ? "Data da ficha ou início do período" : "Início da vigência")<input asp-for="Input.StartsOn" type="date" required="@Model.Historical"></label>
+        <label>@(Model.Historical ? "Fim do período da ficha" : "Fim da vigência")<input asp-for="Input.EndsOn" type="date"></label>
+        <label class="wide">Arquivo<input asp-for="Document" type="file" required="@(!editing && Model.Historical)"
+            accept="@(Model.Historical ? ".pdf" : ".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv")" aria-describedby="arquivo-formatos"></label>
+        <small class="wide" id="arquivo-formatos">
+            @(Model.Historical ? "PDF de até 3 MB." : "PDF, PNG, JPEG, WebP, TXT ou CSV de até 3 MB.")
+            @if (editing && Model.Detail!.Versions[0].Name.Length > 0) { <span>Deixe em branco para manter o arquivo da revisão atual.</span> }
+            else if (!Model.Historical) { <span>O anexo inicial é obrigatório, salvo quando a regra do empregador permite registrar antes de anexar.</span> }
+        </small>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@section Scripts { <script defer src="@Request.PathBase/js/sst-structure.js" asp-append-version="true"></script> }

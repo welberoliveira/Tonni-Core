@@ -1,0 +1,217 @@
+@page "/configuracoes/empresa"
+@model ClimateCompanyPageModel
+@{
+    ViewData["Title"] = Tonni.Application.ClimateCompanyIdentity.Title;
+    var back = Model.Address + "?aba=" + Model.Tab;
+}
+<div class="page-heading"><div><h1>Minha empresa</h1><p>Dados da empresa e identificação dos documentos de Climatização.</p></div></div>
+<nav class="form-actions" aria-label="Configuração da empresa">
+    @foreach (var tab in ClimateCompanyPageModel.Tabs)
+    {
+        <a href="@(Model.Address + "?aba=" + tab.Tab)" class="button @(Model.Tab == tab.Tab ? "primary" : "secondary")"
+           aria-current="@(Model.Tab == tab.Tab ? "page" : null)">@tab.Label</a>
+    }
+</nav>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    @if (!Model.MayEdit && Model.Tab != "fiscal") { <p>Configuração disponível para consulta.</p> }
+    @if (Model.Tab == "dados")
+    {
+        <div class="section-title"><h2>Dados da empresa</h2></div>
+        <form method="post" asp-page-handler="Dados" class="form-grid">
+            <fieldset class="form-grid wide" disabled="@(!Model.MayEdit)">
+            <input type="hidden" asp-for="Data.Version">
+            <label>Razão social<input asp-for="Data.Name" maxlength="150" required></label>
+            <label>CPF ou CNPJ<input asp-for="Data.Document" maxlength="18" inputmode="numeric"></label>
+            <p class="wide">Use os dados comerciais da prestadora. Eles aparecem no PMOC e nos documentos gerados para o cliente.</p>
+            <fieldset class="form-grid stage-field-group wide">
+                <legend>Contato comercial</legend>
+                <label>Telefone com DDD<input asp-for="Data.Provider!.Phone" type="tel" maxlength="25" autocomplete="tel"></label>
+                <label>E-mail de contato<input asp-for="Data.Provider!.Email" type="email" maxlength="254" autocomplete="email"></label>
+            </fieldset>
+            <fieldset class="form-grid stage-field-group wide">
+                <legend>Endereço da prestadora</legend>
+                <label>CEP<input asp-for="Data.Provider!.PostalCode" maxlength="9" inputmode="numeric" autocomplete="postal-code"></label>
+                <label>Logradouro<input asp-for="Data.Provider!.Street" maxlength="150"></label>
+                <label>Número<input asp-for="Data.Provider!.Number" maxlength="20"></label>
+                <label>Complemento<input asp-for="Data.Provider!.Complement" maxlength="100"></label>
+                <label>Bairro<input asp-for="Data.Provider!.District" maxlength="100"></label>
+                <label>Cidade<input asp-for="Data.Provider!.City" maxlength="100" autocomplete="address-level2"></label>
+                <label>UF<select asp-for="Data.Provider!.State" autocomplete="address-level1">
+                    <option value="">Selecione</option>
+                    @foreach (var state in ClientDirectory.States) { <option value="@state">@state</option> }
+                </select></label>
+            </fieldset>
+            @if (Model.MayEdit) { <partial name="_FormActions" model="back" /> }
+            </fieldset>
+        </form>
+    }
+    else if (Model.Tab == "marca")
+    {
+        <div class="section-title"><h2>Marca</h2></div>
+        <form method="post" asp-page-handler="Marca" enctype="multipart/form-data" class="form-grid" data-climate-brand>
+            <fieldset class="form-grid wide" disabled="@(!Model.MayEdit)">
+            <input type="hidden" asp-for="Brand.Version">
+            <input type="hidden" asp-for="Brand.AppearanceVersion">
+            <label>Nome em exibição<input asp-for="Brand.Name" maxlength="80" required></label>
+            <label>Contato nos documentos<input asp-for="Brand.Contact" maxlength="110" placeholder="Telefone, e-mail ou site"></label>
+            <div>
+                <label>Cor da marca<input asp-for="Brand.Color" maxlength="7" pattern="#[0-9A-Fa-f]{6}" placeholder="#0D5D73" spellcheck="false"></label>
+                @if (Model.MayEdit)
+                {
+                <div class="form-actions" role="group" aria-label="Cores sugeridas">
+                    @foreach (var color in ClimateCompanyPageModel.Colors)
+                    {
+                        <button class="button secondary" type="button" data-brand-color="@color.Color">
+                            <span aria-hidden="true" style="display:inline-block;width:.7em;height:.7em;border-radius:50%;background:@color.Color"></span> @color.Label
+                        </button>
+                    }
+                </div>
+                }
+            </div>
+            @if (Model.MayEdit)
+            {
+            <div>
+                <label>Logotipo<input asp-for="Logo" type="file" accept="image/png,image/jpeg,.jpg,.jpeg,.png"><small>PNG ou JPG de até 2 MB.</small></label>
+                @if (Model.LogoPath is not null)
+                {
+                    <label class="check"><input asp-for="RemoveLogo">Remover o logotipo dos documentos</label>
+                }
+            </div>
+            }
+            <p class="wide" data-brand-error role="status" hidden></p>
+            <div class="wide">
+                <h3>Prévia do cabeçalho</h3>
+                <div class="panel" data-brand-preview style="padding:1rem;margin:.5rem 0;display:flex;align-items:center;gap:1rem">
+                    <img src="@Model.LogoPath" alt="Logotipo da empresa" width="74" height="42" data-brand-logo
+                         style="object-fit:contain;background:white;padding:3px;border-radius:3px"
+                         hidden="@(Model.LogoPath is null)">
+                    <div><strong data-brand-name>@Model.Brand.Name</strong><div data-brand-contact>@Model.Brand.Contact</div></div>
+                </div>
+                <p>O cabeçalho aparece em relatórios de OS e visitas, relatórios consolidados, planos do local, orçamentos, PMOCs e fichas de equipamento.</p>
+            </div>
+            @if (Model.MayEdit) { <partial name="_FormActions" model="back" /> }
+            </fieldset>
+        </form>
+        @if (Model.MayEdit) { <script src="@Url.Content("~/climate-company-brand.js")" defer></script> }
+    }
+    else if (Model.Tab == "responsavel-tecnico")
+    {
+        <div class="section-title"><h2>Responsável técnico</h2></div>
+        <p>O nome e o registro são sugeridos em novos PMOCs. Informe a referência de responsabilidade técnica em cada plano.</p>
+        <form method="post" asp-page-handler="Tecnico" class="form-grid">
+            <fieldset class="form-grid wide" disabled="@(!Model.MayEdit)">
+            <input type="hidden" asp-for="Technical.Version">
+            <label>Nome completo<input asp-for="Technical.Responsible" maxlength="150"></label>
+            <label>Registro profissional<input asp-for="Technical.Registration" maxlength="100" placeholder="Conselho, UF e número"></label>
+            @if (Model.MayEdit) { <partial name="_FormActions" model="back" /> }
+            </fieldset>
+        </form>
+    }
+    else if (Model.Tab == "atendimento")
+    {
+        <div class="section-title"><h2>Atendimento</h2></div>
+        <form method="post" asp-page-handler="Atendimento" class="form-grid">
+            <fieldset class="form-grid wide" disabled="@(!Model.MayEdit)">
+            <input type="hidden" asp-for="Service.Version">
+            <fieldset class="form-grid stage-field-group wide">
+                <legend>Evidências na conclusão</legend>
+                <label class="check wide"><input asp-for="RequireAttendancePhoto"> Exigir ao menos uma foto para concluir a execução da OS</label>
+                <label class="check wide"><input asp-for="RequireCustomerSignature"> Exigir assinatura do cliente para concluir a execução da OS</label>
+                <p class="wide">A regra é registrada na abertura de cada ordem e vale também no modo de campo.</p>
+            </fieldset>
+            <label class="wide">Preventivas viram<select asp-for="Service.PreventiveMode" required>
+                <option value="@ClimatePreventiveModes.Grouped">@ClimatePreventiveModes.Label(ClimatePreventiveModes.Grouped)</option>
+                <option value="@ClimatePreventiveModes.PerEquipment">@ClimatePreventiveModes.Label(ClimatePreventiveModes.PerEquipment)</option>
+            </select><small>Em Uma visita por local, as preventivas do mesmo local e técnico com vencimentos em até sete dias entram na mesma visita. Cada ordem conserva seu vencimento. Vale para novas ordens dos locais que seguem o padrão da empresa.</small></label>
+            @if (Model.MayConfigureAlarmOrders)
+            {
+                <fieldset class="wide stage-field-group">
+                    <legend>OS automática por alarme</legend>
+                    <label>Abertura pelas regras dos sensores<select name="UseSensorAutomaticOrders" required>
+                        <option value="true" selected="@(Model.UseSensorAutomaticOrders != false)">Ativa</option>
+                        <option value="false" selected="@(Model.UseSensorAutomaticOrders == false)">Desativada</option>
+                    </select></label>
+                    <p>Vale para os clientes que escolheram Herdar do geral. As preferências cadastradas nas fichas de clientes têm prioridade.</p>
+                    <a href="@Request.PathBase/configuracoes/os-automatica">Configurar cenários e diagnóstico</a>
+                </fieldset>
+            }
+            <fieldset class="wide stage-field-group">
+                <legend>Prazos por prioridade</legend>
+                <p>Conte as horas a partir da abertura da ordem. Deixe em branco as metas que a empresa não usa.</p>
+                <div class="table-scroll">
+                    <table>
+                        <thead><tr><th scope="col">Prioridade</th><th scope="col">Chegar em (horas)</th><th scope="col">Resolver em (horas)</th></tr></thead>
+                        <tbody>
+                        @{ var deadlines = Model.DeadlinesForForm; }
+                        @for (var i = 0; i < deadlines.Length; i++)
+                        {
+                            var rule = deadlines[i];
+                            <tr>
+                                <th scope="row">@rule.Priority <input type="hidden" name="DeadlineRows[@i].Priority" value="@rule.Priority"></th>
+                                <td><input type="number" name="DeadlineRows[@i].ArrivalHours" min="1" max="@ClimateServiceDeadlines.MaxHours"
+                                           value="@rule.ArrivalHours" aria-label="@($"Chegar em horas para {rule.Priority}")"></td>
+                                <td><input type="number" name="DeadlineRows[@i].ResolutionHours" min="1" max="@ClimateServiceDeadlines.MaxHours"
+                                           value="@rule.ResolutionHours" aria-label="@($"Resolver em horas para {rule.Priority}")"></td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </fieldset>
+            @if (Model.MayShareCustomerSpending)
+            {
+                <fieldset class="wide stage-field-group">
+                    <legend>Espaço do Cliente</legend>
+                    <label class="check">
+                        <input type="checkbox" name="ShowCustomerMaintenanceSpending" value="true"
+                               checked="@(Model.ShowCustomerMaintenanceSpending == true)">
+                        <input type="hidden" name="ShowCustomerMaintenanceSpending" value="false">
+                        Mostrar gastos de manutenção ao cliente
+                    </label>
+                    <p>Mostra os valores pagos dos últimos 12 meses e o total na ficha dos equipamentos que cada convidado pode consultar.</p>
+                </fieldset>
+            }
+            @if (Model.MayConfigureQr)
+            {
+                <fieldset class="wide stage-field-group">
+                    <legend>Pedido pelo QR do equipamento</legend>
+                    <label class="check">
+                        <input type="checkbox" name="AcceptQrServiceRequests" value="true" checked="@(Model.AcceptQrServiceRequests == true)">
+                        <input type="hidden" name="AcceptQrServiceRequests" value="false">
+                        Aceitar pedidos de atendimento pelo QR
+                    </label>
+                    <p>Vale para todas as filiais da empresa. Ao pausar, os pedidos anteriores ficam na triagem e as etiquetas vigentes voltam a funcionar ao reativar.</p>
+                </fieldset>
+            }
+            @if (Model.MayReadFeedback)
+            {
+                <div class="wide">
+                    <h3>Avaliações do atendimento</h3>
+                    <p>Consulte as avaliações ou configure o envio para a filial selecionada.</p>
+                    <a class="button secondary" href="@Request.PathBase/nota-do-cliente">Nota do cliente</a>
+                </div>
+            }
+            @if (Model.MayEdit) { <partial name="_FormActions" model="back" /> }
+            </fieldset>
+        </form>
+    }
+    else
+    {
+        <div class="section-title"><h2>Fiscal</h2></div>
+        <p>Filial selecionada <strong>@Model.Branch</strong>.</p>
+        @if (Model.MayManageFiscal)
+        {
+            <div class="form-actions">
+                <a class="button secondary" href="@Request.PathBase/fiscal/emitente">Cadastro da filial emissora</a>
+                <a class="button secondary" href="@Request.PathBase/fiscal/configuracao">Configuração fiscal</a>
+                <a class="button secondary" href="@Request.PathBase/fiscal/notas">Notas fiscais</a>
+            </div>
+        }
+        else
+        {
+            <p>Selecione uma filial em que você tenha acesso administrativo, financeiro e operacional para alterar o cadastro fiscal.</p>
+        }
+    }
+</section>

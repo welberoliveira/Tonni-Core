@@ -1,0 +1,29 @@
+@page "/selos"
+@model WorkshopSealsModel
+@{ ViewData["Title"] = "Rastreabilidade de selos"; }
+<div class="page-heading"><div><h1>Rastreabilidade de selos</h1><p>Consulte a aplicação e a conferência dos selos por extintor.</p></div>
+    <a class="button secondary" asp-page="/OperationStage" asp-route-etapa="selos">Vincular selos em uma ordem</a>
+</div>
+<section class="panel">
+    <form method="get" class="filters">
+        <label>Selo, número de série, lote ou ordem<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+        <label>Situação<select name="situacao"><option value="">Todas</option>
+            <option selected="@(Model.Status == WorkService.AppliedSeal)">@WorkService.AppliedSeal</option>
+            <option selected="@(Model.Status == WorkService.MaintainedSeal)">@WorkService.MaintainedSeal</option>
+        </select></label>
+        <button class="button primary">Consultar</button>
+    </form>
+    <div class="table-scroll"><table><thead><tr><th scope="col">Selo</th><th scope="col">Extintor</th><th scope="col">Lote</th>
+        <th scope="col">Ordem</th><th scope="col">Data</th><th scope="col">Registrado por</th><th scope="col">Situação</th></tr></thead>
+        <tbody>@foreach (var row in Model.Rows)
+        {
+            <tr><th scope="row">@row.Number</th><td>@row.Serial · @row.Equipment</td><td>@row.Batch · @row.StockCode</td>
+                <td><a asp-page="/OperationStage" asp-route-etapa="selos" asp-route-id="@row.OrderId">@row.OrderNumber</a></td>
+                <td>@ExtinguisherValidityModel.Day(row.Date)</td><td>@row.Actor</td><td>@row.Status</td></tr>
+        }</tbody></table></div>
+    @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum registro de selo neste recorte.</p> }
+    <div class="pagination">
+        @if (Model.PageNumber > 1) { <a asp-route-q="@Model.Search" asp-route-situacao="@Model.Status" asp-route-p="@(Model.PageNumber - 1)">Anterior</a> }
+        @if (Model.Rows.Count == WorkshopSealsModel.PageSize) { <a asp-route-q="@Model.Search" asp-route-situacao="@Model.Status" asp-route-p="@(Model.PageNumber + 1)">Próxima</a> }
+    </div>
+</section>

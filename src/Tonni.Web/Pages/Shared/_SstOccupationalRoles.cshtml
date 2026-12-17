@@ -1,0 +1,26 @@
+@model SstOccupationalRolesPanel
+@{ var root = Context.Request.PathBase; }
+@if (Model.Roles.Count == 0) { <p>Sem funções ativas vinculadas.</p> }
+@foreach (var sector in Model.Roles.GroupBy(role => role.Sector))
+{
+    <section class="occupational-sector">
+        <h3>@sector.Key</h3>
+        <div class="occupational-roles">
+            @foreach (var role in sector)
+            {
+                <details class="occupational-role" open="@Model.Expanded">
+                    <summary><strong>@role.Name</strong> <small>@role.Workers.Count trabalhador(es)</small></summary>
+                    <div class="occupational-content">
+                        <a href="@root/setores/@role.Id">Ficha da função</a>
+                        @if (!string.IsNullOrEmpty(role.Cbo)) { <small> · CBO @role.Cbo</small> }
+                        @if (role.Workers.Count > 0)
+                        {
+                            <ul>@foreach (var worker in role.Workers)
+                            { <li><a href="@root/trabalhadores/@worker.Id">@worker.Name</a> <small>Matrícula @worker.Registration</small></li> }</ul>
+                        }
+                    </div>
+                </details>
+            }
+        </div>
+    </section>
+}

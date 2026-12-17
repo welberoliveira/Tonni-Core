@@ -1,0 +1,183 @@
+@page "/calculadoras"
+@model ClimateCalculatorsPageModel
+@{ ViewData["Title"] = "Calculadoras de climatização"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Dimensione ambientes, compare cenários e consulte a saturação de fluidos refrigerantes.</p></div>
+    <a class="button secondary" asp-page="/ClimateCalculatorUnitsPage">Unidades padrão</a></div>
+<nav class="row-actions" aria-label="Tipo de cenário">
+    <a class="button @(Model.Scenario == "capacidade" ? "primary" : "secondary")" asp-page="/ClimateCalculatorsPage" asp-route-ambiente="@Model.RoomId" aria-current="@(Model.Scenario == "capacidade" ? "page" : null)">Capacidade informada</a>
+    <a class="button @(Model.Scenario == "btu" ? "primary" : "secondary")" asp-page="/ClimateCalculatorsPage" asp-route-tipo="btu" asp-route-ambiente="@Model.RoomId" aria-current="@(Model.Scenario == "btu" ? "page" : null)">BTU de ar-condicionado</a>
+    <a class="button @(Model.Scenario == "camara-fria" ? "primary" : "secondary")" href="@Model.Address?tipo=camara-fria" aria-current="@(Model.Scenario == "camara-fria" ? "page" : null)">Carga térmica de câmara fria</a>
+    <a class="button @(Model.Scenario == "consumo" ? "primary" : "secondary")" href="@Model.Address?tipo=consumo">Consumo</a>
+    <a class="button @(Model.Scenario == "deslocamento" ? "primary" : "secondary")" href="@Model.Address?tipo=deslocamento">Deslocamento</a>
+    <a class="button @(Model.Scenario == "saturacao" ? "primary" : "secondary")" href="@Model.Address?tipo=saturacao" aria-current="@(Model.Scenario == "saturacao" ? "page" : null)">Pressão × temperatura</a>
+    <a class="button @(Model.Scenario == "refrigeracao" ? "primary" : "secondary")" href="@Model.Address?tipo=refrigeracao" aria-current="@(Model.Scenario == "refrigeracao" ? "page" : null)">Superaquecimento e sub-resfriamento</a>
+</nav>
+<section class="panel">
+    <form method="post" action="@Model.Address" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" name="tipo" value="@Model.Scenario">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.RoomId.HasValue)
+        {
+            <input type="hidden" name="ambiente" value="@Model.RoomId">
+            <p class="wide">Ambiente de origem · <a href="@Request.PathBase/ambientes/@Model.RoomId">@Model.Room</a></p>
+        }
+        @if (Model.Scenario == "capacidade")
+        {
+            <label>Área (m²)<input name="Values[area]" value="@Model.Values.GetValueOrDefault("area")" inputmode="decimal" maxlength="18" required></label>
+            <label>Ocupação simultânea<input name="Values[ocupacao]" value="@Model.Values.GetValueOrDefault("ocupacao")" inputmode="numeric" maxlength="6"></label>
+            <label>Carga térmica informada (BTU/h)<input name="Values[carga]" value="@Model.Values.GetValueOrDefault("carga")" inputmode="decimal" maxlength="18" required></label>
+            <p class="wide">Use a carga calculada pelo responsável técnico. A comparação consulta as capacidades nominais do catálogo da filial.</p>
+        }
+        else if (Model.Scenario == "btu")
+        {
+            <partial name="_ClimateAirSizingForm" model="Model" />
+        }
+        else if (Model.Scenario == "camara-fria")
+        {
+            <partial name="_ClimateColdRoomForm" model="Model" />
+        }
+        else if (Model.Scenario == "consumo")
+        {
+            <label>Potência elétrica (kW)<input name="Values[potencia]" value="@Model.Values.GetValueOrDefault("potencia")" inputmode="decimal" maxlength="18" required></label>
+            <label>Potência elétrica alternativa (kW)<input name="Values[alternativa]" value="@Model.Values.GetValueOrDefault("alternativa")" inputmode="decimal" maxlength="18"></label>
+            <label>Horas de uso por dia<input name="Values[horas]" value="@Model.Values.GetValueOrDefault("horas")" inputmode="decimal" maxlength="8" required></label>
+            <label>Dias de uso<input name="Values[dias]" value="@Model.Values.GetValueOrDefault("dias")" inputmode="numeric" maxlength="3" required></label>
+            <label>Tarifa de energia (R$/kWh)<input name="Values[tarifa]" value="@Model.Values.GetValueOrDefault("tarifa")" inputmode="decimal" maxlength="18"></label>
+            <p class="wide">A estimativa multiplica potência elétrica, horas de uso por dia e dias. Informe a tarifa para calcular também o custo estimado.</p>
+        }
+        else if (Model.Scenario == "deslocamento")
+        {
+            <label>Distância (km)<input name="Values[distancia]" value="@Model.Values.GetValueOrDefault("distancia")" inputmode="decimal" maxlength="18" required></label>
+            <label>Distância alternativa (km)<input name="Values[alternativa]" value="@Model.Values.GetValueOrDefault("alternativa")" inputmode="decimal" maxlength="18"></label>
+            <label>Tarifa por quilômetro (R$)<input name="Values[tarifa]" value="@Model.Values.GetValueOrDefault("tarifa")" inputmode="decimal" maxlength="18" required="@(!Model.CanUseBranchRate)"></label>
+            <label>Pedágios e outras despesas (R$)<input name="Values[despesas]" value="@Model.Values.GetValueOrDefault("despesas")" inputmode="decimal" maxlength="18"></label>
+            <label class="check"><input type="checkbox" name="idaEVolta" value="true" checked="@(Model.Values.GetValueOrDefault("retorno") == "sim")"> Incluir ida e volta</label>
+            @if (Model.CanUseBranchRate) { <p class="wide">Deixe a tarifa em branco para usar o valor por quilômetro configurado na filial.</p> }
+        }
+        else
+        {
+            <label>Fluido refrigerante<select name="Values[fluido]" required>
+                @foreach (var fluid in ClimateCalculators.Refrigerants) { <option selected="@(Model.Values.GetValueOrDefault("fluido") == fluid)">@fluid</option> }
+            </select></label>
+            <label>Referência da pressão<select name="Values[referencia]">
+                <option value="manometrica" selected="@(Model.Values.GetValueOrDefault("referencia") == "manometrica")">Manométrica</option>
+                <option value="absoluta" selected="@(Model.Values.GetValueOrDefault("referencia") == "absoluta")">Absoluta</option>
+            </select></label>
+            <label>Unidade de pressão<select name="Values[unidadePressao]" required>
+                @foreach (var (value, label) in ClimateMeasurementUnits.Pressure) { <option value="@value" selected="@(Model.Values.GetValueOrDefault("unidadePressao") == value)">@label</option> }
+            </select></label>
+            <label>Unidade de temperatura<select name="Values[unidadeTemperatura]" required>
+                @foreach (var (value, label) in ClimateMeasurementUnits.Temperature) { <option value="@value" selected="@(Model.Values.GetValueOrDefault("unidadeTemperatura") == value)">@label</option> }
+            </select></label>
+            <label class="wide">Altitude do local (m)<input name="Values[altitude]" value="@Model.Values.GetValueOrDefault("altitude")" inputmode="decimal" maxlength="10" placeholder="0">
+                <small>A altitude corrige a pressão manométrica. Em branco, usa o nível do mar.</small></label>
+            @if (Model.Scenario == "saturacao")
+            {
+                <label>Converter<select name="Values[sentido]">
+                    <option value="pressao" selected="@(Model.Values.GetValueOrDefault("sentido") == "pressao")">Pressão para temperatura</option>
+                    <option value="temperatura" selected="@(Model.Values.GetValueOrDefault("sentido") == "temperatura")">Temperatura para pressão</option>
+                </select></label>
+                <label>Valor informado<input name="Values[valor]" value="@Model.Values.GetValueOrDefault("valor")" inputmode="decimal" maxlength="18" required></label>
+            }
+            else
+            {
+                <p class="wide">Informe a pressão e a temperatura de pelo menos uma das linhas.</p>
+                <label>Pressão de sucção<input name="Values[pressaoSuccao]" value="@Model.Values.GetValueOrDefault("pressaoSuccao")" inputmode="decimal" maxlength="18"></label>
+                <label>Temperatura de sucção<input name="Values[temperaturaSuccao]" value="@Model.Values.GetValueOrDefault("temperaturaSuccao")" inputmode="decimal" maxlength="18"></label>
+                <label>Pressão da linha de líquido<input name="Values[pressaoLiquido]" value="@Model.Values.GetValueOrDefault("pressaoLiquido")" inputmode="decimal" maxlength="18"></label>
+                <label>Temperatura da linha de líquido<input name="Values[temperaturaLiquido]" value="@Model.Values.GetValueOrDefault("temperaturaLiquido")" inputmode="decimal" maxlength="18"></label>
+            }
+        }
+        <div class="wide"><button class="button primary">@(Model.Scenario is "saturacao" or "refrigeracao" or "btu" or "camara-fria" ? "Calcular" : "Ver cenário comparativo")</button></div>
+    </form>
+</section>
+<partial name="_ClimateSizingResult" model="Model" />
+@if (Model.Capacity is { } capacity)
+{
+    <section class="panel" aria-labelledby="comparacao"><h2 id="comparacao">Comparação de capacidade</h2>
+        <dl class="info"><dt>Carga térmica informada</dt><dd>@ClimateMonitoringFields.Number(capacity.Load) BTU/h</dd>
+            <dt>Carga por área</dt><dd>@ClimateMonitoringFields.Number(capacity.LoadPerArea) BTU/h por m²</dd>
+            @if (capacity.LoadPerPerson.HasValue) { <dt>Carga por ocupante</dt><dd>@ClimateMonitoringFields.Number(capacity.LoadPerPerson) BTU/h por pessoa</dd> }
+        </dl>
+        <h3>Modelos ativos com capacidade nominal suficiente</h3>
+        @if (capacity.MatchingModels.Count == 0) { <p>Nenhum modelo ativo da filial atinge a carga informada.</p> }
+        else
+        {
+            <ul>@foreach (var item in capacity.MatchingModels)
+                { <li><a href="@Request.PathBase/modelos-equipamentos/@item.Id" target="_blank" rel="noopener" aria-label="@item.Label (abre em outra aba)">@item.Label</a> · @ClimateMonitoringFields.Number(item.Capacity) BTU/h</li> }
+            </ul>
+        }
+    </section>
+}
+@if (Model.Consumption is { } consumption)
+{
+    <section class="panel" aria-labelledby="comparacao"><h2 id="comparacao">Consumo no período</h2>
+        <dl class="info">
+            <dt>Consumo estimado</dt><dd>@ClimateMonitoringFields.Number(consumption.Consumption) kWh</dd>
+            @if (consumption.Cost.HasValue) { <dt>Custo estimado</dt><dd>@Ui.Money(consumption.Cost)</dd> }
+            @if (consumption.ComparedConsumption.HasValue) { <dt>Consumo alternativo</dt><dd>@ClimateMonitoringFields.Number(consumption.ComparedConsumption) kWh</dd> }
+            @if (consumption.ComparedCost.HasValue) { <dt>Custo alternativo</dt><dd>@Ui.Money(consumption.ComparedCost)</dd> }
+        </dl>
+    </section>
+}
+@if (Model.Travel is { } travel)
+{
+    <section class="panel" aria-labelledby="comparacao"><h2 id="comparacao">Custo do deslocamento</h2>
+        <dl class="info">
+            <dt>Distância total</dt><dd>@ClimateMonitoringFields.Number(travel.TotalDistance) km</dd>
+            <dt>Tarifa aplicada</dt><dd>@Ui.Money(travel.Rate)/km · @(travel.UsedBranchRate ? "Tarifa da filial" : "Tarifa informada")</dd>
+            <dt>Despesas adicionais</dt><dd>@Ui.Money(travel.Fees)</dd>
+            <dt>Custo estimado</dt><dd>@Ui.Money(travel.Cost)</dd>
+            @if (travel.ComparedDistance.HasValue) { <dt>Distância alternativa total</dt><dd>@ClimateMonitoringFields.Number(travel.ComparedDistance) km</dd> }
+            @if (travel.ComparedCost.HasValue) { <dt>Custo alternativo</dt><dd>@Ui.Money(travel.ComparedCost)</dd> }
+        </dl>
+    </section>
+}
+@if (Model.Saturation is { } saturation)
+{
+    <section class="panel" aria-labelledby="saturacao"><h2 id="saturacao">Saturação · @saturation.Fluid</h2>
+        <dl class="info">
+            <dt>Líquido saturado (bolha)</dt><dd>@ClimateMonitoringFields.Number(saturation.Bubble) @saturation.Unit</dd>
+            <dt>Vapor saturado (orvalho)</dt><dd>@ClimateMonitoringFields.Number(saturation.Dew) @saturation.Unit</dd>
+            <dt>Média das duas linhas</dt><dd>@ClimateMonitoringFields.Number(saturation.Average) @saturation.Unit</dd>
+            @if (saturation.Glide is decimal glide)
+            { <dt>Deslizamento térmico (glide)</dt><dd>@ClimateMonitoringFields.Number(glide) @Model.TemperatureUnit</dd> }
+            @if (saturation.AtmosphericPressure is decimal air)
+            { <dt>Pressão atmosférica estimada</dt><dd>@ClimateMonitoringFields.Number(air) @Model.PressureUnit</dd> }
+        </dl>
+        <details>
+            <summary>Ver trecho da tabela pressão × temperatura</summary>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Temperatura (@Model.TemperatureUnit)</th><th>Pressão de bolha (@Model.PressureUnit)</th><th>Pressão de orvalho (@Model.PressureUnit)</th></tr></thead>
+                <tbody>
+                    @foreach (var row in saturation.Nearby)
+                    {
+                        <tr><td>@ClimateMonitoringFields.Number(row.Temperature)</td><td>@ClimateMonitoringFields.Number(row.BubblePressure)</td>
+                            <td>@ClimateMonitoringFields.Number(row.DewPressure)</td></tr>
+                    }
+                </tbody>
+            </table></div>
+        </details>
+        <p>Valores estimados por interpolação das curvas de saturação do CoolProp 8.1.0.</p>
+    </section>
+}
+@if (Model.Refrigeration is { } refrigeration)
+{
+    <section class="panel" aria-labelledby="resultado-refrigeracao"><h2 id="resultado-refrigeracao">Resultado · @refrigeration.Fluid</h2>
+        <dl class="info">
+            @if (refrigeration.Superheat is { } suction)
+            {
+                <dt>Orvalho na sucção</dt><dd>@ClimateMonitoringFields.Number(suction.SaturationTemperature) @Model.TemperatureUnit</dd>
+                <dt>Superaquecimento</dt><dd>@ClimateMonitoringFields.Number(suction.Difference) @Model.TemperatureUnit</dd>
+            }
+            @if (refrigeration.Subcooling is { } liquid)
+            {
+                <dt>Bolha na linha de líquido</dt><dd>@ClimateMonitoringFields.Number(liquid.SaturationTemperature) @Model.TemperatureUnit</dd>
+                <dt>Sub-resfriamento</dt><dd>@ClimateMonitoringFields.Number(liquid.Difference) @Model.TemperatureUnit</dd>
+            }
+            @if (refrigeration.AtmosphericPressure is decimal air)
+            { <dt>Pressão atmosférica estimada</dt><dd>@ClimateMonitoringFields.Number(air) @Model.PressureUnit</dd> }
+        </dl>
+        <p>A diferença usa a temperatura medida e a referência de saturação da linha.</p>
+    </section>
+}

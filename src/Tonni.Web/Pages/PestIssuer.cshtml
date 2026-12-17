@@ -1,0 +1,53 @@
+@page "/configuracao/emitente"
+@model PestIssuerModel
+@{ ViewData["Title"] = PestIssuer.Title; }
+<div class="page-heading"><div><h1>@PestIssuer.Title</h1><p>Dados da filial usados nos documentos de serviço e de manejo.</p></div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="panel stack">
+    <input type="hidden" asp-for="Version">
+    <fieldset class="form-grid">
+        <legend>Dados do emitente</legend>
+        <label>CNPJ<input asp-for="Input.Cnpj" type="text" inputmode="numeric" maxlength="18" required></label>
+        <label>Razão social<input asp-for="Input.LegalName" maxlength="180" required></label>
+        <label>Nome fantasia<input asp-for="Input.TradeName" maxlength="150"></label>
+        <label>E-mail de contato<input asp-for="Input.Email" type="email" maxlength="254" required></label>
+        <label>Telefone de contato<input asp-for="Input.Phone" type="tel" maxlength="25" required></label>
+    </fieldset>
+    <fieldset class="form-grid">
+        <legend>Endereço</legend>
+        <label>CEP<input asp-for="Input.PostalCode" inputmode="numeric" maxlength="9" required></label>
+        <label>Logradouro<input asp-for="Input.Street" maxlength="150" required></label>
+        <label>Número<input asp-for="Input.Number" maxlength="20" required></label>
+        <label>Complemento<input asp-for="Input.Complement" maxlength="100"></label>
+        <label>Bairro<input asp-for="Input.District" maxlength="100" required></label>
+        <label>Cidade<input asp-for="Input.City" maxlength="100" required></label>
+        <label>UF<select asp-for="Input.State" required>
+            <option value="">Selecione</option>
+            @foreach (var state in SecuritySiteLocations.States) { <option value="@state">@state</option> }
+        </select></label>
+    </fieldset>
+    <fieldset class="form-grid">
+        <legend>Representante legal e responsável técnico</legend>
+        <label>Nome do representante legal<input asp-for="Input.LegalRepresentative" maxlength="150"></label>
+        <label>CPF do representante legal<input asp-for="RepresentativeCpf" type="password" inputmode="numeric" autocomplete="off" maxlength="14"></label>
+        @if (Model.HasCpf)
+        {
+            <label class="field-check wide"><input asp-for="ClearCpf"> Remover o CPF cadastrado</label>
+        }
+        <label>Nome do responsável técnico<input asp-for="Input.TechnicalLead" maxlength="150"></label>
+        <label>Número do registro profissional<input asp-for="Input.Registration" maxlength="75"></label>
+    </fieldset>
+    <fieldset class="form-grid">
+        <legend>Licenças e alvarás</legend>
+        <label>Número da licença sanitária<input asp-for="Input.SanitaryLicense" maxlength="100"></label>
+        <label>Validade da licença sanitária<input asp-for="Input.SanitaryExpiry" type="date"></label>
+        <label>Licença ambiental<input asp-for="Input.EnvironmentalLicense" maxlength="100"></label>
+        <label>URL de validação da licença<input asp-for="Input.ValidationUrl" type="url" maxlength="350"></label>
+        <label>Código de autenticidade<input asp-for="Input.AuthenticityCode" maxlength="100"></label>
+    </fieldset>
+    <div class="record-form-actions">
+        <button class="button primary" type="submit">Salvar</button>
+        <a class="button secondary" href="@Request.PathBase/">Voltar</a>
+    </div>
+</form>

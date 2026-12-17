@@ -1,0 +1,42 @@
+@page
+@model SstPpeKitFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar kit de EPIs" : "Cadastrar kit de EPIs"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Selecione os lotes e a quantidade usada em uma entrega.</p></div></div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <form class="form-grid" method="post" action="@Model.FormPath" asp-antiforgery="true" data-ppe-lines data-max-items="@SstPpe.MaximumKitItems">
+        <input asp-for="Input.Version" type="hidden">
+        <label class="wide">Nome do kit<input asp-for="Input.Name" maxlength="120" required></label>
+        <div class="wide stack" data-ppe-items>
+            @for (var index = 0; index < Model.Input.Items.Count; index++)
+            {
+                <fieldset class="stage-field-group" data-ppe-item>
+                    <legend>Componente do kit</legend>
+                    <div class="form-grid">
+                        <label>Lote do EPI<select name="Input.Items[@index].Lot" data-field="Lot" required>
+                            <option value="">Selecione um lote</option>
+                            @foreach (var option in Model.Lots) { <option value="@option.Id" selected="@(option.Id == Model.Input.Items[index].Lot)">@option.Label</option> }
+                        </select></label>
+                        <label>Quantidade<input name="Input.Items[@index].Quantity" data-field="Quantity" type="number" min="1" max="9999" value="@Model.Input.Items[index].Quantity" required></label>
+                        <button type="button" class="button secondary" data-remove-ppe-item>Remover lote</button>
+                    </div>
+                </fieldset>
+            }
+        </div>
+        <template data-ppe-item-template>
+            <fieldset class="stage-field-group" data-ppe-item>
+                <legend>Componente do kit</legend>
+                <div class="form-grid">
+                    <label>Lote do EPI<select data-field="Lot" required><option value="">Selecione um lote</option>
+                        @foreach (var option in Model.Lots) { <option value="@option.Id">@option.Label</option> }
+                    </select></label>
+                    <label>Quantidade<input data-field="Quantity" type="number" min="1" max="9999" value="1" required></label>
+                    <button type="button" class="button secondary" data-remove-ppe-item>Remover lote</button>
+                </div>
+            </fieldset>
+        </template>
+        <div class="row-actions wide"><button type="button" data-add-ppe-item class="button secondary">Adicionar lote</button></div>
+        <div class="record-form-actions wide"><a class="button secondary" href="@Model.Back">Cancelar</a><button class="button primary" type="submit">Salvar</button></div>
+    </form>
+</section>
+@section Scripts { <script src="~/js/sst-ppe-lines.js" asp-append-version="true" defer></script> }

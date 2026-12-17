@@ -1,0 +1,112 @@
+@model LawCalendarView
+@using System.Globalization
+@{
+    var culture = CultureInfo.GetCultureInfo("pt-BR");
+    var f = Model.Filter;
+    var month = Model.Month;
+    var first = month.AddDays(-((int)month.DayOfWeek + 6) % 7);
+    var monthEnd = month.AddMonths(1);
+    var cells = ((monthEnd.DayNumber - first.DayNumber + 6) / 7) * 7;
+    var grouped = Model.Schedule.ToLookup(item => item.Due);
+    string Link(DateOnly target, string? period = null, DateOnly? day = null)
+    {
+        var values = new Dictionary<string,string?>
+        {
+            ["mes"] = target.ToString("yyyy-MM"), ["dia"] = day?.ToString("yyyy-MM-dd"), ["periodo"] = period,
+            ["q"] = f.Search, ["categoria"] = f.Category, ["tipo"] = f.Type, ["processo"] = f.Process,
+            ["cliente"] = f.Client, ["responsavel"] = f.Owner
+        };
+        return QueryString.Create(values.Where(item => !string.IsNullOrEmpty(item.Value))).Value ?? "";
+    }
+    var range = Model.Day?.ToString("dd 'de' MMMM",culture) ?? Model.Periods.First(x => x.Key == f.Period).Title;
+}
+<div class="law-desk">
+    <form method="get" class="panel law-filters">
+        <input type="hidden" name="mes" value="@month.ToString("yyyy-MM")">
+        <label>Pesquisar<input type="search" name="q" maxlength="120" placeholder="Título ou local" value="@f.Search"></label>
+        <label>Categoria<select name="categoria">
+            <option value="">Todas as categorias</option>
+            @foreach (var pair in Model.Categories)
+            { <option value="@pair.Key" selected="@(f.Category == pair.Key)">@pair.Value</option> }
+        </select></label>
+        <label>Responsável<select name="responsavel">
+            <option value="">Toda a equipe</option>
+            @foreach (var value in Model.Owners)
+            { <option value="@value" selected="@(f.Owner == value)">@value</option> }
+        </select></label>
+        <label>Processo<select name="processo">
+            <option value="">Todos os processos</option>
+            @foreach (var pair in Model.Processes)
+            { <option value="@pair.Key" selected="@(f.Process == pair.Key)">@pair.Value</option> }
+        </select></label>
+        <label>Tipo<select name="tipo">
+            <option value="">Todos os tipos</option>
+            @foreach (var value in Model.Types)
+            { <option value="@value" selected="@(f.Type == value)">@value</option> }
+        </select></label>
+        @if (Model.Clients.Count > 0)
+        {
+            <label>Cliente<select name="cliente">
+                <option value="">Todos os clientes</option>
+                @foreach (var pair in Model.Clients)
+                { <option value="@pair.Key" selected="@(f.Client == pair.Key)">@pair.Value</option> }
+            </select></label>
+        }
+        <div class="law-buttons"><button type="submit" class="button primary">Filtrar</button>
+            <a href="@Context.Request.PathBase/gestao/painel-prazos">Limpar</a></div>
+    </form>
+    <nav class="law-periods" aria-label="Vencimentos em aberto">
+        @foreach (var slot in Model.Periods)
+        {
+            <a href="@Link(month, slot.Key)" data-range="@slot.Key" aria-current="@(Model.Day is null && slot.Key == f.Period ? "true" : "false")">
+                <span>@slot.Title</span><strong>@slot.Count</strong>
+                @if (slot.Total > 0) { <small>@slot.Total.ToString("C2",culture)</small> }
+            </a>
+        }
+    </nav>
+    <div class="law-overview">
+        <section class="panel law-calendar" aria-label="Calendário mensal">
+            <div class="law-month">
+                @if (month > new DateOnly(2,1,1)) { <a aria-label="Mês anterior" href="@Link(month.AddMonths(-1), f.Period)">‹</a> }
+                <h2>@month.ToString("MMMM yyyy",culture)</h2>
+                @if (month < new DateOnly(9998,12,1)) { <a aria-label="Próximo mês" href="@Link(monthEnd, f.Period)">›</a> }
+            </div>
+            <div class="law-days">
+                @foreach (var caption in new[] { "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom" })
+                { <strong>@caption</strong> }
+                @for (var i = 0; i < cells; i++)
+                {
+                    var date = first.AddDays(i);
+                    var count = grouped[date].Count();
+                    if (date.Month != month.Month) { <span></span> }
+                    else
+                    {
+                        <a href="@Link(month, day:date)" data-day="@date.ToString("yyyy-MM-dd")"
+                           aria-label="@date.ToString("dd/MM/yyyy") · @count em aberto"
+                           class="@(date == Model.Today ? "is-today" : "") @(date == Model.Day ? "is-selected" : "")">
+                            @date.Day
+                            @if (count > 0) { <small>@count</small> }
+                        </a>
+                    }
+                }
+            </div>
+            <div class="law-key"><span>@Model.Schedule.Length em aberto no mês</span><a href="@Link(new DateOnly(Model.Today.Year, Model.Today.Month, 1), day:Model.Today)">Ir para hoje</a></div>
+        </section>
+        <section class="panel law-schedule">
+            <div class="law-heading"><h2>@range</h2><span>@Model.Results.Length registro(s)</span></div>
+            @if (Model.Results.Length == 0)
+            { <p>Nenhum registro em aberto para esta seleção.</p> }
+            @foreach (var item in Model.Results)
+            {
+                <a href="@Context.Request.PathBase/gestao/@item.Resource/@item.Id" class="law-entry" data-category="@item.Resource">
+                    <time datetime="@item.Due.ToString("yyyy-MM-dd")">@item.Due.ToString("dd/MM/yy")<small>@item.Time</small></time>
+                    <span><small>@item.Type</small><strong>@item.Name</strong>
+                        <span>@string.Join(" · ", new[] { item.Owner, Model.Clients.GetValueOrDefault(item.Client), Model.Processes.GetValueOrDefault(item.Process), item.Place }.Where(s => !string.IsNullOrWhiteSpace(s)))</span>
+                    </span>
+                    <span class="law-entry-state"><small data-period="@item.Period">@(item.Period == "atrasados" ? "Em atraso" : item.State)</small>
+                        @if (item.OpenAmount is decimal open) { <strong>@open.ToString("C2",culture)</strong> }</span>
+                </a>
+            }
+        </section>
+    </div>
+</div>

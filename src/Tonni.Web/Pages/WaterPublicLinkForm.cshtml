@@ -1,0 +1,27 @@
+@page
+@model WaterPublicLinkFormModel
+@{
+    var heading = Model.Detail is null ? "Cadastrar link" : "Editar link";
+    ViewData["Title"] = heading;
+}
+<div class="page-heading"><div><h1>@heading</h1><p>Escolha os produtos que aparecerão no pedido público desta filial.</p></div></div>
+<section class="panel">
+    <form method="post" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is { } error) { <p class="record-form-error wide" role="alert">@error</p> }
+        <label>Referência que aparece no link<input asp-for="Input.Reference" maxlength="150" required></label>
+        <label>Onde o link está publicado<input asp-for="Input.Placement" maxlength="150"></label>
+        <label>Cliente vinculado<select asp-for="Input.Client">
+            <option value="">Selecionar no atendimento</option>
+            @foreach (var client in Model.Clients) { <option value="@client.LocalId">@client.Name</option> }
+        </select></label>
+        <fieldset class="wide"><legend>Produtos publicados</legend>
+            @if (Model.Products.Count == 0) { <p>Cadastre os produtos da filial antes de publicar um link.</p> }
+            @foreach (var product in Model.Products)
+            {
+                <label class="check"><input type="checkbox" name="Input.Products" value="@product.Id" checked="@(Model.Input.Products?.Contains(product.Id) == true)"> @product.Code · @product.Name</label>
+            }
+        </fieldset>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

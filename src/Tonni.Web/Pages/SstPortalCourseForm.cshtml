@@ -1,0 +1,85 @@
+@page
+@model SstPortalCourseFormModel
+@{
+    ViewData["Title"] = Model.Title;
+    var course = Model.Draft?.Course;
+}
+<div class="page-heading"><div><h1>@Model.Title</h1>
+    <p>@(course is null ? "Prepare o conteúdo e a avaliação do curso." : $"{RecordCode.Format(course.Number, "CU")} · {course.Title}")</p></div>
+    <a class="button secondary" href="@Model.BasePath">Voltar aos cursos</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (course is not null)
+{
+    <section class="panel stack">
+        <div class="row-actions">
+            @if (!course.Archived && course.UnpublishedChanges)
+            {
+                <form method="post" action="@(Model.FormAddress + "?handler=Publicar")" asp-antiforgery="true">
+                    <input type="hidden" name="versao" value="@course.Version">
+                    <button class="button primary">Publicar rascunho</button>
+                </form>
+            }
+            <form method="post" action="@(Model.FormAddress + "?handler=Arquivar")" asp-antiforgery="true">
+                <input type="hidden" name="versao" value="@course.Version">
+                <input type="hidden" name="arquivar" value="@(course.Archived ? "false" : "true")">
+                <button class="button secondary">@(course.Archived ? "Reativar curso" : "Arquivar curso")</button>
+            </form>
+        </div>
+        @if (course.Archived) { <p>Curso arquivado. Matrículas anteriores continuam abertas até o vencimento dos respectivos códigos.</p> }
+        else if (course.PublishedRevision == 0) { <p>As matrículas serão liberadas quando a primeira versão for publicada.</p> }
+        else if (course.UnpublishedChanges) { <p>Há um rascunho por publicar. Novas matrículas continuam na versão @course.PublishedRevision até a próxima publicação.</p> }
+        else { <p>Versão @course.PublishedRevision publicada. As matrículas existentes mantêm a versão em que foram abertas.</p> }
+    </section>
+}
+@if (course?.Archived != true)
+{
+    <section class="panel">
+        <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+            @if (Model.Error is { } error) { <p class="record-form-error wide" role="alert">@error</p> }
+            <input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.Operation">
+            <label>Modelo de treinamento<select asp-for="Input.Catalog" required>
+                <option value="">Selecione</option>
+                @foreach (var item in Model.Catalog) { <option value="@item.Id">@item.Label</option> }
+            </select></label>
+            <label>Título do curso<input asp-for="Input.Title" maxlength="150" required></label>
+            <label>Instrutor<input asp-for="Input.Instructor" maxlength="150" required></label>
+            <label>Nota mínima (%)<input type="number" asp-for="Input.PassScore" min="1" max="100" required></label>
+            <label class="check wide"><input asp-for="Input.RequiresPractice"> Exigir confirmação da etapa prática</label>
+            <section class="stack wide" data-portal-collection="Lessons">
+                <h2>Aulas</h2><p>Inclua texto, vídeo ou ambos. O trabalhador estuda as aulas na ordem abaixo.</p>
+                <div class="stack" data-portal-rows>
+                    @for (var i = 0; i < Model.Input.Lessons.Count; i++)
+                    { <partial name="_SstPortalLessonFields" model="(i, Model.Input.Lessons[i])" /> }
+                </div>
+                <template><partial name="_SstPortalLessonFields" model="(0, new SstPortalCourseFormModel.LessonFields())" /></template>
+                <div><button type="button" class="button secondary" data-portal-add>Adicionar aula</button></div>
+            </section>
+            <section class="stack wide" data-portal-collection="Questions">
+                <h2>Avaliação</h2><p>Informe três alternativas para cada questão e escolha a resposta correta.</p>
+                <div class="stack" data-portal-rows>
+                    @for (var i = 0; i < Model.Input.Questions.Count; i++)
+                    { <partial name="_SstPortalQuestionFields" model="(i, Model.Input.Questions[i])" /> }
+                </div>
+                <template><partial name="_SstPortalQuestionFields" model="(0, new SstPortalCourseFormModel.QuestionFields())" /></template>
+                <div><button type="button" class="button secondary" data-portal-add>Adicionar questão</button></div>
+            </section>
+            <partial name="_FormActions" model="Model.BasePath" />
+        </form>
+    </section>
+}
+@if (Model.Draft?.Revisions is { Count: > 0 } revisions)
+{
+    <section class="panel stack">
+        <h2>Histórico de publicações</h2>
+        <div class="table-wrap"><table>
+            <thead><tr><th>Versão</th><th>Título</th><th>Carga horária</th><th>Nota mínima</th><th>Prática</th><th>Publicação</th></tr></thead>
+            <tbody>@foreach (var item in revisions)
+            {
+                <tr><td>@item.Number</td><td>@item.Title</td><td>@item.Hours.ToString("0.##") h</td>
+                    <td>@item.PassScore%</td><td>@(item.RequiresPractice ? "Obrigatória" : "Dispensada")</td><td>@SstPortalPage.Date(item.PublishedAt)</td></tr>
+            }</tbody>
+        </table></div>
+    </section>
+}
+@section Scripts { <script defer src="@Request.PathBase/js/sst-portal.js"></script> }

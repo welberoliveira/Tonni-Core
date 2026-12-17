@@ -1,0 +1,19 @@
+@page "/ajustes/encargos-financeiros"
+@model RentalLateChargeSettingsModel
+@{
+    ViewData["Title"] = RentalLateCharges.Title;
+    var settings = Url.Page("/RentalSettings");
+}
+<div class="page-heading"><div><h1>@RentalLateCharges.Title</h1><p>@Model.Branch</p></div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+<section class="panel">
+    <form method="post" class="form-grid">
+        <input type="hidden" asp-for="Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <p class="wide">Os percentuais valem para as novas cobranças da filial a partir da gravação. Use zero para desativar um encargo.</p>
+        <label>Multa por atraso (%)<input asp-for="PenaltyRate" inputmode="decimal" maxlength="8" required></label>
+        <label>Juros mensais (%)<input asp-for="MonthlyInterestRate" inputmode="decimal" maxlength="8" required></label>
+        <p class="wide">A multa incide uma vez sobre o saldo principal após o vencimento. Os juros são simples e proporcionais aos dias de atraso, com base de 30 dias. As baixas abatem multa, juros e principal, nessa ordem.</p>
+        <partial name="_FormActions" model="settings" />
+    </form>
+</section>

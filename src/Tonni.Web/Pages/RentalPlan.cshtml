@@ -1,0 +1,116 @@
+@page "/ajustes/meu-plano/{id:guid?}"
+@model RentalPlanModel
+@{ ViewData["Title"] = RentalPlanPortal.Title; }
+
+<div class="page-heading">
+    <div><h1>@RentalPlanPortal.Title</h1><p>@Model.Company · Locação de equipamentos</p></div>
+    @if (Model.Detail is null) { <a class="button secondary" asp-page="/RentalSettings">Voltar aos ajustes</a> }
+    else { <a class="button secondary" href="@Model.Address()">Voltar às faturas</a> }
+</div>
+@if (Model.Detail is { } detail)
+{
+    var invoice = detail.Invoice;
+    <section class="panel">
+        <div class="section-title"><h2>Fatura @invoice.Number</h2><span class="pill">@invoice.Status</span></div>
+        <dl class="info">
+            <dt>Plano faturado</dt><dd>@invoice.Plan</dd>
+            <dt>Competência</dt><dd>@invoice.Period.ToString("MM/yyyy")</dd>
+            <dt>Emissão</dt><dd>@Ui.Date(detail.IssuedAt)</dd>
+            <dt>Vencimento</dt><dd>@invoice.DueOn.ToString("dd/MM/yyyy")</dd>
+            <dt>Valor</dt><dd>@Ui.Money(invoice.Amount)</dd>
+            <dt>Pago</dt><dd>@Ui.Money(invoice.Received)</dd>
+            <dt>Saldo em aberto</dt><dd>@Ui.Money(invoice.Balance)</dd>
+            @if (detail.CancellationReason.Length > 0) { <dt>Motivo do cancelamento</dt><dd>@detail.CancellationReason</dd> }
+        </dl>
+    </section>
+    @if (detail.Pix is { } pix)
+    {
+        <section class="panel">
+            <h2>Pagamento por Pix</h2>
+            <p>Recebedor @pix.Receiver · @Ui.Money(invoice.Balance)</p>
+            <img src="@QrLabel.Render(pix.Payload)" width="216" height="216" alt="Código QR Pix da fatura @invoice.Number">
+            <label>Pix Copia e Cola<textarea rows="4" readonly data-pix-payload>@pix.Payload</textarea></label>
+            <div class="row-actions"><button type="button" class="button secondary" data-copy-pix>Copiar código Pix</button></div>
+            <p role="status" data-pix-status></p>
+            <p>O pagamento aparece nesta fatura depois da conciliação pelo faturamento Tonni.</p>
+        </section>
+    }
+    else if (invoice.Balance > 0)
+    {
+        <section class="panel"><h2>Pagamento</h2><p>O Pix está indisponível para esta fatura.</p></section>
+    }
+    <section class="panel">
+        <h2>Histórico de pagamentos</h2>
+        @if (detail.Payments.Count == 0) { <p>Nenhum pagamento registrado para esta fatura.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Data</th><th scope="col">Meio</th><th scope="col">Valor</th><th scope="col">Referência</th><th scope="col">Situação</th></tr></thead>
+                <tbody>
+                @foreach (var row in detail.Payments)
+                {
+                    <tr><th scope="row">@row.PaidOn.ToString("dd/MM/yyyy")</th><td>@row.Method</td><td>@Ui.Money(row.Amount)</td><td>@row.Reference</td>
+                        <td>@if (row.ReversedAt is DateTimeOffset reversed)
+                        { <span>Estornado em @Ui.Date(reversed)</span><br><small>@row.ReversalReason</small> }
+                        else { <span>Confirmado</span> }</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    </section>
+}
+else if (Model.Directory.Plan is { } plan)
+{
+    <section class="panel">
+        <div class="section-title"><h2>@plan.Name</h2><span class="pill">@plan.Status</span></div>
+        <dl class="info">
+            <dt>Início</dt><dd>@plan.StartsOn.ToString("dd/MM/yyyy")</dd>
+            @if (plan.EndsOn is DateOnly end) { <dt>Fim</dt><dd>@end.ToString("dd/MM/yyyy")</dd> }
+            <dt>Vencimento em aberto mais próximo</dt>
+            <dd>@if (Model.Directory.Next is { } due)
+            { <a href="@Model.Address(due.Id)">@due.DueOn.ToString("dd/MM/yyyy") · @Ui.Money(due.Balance)</a> }
+            else { <span>Nenhuma fatura em aberto</span> }</dd>
+        </dl>
+    </section>
+    <section class="panel">
+        <h2>Faturas da empresa</h2>
+        <form method="get" class="filters">
+            <label>Buscar fatura ou plano<input type="search" name="q" value="@Model.Search" maxlength="60"></label>
+            <label>Situação
+                <select name="situacao">
+                    <option value="">Todas</option>
+                    @foreach (var status in RentalPlanPortal.Statuses)
+                    { <option value="@status" selected="@(Model.Status == status)">@status</option> }
+                </select>
+            </label>
+            <button class="button primary">Consultar</button>
+        </form>
+        @if (Model.Directory.Rows.Count == 0) { <p>Nenhuma fatura no recorte selecionado.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Fatura</th><th scope="col">Competência</th><th scope="col">Vencimento</th><th scope="col">Valor</th><th scope="col">Saldo</th><th scope="col">Situação</th></tr></thead>
+                <tbody>
+                @foreach (var row in Model.Directory.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Address(row.Id)">@row.Number</a></th><td>@row.Period.ToString("MM/yyyy")</td>
+                        <td>@row.DueOn.ToString("dd/MM/yyyy")</td><td>@Ui.Money(row.Amount)</td><td>@Ui.Money(row.Balance)</td><td>@row.Status</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        @if (Model.Directory.Page > 1 || Model.Directory.More)
+        {
+            <nav class="pagination" aria-label="Páginas das faturas">
+                @if (Model.Directory.Page > 1) { <a href="@Model.Address(page: Model.Directory.Page - 1)">Página anterior</a> }
+                @if (Model.Directory.More) { <a href="@Model.Address(page: Model.Directory.Page + 1)">Próxima página</a> }
+            </nav>
+        }
+    </section>
+}
+else
+{
+    <section class="panel"><h2>Plano da empresa</h2><p>O faturamento Tonni ainda não cadastrou um plano para esta empresa.</p></section>
+}
+
+@section Scripts { @if (Model.Detail?.Pix is not null) { <script defer src="@Request.PathBase/js/receivable-pix.js"></script> } }

@@ -1,0 +1,44 @@
+@page
+@model SolarOpportunityFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar oportunidade" : "Cadastrar oportunidade"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel">
+    @if (Model.Units.Count == 0 && !Model.FixedUnit)
+    { <p><a href="@Request.PathBase/unidades/novo">Cadastrar unidade consumidora</a> para iniciar a oportunidade.</p> }
+    <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.MetaLead is { } lead)
+        {
+            <input type="hidden" asp-for="Input.MetaLeadVersion">
+            <p class="wide">Contato de anúncio @lead.Record.Code · @lead.Record.Form</p>
+        }
+        <label class="wide">Potencial cliente ou assunto<input asp-for="Input.Title" maxlength="150" required></label>
+        @if (Model.FixedUnit) { <input type="hidden" asp-for="Input.Unit"> }
+        <label class="wide">Unidade consumidora<select asp-for="Input.Unit" disabled="@Model.FixedUnit" required>
+            <option value="">Selecione</option>
+            @foreach (var unit in Model.Units) { <option value="@unit.Id">@unit.Label</option> }
+            @if (Model.Existing is { } entry && Model.Units.All(unit => unit.Id != entry.Unit))
+            { <option value="@entry.Unit">@entry.UnitCode · @entry.UnitName (inativa)</option> }
+        </select></label>
+        <label>Origem<select asp-for="Input.Origin" disabled="@(Model.MetaLead is not null)"><option value="">Selecione</option>
+            @foreach (var origin in SolarSales.Origins) { <option>@origin</option> }
+        </select></label>
+        <label>Contato local<input asp-for="Input.Contact" maxlength="160"></label>
+        @if (Model.Campaigns.Count > 0)
+        {
+            <label class="wide">Campanha de origem<select asp-for="Input.CampaignRevision">
+                <option value="@Guid.Empty">Sem campanha vinculada</option>
+                @foreach (var campaign in Model.Campaigns) { <option value="@campaign.Id">@campaign.Label</option> }
+            </select><small>Ao selecionar uma campanha, a origem será definida como Campanha.</small></label>
+        }
+        <label>Responsável<select asp-for="Input.Responsible" required>
+            <option value="">Selecione</option>
+            @foreach (var person in Model.People) { <option value="@person.Id">@person.Name</option> }
+        </select></label>
+        <label>Data da próxima atividade<input asp-for="Input.FollowUp" asp-format="{0:yyyy-MM-dd}" type="date"></label>
+        @if (Model.Finance) { <label>Valor estimado (R$)<input asp-for="Input.Estimate" inputmode="decimal" maxlength="16"></label> }
+        <label class="wide">Necessidade<textarea asp-for="Input.Need" maxlength="1500" rows="4"></textarea></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

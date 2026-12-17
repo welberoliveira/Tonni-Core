@@ -1,0 +1,28 @@
+@model MeetingChatPanel
+<section class="panel expansion-panel meeting-chat" id="chat" data-meeting-chat data-url="@Model.Endpoint"
+         data-host="@(Model.Host ? "true" : "false")" aria-labelledby="chat-title">
+    <div class="chat-header">
+        <h2 id="chat-title">@(Model.Closed ? "Histórico do chat" : "Chat da reunião")</h2>
+        @if (Model.Host && !Model.Closed)
+        { <button type="button" class="button secondary" data-chat-pause disabled>Pausar chat</button> }
+        @if (!Model.Host)
+        { <button type="button" class="button secondary" data-chat-leave>Sair da reunião</button> }
+    </div>
+    <p role="status" data-chat-status>Carregando mensagens…</p>
+    <button type="button" class="button secondary" data-chat-older hidden>Mensagens anteriores</button>
+    <ol data-chat-list role="log" aria-label="Mensagens da sala" aria-live="polite" aria-relevant="additions text" tabindex="0"></ol>
+    @if (!Model.Closed)
+    {
+        <form method="post" asp-antiforgery="true" data-chat-form>
+            <label for="chat-message">Mensagem para todos</label>
+            <div class="chat-compose">
+                <textarea id="chat-message" name="text" maxlength="@ExpansionMeetings.MessageLimit" rows="2" required disabled></textarea>
+                <button class="button primary" type="submit" disabled>Enviar</button>
+            </div>
+            <small>Enter envia a mensagem. Shift + Enter inicia outra linha. Limite de 500 caracteres.</small>
+        </form>
+    }
+    <p role="alert" data-chat-error hidden></p>
+    <noscript>Ative o JavaScript para acompanhar o chat.</noscript>
+</section>
+<script defer src="@Url.Content("~/js/meeting-chat.js")" asp-append-version="true"></script>

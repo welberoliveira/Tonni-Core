@@ -1,0 +1,13 @@
+@page "/trabalhadores/{id:guid}/contato-convocacao"
+@model SstExamContactModel
+@{ ViewData["Title"] = Model.FromSignature ? "E-mail do trabalhador" : "E-mail para convocação"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@Model.Contact.Name</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true">
+        <input type="hidden" asp-for="Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label class="wide">E-mail do trabalhador<input asp-for="Email" type="email" maxlength="254" autocomplete="off" aria-describedby="contato-opcional"></label>
+        <small class="wide" id="contato-opcional">Endereço usado em convocações e códigos de assinatura de EPI. Deixe em branco para removê-lo.</small>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

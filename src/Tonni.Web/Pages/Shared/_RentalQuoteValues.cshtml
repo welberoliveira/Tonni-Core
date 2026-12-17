@@ -1,0 +1,18 @@
+@model RentalQuoteSnapshot
+<div class="table-scroll"><table><thead><tr><th scope="col">Equipamento</th><th scope="col">Tabela usada</th><th scope="col">Composição</th><th scope="col">Locação</th></tr></thead>
+    <tbody>@foreach (var line in Model.Lines)
+    {
+        <tr><th scope="row">@line.Code · @line.Name</th><td>
+            @if (line.RateVersion == 0) { @line.RateCode }
+            else { <span>@line.RateCode · revisão @line.RateVersion</span><br><small>Desde @line.RateStarts.ToString("dd/MM/yyyy")</small> }
+        </td>
+            <td>@string.Join(" + ", line.Price.Packages.Select(pack => $"{pack.Count} × {pack.Label}"))<br><small>@line.Price.ChargedDays dias cobertos</small></td>
+            <td>@Ui.Money(line.Price.Subtotal)</td></tr>
+    }</tbody></table></div>
+<dl class="info">
+    <dt>Quantidade</dt><dd>@Model.Lines.Count</dd>
+    <dt>Locação</dt><dd>@Ui.Money(Model.Subtotal)</dd>
+    <dt>Desconto</dt><dd>@Ui.Money(Model.Discount)</dd>
+    <dt>Frete</dt><dd>@Ui.Money(Model.Freight) <small>· sugerido @Ui.Money(Model.SuggestedFreight)</small></dd>
+    <dt>Total do orçamento</dt><dd><strong>@Ui.Money(Model.Total)</strong></dd>
+</dl>

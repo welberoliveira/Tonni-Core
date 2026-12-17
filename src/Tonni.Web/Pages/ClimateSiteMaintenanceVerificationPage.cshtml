@@ -1,0 +1,28 @@
+@page "/verificar-plano"
+@model ClimateSiteMaintenanceVerificationPageModel
+@{
+    Layout = "_IdentityLayout";
+    ViewData["Title"] = "Verificação de plano de manutenção";
+    var address = Request.PathBase + ClimateSiteMaintenance.VerificationPath;
+}
+<h1>Verificação de plano de manutenção</h1>
+@if (Model.Unavailable) { <p class="record-form-error" role="alert">Plano indisponível. Confira o código no PDF.</p> }
+@if (Model.Edition is { } edition)
+{
+    <dl class="info">
+        <dt>Número da emissão</dt><dd>@edition.Code</dd>
+        <dt>Emitida em</dt><dd>@edition.Issued.ToString("dd/MM/yyyy")</dd>
+        <dt>Validade</dt><dd>@edition.ValidUntil.ToString("dd/MM/yyyy")</dd>
+        <dt>Situação</dt><dd>@edition.Status</dd>
+        @if (edition.ReplacementCode is { } successor) { <dt>Emissão sucessora</dt><dd>@successor</dd> }
+    </dl>
+    <a href="@address">Verificar outro plano</a>
+}
+else
+{
+    <form method="post" action="@address" asp-antiforgery="true" class="stack" data-document-access>
+        <label>Código de verificação<input asp-for="Code" maxlength="64" autocomplete="off" spellcheck="false" required></label>
+        <button type="submit" class="button primary">Verificar emissão</button>
+    </form>
+    <script src="@Url.Content("~/js/document-access.js")" defer></script>
+}

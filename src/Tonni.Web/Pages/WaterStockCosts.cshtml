@@ -1,0 +1,51 @@
+@page
+@model WaterStockCostsModel
+@{ ViewData["Title"] = WaterStockCosts.Title; }
+<div class="page-heading">
+    <div><h1>@WaterStockCosts.Title</h1><p>Confira os custos usados na apuração das vendas da filial.</p></div>
+    <a class="button secondary" href="@Request.PathBase/estoque">Voltar ao estoque</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+<section class="panel">
+    <form class="filters" method="get">
+        <label>Produto ou código<input type="search" name="q" maxlength="150" value="@Model.Search"></label>
+        <label>Custo<select name="pendentes">
+            <option value="true" selected="@Model.Pending">Pendentes</option>
+            <option value="false" selected="@(!Model.Pending)">Todas as entradas</option>
+        </select></label>
+        <button class="button primary" type="submit">Consultar</button>
+    </form>
+    @if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+    <p role="status" data-water-cost-total="@Model.Listing.Total">@Model.Listing.Total @(Model.Listing.Total == 1 ? "entrada" : "entradas")</p>
+    @if (Model.Listing.Rows.Count == 0)
+    { <p class="empty-state">Nenhuma entrada neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th>Produto</th><th>Data</th><th>Movimento</th><th>Quantidade</th><th>Custo total</th><th>Origem</th><th>Ação</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Listing.Rows)
+            {
+                <tr>
+                    <th scope="row">@row.Product <small>@row.Code</small></th><td>@row.Day.ToString("dd/MM/yyyy")</td>
+                    <td>@row.Kind</td><td>@row.Quantity</td><td>@(row.Total is { } total ? Ui.Money(total) : "Pendente")</td>
+                    <td>@(row.PurchaseCost.HasValue ? "Compra recebida" : row.RecordedCost.HasValue ? "Custo informado" : "—")</td>
+                    <td>
+                    @if (Model.MayManage && row.CanRecord)
+                    {
+                        <a asp-page="/WaterStockCostForm" asp-route-id="@row.Id" asp-route-q="@Model.Search" asp-route-pendentes="@Model.Pending"
+                           asp-route-p="@Model.Listing.Page">@(row.RecordedCost.HasValue ? "Editar custo" : "Registrar custo")</a>
+                    }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+    <div class="pagination">
+        @if (Model.Listing.Page > 1)
+        { <a class="button secondary" asp-route-q="@Model.Search" asp-route-pendentes="@Model.Pending" asp-route-p="@(Model.Listing.Page - 1)">Anterior</a> }
+        @if (Model.Listing.Page * WaterStockCosts.PageSize < Model.Listing.Total)
+        { <a class="button secondary" asp-route-q="@Model.Search" asp-route-pendentes="@Model.Pending" asp-route-p="@(Model.Listing.Page + 1)">Próxima</a> }
+    </div>
+</section>

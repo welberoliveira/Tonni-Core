@@ -1,0 +1,19 @@
+@model AdminModel
+<fieldset class="form-grid stage-field-group wide">
+    <legend>Contato comercial</legend>
+    <label>Nome fantasia<input asp-for="Commercial!.TradeName" maxlength="150" autocomplete="organization"></label>
+    <label>E-mail comercial<input asp-for="Commercial!.Email" type="email" maxlength="150" required></label>
+    <label>Celular ou WhatsApp<input asp-for="Commercial!.Mobile" type="tel" maxlength="30" required><small>Informe o DDD ou o código internacional.</small></label>
+</fieldset>
+<fieldset class="form-grid stage-field-group wide">
+    <legend>Endereço comercial</legend>
+    <label>CEP<input asp-for="Commercial!.Address!.PostalCode" maxlength="9" inputmode="numeric" autocomplete="postal-code"></label>
+    <label>Logradouro<input asp-for="Commercial!.Address!.Street" maxlength="150"></label>
+    <label>Número<input asp-for="Commercial!.Address!.Number" maxlength="10"></label>
+    <label>Bairro<input asp-for="Commercial!.Address!.District" maxlength="100"></label>
+    <label>Cidade<input asp-for="Commercial!.Address!.City" maxlength="100" autocomplete="address-level2"></label>
+    <label>UF<select asp-for="Commercial!.Address!.State" autocomplete="address-level1">
+        <option value="">Selecione</option>
+        @foreach (var state in SecuritySiteLocations.States) { <option>@state</option> }
+    </select></label>
+</fieldset>

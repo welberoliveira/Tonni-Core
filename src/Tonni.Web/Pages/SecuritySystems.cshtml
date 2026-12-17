@@ -1,0 +1,53 @@
+@page "/instalacoes"
+@model SecuritySystemsModel
+@{
+    ViewData["Title"] = "Sistemas instalados";
+    string FormUrl(Guid? id) => RecordForm.Address(Request, "instalacoes", id, Model.Search, Model.PageNumber, Model.Archived, Model.Site);
+}
+<div class="page-heading"><div><h1>Sistemas instalados</h1><p>Instalações, vínculos e garantias da filial.</p></div>
+    <a class="button primary" href="@FormUrl(null)">Cadastrar sistema</a></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } detail)
+{
+    var system = detail.System;
+    <section class="panel"><div class="section-title"><h2>@system.Name</h2>
+        <a class="button secondary" asp-page="/SecuritySystems" asp-route-q="@Model.Search" asp-route-unidade="@Model.Site" asp-route-arquivados="@Model.Archived" asp-route-p="@Model.PageNumber">Voltar à lista</a></div>
+        <dl class="info"><dt>Unidade</dt><dd><a asp-page="/SecuritySites" asp-route-id="@system.SiteId">@detail.Site</a></dd><dt>Tipo</dt><dd>@system.Kind</dd>
+            <dt>Pontos</dt><dd>@system.Points</dd><dt>Tecnologia</dt><dd>@system.Technology</dd><dt>Conexão</dt><dd>@system.Connection</dd>
+            <dt>Garantia até</dt><dd>@system.WarrantyUntil?.ToString("dd/MM/yyyy")</dd><dt>Referência da central</dt><dd>@system.MonitoringReference</dd>
+            <dt>Situação</dt><dd>@(system.Active ? "Ativo" : "Arquivado")</dd></dl>
+        <div class="row-actions">
+            @if (system.Active) { <a class="button secondary" href="@FormUrl(system.Id)">Editar</a> }
+            <a class="button secondary" href="@SecurityAssetDirectoryModel.Address(Request, site: system.SiteId, system: system.Id)">Equipamentos do sistema</a>
+            <a class="button secondary" asp-page="/SecurityHistory" asp-route-unidade="@system.SiteId" asp-route-sistema="@system.Id">Histórico do sistema</a>
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel"><form method="get" class="filters">
+        <label>Nome ou tipo<input type="search" name="q" value="@Model.Search"></label>
+        <label>Unidade<select name="unidade"><option value="">Todas</option>
+            @foreach (var unit in Model.Sites) { <option value="@unit.Id" selected="@(unit.Id == Model.Site)">@unit.Name</option> }
+        </select></label>
+        <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option><option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+        <button class="button secondary">Buscar</button></form>
+        <div class="table-scroll"><table><thead><tr><th>Sistema</th><th>Unidade</th><th>Tipo</th><th>Pontos</th><th>Conexão</th><th>Ações</th></tr></thead><tbody>
+        @foreach (var row in Model.Rows)
+        {
+            <tr><th scope="row"><a asp-page="/SecuritySystems" asp-route-id="@row.System.Id" asp-route-q="@Model.Search" asp-route-unidade="@Model.Site" asp-route-arquivados="@Model.Archived" asp-route-p="@Model.PageNumber">@row.System.Name</a></th>
+                <td>@row.Site</td><td>@row.System.Kind</td><td>@row.System.Points</td><td>@row.System.Connection</td><td><div class="row-actions">
+                @if (row.System.Active) { <a class="button secondary" href="@FormUrl(row.System.Id)">Editar</a> }
+                <form method="post" asp-page-handler="Situacao" asp-route-q="@Model.Search" asp-route-unidade="@Model.Site" asp-route-p="@Model.PageNumber">
+                    <input type="hidden" name="id" value="@row.System.Id"><input type="hidden" name="version" value="@row.System.Version">
+                    <input type="hidden" name="active" value="@(!row.System.Active ? "true" : "false")"><button class="button secondary">@(row.System.Active ? "Arquivar" : "Restaurar")</button>
+                </form></div></td></tr>
+        }
+        </tbody></table></div>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum sistema neste recorte.</p> }
+        <div class="pagination">
+            @if (Model.PageNumber > 1) { <a asp-page="/SecuritySystems" asp-route-q="@Model.Search" asp-route-unidade="@Model.Site" asp-route-arquivados="@Model.Archived" asp-route-p="@(Model.PageNumber - 1)">Anterior</a> }
+            @if (Model.Rows.Count == SecuritySystemsModel.PageSize) { <a asp-page="/SecuritySystems" asp-route-q="@Model.Search" asp-route-unidade="@Model.Site" asp-route-arquivados="@Model.Archived" asp-route-p="@(Model.PageNumber + 1)">Próxima</a> }
+        </div>
+    </section>
+}

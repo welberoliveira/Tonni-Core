@@ -1,0 +1,43 @@
+@page
+@model SstAccidentFormModel
+@{
+    var row = Model.Detail?.Record;
+    var fixedSource = row is not null;
+    var fixedParent = fixedSource || Model.Parent.HasValue;
+    ViewData["Title"] = fixedSource ? "Editar investigação" : "Registrar ocorrência";
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Acidentes e investigação da filial em uso.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" enctype="multipart/form-data" asp-antiforgery="true" class="form-grid" data-sst-structure>
+        <input asp-for="Input.Version" type="hidden"><input asp-for="Input.Operation" type="hidden">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Estabelecimento<select asp-for="Input.Establishment" data-sst-parent disabled="@fixedParent" required><option value="">Selecione</option>
+            @foreach (var site in Model.Sites) { <option value="@site.Id">@site.Label</option> }
+        </select></label>
+        @if (fixedParent) { <input name="Input.Establishment" value="@(row?.EstablishmentId ?? Model.Parent)" type="hidden"> }
+        <label>Trabalhador<select asp-for="Input.Worker" data-sst-choices disabled="@fixedSource" required><option value="">Selecione</option>
+            @foreach (var worker in Model.Workers) { <option value="@worker.Id" data-establishment="@worker.Establishment">@worker.Label</option> }
+        </select></label>
+        <label>Grupo de exposição<select asp-for="Input.Group" data-sst-choices disabled="@fixedSource"><option value="">Sem grupo de exposição</option>
+            @foreach (var group in Model.Groups) { <option value="@group.Id" data-establishment="@group.Establishment">@group.Label</option> }
+        </select></label>
+        @if (row is not null) { <input name="Input.Worker" value="@row.WorkerId" type="hidden"><input name="Input.Group" value="@row.GroupId" type="hidden"> }
+        <label>Data e hora da ocorrência<input asp-for="LocalTime" type="datetime-local" required></label>
+        <label>Tipo de ocorrência<select asp-for="Input.AccidentType" required><option value="">Selecione</option>
+            @foreach (var type in SstAccidents.AccidentTypes.Keys) { <option value="@type">@type</option> }
+        </select></label>
+        <label>Investigador<select asp-for="Input.Investigator" required><option value="">Selecione</option>
+            @foreach (var person in Model.People) { <option value="@person.Id">@person.Label</option> }
+        </select></label>
+        <label>Situação<select asp-for="Input.Status" required>
+            @if (row?.Status is null or SstAccidents.Open) { <option>@SstAccidents.Open</option> }
+            @if (row is not null) { <option>@SstAccidents.Investigating</option> }
+            @if (row?.Status == SstAccidents.Investigating) { <option>@SstAccidents.Closed</option> }
+        </select></label>
+        <label class="wide">Descrição da ocorrência<textarea asp-for="Input.Description" maxlength="1500" rows="4" required></textarea></label>
+        <label class="wide">Apuração e medidas propostas<textarea asp-for="Input.Findings" maxlength="2500" rows="4"></textarea></label>
+        <label class="wide">Evidência de até 3 MB<input asp-for="Evidence" type="file" accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,.csv"></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@section Scripts { <script defer src="@Request.PathBase/js/sst-structure.js"></script> }

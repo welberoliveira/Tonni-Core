@@ -1,0 +1,27 @@
+@page "/receber-documento"
+@model WaterDocumentPublicModel
+@{
+    Layout = "_IdentityLayout";
+    ViewData["Title"] = "Consultar documento";
+    var address = $"{Request.PathBase}{WaterDocumentDeliveries.PublicPath}";
+}
+<h1>Documento de Água e Gás</h1>
+@if (Model.Unavailable) { <p class="record-form-error" role="alert">Este acesso está indisponível. Solicite um novo link à empresa que emitiu o documento.</p> }
+@if (Model.Document is { } document)
+{
+    <section class="stack" aria-label="Documento compartilhado">
+        <h2>@document.Title</h2>
+        <dl class="info"><dt>Arquivo</dt><dd>@document.Name</dd><dt>Acesso válido até</dt><dd>@Ui.Date(document.Expires)</dd></dl>
+        <form method="post" action="@(address + "?handler=Baixar")" asp-antiforgery="true">
+            <input type="hidden" asp-for="Code"><button type="submit" class="button primary">Baixar PDF</button>
+        </form>
+    </section>
+}
+else
+{
+    <form method="post" action="@address" asp-antiforgery="true" class="stack" data-document-access>
+        <label>Código de acesso<input asp-for="Code" maxlength="64" autocomplete="off" spellcheck="false" required></label>
+        <button type="submit" class="button primary">Consultar documento</button>
+    </form>
+    <script src="@Url.Content("~/js/document-access.js")" defer></script>
+}

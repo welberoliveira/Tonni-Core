@@ -1,0 +1,13 @@
+@model (string Path, SstWorkPermit Permit, string Action, string Button, string Confirmation, string? NoteLabel)
+<form method="post" action="@(Model.Path + (Model.Path.Contains('?') ? "&" : "?") + "handler=Etapa")" class="form-grid" asp-antiforgery="true">
+    <input type="hidden" name="acao" value="@Model.Action">
+    <input type="hidden" name="Move.Operation" value="@Guid.NewGuid()">
+    <input type="hidden" name="Move.Version" value="@Model.Permit.Version">
+    @if (Model.Action == SstWorkPermits.Renew)
+    {
+        <label>Nova validade (Brasília)<input name="Move.Expires" type="datetime-local" required></label>
+    }
+    @if (Model.NoteLabel is not null) { <label class="wide">@Model.NoteLabel<textarea name="Move.Note" maxlength="1000" required rows="2"></textarea></label> }
+    <label class="check wide"><input name="Move.Confirmed" type="checkbox" value="true" required> @Model.Confirmation</label>
+    <div class="row-actions wide"><button class="button secondary" type="submit">@Model.Button</button></div>
+</form>

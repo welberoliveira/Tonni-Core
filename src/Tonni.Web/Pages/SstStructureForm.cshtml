@@ -1,0 +1,115 @@
+@page "/{recurso:regex(^(empregadores|setores|trabalhadores|ghe|ambientes-externos|terceiros)$)}/{id:guid}/editar"
+@model SstStructureFormModel
+@{
+    var title = (Model.Linking ? "Vincular trabalhador anterior" : (Model.Detail is null ? "Cadastrar " : "Editar ") + Model.RecordName);
+    ViewData["Title"] = title;
+    var employerRecord = Model.Resource is SstStructure.Establishments or SstStructure.ThirdParties;
+    var parentLabel = employerRecord ? "Empregador" : "Estabelecimento";
+}
+<div class="page-heading"><div><h1>@title</h1><p>@Model.Title · filial em uso</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid" data-sst-structure>
+        <partial name="_RecordFormContext" />
+        <input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.Parents.Count == 0)
+        {
+            <p class="wide">Cadastre @parentLabel.ToLowerInvariant() para vincular o registro.
+                @if (employerRecord && Model.MayOpenClients) { <a asp-page="/Clients">Abrir empregadores</a> }
+                @if (!employerRecord) { <a href="@Request.PathBase/empregadores">Abrir estabelecimentos</a> }
+            </p>
+        }
+        <label>@parentLabel<select asp-for="Input.Parent" data-sst-parent
+            data-sst-all-employers="@(Model.Resource == SstStructure.Workers ? "true" : null)" required disabled="@(Model.Detail is not null)">
+            <option value="">Selecione</option>
+            @foreach (var option in Model.Parents) { <option value="@option.Id" data-employer="@option.Employer">@option.Label</option> }
+        </select></label>
+        @if (Model.Detail is not null) { <input type="hidden" name="Input.Parent" value="@Model.Detail.Form.Parent"> }
+        <label>@Model.NameLabel<input asp-for="Input.Name" maxlength="@(Model.Resource == SstStructure.Roles ? 120 : 150)" required></label>
+        @switch (Model.Resource)
+        {
+            case SstStructure.Establishments:
+                <label>CNPJ de referência<input asp-for="Input.TaxId" maxlength="20"></label>
+                <label>Responsável no estabelecimento<input asp-for="Input.Responsible" maxlength="150" required></label>
+                <label class="wide">Endereço no local<input asp-for="Input.Address" maxlength="250"></label>
+                <label>UF<select asp-for="Input.StateCode"><option value="">Não informada</option>
+                    @foreach (var state in BrazilianStates.Codes) { <option>@state</option> }
+                </select></label>
+                <label class="wide">E-mails para relatórios de inspeção<textarea asp-for="Input.InspectionReportEmails"
+                    maxlength="@SstEstablishment.InspectionReportEmailsLimit" rows="2" aria-describedby="inspection-report-emails-help"></textarea></label>
+                <p class="wide" id="inspection-report-emails-help">Separe os endereços por vírgula, ponto e vírgula ou quebra de linha.</p>
+                break;
+            case SstStructure.ThirdParties:
+                <label>Número de inscrição (CPF ou CNPJ)<input asp-for="Input.TaxId" maxlength="20" autocomplete="off" required></label>
+                break;
+            case SstStructure.Roles:
+                <label>Setor<input asp-for="Input.Sector" maxlength="120" required></label>
+                <label>CBO de referência<input asp-for="Input.Cbo" maxlength="12"></label>
+                <label class="wide">Descrição<textarea asp-for="Input.Notes" maxlength="1000" rows="3"></textarea></label>
+                break;
+            case SstStructure.Workers:
+                <label>Matrícula<input asp-for="Input.Code" maxlength="150" readonly="@(Model.Detail is not null || Model.Linking)" required></label>
+                <label>Função<select asp-for="Input.Role" data-sst-choices required><option value="">Selecione</option>
+                    @foreach (var option in Model.RoleChoices) { <option value="@option.Id" data-establishment="@option.Establishment">@option.Label</option> }
+                </select></label>
+                <label>Admissão<input asp-for="Input.AdmittedOn" type="date" asp-format="{0:yyyy-MM-dd}"></label>
+                <label>Vínculo<select asp-for="Input.Employment" data-sst-worker-employment required><option value="">Selecione</option>
+                    @foreach (var option in SstStructure.EmploymentKinds) { <option>@option</option> }
+                </select></label>
+                <label>Prestador terceirizado<select asp-for="Input.ThirdPartyId" data-sst-worker-third-party data-sst-employer-choices>
+                    <option value="@Guid.Empty">Sem prestador identificado</option>
+                    @foreach (var option in Model.ThirdPartyChoices)
+                    { <option value="@option.Id" data-employer="@option.Employer">@option.Label</option> }
+                </select></label>
+                <label>Encarregado<select asp-for="Input.Supervisor">
+                    <option value="false">Não</option><option value="true">Sim</option>
+                </select></label>
+                @if (Model.MayManageWorkerBiometrics)
+                {
+                    <label>Situação biométrica<select asp-for="Input.BiometricStatus" aria-describedby="biometric-status-help">
+                        @foreach (var status in SstStructure.WorkerBiometricStatuses)
+                        { <option value="@status.Key">@status.Value</option> }
+                    </select></label>
+                    <p class="wide" id="biometric-status-help">Informe a situação neste vínculo. Este campo registra apenas a classificação do cadastro.</p>
+                }
+                @if (Model.MayConfigureLookupCpf)
+                {
+                    <label>Data de nascimento para o PCMSO<input asp-for="Input.BirthDate" type="date" asp-format="{0:yyyy-MM-dd}"></label>
+                    @if (Model.Detail?.Form.BirthDate.HasValue == true)
+                    { <label class="field-check"><input asp-for="Input.RemoveBirthDate"> Remover data de nascimento</label> }
+                    <label>CPF para busca no tablet<input asp-for="Input.LookupCpf" type="password" inputmode="numeric" maxlength="14" autocomplete="off" aria-describedby="cpf-busca-ajuda"></label>
+                    <p id="cpf-busca-ajuda" class="wide">@(Model.Detail?.HasLookupCpf == true ? "CPF configurado. Deixe em branco para manter a busca existente." : "Opcional. Permite localizar o trabalhador pelo CPF completo na ficha de EPI.")</p>
+                    @if (Model.Detail?.HasLookupCpf == true)
+                    { <label class="field-check wide"><input asp-for="Input.RemoveLookupCpf"> Remover busca por CPF</label> }
+                }
+                break;
+            case SstStructure.Groups:
+                <label>Ambiente principal de trabalho<input asp-for="Input.Environment" maxlength="150" required></label>
+                <label class="wide">Ambientes complementares<textarea asp-for="Input.AdditionalEnvironments" rows="3" maxlength="1500"></textarea>
+                    <span class="muted">Informe um por linha.</span></label>
+                <label>Ambiente externo<select asp-for="Input.ExternalEnvironmentId" data-sst-choices>
+                    <option value="@Guid.Empty">Sem vínculo externo</option>
+                    @foreach (var option in Model.ExternalEnvironmentChoices)
+                    { <option value="@option.Id" data-establishment="@option.Establishment">@option.Label</option> }
+                </select></label>
+                <label>Funções incluídas<select asp-for="Input.Roles" data-sst-choices multiple size="5" required>
+                    @foreach (var option in Model.RoleChoices) { <option value="@option.Id" data-establishment="@option.Establishment">@option.Label</option> }
+                </select></label>
+                <label>Trabalhadores vinculados<select asp-for="Input.Workers" data-sst-choices multiple size="5">
+                    @foreach (var option in Model.WorkerChoices) { <option value="@option.Id" data-establishment="@option.Establishment">@option.Label</option> }
+                </select></label>
+                <label class="wide">Observações<textarea asp-for="Input.Notes" maxlength="1000" rows="3"></textarea></label>
+                break;
+            case SstStructure.ExternalEnvironments:
+                <label>Tipo<select asp-for="Input.ExternalKind" required>
+                    <option value="">Selecione</option>
+                    @foreach (var kind in SstStructure.ExternalKinds) { <option>@kind</option> }
+                </select></label>
+                <label class="wide">Endereço<input asp-for="Input.Address" maxlength="250"></label>
+                <label class="wide">Observações<textarea asp-for="Input.Notes" maxlength="1000" rows="3"></textarea></label>
+                break;
+        }
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@section Scripts { <script defer src="@Request.PathBase/js/sst-structure.js"></script> }

@@ -1,0 +1,19 @@
+@model Tonni.Application.ExpansionDetail
+@using Tonni.Application
+@{ var items = BlindReceipt.Lines(Model.Fields); }
+<p>Conte os itens da descarga. Se um produto estiver ausente, informe zero.</p>
+<div class="receipt-count">
+    @for (var i = 0; i < items.Length; i++)
+    {
+        var line = items[i];
+        <label>
+            <span><strong>@line["nome"]</strong><br />Lote @line["lote"]
+                @if (line.TryGetValue("palete", out var pallet)) { <span> · Palete @pallet</span> }
+            </span>
+            <input type="hidden" name="g.contagens.@(i).linha" value="@line["linha"]" />
+            <span>Quantidade contada
+                <input name="g.contagens.@(i).contado" type="number" required min="0" max="999999999999" step="1" inputmode="numeric" autocomplete="off" />
+            </span>
+        </label>
+    }
+</div>

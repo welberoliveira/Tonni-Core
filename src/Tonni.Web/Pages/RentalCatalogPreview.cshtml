@@ -1,0 +1,27 @@
+@page "/catalogo-publico/previa"
+@model RentalCatalogPreviewModel
+@{ ViewData["Title"] = "Prévia da página própria"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Confira quais dados e equipamentos aparecem aos visitantes.</p></div>
+    <div class="row-actions"><a class="button secondary" href="@Request.PathBase/meu-site">Meu site</a>
+        <a class="button secondary" href="@Request.PathBase/catalogo-publico">Voltar ao catálogo</a></div>
+</div>
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Catalog.Presentation is { } presentation)
+{
+    var chrome = new RentalStorefrontChrome(presentation, Model.Base, Model.Base + "?sobre=true", Model.Base + "?handler=Banner", Model.AboutPage);
+    <section class="panel rental-site" style="--site-primary:@presentation.Primary;--site-primary-text:@presentation.PrimaryText;--site-link:@presentation.PrimaryLink;--site-accent:@presentation.Accent;--site-accent-text:@presentation.AccentText">
+        <partial name="_RentalStorefrontHero" model="chrome" />
+        @if (!Model.AboutPage)
+        {
+            <form action="@Model.Base" method="get" class="filters">
+                <label>Buscar equipamento ou categoria<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+                <button type="submit" class="button secondary">Consultar</button>
+            </form>
+            <partial name="_RentalCatalogCards" model="(Model.Catalog, (string?)null)" />
+            <div class="pagination">
+                @if (Model.Catalog.Page > 1) { <a href="@Model.List(Model.Catalog.Page - 1)">Página anterior</a> }
+                @if (Model.Catalog.More) { <a href="@Model.List(Model.Catalog.Page + 1)">Próxima página</a> }
+            </div>
+        }
+    </section>
+}

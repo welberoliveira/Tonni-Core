@@ -1,0 +1,75 @@
+@page "/relatorios/ativos-de-clientes"
+@model ExtinguisherCustomerAssetsModel
+@{
+    ViewData["Title"] = ExtinguisherCustomerAssets.Title;
+    var report = Model.Report;
+    string Link(int page, bool clearCustomer = false) => Url.Page("/ExtinguisherCustomerAssets", new {
+        filial = report.Branch, cliente = clearCustomer ? null : report.Customer, q = report.Search,
+        inicio = WorkshopReceivablePage.Iso(report.From), fim = WorkshopReceivablePage.Iso(report.To), situacao = report.Status, p = page })!;
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Consulte os extintores vinculados aos clientes da filial.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" asp-page="/Reports">Voltar aos relatórios</a>
+        @if (Model.CanOpenAsset) { <a class="button secondary" asp-page="/Catalog">Cadastro de extintores</a> }
+    </div>
+</div>
+<section class="panel stack">
+    <form method="get" class="filters" aria-label="Filtrar ativos de clientes">
+        @if (report.Customer.HasValue) { <input type="hidden" name="cliente" value="@report.Customer"> }
+        <label>Filial<select name="filial">
+            @foreach (var branch in Model.Branches)
+            { <option value="@branch.BranchId" selected="@(branch.BranchId == report.Branch)">@branch.Branch</option> }
+        </select></label>
+        <label>Cliente, local, extintor ou série<input type="search" name="q" value="@report.Search" maxlength="150"></label>
+        <label>Entrada a partir de<input type="date" name="inicio" value="@WorkshopReceivablePage.Iso(report.From)"></label>
+        <label>Entrada até<input type="date" name="fim" value="@WorkshopReceivablePage.Iso(report.To)"></label>
+        <label>Situação do extintor<select name="situacao">
+            @foreach (var option in ExtinguisherCustomerAssets.Statuses)
+            { <option value="@option.Key" selected="@(option.Key == report.Status)">@option.Label</option> }
+        </select></label>
+        <button class="button primary">Consultar</button>
+        <button class="button secondary" name="formato" value="csv">Exportar CSV</button>
+        <button class="button secondary" name="formato" value="pdf">Exportar PDF</button>
+    </form>
+    @if (report.Customer.HasValue) { <p>Filtro pela ficha do cliente. <a href="@Link(1, clearCustomer: true)">Consultar todos os clientes</a></p> }
+    @if (!Model.CurrentBranch) { <p><a asp-page="/Context">Selecione @report.BranchName</a> para abrir as fichas desta filial.</p> }
+    @if (report.Rows.Count == 0) { <p class="empty-state">Nenhum ativo encontrado neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <caption>@report.Total @(report.Total == 1 ? "ativo" : "ativos")</caption>
+            <thead><tr><th scope="col">Cliente</th><th scope="col">Extintor</th><th scope="col">Local de instalação</th>
+                @if (report.ShowContacts) { <th scope="col">Telefones</th><th scope="col">Endereço do cliente</th><th scope="col">Cidade</th> }
+                <th scope="col">Última entrada no recorte</th><th scope="col">Situação</th>
+            </tr></thead>
+            <tbody>
+            @foreach (var row in report.Rows)
+            {
+                <tr><th scope="row">
+                    @if (Model.CurrentBranch && row.Customer is Guid customer) { <a asp-page="/Clients" asp-route-id="@customer">@row.Client</a> }
+                    else { @row.Client }
+                    @if (!row.CustomerActive) { <br><small>Cliente arquivado</small> }
+                </th><td>
+                    @if (Model.CanOpenAsset) { <a asp-page="/Catalog" asp-route-id="@row.Asset" aria-label="Abrir ficha do extintor @row.Serial">@row.Serial</a> }
+                    else { @row.Serial }
+                    <br><small>@row.Equipment</small></td><td>@row.Site</td>
+                    @if (report.ShowContacts)
+                    {
+                        <td>@(row.Phones.Count == 0 ? "—" : string.Join(" · ", row.Phones))</td>
+                        <td>@(string.IsNullOrWhiteSpace(row.Address) ? "—" : row.Address)</td><td>@(row.City ?? "—")</td>
+                    }
+                    <td>@ExtinguisherValidityModel.Day(row.LastIntake)</td><td><span class="pill">@row.Status</span></td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+    @if (report.Page > 1 || report.Page * ExtinguisherCustomerAssets.PageSize < report.Total)
+    {
+        <nav class="pagination" aria-label="Páginas de ativos de clientes">
+            @if (report.Page > 1) { <a href="@Link(report.Page - 1)">Anterior</a> }
+            @if (report.Page * ExtinguisherCustomerAssets.PageSize < report.Total) { <a href="@Link(report.Page + 1)">Próxima</a> }
+        </nav>
+    }
+</section>

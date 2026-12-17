@@ -1,0 +1,28 @@
+@model ClientFormModel
+<div class="wide" data-client-equipment data-max="@SecurityClientEquipmentRegistration.MaxEquipment">
+    <h2>Equipamentos iniciais</h2>
+    <p>Cadastre o cliente como ativo para incluir equipamentos. Use o endereço do cliente ou informe outro local de instalação em cada item.</p>
+    <input type="hidden" name="RegistrationOperation" value="@Model.RegistrationOperation">
+    <input type="hidden" name="EquipmentRevision" value="@Model.EquipmentFields.Version">
+    <div class="form-grid" data-equipment-list>
+        @for (var index = 0; index < Model.InitialEquipment.Count && index < SecurityClientEquipmentRegistration.MaxEquipment; index++)
+        {
+            var row = new ViewDataDictionary(ViewData);
+            row.TemplateInfo.HtmlFieldPrefix = $"InitialEquipment[{index}]";
+            row["EquipmentFields"] = Model.EquipmentFields;
+            row["Number"] = index + 1;
+            <partial name="_SecurityInitialEquipmentRow" model="Model.InitialEquipment[index]" view-data="row" />
+        }
+    </div>
+    <button type="button" class="button secondary" data-add-equipment>Adicionar equipamento</button>
+    <template data-equipment-template>
+        @{
+            var template = new ViewDataDictionary(ViewData);
+            template.TemplateInfo.HtmlFieldPrefix = "InitialEquipment[99999]";
+            template["EquipmentFields"] = Model.EquipmentFields;
+            template["Number"] = 1;
+        }
+        <partial name="_SecurityInitialEquipmentRow" model="new SecurityInitialEquipmentForm()" view-data="template" />
+    </template>
+</div>
+<script defer src="~/js/security-initial-equipment.js" asp-append-version="true"></script>

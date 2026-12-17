@@ -1,0 +1,88 @@
+@page "/perfis"
+@model AccessProfilesModel
+@{ ViewData["Title"] = "Perfis de acesso"; }
+<div class="page-heading"><div><h1>Perfis de acesso</h1><p>Consulte as permissões padrão de cada perfil por unidade.</p></div>
+    <div class="row-actions"><a class="button secondary" asp-page="/Team">Equipe e convites</a>
+        @if (Model.HasModels && Model.Selected is null && Model.MayManageModels)
+        { <a class="button primary" href="@Model.FormLink()">@(Model.UsesPermissionGroups ? "Novo grupo de permissões" : "Novo modelo de acesso")</a> }
+    </div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+<section class="panel stack">
+    <form method="get" class="filters"><label>Unidade<select name="unidade">
+        @foreach (var unit in Model.Units) { <option value="@unit.Id" selected="@(unit.Id == Model.Unit)">@unit.Name</option> }
+        </select></label><button class="button secondary">Consultar</button></form>
+    @if (Model.HasModels) { <h2>Perfis padrão</h2> }
+    <div class="table-scroll"><table><thead><tr><th>Perfil</th><th>Escopo</th><th>Responsabilidades</th><th>Configuração</th>@if (Model.ShowsModelUsage) { <th scope="col">Vínculos ativos</th> }<th>Ações</th></tr></thead><tbody>
+    @foreach (var profile in Model.Profiles)
+    {
+        <tr><th scope="row">@profile.Role</th><td>@Model.Units.Single(row => row.Id == Model.Unit).Name</td>
+            <td>@(profile.Role == Roles.Administrator ? "Administra equipe, permissões e operação na unidade." : "Executa ordens atribuídas e usa as funções concedidas.")</td>
+            <td>@(profile.Version == 0 ? "Padrão do sistema" : "Personalizado")</td>
+            @if (Model.ShowsModelUsage) { <td>@profile.ActiveMembers</td> }
+            <td><a class="button secondary" asp-page="/Grants" asp-route-unidade="@Model.Unit" asp-route-perfil="@profile.Role">Revisar padrão</a></td></tr>
+    }
+    </tbody></table></div>
+</section>
+@if (Model.Selected is { } selected)
+{
+    <section class="panel stack">
+        <div class="section-title"><h2>@selected.Code · @selected.Name</h2>
+            <div class="row-actions">
+                @if (selected.Active && Model.MayInvite(selected)) { <a class="button secondary" href="@Model.InviteLink(selected)">@(Model.UsesPermissionGroups ? "Convidar com este grupo" : "Convidar com este modelo")</a> }
+                @if (Model.MayManageModels) { <a class="button primary" href="@Model.FormLink(selected.Id)">@(Model.UsesPermissionGroups ? "Editar grupo" : "Editar modelo")</a> }
+                <a class="button secondary" href="@Model.DirectoryLink()">@(Model.UsesPermissionGroups ? "Voltar aos grupos" : "Voltar aos modelos")</a>
+            </div>
+        </div>
+        <dl class="info">
+            <dt>Perfil de negócio</dt><dd>@selected.Role</dd>
+            <dt>Situação</dt><dd>@(selected.Active ? "Ativo" : "Inativo")</dd>
+            <dt>Revisão</dt><dd>@selected.Version</dd>
+            @if (Model.ShowsModelUsage) { <dt>Vínculos ativos nesta unidade</dt><dd>@selected.ActiveMembers</dd> }
+            @if (selected.Description.Length > 0) { <dt>Descrição</dt><dd>@selected.Description</dd> }
+            <dt>Permissões</dt><dd>@(selected.Permissions.Length == 0 ? "Nenhuma área concedida" : string.Join(" · ", selected.Permissions.Select(Ui.PermissionLabel)))</dd>
+        </dl>
+    </section>
+}
+else if (Model.Models is { } models)
+{
+    <section class="panel stack">
+        <h2>@(Model.UsesPermissionGroups ? "Grupos de permissões da unidade" : "Modelos de acesso da unidade")</h2>
+        @if (models.Total is int total) { <p>@total @(total == 1 ? "modelo neste recorte" : "modelos neste recorte")</p> }
+        <form method="get" class="filters">
+            <input type="hidden" name="unidade" value="@Model.Unit">
+            <label>@(Model.UsesPermissionGroups ? "Buscar grupo" : "Buscar modelo")<input type="search" name="modeloBusca" maxlength="120" value="@Model.ModelSearch"></label>
+            <label>Situação<select name="situacao">
+                <option value="">Todos</option>
+                <option value="ativos" selected="@(Model.ModelStateFilter == "ativos")">Ativos</option>
+                <option value="inativos" selected="@(Model.ModelStateFilter == "inativos")">Inativos</option>
+            </select></label>
+            <button class="button secondary">@(Model.UsesPermissionGroups ? "Consultar grupos" : "Consultar modelos")</button>
+        </form>
+        @if (models.Rows.Count == 0) { <p class="empty-state">@(Model.UsesPermissionGroups ? "Nenhum grupo de permissões neste recorte." : "Nenhum modelo de acesso neste recorte.")</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">@(Model.UsesPermissionGroups ? "Grupo" : "Modelo")</th><th scope="col">Perfil de negócio</th><th scope="col">Situação</th><th scope="col">Permissões</th>
+                    @if (Model.ShowsModelUsage) { <th scope="col">Vínculos ativos</th> }<th scope="col">Ações</th></tr></thead>
+                <tbody>
+                @foreach (var item in models.Rows)
+                {
+                    <tr>
+                        <th scope="row"><a href="@Model.DirectoryLink(model: item.Id)">@item.Code · @item.Name</a>
+                            @if (Model.ShowsModelUsage && item.Description.Length > 0) { <small class="block">@item.Description</small> }
+                        </th>
+                        <td>@item.Role</td><td>@(item.Active ? "Ativo" : "Inativo")</td>
+                        <td>@(item.Permissions.Length == 0 ? "Nenhuma área concedida" : string.Join(" · ", item.Permissions.Select(Ui.PermissionLabel)))</td>
+                        @if (Model.ShowsModelUsage) { <td>@item.ActiveMembers</td> }
+                        <td>@if (Model.MayManageModels) { <a href="@Model.FormLink(item.Id)">Editar</a> }</td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <nav class="row-actions" aria-label="Páginas dos modelos de acesso">
+            @if (Model.Index > 1) { <a href="@Model.DirectoryLink(Model.Index - 1)">Página anterior</a> }
+            @if (models.More) { <a href="@Model.DirectoryLink(Model.Index + 1)">Próxima página</a> }
+        </nav>
+    </section>
+}

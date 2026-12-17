@@ -1,0 +1,125 @@
+@page
+@using Microsoft.AspNetCore.WebUtilities
+@model ExtinguisherAgendaModel
+@{
+    ViewData["Title"] = "Agenda de coletas e serviços";
+    string Iso(DateOnly date) => ExtinguisherValidityModel.IsoDate(date);
+}
+<div class="page-heading">
+    <div><h1>Agenda de coletas e serviços</h1><p>Programe coletas, recargas e entregas da filial.</p></div>
+    @if (Model.Detail is null)
+    {
+        <div class="row-actions">
+            <a class="button secondary" asp-page="/ExtinguisherVisitGroups">Agendamentos de visitas</a>
+            @if (Model.MayManage)
+            {
+                <a class="button secondary" asp-page="/ExtinguisherRechargePlans" asp-route-id="">Recargas programadas</a>
+                <a class="button primary" href="@(RecordForm.Address(Request, "agenda", null, Model.Search, Model.PageNumber, false))">Agendar compromisso</a>
+            }
+        </div>
+    }
+    @if (Model.Detail is not null)
+    {
+        var listAddress = QueryHelpers.AddQueryString($"{Request.PathBase}/agenda", new Dictionary<string, string?>
+        {
+            ["inicio"] = Model.From == default ? null : Iso(Model.From), ["fim"] = Model.To == default ? null : Iso(Model.To),
+            ["q"] = Model.Search, ["tipo"] = Model.Kind, ["situacao"] = Model.State, ["tecnico"] = Model.Technician?.ToString("D"),
+            ["p"] = Model.PageNumber > 1 ? Model.PageNumber.ToString() : null
+        });
+        <a class="button secondary" href="@listAddress">Voltar à agenda</a>
+    }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } row)
+{
+    var appointment = row.Appointment;
+    <section class="panel">
+        <div class="section-title"><h2>@(row.OrderTitle ?? appointment.Kind) · @row.Client</h2><span class="pill">@row.Status</span></div>
+        <dl class="info">
+            <dt>Data</dt><dd>@ExtinguisherValidityModel.Day(appointment.Day)</dd>
+            <dt>Horário</dt><dd>@ExtinguisherAgendaModel.Time(appointment.StartMinute)</dd>
+            @if (appointment.Duration is int duration) { <dt>Duração</dt><dd>@duration min</dd> }
+            <dt>Técnico</dt><dd>@(row.Technician ?? "A definir")</dd>
+            @if (appointment.Cancelled is null)
+            { <dt>Confirmação do cliente</dt><dd>@(row.ConfirmedAt is DateTimeOffset confirmation ? "Confirmada em " + Ui.Date(confirmation) : "Pendente")</dd> }
+            @if (row.Serial is not null) { <dt>Número de série</dt><dd>@row.Serial</dd> }
+            @if (appointment.Note is { Length: > 0 } note) { <dt>Observações</dt><dd>@note</dd> }
+        </dl>
+        <div class="row-actions">
+            @if (row.CanOpenOrder && appointment.OrderId is Guid order)
+            {
+                <a class="button secondary" asp-page="/Orders" asp-route-id="@order">Abrir ordem @row.OrderNumber</a>
+                <a class="button secondary" href="@(Request.PathBase + $"/agenda/{appointment.Id:D}/documento?handler=Pdf")">Baixar PDF da OS</a>
+                @if (Model.MayContact && appointment.Cancelled is null)
+                { <a class="button secondary" href="@(Request.PathBase + $"/agenda/{appointment.Id:D}/documento")">Enviar OS ou confirmar horário</a> }
+                @if (Model.FiscalLink(row) is { } fiscal)
+                { <a class="button secondary" href="@fiscal">Preparar NFS-e</a> }
+                <a class="button secondary" href="@(Request.PathBase + OrderAttachments.Path + $"/novo?ordem={order:D}&compromisso={appointment.Id:D}")">Anexar arquivo ao compromisso</a>
+            }
+            @if (row.MayConfirm && row.VisitGroupId is Guid group)
+            { <a class="button secondary" asp-page="/ExtinguisherVisitGroups" asp-route-id="@group">Abrir agendamento de visitas</a> }
+            @if (row.MayConfirm && row.CanEdit)
+            {
+                <form method="post" asp-page-handler="Confirmar" asp-route-id="@appointment.Id">
+                    <input type="hidden" name="version" value="@appointment.Version">
+                    <input type="hidden" name="confirmationVersion" value="@row.ConfirmationVersion">
+                    <input type="hidden" name="confirmed" value="@(row.ConfirmedAt.HasValue ? "false" : "true")">
+                    <button type="submit" class="button secondary">@(row.ConfirmedAt.HasValue ? "Retirar confirmação" : "Registrar confirmação do cliente")</button>
+                </form>
+            }
+            @if (Model.MayManage && row.RechargePlanId is Guid plan) { <a class="button secondary" asp-page="/ExtinguisherRechargePlans" asp-route-id="@plan">Plano de recarga</a> }
+            @if (Model.MayManage && appointment.SourceOrderId is Guid source) { <a class="button secondary" asp-page="/OperationStage" asp-route-etapa="inspecoes" asp-route-id="@source">Inspeção de origem</a> }
+            @if (Model.MayManage && row.CanEdit)
+            {
+                <a class="button secondary" href="@(RecordForm.Address(Request, "agenda", appointment.Id, Model.Search, Model.PageNumber, false))">Editar compromisso</a>
+                @if (!appointment.OrderId.HasValue)
+                { <form method="post" asp-page-handler="Ordem" asp-route-id="@appointment.Id"><input type="hidden" name="version" value="@appointment.Version"><button class="button primary">Criar ordem</button></form> }
+                <form method="post" asp-page-handler="Cancelar" asp-route-id="@appointment.Id"><input type="hidden" name="version" value="@appointment.Version"><button class="button secondary">Cancelar compromisso</button></form>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters" aria-label="Filtrar agenda de oficina">
+            <label>De<input name="inicio" type="date" value="@Iso(Model.From)" required></label>
+            <label>Até<input name="fim" type="date" value="@Iso(Model.To)" required></label>
+            <label>Cliente, serviço ou código da OS<input name="q" type="search" maxlength="150" value="@Model.Search"></label>
+            @if (Model.MayManage)
+            {
+                <label>Técnico<select name="tecnico"><option value="">Todos</option>
+                    @foreach (var technician in Model.Technicians)
+                    { <option value="@technician.Account" selected="@(Model.Technician == technician.Account)">@technician.Name</option> }
+                </select></label>
+            }
+            <label>Tipo<select name="tipo"><option value="">Todos</option>@foreach (var kind in ExtinguisherSchedule.Kinds) { <option selected="@(kind == Model.Kind)">@kind</option> }</select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>@foreach (var state in ExtinguisherSchedule.States) { <option selected="@(state == Model.State)">@state</option> }</select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        <div class="table-scroll"><table>
+            <thead><tr><th>Compromisso</th><th>Data e horário</th><th>Cliente</th><th>Técnico</th><th>Situação</th><th>Ações</th></tr></thead>
+            <tbody>@foreach (var entry in Model.Rows)
+            {
+                <tr><th scope="row"><a asp-page="/ExtinguisherAgenda" asp-route-id="@entry.Appointment.Id" asp-route-inicio="@Iso(Model.From)" asp-route-fim="@Iso(Model.To)" asp-route-tipo="@Model.Kind" asp-route-situacao="@Model.State" asp-route-tecnico="@Model.Technician" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber">@(entry.OrderTitle ?? entry.Appointment.Kind) @(entry.Serial is null ? "" : " · " + entry.Serial)</a></th>
+                    <td>@ExtinguisherValidityModel.Day(entry.Appointment.Day)<br><small>@ExtinguisherAgendaModel.Time(entry.Appointment.StartMinute)</small></td><td>@entry.Client</td><td>@(entry.Technician ?? "A definir")</td><td>@entry.Status</td>
+                    <td><div class="row-actions">
+                        @if (entry.CanOpenOrder)
+                        {
+                            <a href="@(Request.PathBase + $"/agenda/{entry.Appointment.Id:D}/documento?handler=Pdf")">PDF da OS</a>
+                            @if (Model.MayContact && entry.Appointment.Cancelled is null)
+                            { <a href="@(Request.PathBase + $"/agenda/{entry.Appointment.Id:D}/documento")">Enviar ou confirmar</a> }
+                            @if (Model.FiscalLink(entry) is { } fiscal)
+                            { <a href="@fiscal">NFS-e</a> }
+                        }
+                    </div></td></tr>
+            }</tbody>
+        </table></div>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum compromisso neste período.</p> }
+        <div class="pagination">
+            @if (Model.PageNumber > 1) { <a asp-page="/ExtinguisherAgenda" asp-route-inicio="@Iso(Model.From)" asp-route-fim="@Iso(Model.To)" asp-route-tipo="@Model.Kind" asp-route-situacao="@Model.State" asp-route-tecnico="@Model.Technician" asp-route-q="@Model.Search" asp-route-p="@(Model.PageNumber - 1)">Anterior</a> }
+            @if (Model.Rows.Count == ExtinguisherAgendaModel.PageSize) { <a asp-page="/ExtinguisherAgenda" asp-route-inicio="@Iso(Model.From)" asp-route-fim="@Iso(Model.To)" asp-route-tipo="@Model.Kind" asp-route-situacao="@Model.State" asp-route-tecnico="@Model.Technician" asp-route-q="@Model.Search" asp-route-p="@(Model.PageNumber + 1)">Próxima</a> }
+        </div>
+    </section>
+}

@@ -1,0 +1,30 @@
+@page "/solicitar-atendimento"
+@model ClimateQrPublicModel
+@{
+    Layout = "_IdentityLayout";
+    ViewData["Title"] = "Solicitar atendimento";
+}
+<h1>Solicitar atendimento</h1>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Protocol is string code)
+{
+    <section class="stack" aria-label="Confirmação">
+        <h2>Solicitação recebida</h2>
+        <p role="status">Protocolo <strong>@code</strong></p>
+        <p>Guarde o protocolo para falar com a equipe de atendimento.</p>
+    </section>
+}
+else if (!Model.Unavailable)
+{
+    <form method="post" action="@Model.FormPath" asp-antiforgery="true" class="stack" data-climate-qr-request>
+        <input type="hidden" asp-for="Operation">
+        <label data-climate-qr-key>Código da etiqueta<input asp-for="Key" maxlength="64" autocomplete="off" spellcheck="false" required></label>
+        <label>Nome para contato<input asp-for="Contact" maxlength="150" autocomplete="name" required></label>
+        <p>Informe pelo menos um telefone ou e-mail para retorno.</p>
+        <label>Telefone com DDD<input asp-for="Phone" type="tel" maxlength="30" autocomplete="tel"></label>
+        <label>E-mail<input asp-for="Email" type="email" maxlength="254" autocomplete="email"></label>
+        <label>Descreva o atendimento necessário<textarea asp-for="Description" rows="4" maxlength="2000" required></textarea></label>
+        <button type="submit" class="button primary">Enviar solicitação</button>
+    </form>
+    <script defer src="@Request.PathBase/js/climate-qr-request.js"></script>
+}

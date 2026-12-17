@@ -1,0 +1,78 @@
+@page "/locacoes/nova"
+@model RentalOpeningFormModel
+@{ ViewData["Title"] = "Nova locação"; }
+<div class="page-heading"><div><h1>Nova locação</h1><p>Confira os valores e a disponibilidade antes de confirmar a abertura.</p></div></div>
+<div class="stack">
+    <section class="panel">
+        @if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+        <form class="form-grid" method="post" action="@Model.Form" asp-antiforgery="true" data-rental-opening>
+            <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Proof">
+            @if (Model.Error is { } error) { <p class="record-form-error wide" role="alert">@error</p> }
+            <fieldset class="form-grid stage-field-group wide">
+                <legend>Cliente e equipamentos</legend>
+                <label class="wide">Título<input asp-for="Input.Title" maxlength="150" required></label>
+                <label>Cliente<select asp-for="Input.Client" required><option value="">Selecione</option>
+                    @foreach (var client in Model.Clients) { <option value="@client.LocalId">@client.Name</option> }
+                </select></label>
+                @if (Model.CanAddClient)
+                { <div class="row-actions"><button type="submit" class="button secondary" formaction="@Model.ClientForm" formnovalidate>Cadastrar cliente</button></div> }
+                <label class="wide">Local da obra ou entrega<input asp-for="Input.Site" maxlength="300" required></label>
+                <label class="wide">Equipamentos<select asp-for="Input.Assets" multiple size="5" required>
+                    @foreach (var asset in Model.Assets) { <option value="@asset.Id">@asset.Label</option> }
+                </select></label>
+            </fieldset>
+            <fieldset class="form-grid stage-field-group wide">
+                <legend>Período e valores</legend>
+                <label>Início<input asp-for="Input.From" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+                <label>Devolução prevista<input asp-for="Input.Until" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+                <label>Vencimento do pagamento<input asp-for="Input.DueOn" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+                <label>Valor combinado da locação (R$)<input asp-for="Input.AgreedSubtotal" inputmode="decimal" maxlength="16" placeholder="Usar tabela de preços"></label>
+                <label>Tipo de desconto<select asp-for="Input.DiscountMode"><option>@RentalQuotes.FixedDiscount</option><option>@RentalQuotes.PercentDiscount</option></select></label>
+                <label>Desconto<input asp-for="Input.Discount" inputmode="decimal" maxlength="16"></label>
+                <label>Frete (R$)<input asp-for="Input.Freight" inputmode="decimal" maxlength="16" placeholder="Usar frete sugerido"></label>
+                <label class="toggle-row"><input asp-for="Input.Invoice"> Nota fiscal solicitada</label>
+            </fieldset>
+            <fieldset class="form-grid stage-field-group wide">
+                <legend>Contrato e entrega</legend>
+                <label>Responsável pelo aceite<input asp-for="Input.AcceptedBy" maxlength="150" required></label>
+                <label>Número do contrato<input asp-for="Input.Contract" maxlength="150" placeholder="Usar o número da ordem"></label>
+                <label>Situação da entrega<select asp-for="Input.Delivery" data-rental-opening-mode>
+                    <option value="@RentalOpening.Unscheduled">Não agendada</option>
+                    <option value="@RentalOpening.Scheduled">Agendada</option>
+                    <option value="@RentalOpening.Delivered">Entregue</option>
+                </select></label>
+                <div class="form-grid wide" data-rental-opening-delivery>
+                    <label>Data da entrega<input asp-for="Input.DeliveryDay" type="date" asp-format="{0:yyyy-MM-dd}"></label>
+                    <label>Horário<input asp-for="Input.DeliveryTime" type="time" asp-format="{0:HH:mm}"></label>
+                    <label>Responsável pela entrega<select asp-for="Input.DeliveryResponsible"><option value="">Selecione</option>
+                        @foreach (var person in Model.People) { <option value="@person.Account">@person.Name</option> }
+                    </select></label>
+                    <label data-rental-opening-receiver>Quem recebeu<input asp-for="Input.Receiver" maxlength="150"></label>
+                </div>
+                <label class="wide">Observações<textarea asp-for="Input.Notes" rows="3" maxlength="1000"></textarea></label>
+            </fieldset>
+            @if (Model.Preview is { } preview)
+            {
+                <fieldset class="stage-field-group wide" aria-label="Resumo da abertura" data-rental-opening-preview>
+                    <legend>Resumo da abertura</legend>
+                    <partial name="_RentalQuoteValues" model="preview.Price" />
+                    @if (preview.Conflicts.Count > 0)
+                    {
+                        <p role="alert">Há conflitos no período informado.</p>
+                        <ul>@foreach (var conflict in preview.Conflicts) { <li>@conflict</li> }</ul>
+                    }
+                    else
+                    {
+                        <label class="toggle-row"><input asp-for="Input.Confirmed"> Confirmo o aceite informado e os dados da abertura.</label>
+                    }
+                </fieldset>
+            }
+            <div class="record-form-actions wide">
+                <button type="submit" class="button @(Model.Preview is null ? "primary" : "secondary")" formaction="@Model.PreviewForm">Conferir locação</button>
+                @if (Model.Preview is { Conflicts.Count: 0 }) { <button type="submit" class="button primary">Criar locação</button> }
+                <a class="button secondary" href="@Model.Back">Cancelar</a>
+            </div>
+        </form>
+    </section>
+</div>
+@section Scripts { <script src="~/js/rental-opening.js" asp-append-version="true" defer></script> }

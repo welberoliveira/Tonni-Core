@@ -1,0 +1,111 @@
+@page
+@using Microsoft.AspNetCore.WebUtilities
+@model WorkshopExpenseDirectoryModel
+@{
+    ViewData["Title"] = WorkshopExpenses.Title;
+    var more = Model.Detail is not null || !Model.Recurrences ? Model.Entries.More : Model.Plans.More;
+    var suffix = Model.Detail is { } selected ? $"/{selected.Id:D}" : "";
+}
+<div class="page-heading">
+    <div><h1>@WorkshopExpenses.Title</h1></div>
+    <div class="row-actions">
+        @if (Model.Detail is null && Model.Manage)
+        {
+            @if (Model.Recurrences) { <a class="button primary" href="@Model.Link("/nova")">Nova recorrência</a> }
+            else { <a class="button primary" href="@Request.PathBase/contas-a-pagar/nova?despesa=true">Nova despesa</a> }
+        }
+        @if (!Model.Recurrences)
+        { <a class="button secondary" href="@Request.PathBase/contas-a-pagar">Contas a pagar</a> }
+        @if (Model.Detail is not null)
+        { <a class="button secondary" href="@Model.Link()">Voltar às recorrências</a> }
+    </div>
+</div>
+<nav class="row-actions" aria-label="Despesas">
+    <a class="button @(Model.Recurrences ? "secondary" : "primary")" aria-current="@(Model.Recurrences ? null : "page")" href="@Model.Root">Lançamentos</a>
+    <a class="button @(Model.Recurrences ? "primary" : "secondary")" aria-current="@(Model.Recurrences ? "page" : null)" href="@($"{Model.Root}/recorrentes")">Recorrentes</a>
+</nav>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var action = Model.Link(suffix);
+    <section class="panel">
+        <div class="section-title"><h2>@detail.Code · @detail.Description</h2><span class="pill">@detail.Generation</span></div>
+        <dl class="info">
+            <dt>Fornecedor</dt><dd>@detail.Supplier</dd><dt>Categoria</dt><dd>@detail.Category</dd>
+            <dt>Valor por vencimento</dt><dd>@Ui.Money(detail.Amount)</dd><dt>Frequência</dt><dd>@WorkshopExpenses.Frequencies[detail.IntervalMonths]</dd>
+            <dt>Primeiro vencimento</dt><dd>@ExtinguisherValidityModel.Day(detail.FirstDue)</dd>
+            <dt>Fim da vigência</dt><dd>@(detail.EndsOn.HasValue ? ExtinguisherValidityModel.Day(detail.EndsOn) : "Em aberto")</dd>
+            <dt>Próximo vencimento</dt><dd>@(detail.Next.HasValue ? ExtinguisherValidityModel.Day(detail.Next) : "—")</dd>
+            @if (detail.Reference.Length > 0) { <dt>Referência</dt><dd>@detail.Reference</dd> }
+        </dl>
+        @if (Model.Manage)
+        {
+            <div class="row-actions">
+                @if (detail.Active)
+                {
+                    <a class="button secondary" href="@Model.Link(suffix + "/editar")">Editar recorrência</a>
+                    @if (detail.Next is DateOnly due && due <= WorkshopPayables.Today)
+                    {
+                        <form method="post" asp-antiforgery="true" action="@QueryHelpers.AddQueryString(action, "handler", "Gerar")">
+                            <input type="hidden" name="version" value="@detail.Version"><input type="hidden" name="due" value="@due.ToString("yyyy-MM-dd")">
+                            <button class="button primary" type="submit">Gerar conta a pagar</button>
+                        </form>
+                    }
+                }
+                <form method="post" asp-antiforgery="true" action="@QueryHelpers.AddQueryString(action, "handler", "Situacao")">
+                    <input type="hidden" name="version" value="@detail.Version"><input type="hidden" name="active" value="@(!detail.Active ? "true" : "false")">
+                    <button class="button secondary" type="submit">@(detail.Active ? "Inativar" : "Reativar")</button>
+                </form>
+            </div>
+        }
+    </section>
+    <section class="panel"><h2>Lançamentos gerados</h2><partial name="_WorkshopExpenseEntries" model="Model.Entries.Rows" /></section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" action="@Model.FilterPath" class="filters">
+            <label>Buscar despesa<input type="search" name="q" maxlength="150" value="@Model.Search" placeholder="Descrição ou código"></label>
+            <label>Categoria<select name="categoria"><option value="">Todas</option>
+                @foreach (var category in Model.Categories)
+                { <option selected="@(Model.Category == category)">@category</option> }
+            </select></label>
+            @if (Model.Recurrences)
+            {
+                <label>Situação<select name="inativas">
+                    <option value="false" selected="@(!Model.Inactive)">Ativas</option>
+                    <option value="true" selected="@Model.Inactive">Inativas</option>
+                </select></label>
+            }
+            else
+            {
+                <label>Emissão inicial<input type="date" name="inicio" value="@(Model.From?.ToString("yyyy-MM-dd"))"></label>
+                <label>Emissão final<input type="date" name="fim" value="@(Model.To?.ToString("yyyy-MM-dd"))"></label>
+            }
+            <button class="button primary" type="submit">Filtrar</button>
+        </form>
+        @if (!Model.Recurrences)
+        { <partial name="_WorkshopExpenseEntries" model="Model.Entries.Rows" /> }
+        else if (Model.Plans.Rows.Count == 0) { <p class="empty-state">Nenhuma recorrência encontrada.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Código</th><th scope="col">Descrição</th><th scope="col">Categoria</th>
+                    <th scope="col">Valor</th><th scope="col">Frequência</th><th scope="col">Próximo vencimento</th><th scope="col">Geração</th></tr></thead>
+                <tbody>
+                @foreach (var row in Model.Plans.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@row.Code</a></th>
+                        <td>@row.Description</td><td>@row.Category</td><td>@Ui.Money(row.Amount)</td>
+                        <td>@WorkshopExpenses.Frequencies[row.IntervalMonths]</td><td>@(row.Next.HasValue ? ExtinguisherValidityModel.Day(row.Next) : "—")</td><td>@row.Generation</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    </section>
+}
+<div class="pagination">
+    @if (Model.PageNumber > 1) { <a href="@Model.Link(suffix, Model.PageNumber - 1)">Anterior</a> }
+    @if (more) { <a href="@Model.Link(suffix, Model.PageNumber + 1)">Próxima</a> }
+</div>

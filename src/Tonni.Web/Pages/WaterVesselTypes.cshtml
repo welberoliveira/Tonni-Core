@@ -1,0 +1,44 @@
+@page
+@model WaterVesselTypesModel
+@{
+    ViewData["Title"] = !Model.Editor ? "Tipos de vasilhame" : Model.Detail is null ? "Novo tipo de vasilhame" : "Editar tipo de vasilhame";
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Vincule os produtos que usam o mesmo tipo de vasilhame na filial.</p></div>
+    @if (!Model.Editor)
+    { <div class="row-actions"><a class="button secondary" href="@Request.PathBase/vasilhames">Vasilhames e cascos</a>
+        <a class="button primary" href="@Model.Root/novo">Novo tipo de vasilhame</a></div> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Editor)
+{
+    <section class="panel">
+        <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+            <partial name="_RecordFormContext" />
+            <input type="hidden" asp-for="Input.Version">
+            @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+            <label>Tipo de vasilhame<input asp-for="Input.Name" maxlength="120" required></label>
+            <fieldset class="wide stage-field-group"><legend>Produtos vinculados</legend>
+                @if (Model.Products.Count == 0) { <p>Nenhum produto cadastrado nesta filial.</p> }
+                @foreach (var product in Model.Products)
+                {
+                    <label class="check"><input type="checkbox" name="Input.Products" value="@product.Id"
+                        checked="@(Model.Input.Products?.Contains(product.Id) == true)"> @product.Code · @product.Name @(product.Active ? "" : "(Arquivado)")</label>
+                }
+            </fieldset>
+            <partial name="_FormActions" model="Model.Root" />
+        </form>
+    </section>
+}
+else
+{
+    <section class="panel">
+        @if (Model.Types.Count == 0) { <p class="empty-state">Nenhum tipo de vasilhame na filial.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Tipo</th><th scope="col">Ações</th></tr></thead>
+                <tbody>@foreach (var row in Model.Types)
+                { <tr><th scope="row">@row.Name</th><td><a href="@Model.Root/@row.Id/editar">Editar</a></td></tr> }</tbody>
+            </table></div>
+        }
+    </section>
+}

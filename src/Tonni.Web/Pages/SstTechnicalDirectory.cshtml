@@ -1,0 +1,162 @@
+@page
+@model SstTechnicalDirectoryModel
+@inject Access AccessContext
+@{ ViewData["Title"] = SstTechnicalReports.Title; }
+<div class="page-heading"><div><h1>@SstTechnicalReports.Title</h1><p>Avaliações de origem, conferência técnica e revisões do estabelecimento.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null)
+        {
+            <a class="button primary" href="@Model.Link("/novo")">Novo laudo</a>
+            <a class="button secondary" href="@Request.PathBase/arquivo-digital?categoria=Laudo">Arquivo digital</a>
+            <a class="button secondary" href="@(Request.PathBase + SstTechnicalReports.PppGuidePath)">Como funciona o PPP</a>
+        }
+        else { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } detail)
+{
+    var row = detail.Record;
+    var path = Model.BasePath + $"/{row.Id:D}";
+    <section class="panel">
+        <div class="section-title"><h2>@detail.Code · @row.Title</h2><span class="pill">@detail.Status</span></div>
+        <dl class="info">
+            <dt>Tipo de documento</dt><dd>@row.Kind</dd>
+            <dt>Empregador</dt><dd>@detail.Employer</dd>
+            <dt>Estabelecimento</dt><dd><a href="@Request.PathBase/empregadores/@row.EstablishmentId">@detail.Establishment</a></dd>
+            <dt>Data de referência</dt><dd>@row.ReferenceDay.ToString("dd/MM/yyyy")</dd>
+            <dt>Revisões publicadas</dt><dd>@row.Published</dd>
+            @if (row.GroupColor is { } groupColor)
+            {
+                <dt>Cor do GHE</dt><dd>@groupColor</dd>
+            }
+            @if (row.Kind == SstTechnicalReports.Ppp)
+            {
+                <dt>Classificação BR/PDH</dt><dd>@(row.PppClassification ?? "Ainda não informada")</dd>
+                <dt>Regime de revezamento</dt><dd>@(row.PppShiftRotation ?? "Não informado")</dd>
+            }
+            @if (row.Kind == SstTechnicalReports.Ltcat)
+            {
+                <dt>Logotipo da empresa</dt><dd>@(row.IncludeCompanyLogo ? "Incluído na configuração atual" : "Desativado")</dd>
+                <dt>Capa personalizada</dt><dd>@(row.CoverName ?? "Sem imagem")</dd>
+            }
+        </dl>
+        @if (row.Kind == SstTechnicalReports.Ppp)
+        {
+            <p>As versões em PDF e Word servem à conferência interna. Consulte as <a href="@(Request.PathBase + SstTechnicalReports.PppGuidePath)">orientações sobre o PPP eletrônico</a>.</p>
+        }
+        <div class="row-actions">
+            @if (detail.MayEdit)
+            { <a class="button secondary" href="@(path + "/editar")">@(row.Draft ? "Editar laudo" : "Criar revisão")</a> }
+            @if (row.Active && row.Draft && Model.Preview is null)
+            { <a class="button primary" href="@(path + "?handler=Previa")">Prévia de laudo</a> }
+            @if (row.GroupId.HasValue)
+            { <a class="button secondary" href="@Request.PathBase/inventario-riscos?ghe=@row.GroupId">Inventário de origem</a> }
+            @if (row.Active && row.Kind == SstTechnicalReports.Ppp && row.Published > 0 && AccessContext.Unit.Can(Permission.Clinical))
+            { <a class="button secondary" href="@Request.PathBase/eventos-esocial/novo?tipo=S-2240&amp;origem=@row.Id">Preparar S-2240</a> }
+            @if (Model.MayArchive)
+            {
+                <form method="post" action="@(path + "?handler=Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version">
+                    <input type="hidden" name="active" value="@(!row.Active ? "true" : "false")">
+                    <button class="button secondary">@(row.Active ? "Arquivar laudo" : "Restaurar laudo")</button>
+                </form>
+            }
+        </div>
+    </section>
+    @if (Model.Preview is { } preview)
+    {
+        <section class="panel">
+            <h2>Prévia da revisão @preview.Revision</h2>
+            <dl class="info"><dt>Responsável técnico</dt><dd>@preview.Snapshot.Professional · @preview.Snapshot.Credential</dd>
+                <dt>Modelo</dt><dd>@(preview.Snapshot.TemplateName is string template ? $"{template} · Revisão {preview.Snapshot.TemplateNumber}" : "Modelo padrão Tonni")</dd>
+                <dt>Avaliações do inventário</dt><dd>@preview.Snapshot.Risks.Count</dd>
+            </dl>
+            @if (preview.Cover is { } cover)
+            {
+                <partial name="_SstReportCover" model="cover" />
+            }
+            @foreach (var line in preview.Snapshot.StyledLines().Where(line => line.Text.Length > 0))
+            {
+                var style = line.Background is { } color ? $"background-color:#{color.Hex};color:{(color.LightInk ? "#fff" : "#000")}" : null;
+                <p class="record-note sst-document-line" style="@style">@line.Text</p>
+            }
+            <div class="row-actions">
+                <a class="button secondary" href="@(path + "?handler=Arquivo")">Baixar prévia em PDF</a>
+                <a class="button secondary" href="@(path + "?handler=Arquivo&word=true")">Baixar prévia em Word</a>
+            </div>
+            @if (detail.MayPublish)
+            {
+                <form method="post" action="@(path + "?handler=Publicar")" asp-antiforgery="true" class="form-grid">
+                    <input type="hidden" name="Operation" value="@Model.Operation">
+                    <input type="hidden" name="Version" value="@preview.Version">
+                    <input type="hidden" name="Fingerprint" value="@preview.Fingerprint">
+                    <label class="check wide"><input type="checkbox" name="Confirmed" value="true" required>
+                        @(preview.Cover is null
+                            ? "Conferi o responsável, o inventário e a conclusão desta revisão."
+                            : "Conferi a capa, o responsável, o inventário e a conclusão desta revisão.")</label>
+                    <div class="row-actions wide"><button class="button primary">Publicar no Arquivo digital</button></div>
+                </form>
+            }
+        </section>
+    }
+    <section class="panel">
+        <h2>Histórico de revisões</h2>
+        @if (detail.Revisions.Count == 0) { <p class="empty-state">Nenhuma revisão publicada.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Revisão</th><th scope="col">Publicação</th><th scope="col">Arquivos</th></tr></thead>
+                <tbody>
+                @foreach (var edition in detail.Revisions)
+                {
+                    var export = path + "?handler=Arquivo&revisao=" + edition.Number;
+                    <tr><th scope="row">@edition.Number</th>
+                        <td>@edition.Publisher · @Ui.Date(edition.At)</td>
+                        <td><a href="@export">PDF</a> · <a href="@(export + "&word=true")">Word</a>
+                        · <a href="@Request.PathBase/arquivo-digital/@edition.ArchiveId">Abrir no Arquivo digital</a></td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    </section>
+}
+else if (Model.Results is { } result)
+{
+    <section class="panel">
+        <form class="filters" method="get" action="@Model.BasePath">
+            <label>Busca<input type="search" name="q" maxlength="150" value="@Model.Search" placeholder="Título, empregador ou protocolo"></label>
+            <label>Tipo<select name="tipo"><option value="">Todos</option>
+                @foreach (var kind in SstTechnicalReports.Kinds) { <option value="@kind" selected="@(kind == Model.Kind)">@kind</option> }
+            </select></label>
+            <label>Empregador<select name="empregador"><option value="">Todos</option>
+                @foreach (var employer in Model.Employers) { <option value="@employer.Id" selected="@(employer.Id == Model.Employer)">@employer.Name</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todos sem arquivar</option>
+                @foreach (var state in SstTechnicalReports.Statuses) { <option value="@state" selected="@(state == Model.Status)">@state</option> }
+            </select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+    </section>
+    <section class="panel">
+        @if (result.Rows.Count == 0) { <p class="empty-state">Nenhum laudo neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Documento</th><th scope="col">Tipo</th><th scope="col">Empregador</th>
+                    <th scope="col">Revisão publicada</th><th scope="col">Situação</th></tr></thead>
+                <tbody>
+                @foreach (var row in result.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@row.Code · @row.Title</a></th><td>@row.Kind</td>
+                        <td>@row.Employer · @row.Establishment</td><td>@(row.Revision > 0 ? row.Revision.ToString() : "—")</td><td>@row.Status</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <nav class="row-actions" aria-label="Páginas de laudos">
+            @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (result.HasNext) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </nav>
+    </section>
+}

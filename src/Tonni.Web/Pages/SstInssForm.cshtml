@@ -1,0 +1,46 @@
+@page "/beneficios-inss/novo"
+@model SstInssFormModel
+@{ ViewData["Title"] = Model.Editing ? "Editar benefício do INSS" : "Registrar benefício do INSS"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>@Model.Scope.CompanyName · @Model.Scope.BranchName</p></div>
+    <a class="button secondary" href="@Model.CancelLink">Voltar</a>
+</div>
+<section class="panel">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    <form method="post" class="record-form stack" asp-antiforgery="true">
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Company" type="hidden">
+        <input asp-for="Input.Branch" type="hidden"><input asp-for="Input.Version" type="hidden">
+        <div class="form-grid">
+            @if (Model.Current is { } row)
+            {
+                <label>Trabalhador<input value="@row.Registration · @row.WorkerName" readonly></label>
+                <input asp-for="Input.Worker" type="hidden">
+            }
+            else
+            {
+                <label>Trabalhador<select asp-for="Input.Worker" disabled="@Model.ContextChanged" required>
+                    <option value="">Selecione</option>
+                    @foreach (var person in Model.Workers)
+                    {
+                        <option value="@person.Id">@person.Label</option>
+                    }
+                </select></label>
+            }
+            <label>Espécie<select asp-for="Input.Kind" required>
+                <option value="">Selecione</option>
+                @foreach (var entry in SstInssBenefits.Kinds)
+                {
+                    <option value="@entry.Key">@entry.Key · @entry.Value</option>
+                }
+            </select></label>
+            <label>Início do benefício<input asp-for="Input.StartsOn" type="date" required></label>
+            <label>Término, se informado<input asp-for="Input.EndsOn" type="date"></label>
+            <label>Número do benefício, se disponível<input asp-for="Input.BenefitNumber" inputmode="numeric"
+                autocomplete="off" maxlength="13" placeholder="000.000.000-0"></label>
+        </div>
+        <div class="row-actions">
+            <button class="button primary" disabled="@Model.ContextChanged">Salvar</button>
+            <a class="button secondary" href="@Model.CancelLink">Cancelar</a>
+        </div>
+    </form>
+</section>

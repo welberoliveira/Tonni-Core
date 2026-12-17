@@ -1,0 +1,95 @@
+@model OrderFormModel
+@if (Model.Detail is null)
+{
+    <input asp-for="Opening.Operation" type="hidden">
+    <input asp-for="Opening.DraftVersion" type="hidden">
+    <fieldset class="form-grid stage-field-group wide">
+        <legend>Situação do serviço</legend>
+        <label class="check"><input type="radio" asp-for="Opening.Performed" id="opening-planned" value="false">A ordem é para executar</label>
+        @if (Model.MayExecuteClimate)
+        { <label class="check"><input type="radio" asp-for="Opening.Performed" id="opening-performed" value="true">O serviço já foi realizado</label> }
+    </fieldset>
+    @if (Model.MayRegisterClimateVisit)
+    {
+        <fieldset class="form-grid stage-field-group wide" data-climate-performed>
+            <legend>Como registrar o serviço já realizado</legend>
+            <div class="compact-card">
+                <h3>Manutenção preventiva</h3>
+                <p>Registre o que foi feito em cada equipamento do local.</p>
+                <a class="button secondary" data-climate-visit-link data-visit-preventive href="@Model.ClimateVisitLink(ClimateVisitRegistration.PreventivePath)">Registrar manutenção realizada</a>
+            </div>
+            <div class="compact-card">
+                <h3>Conserto ou chamado</h3>
+                <p>Registre o defeito, a solução, as peças e as evidências do conserto.</p>
+                <a class="button secondary" data-climate-visit-link href="@Model.ClimateVisitLink("/visitas/nova", repair: true)">Registrar conserto feito</a>
+            </div>
+            <div class="row-actions wide">
+                <a class="button secondary" data-climate-visit-link href="@Model.ClimateVisitLink("/visitas/nova", material: "midia")">Preencher com foto ou áudio</a>
+                <a class="button secondary" data-climate-visit-link href="@Model.ClimateVisitLink("/visitas/nova", material: "folha", sheet: true)">Preencher com a folha</a>
+            </div>
+            <p class="wide">Para registrar um atendimento avulso, preencha a própria ordem abaixo.</p>
+        </fieldset>
+    }
+}
+<fieldset class="form-grid stage-field-group wide">
+    <legend>Localização</legend>
+    @if (Model.Detail?.ClimateOpening is { } current)
+    {
+        <label>Local<input value="@current.Location.Place" readonly></label>
+        <label>Ambiente<input value="@(current.Location.Room ?? "Não informado")" readonly></label>
+        <label class="wide">Equipamento<input value="@(Model.Equipment?.Code ?? "Sem equipamento vinculado")" readonly></label>
+    }
+    else
+    {
+        <label>Local<select asp-for="Opening.Place" required><option value="">Selecione</option>
+            @foreach (var place in Model.ClimateOptions.Places) { <option value="@place.Id" data-client="@place.Client">@place.Name</option> }
+        </select></label>
+        <label>Ambiente<select asp-for="Opening.Room"><option value="">Sem ambiente vinculado</option>
+            @foreach (var room in Model.ClimateOptions.Rooms) { <option value="@room.Id" data-place="@room.Place">@room.Name</option> }
+        </select></label>
+        <label class="wide">Equipamento<select asp-for="Opening.Equipment"><option value="">Sem equipamento vinculado</option>
+            @foreach (var asset in Model.ClimateOptions.Equipment)
+            { <option value="@asset.Id" data-place="@asset.PlaceId" data-room="@asset.RoomId">@asset.Equipment</option> }
+        </select></label>
+    }
+</fieldset>
+<fieldset class="form-grid stage-field-group wide">
+    <legend>Classificação e detalhes</legend>
+    <label>Categoria
+        @if (Model.ClimateCategoryFixed)
+        { <input value="@Model.Detail!.ClimateOpening!.Category" readonly><input asp-for="Opening.Category" type="hidden" value="@Model.Detail!.ClimateOpening!.Category"> }
+        else
+        {
+            <select asp-for="Opening.Category" required><option value="">Selecione</option>
+                @foreach (var category in ClimateOrderIntake.Categories) { <option>@category</option> }
+            </select>
+        }
+    </label>
+    <label>Prioridade<select asp-for="Opening.Priority" required>
+        @foreach (var priority in ClimateOrderIntake.Priorities) { <option>@priority</option> }
+    </select></label>
+    <label class="wide">Descrição do problema<textarea asp-for="Opening.Problem" required maxlength="1500" rows="4"></textarea></label>
+    <label class="wide">Observação visível ao cliente<textarea asp-for="Opening.CustomerNotes" maxlength="1500" rows="3"></textarea></label>
+    <label class="wide">Observação interna<textarea asp-for="Opening.Notes" maxlength="1500" rows="3"></textarea></label>
+</fieldset>
+@if (Model.Detail is null)
+{
+    if (Model.MayScheduleClimate)
+    {
+        <fieldset class="form-grid stage-field-group wide" data-climate-planned>
+            <legend>Agendamento opcional</legend>
+            <label>Data e hora da visita<input asp-for="Opening.ScheduledStart" type="datetime-local" asp-format="{0:yyyy-MM-ddTHH:mm}"></label>
+            <label>Duração em minutos<input asp-for="Opening.ScheduledMinutes" type="number" min="15" max="480" placeholder="60"></label>
+            <p class="wide">Ao agendar, informe o responsável. O horário usa o fuso de São Paulo.</p>
+        </fieldset>
+    }
+    if (Model.MayExecuteClimate)
+    {
+        <fieldset class="form-grid stage-field-group wide" data-climate-performed>
+            <legend>Atendimento realizado</legend>
+            <label>Data do atendimento<input asp-for="Opening.PerformedOn" type="date" max="@Model.ClimateToday" data-required></label>
+            <label>Hora do atendimento<input asp-for="Opening.PerformedAt" type="time" asp-format="{0:HH:mm}"></label>
+            <label class="wide">Serviço executado<textarea asp-for="Opening.Service" maxlength="300" rows="3" data-required></textarea></label>
+        </fieldset>
+    }
+}

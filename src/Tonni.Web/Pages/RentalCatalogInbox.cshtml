@@ -1,0 +1,98 @@
+@page "/catalogo-publico/solicitacoes/{id:guid?}"
+@model RentalCatalogInboxModel
+@using Microsoft.AspNetCore.WebUtilities
+@{ ViewData["Title"] = "Solicitações do catálogo"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Pedidos de orçamento recebidos nesta filial.</p></div>
+    <a class="button secondary" href="@(Model.Detail is not null ? Model.Back : $"{Request.PathBase}/catalogo-publico")">@(Model.Detail is not null ? "Voltar" : "Voltar ao catálogo")</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+<div class="stack">
+@if (Model.Detail is { Row: var row } detail)
+{
+    var self = Model.Open(row.Id);
+    var previewAddress = QueryHelpers.AddQueryString(self, "handler", "Previa");
+    var quoteAddress = QueryHelpers.AddQueryString(self, "handler", "Orcar");
+    <section class="panel">
+        <div class="section-title"><div><h2>@row.Code · @row.Equipment</h2><p>@row.Status</p></div>
+            @if (detail.Quote is Guid id) { <a class="button primary" href="@Model.QuoteLink(id)">Abrir orçamento</a> }
+        </div>
+        <dl class="info">
+            <dt>Nome</dt><dd>@row.Customer</dd><dt>Telefone</dt><dd>@detail.Phone</dd>
+            <dt>Local da obra ou de uso</dt><dd>@detail.Site</dd>
+            <dt>Período</dt><dd>@row.From.ToString("dd/MM/yyyy") a @row.Until.ToString("dd/MM/yyyy")</dd>
+            <dt>Estimativa informada</dt><dd>@(row.Estimate.HasValue ? Ui.Money(row.Estimate) : "Sob consulta")</dd>
+            <dt>Recebida em</dt><dd>@Ui.Date(row.Created)</dd>
+            @if (detail.Notes.Length > 0) { <dt>Observações</dt><dd>@detail.Notes</dd> }
+            @if (detail.Decided.HasValue) { <dt>Decisão registrada em</dt><dd>@Ui.Date(detail.Decided.Value)</dd> }
+            @if (detail.Rejection.Length > 0) { <dt>Motivo da recusa</dt><dd>@detail.Rejection</dd> }
+        </dl>
+        <div class="row-actions">
+            <a class="button secondary" href="@Request.PathBase/cadastros?id=@detail.Asset">Abrir ficha do acervo</a>
+            <a class="button secondary" href="@Request.PathBase/tabela-precos?equipamento=@detail.Asset">Consultar tarifa do equipamento</a>
+        </div>
+    </section>
+    @if (detail.Decided is null)
+    {
+        <section class="panel">
+            <div class="section-title"><h2>Preparar orçamento</h2>
+                @if (Model.CanAddClient && detail.Client is null)
+                { <a class="button secondary" href="@Model.NewClient(row.Id)">Cadastrar cliente</a> }
+            </div>
+            <form method="post" action="@previewAddress" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" name="Version" value="@detail.Version"><input asp-for="PricingProof" type="hidden">
+                <label>Cliente da filial<select asp-for="Client" required><option value="">Selecione</option>
+                    @foreach (var client in Model.Clients) { <option value="@client.LocalId">@client.Name</option> }
+                </select></label>
+                @if (Model.Preview is { } preview)
+                {
+                    <div class="wide"><partial name="_RentalQuoteValues" model="preview.Snapshot" />
+                        @if (preview.Conflicts.Count > 0) { <ul>@foreach (var issue in preview.Conflicts) { <li>@issue</li> }</ul> }
+                    </div>
+                }
+                <div class="row-actions wide">
+                    <button type="submit" class="button secondary">Prévia do orçamento</button>
+                    @if (Model.Preview is { Conflicts.Count: 0 })
+                    { <button type="submit" class="button primary" formaction="@quoteAddress">Gerar rascunho de orçamento</button> }
+                </div>
+            </form>
+        </section>
+        <section class="panel">
+            <h2>Recusar solicitação</h2>
+            <form method="post" action="@QueryHelpers.AddQueryString(self, "handler", "Recusar")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" name="Version" value="@detail.Version">
+                <label class="wide">Motivo da recusa<textarea asp-for="Reason" maxlength="300" rows="3" required></textarea></label>
+                <button type="submit" class="button secondary">Registrar recusa</button>
+            </form>
+        </section>
+    }
+}
+else
+{
+    <section class="panel">
+        <form action="@Model.Base" method="get" class="filters">
+            <label>Buscar protocolo, cliente ou equipamento<input type="search" name="q" maxlength="150" value="@Model.Search"></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var state in RentalPublicCatalog.RequestStates) { <option selected="@(state == Model.State)">@state</option> }
+            </select></label>
+            <button type="submit" class="button secondary">Consultar</button><a class="button secondary" href="@Model.Base">Limpar filtros</a>
+        </form>
+        @if (Model.Requests.Rows.Count == 0) { <p>Nenhuma solicitação encontrada neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Protocolo</th><th scope="col">Equipamento</th><th scope="col">Cliente</th>
+                <th scope="col">Período</th><th scope="col">Situação</th></tr></thead><tbody>
+                @foreach (var item in Model.Requests.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Open(item.Id)">@item.Code</a></th><td>@item.Equipment</td><td>@item.Customer</td>
+                        <td>@item.From.ToString("dd/MM/yyyy") a @item.Until.ToString("dd/MM/yyyy")</td><td>@item.Status</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="pagination">
+            @if (Model.Requests.Page > 1) { <a href="@Model.List(Model.Requests.Page - 1)">Página anterior</a> }
+            @if (Model.Requests.More) { <a href="@Model.List(Model.Requests.Page + 1)">Próxima página</a> }
+        </div>
+    </section>
+}
+</div>

@@ -1,0 +1,137 @@
+@page
+@model WaterDeliveryDirectoryModel
+@{ ViewData["Title"] = Model.Detail?.Route.Code ?? WaterDeliveryRouting.Title; }
+<div class="page-heading">
+    <div><h1>@WaterDeliveryRouting.Title</h1><p>Organize as paradas e atribua a rota à equipe de entrega.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Request.PathBase/separacao">Separação e despacho</a>
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.List()">Voltar à lista</a> }
+        else if (Model.MayManage) { <a class="button primary" href="@Model.Address("/novo")">Montar rota</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p role="status" class="record-form-notice">@notice</p> }
+@if (Model.Error is { } error) { <p role="alert" class="record-form-error">@error</p> }
+@if (Model.Detail is { Route: var route, Stops: var stops })
+{
+    <section class="panel">
+        <div class="section-title"><h2>Rota @route.Code</h2><span class="pill">@route.Status</span></div>
+        <dl class="info">
+            <div><dt>Data</dt><dd>@route.Day.ToString("dd/MM/yyyy")</dd></div>
+            <div><dt>Entregador</dt><dd>@route.Courier</dd></div>
+            <div><dt>Veículo</dt><dd>@(route.Vehicle.Length > 0 ? route.Vehicle : "A definir")</dd></div>
+            <div><dt>Distância</dt><dd>@(route.Distance is decimal km ? WaterRouteCostForm.Display(km) + " km" : "A informar")</dd></div>
+            <div><dt>Paradas</dt><dd>@stops.Count</dd></div>
+            @if (route.Dispatched is DateTimeOffset dispatched) { <div><dt>Despachada em</dt><dd>@Ui.Date(dispatched)</dd></div> }
+            @if (route.Completed is DateTimeOffset completed) { <div><dt>Concluída em</dt><dd>@Ui.Date(completed)</dd></div> }
+            @if (route.Cancelled is DateTimeOffset cancelled) { <div><dt>Cancelada em</dt><dd>@Ui.Date(cancelled) · @route.CancelReason</dd></div> }
+        </dl>
+        <partial name="_WaterDeliveryStops" model="stops" />
+        <div class="row-actions">
+            @if (Model.MaySimulate) { <a class="button secondary" href="@Model.Simulation">Custo e margem da rota</a> }
+            @if (Model.MaySeeSettlement && route.Completed.HasValue)
+            { <a class="button secondary" href="@Model.Root/@route.Id/fechamento">Conciliação financeira da rota</a> }
+            @if (Model.MayManage && route.Status == WaterDeliveryRouting.Planned)
+            {
+                <a class="button secondary" href="@Model.Address($"/{route.Id:D}/editar")">Editar</a>
+                <form method="post" asp-antiforgery="true" action="@Model.Address($"/{route.Id:D}", "Previa")">
+                    <input type="hidden" name="version" value="@route.Version">
+                    <button class="button primary">Prévia de despacho</button>
+                </form>
+            }
+        </div>
+    </section>
+    @if (Model.Preview is { } dispatch)
+    {
+        <section class="panel">
+            <h2>Conferir despacho</h2>
+            <p>@stops.Count paradas serão atribuídas a @route.Courier. Confira a sequência e os endereços acima.</p>
+            <form method="post" action="@Model.Address($"/{route.Id:D}", "Despachar")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@route.Version"><input type="hidden" name="confirmation" value="@dispatch.Token">
+                <button class="button primary">Despachar rota</button>
+            </form>
+        </section>
+    }
+    @if (route.Status is WaterDeliveryRouting.Dispatched or WaterDeliveryRouting.Completed)
+    {
+        <section class="panel">
+            <h2>Andamento das entregas</h2>
+            <ul class="row-list">
+                @foreach (var stop in stops)
+                {
+                    <li>
+                        <a href="@(Request.PathBase + OrderAttachments.Path + $"/novo?ordem={stop.OrderId:D}&parada={stop.Id:D}")">Anexar arquivo à parada</a>
+                        @if (stop.FailedAt is DateTimeOffset failed)
+                        {
+                            <strong>@stop.Order · Não entregue</strong>
+                            <p>@Ui.Date(failed) · @stop.FailureAuthor · @stop.FailureReason</p>
+                            @if (Model.MayManage && stop.CanRetry)
+                            { <a href="@Model.Root/novo?tentativa=@stop.Id">Programar nova tentativa</a> }
+                        }
+                        else
+                        {
+                            <a href="@Request.PathBase/operacao/@(stop.RouteRegistered ? "entregas" : "rotas")/@stop.OrderId">@stop.Order · @(stop.Delivered ? "Consultar entrega" : stop.RouteRegistered ? "Registrar entrega" : "Confirmar parada")</a>
+                            @if (route.Status == WaterDeliveryRouting.Dispatched && !stop.Delivered)
+                            {
+                                <details><summary>Registrar não entrega</summary>
+                                    <form method="post" action="@Model.Address($"/{route.Id:D}", "NaoEntregue")" class="form-grid" asp-antiforgery="true">
+                                        <input type="hidden" name="operation" value="@Guid.NewGuid()">
+                                        <input type="hidden" name="parada" value="@stop.Id">
+                                        <input type="hidden" name="routeVersion" value="@route.Version">
+                                        <input type="hidden" name="orderVersion" value="@stop.OrderVersion">
+                                        <label class="wide">Motivo da não entrega<textarea name="reason" maxlength="300" required></textarea></label>
+                                        <div class="record-form-actions wide"><button class="button secondary">Confirmar não entrega</button></div>
+                                    </form>
+                                </details>
+                            }
+                        }
+                    </li>
+                }
+            </ul>
+            @if (Model.MayManage && route.Status == WaterDeliveryRouting.Dispatched)
+            {
+                <form method="post" action="@Model.Address($"/{route.Id:D}", "Concluir")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@route.Version"><button class="button primary">Concluir rota</button>
+                </form>
+            }
+        </section>
+    }
+    @if (Model.MayManage && route.Status == WaterDeliveryRouting.Planned)
+    {
+        <details class="panel"><summary>Cancelar programação</summary>
+            <form method="post" action="@Model.Address($"/{route.Id:D}", "Cancelar")" class="form-grid" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@route.Version">
+                <label class="wide">Motivo<textarea name="reason" maxlength="300" required></textarea></label>
+                <div class="record-form-actions wide"><button class="button secondary">Cancelar rota</button></div>
+            </form>
+        </details>
+    }
+}
+else
+{
+    <section class="panel">
+        <h2>Roteiros da filial</h2>
+        <form method="get" action="@Model.Root" class="form-grid">
+            <label>Rota, veículo ou entregador<input name="q" type="search" value="@Model.Search" maxlength="150"></label>
+            <label>Data<input name="data" type="date" value="@Model.Day?.ToString("yyyy-MM-dd")"></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var status in WaterDeliveryRouting.States) { <option selected="@(Model.Status == status)">@status</option> }
+            </select></label>
+            <div class="record-form-actions wide"><button class="button secondary">Filtrar</button></div>
+        </form>
+        @if (Model.Routes.Items.Count == 0) { <p>Nenhuma rota neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Código</th><th>Data</th><th>Entregador</th><th>Veículo</th><th>Distância</th><th>Situação</th></tr></thead><tbody>
+                @foreach (var item in Model.Routes.Items)
+                {
+                    <tr><td><a href="@Model.Address($"/{item.Id:D}")">@item.Code</a></td><td>@item.Day.ToString("dd/MM/yyyy")</td><td>@item.Courier</td><td>@item.Vehicle</td>
+                        <td>@(item.Distance is decimal km ? WaterRouteCostForm.Display(km) + " km" : "—")</td><td>@item.Status</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <nav class="row-actions" aria-label="Paginação">
+            @if (Model.CurrentPage > 1) { <a class="button secondary" href="@Model.List(Model.CurrentPage - 1)">Anterior</a> }
+            @if (Model.Routes.More) { <a class="button secondary" href="@Model.List(Model.CurrentPage + 1)">Próxima</a> }
+        </nav>
+    </section>
+}

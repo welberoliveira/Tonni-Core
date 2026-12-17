@@ -1,0 +1,29 @@
+@page
+@model WaterVesselMoveFormModel
+@{ ViewData["Title"] = "Registrar movimento de vasilhames"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Informe a troca, a pendência ou o retorno de cascos na filial.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.Link("/novo")" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Order"><input type="hidden" asp-for="Input.Confirmation">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.Source is { } source) { <p class="wide">Pedido de origem <strong>@source.Code</strong></p> }
+        <label>Cliente<select asp-for="Input.Client" required><option value="">Selecione</option>
+            @foreach (var client in Model.Clients) { <option value="@client.Id">@client.Name</option> }
+        </select></label>
+        <label>Vasilhame<select asp-for="Input.Type" required><option value="">Selecione</option>
+            @foreach (var type in Model.Types) { <option value="@type.Id">@type.Name</option> }
+        </select></label>
+        @if (Model.Types.Count == 0) { <p class="wide"><a href="@Request.PathBase/vasilhames/tipos/novo">Cadastrar um tipo de vasilhame</a></p> }
+        <label>Tipo de movimento<select asp-for="Input.Kind" required>
+            @foreach (var kind in WaterVessels.ManualKinds) { <option>@kind</option> }
+        </select></label>
+        <label>Quantidade<input asp-for="Input.Quantity" type="number" min="1" step="1" required></label>
+        <label class="wide">Condição<textarea asp-for="Input.Condition" maxlength="300" rows="3"></textarea></label>
+        @if (Model.Preview is { } preview) { <partial name="_WaterVesselPreview" model="preview" /> }
+        <div class="record-form-actions wide">
+            <button class="button primary" type="submit" formaction="@Model.Link("/novo", handler: "Previa")">Prévia de movimentação</button>
+            @if (Model.Preview is not null) { <button class="button secondary">Confirmar movimento</button> }
+            <a href="@Model.Link()" class="button secondary">Cancelar</a>
+        </div>
+    </form>
+</section>

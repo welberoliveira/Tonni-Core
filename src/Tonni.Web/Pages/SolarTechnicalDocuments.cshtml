@@ -1,0 +1,112 @@
+@page "/documentos/{id:guid?}"
+@model SolarTechnicalDocumentsModel
+@{ ViewData["Title"] = "Documentação técnica do projeto"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div>
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Back">Voltar</a> }
+    else if (Model.CanCreate) { <a class="button primary" href="@Model.New()">Novo documento técnico</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var row = detail.Summary;
+    var doc = row.Document;
+    <section class="panel">
+        <div class="section-title"><div><h2>@doc.Code · @doc.Title</h2><p>Revisão @doc.Revision · @row.Status</p></div>
+            @if (detail.CanEdit) { <a class="button secondary" href="@Model.Edit(doc.Id)">Editar documento técnico</a> }
+            @if (detail.CanRevise) { <a class="button secondary" href="@Model.New(doc.Id)">Nova revisão</a> }
+            @if (detail.Published.HasValue && detail.ActiveDraft is Guid pending)
+            { <a class="button secondary" href="@Model.Open(pending)">Abrir rascunho em edição</a> }
+        </div>
+        <dl class="info">
+            <dt>Projeto</dt><dd><a href="@Request.PathBase/projetos/@row.Project">@row.ProjectCode · @row.ProjectTitle</a></dd>
+            <dt>Tipo</dt><dd>@doc.Kind</dd>
+            <dt>Responsável técnico</dt><dd>@row.Responsible</dd>
+            <dt>Revisão de origem</dt><dd>@(doc.ExternalRevision.Length > 0 ? doc.ExternalRevision : "Sem referência")</dd>
+            <dt>Cadastrado por</dt><dd>@detail.Author · @Ui.Date(detail.Created)</dd>
+            @if (detail.Published is { } published) { <dt>Publicado por</dt><dd>@detail.Publisher · @Ui.Date(published)</dd> }
+            @if (detail.Notes.Length > 0) { <dt>Observações</dt><dd class="document-text">@detail.Notes</dd> }
+            <dt>Arquivo técnico</dt><dd>@(detail.FileName ?? "Pendente de anexo")</dd>
+        </dl>
+        @if (detail.FileName is not null)
+        {
+            <div class="row-actions"><a class="button secondary" href="@Model.FileUrl(doc.Id)?visualizar=true" target="_blank" rel="noopener">Visualizar arquivo</a>
+                <a class="button secondary" href="@Model.FileUrl(doc.Id)">Baixar arquivo</a></div>
+        }
+        @if (detail.CanPublish || detail.CanArchive || detail.CanRestore)
+        {
+            <form method="post" asp-page-handler="Situacao" asp-route-id="@doc.Id" asp-route-voltar="@Model.Back" class="row-actions">
+                <input type="hidden" name="version" value="@detail.Version">
+                @if (detail.CanPublish) { <button class="button primary" name="acao" value="publicar">Publicar revisão</button> }
+                @if (detail.CanArchive) { <button class="button secondary" name="acao" value="arquivar">Arquivar rascunho</button> }
+                @if (detail.CanRestore) { <button class="button secondary" name="acao" value="restaurar">Restaurar rascunho</button> }
+            </form>
+        }
+    </section>
+    @if (detail.Mandate is { } mandate)
+    {
+        <section class="panel stack"><h2>Assinatura da procuração</h2>
+        @if (mandate.Signature is { } signed)
+        {
+            <dl class="info">
+                <dt>Assinado por</dt><dd>@signed.Name · CREA-@signed.State @signed.Crea</dd>
+                <dt>Data e hora</dt><dd>@Ui.Date(signed.SignedAt)</dd>
+                <dt>SHA-256 do PDF</dt><dd class="document-text"><code>@signed.Sha256</code></dd>
+            </dl>
+            <a class="button secondary" href="@Model.MandateReceiptUrl(doc.Id)">Baixar comprovante de assinatura</a>
+        }
+        else if (mandate.HashToSign is { } digest)
+        {
+            <p>Abra o arquivo da revisão @doc.Revision antes de assinar.</p>
+            <form method="post" asp-page-handler="Assinar" asp-route-id="@doc.Id" asp-route-voltar="@Model.Back" class="stack">
+                <input type="hidden" name="version" value="@detail.Version">
+                <input type="hidden" name="sha256" value="@digest">
+                <label class="check"><input type="checkbox" name="confirmed" value="true" required> @SolarEngineering.MandateConsent</label>
+                <div><button class="button primary" type="submit">Assinar procuração</button></div>
+            </form>
+        }
+        else { <p>Aguardando a assinatura do engenheiro responsável pelo projeto.</p> }
+        </section>
+    }
+    <section class="panel"><h2>Histórico de revisões</h2><ul>
+        @foreach (var revision in detail.History)
+        {
+            <li>@if (revision.Document.Id == doc.Id) { <strong>Revisão @revision.Document.Revision</strong> }
+                else { <a href="@Model.Open(revision.Document.Id)">Revisão @revision.Document.Revision</a> }
+                · @revision.Status · @Ui.Date(revision.Date)</li>
+        }
+    </ul></section>
+}
+else
+{
+    @if (Model.Project is { } project)
+    { <section class="panel"><h2><a href="@Request.PathBase/projetos/@project.Id">@project.Code · @project.Title</a></h2><p>@project.Unit</p></section> }
+    <section class="panel"><form class="filters" action="@Model.Base" method="get">
+        @if (Model.ProjectId.HasValue) { <input type="hidden" name="projeto" value="@Model.ProjectId"> }
+        <label>Buscar documento ou projeto<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+        <label>Tipo de documento<select name="tipo"><option value="">Todos</option>
+            @foreach (var kind in SolarEngineering.TechnicalKinds) { <option value="@kind" selected="@(kind == Model.Kind)">@kind</option> }
+        </select></label>
+        <label>Situação<select name="situacao"><option value="">Rascunhos e publicações vigentes</option>
+            @foreach (var state in new[] { SolarEngineering.TechnicalDraft, SolarEngineering.TechnicalPublished, SolarEngineering.TechnicalSuperseded, SolarEngineering.TechnicalArchived })
+            { <option value="@state" selected="@(state == Model.Status)">@state</option> }
+        </select></label>
+        <button class="button secondary">Consultar</button>
+        @if (Model.ProjectId.HasValue) { <a class="button secondary" href="@Model.Base">Todos os projetos</a> }
+    </form></section>
+    @if (Model.Documents.Rows.Count == 0) { <p>Nenhum documento técnico neste recorte.</p> }
+    else
+    {
+        <section class="panel"><div class="table-scroll"><table><thead><tr><th>Documento</th><th>Projeto</th><th>Tipo</th><th>Revisão</th><th>Situação</th></tr></thead>
+            <tbody>@foreach (var row in Model.Documents.Rows)
+            {
+                <tr><th scope="row"><a href="@Model.Open(row.Document.Id)">@row.Document.Code · @row.Document.Title</a></th>
+                    <td>@row.ProjectCode · @row.ProjectTitle</td><td>@row.Document.Kind</td><td>@row.Document.Revision</td><td>@row.Status</td></tr>
+            }</tbody>
+        </table></div></section>
+    }
+    <div class="row-actions">
+        @if (Model.Index > 1) { <a href="@Model.List(Model.Index - 1)">Página anterior</a> }
+        @if (Model.Documents.More) { <a href="@Model.List(Model.Index + 1)">Próxima página</a> }
+    </div>
+}

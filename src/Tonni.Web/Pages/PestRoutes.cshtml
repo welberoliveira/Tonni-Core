@@ -1,0 +1,85 @@
+@page
+@model PestRoutesModel
+@{ ViewData["Title"] = Model.Detail is null ? "Roteiro de visitas" : "Ficha do roteiro"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Consulte a sequência de paradas e os recursos programados.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+        else if (Model.MayManage) { <a class="button primary" href="@Model.Link("/novo")">Programar roteiro</a> }
+        <a class="button secondary" href="@Request.PathBase/visitas">Agenda e visitas</a>
+        <a class="button secondary" href="@Request.PathBase/veiculos">Veículos e equipes</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var row = detail.Item.Record;
+    var suffix = $"/{row.Id:D}";
+    <section class="panel">
+        <div class="section-title"><h2>@detail.Item.Code · @row.Day.ToString("dd/MM/yyyy")</h2><span class="pill">@row.Status</span></div>
+        <dl class="info"><dt>Equipe</dt><dd>@row.Team</dd><dt>Veículo</dt><dd>@(row.Vehicle.Length > 0 ? row.Vehicle : "Sem veículo")</dd>
+            @if (row.Reason.Length > 0) { <dt>Motivo do cancelamento</dt><dd>@row.Reason</dd> }
+        </dl>
+        @if (Model.MayManage && row.Status == PestRouting.Planned && detail.Stops.All(item => item.VisitStatus != PestVisits.Completed))
+        { <a class="button secondary" href="@Model.Link(suffix + "/editar")">Editar roteiro</a> }
+    </section>
+    <section class="panel"><h2>Paradas</h2><partial name="_PestRouteStops" model="detail.Stops" /></section>
+    @if (Model.MayManage)
+    {
+        <section class="panel"><h2>Histórico do roteiro</h2>
+            <ul>@foreach (var entry in detail.History)
+                { <li>@Ui.AuditAction(Products.Find("dedetizacao")!, entry.Action) · @entry.Author · @Ui.Date(entry.At) @entry.Detail</li> }
+            </ul>
+            @if (row.Status == PestRouting.Planned)
+            {
+                @if (detail.Stops.All(item => item.VisitStatus == PestVisits.Completed))
+                {
+                    <form method="post" action="@Model.Link(suffix, handler: "Concluir")" asp-antiforgery="true">
+                        <input type="hidden" name="version" value="@row.Version"><button class="button primary">Concluir roteiro</button>
+                    </form>
+                }
+                <form method="post" action="@Model.Link(suffix, handler: "Cancelar")" class="form-grid" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version">
+                    <label class="wide">Motivo do cancelamento<textarea name="reason" maxlength="400" rows="2" required>@Model.Note</textarea></label>
+                    <div class="row-actions wide"><button class="button secondary">Cancelar roteiro</button></div>
+                </form>
+            }
+        </section>
+    }
+}
+else if (Model.Results is { } result)
+{
+    <section class="panel">
+        <form method="get" action="@Model.BasePath" class="filters">
+            @if (Model.Team.HasValue) { <input type="hidden" name="equipe" value="@Model.Team"> }
+            <label>Busca<input type="search" name="q" value="@Model.Search" placeholder="Equipe, veículo ou protocolo"></label>
+            <label>Data<input type="date" name="data" value="@PestVisitPageModel.Iso(Model.Day)"></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var state in PestRouting.RouteStates) { <option value="@state" selected="@(state == Model.State)">@state</option> }
+            </select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+    </section>
+    <section class="panel">
+        @if (result.Rows.Count == 0) { <p class="empty-state">Nenhum roteiro neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Roteiro</th><th scope="col">Data</th><th scope="col">Equipe</th>
+                <th scope="col">Veículo</th><th scope="col">Situação</th></tr></thead>
+                <tbody>@foreach (var item in result.Rows)
+                {
+                    var row = item.Record;
+                    <tr><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@item.Code</a></th><td>@row.Day.ToString("dd/MM/yyyy")</td>
+                        <td>@row.Team</td><td>@(row.Vehicle.Length > 0 ? row.Vehicle : "Sem veículo")</td><td>@row.Status</td></tr>
+                }</tbody>
+            </table></div>
+        }
+        @if (Model.Index > 1 || result.HasNext)
+        {
+            <nav class="row-actions" aria-label="Páginas de roteiros">
+                @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+                @if (result.HasNext) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

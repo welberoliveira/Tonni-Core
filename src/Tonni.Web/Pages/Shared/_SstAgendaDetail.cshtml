@@ -1,0 +1,45 @@
+@model SstAgendaDirectoryModel
+@{ var detail = Model.Detail!; var row = detail.Record; var suffix = $"/{row.Id:D}"; var root = Context.Request.PathBase; var product = Products.Find("sst")!; }
+<section class="panel">
+    <div class="section-title"><h2>@SstAgendaPage.Code(row) · @row.Title</h2><span class="pill">@row.Status</span></div>
+    <dl class="info">
+        <dt>Tipo</dt><dd>@row.Kind</dd><dt>Empregador</dt><dd>@detail.Employer</dd>
+        <dt>Estabelecimento</dt><dd><a href="@root/empregadores/@row.EstablishmentId">@detail.Establishment</a></dd>
+        <dt>Responsável</dt><dd>@row.Responsible</dd><dt>Data</dt><dd>@SstAgendaPage.Display(row.Day)</dd>
+        <dt>Prazo</dt><dd>@SstAgendaPage.Display(row.DueOn)</dd>
+        @if (row.GroupId is Guid group) { <dt>Grupo de exposição</dt><dd><a href="@root/ghe/@group">@detail.Group</a></dd> }
+        @if (row.WorkerId is Guid worker) { <dt>Trabalhador convocado</dt><dd><a href="@root/trabalhadores/@worker">@row.Worker</a></dd> }
+        @if (row.Note.Length > 0) { <dt>Anotações</dt><dd>@row.Note</dd> }
+        @if (row.ClosedAt is DateTimeOffset closed) { <dt>Encerramento</dt><dd>@row.ClosedBy · @Ui.Date(closed) @row.CloseNote</dd> }
+    </dl>
+    <div class="row-actions">
+        @if (Model.MayEdit)
+        {
+            <a class="button primary" href="@Model.Link(suffix + "/editar")">Editar atividade</a>
+            @if (row.Kind == "Inspeção") { <a class="button secondary" href="@($"{root}/inspecoes?pai={row.EstablishmentId:D}")">Inspeções do estabelecimento</a> }
+            @if (row.Kind == "Treinamento") { <a class="button secondary" href="@($"{root}/treinamentos?pai={row.EstablishmentId:D}")">Treinamentos do estabelecimento</a> }
+        }
+    </div>
+</section>
+@if (Model.MayEdit || Model.MayReopen)
+{
+    <section class="panel">
+        <h2>@(Model.MayReopen ? "Reabrir atividade" : "Encerrar atividade")</h2>
+        <form method="post" action="@Model.Link(suffix, handler: "Situacao")" asp-antiforgery="true" class="form-grid">
+            <input type="hidden" name="version" value="@row.Version">
+            <label class="wide">Motivo ou observação<textarea name="reason" maxlength="400">@Model.Reason</textarea></label>
+            <div class="row-actions wide">
+                @if (Model.MayEdit)
+                {
+                    @if (row.Day <= SstAgenda.Today) { <button name="status" value="@SstAgenda.Held" class="button primary">Concluir atividade</button> }
+                    <button name="status" value="@SstAgenda.Canceled" class="button secondary">Cancelar atividade</button>
+                }
+                else { <button name="status" value="@SstAgenda.Planned" class="button secondary">Reabrir atividade</button> }
+            </div>
+        </form>
+    </section>
+}
+<section class="panel"><h2>Histórico</h2>
+    <ul>@foreach (var item in detail.History)
+    { <li>@Ui.AuditAction(product, item.Action) · @item.Author · @Ui.Date(item.Changed) @item.Detail</li> }</ul>
+</section>

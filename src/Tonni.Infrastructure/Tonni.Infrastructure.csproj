@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="AWSSDK.S3" Version="4.1.2.1" />
+    <PackageReference Include="MailKit" Version="5.0.0" />
+    <PackageReference Include="MySql.EntityFrameworkCore" Version="10.0.12" />
+    <ProjectReference Include="../Tonni.Modules/Tonni.Modules.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.14" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14" />
+    <PackageReference Include="ZXing.Net" Version="0.16.11" />
+    <PackageReference Include="SkiaSharp" Version="4.153.1" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.153.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Migrations/**/*.cs" />
+  </ItemGroup>
+</Project>

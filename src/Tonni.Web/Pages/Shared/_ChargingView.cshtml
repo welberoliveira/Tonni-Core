@@ -1,0 +1,215 @@
+@model ChargingView
+@using System.Globalization
+@{
+    var root = Context.Request.PathBase + "/gestao";
+    var filter = Model.Filter;
+    var network = Model.Resource is "mapa-rede" or "operacao";
+    var wallet = Model.Resource == "movimentos-carteira";
+    var revenue = Model.Resource == "baixas-recarga";
+    var summary = Model.Resource == "relatorio";
+    var payments = Model.Finance && (revenue || summary || Model.Resource == "transacoes");
+    var culture = CultureInfo.GetCultureInfo("pt-BR");
+    string Money(decimal amount) => amount.ToString("C2",culture);
+    string Energy(decimal energy) => energy.ToString("0.###",culture) + " kWh";
+    var periods = new[] { ("hoje","Hoje"), ("ontem","Ontem"), ("7","7 dias"), ("30","30 dias"), ("mes","Este mês"),
+        ("anterior","Mês anterior"), ("ano","Este ano"), ("12","12 meses") };
+}
+<div class="ev-scope">
+    <form method="get" class="panel ev-filter">
+        <label>Buscar<input name="q" type="search" maxlength="120" value="@filter.Search"
+            placeholder="@(network ? "Estação, código ou endereço" : "Referência, nome ou e-mail")"></label>
+        @if (!wallet && Model.Operations)
+        {
+            <label>Estação<select name="estacao"><option value="">Todas</option>
+                @foreach (var station in Model.Stations)
+                { <option value="@station.Key" selected="@(station.Key == filter.Station)">@station.Value</option> }
+            </select></label>
+        }
+        @if (network)
+        {
+            <label>Tipo de plug<select name="tipo"><option value="">Todos</option>
+                @foreach (var plug in Model.Plugs)
+                { <option selected="@(plug == filter.Plug)">@plug</option> }
+            </select></label>
+        }
+        else
+        {
+            @if (!wallet && Model.Operations)
+            {
+                <label>Conector<select name="conector"><option value="">Todos</option>
+                    @foreach (var connector in Model.Connectors)
+                    { <option value="@connector.Key" selected="@(connector.Key == filter.Connector)">@connector.Value</option> }
+                </select></label>
+            }
+            @if (Model.Operations)
+            {
+                <label>Motorista<select name="motorista"><option value="">Todos</option>
+                    @foreach (var driver in Model.Drivers)
+                    { <option value="@driver.Key" selected="@(driver.Key == filter.Driver)">@driver.Value</option> }
+                </select></label>
+            }
+            <label>De<input type="date" name="inicio" value="@filter.From" required></label>
+            <label>Até<input type="date" name="fim" value="@filter.To" required></label>
+        }
+        @if (!wallet)
+        {
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var state in Model.States.Append(filter.State).Where(x => !string.IsNullOrEmpty(x)).Distinct())
+                { <option selected="@(state == filter.State)">@state</option> }
+            </select></label>
+        }
+        <div class="ev-actions">
+            <button class="button primary" type="submit">Consultar</button>
+            <a class="button secondary" href="@root/@Model.Resource">Limpar</a>
+            @if (!network)
+            {
+                <button class="button secondary" name="csv" value="1">Exportar CSV</button>
+                <button class="button secondary" type="button" data-ev-print>Imprimir / PDF</button>
+            }
+            else
+            {
+                <button class="button secondary" type="button" data-ev-reload>Atualizar</button>
+                <button class="button secondary" type="button" data-ev-locate>Minha localização</button>
+                <button class="button secondary" type="button" data-ev-wide>Tela cheia</button>
+                @if (Model.Resource == "operacao")
+                {
+                    <button class="button secondary" type="button" data-ev-auto="@Model.Branch" aria-pressed="false">Atualizar a cada 30 s</button>
+                    <button class="button secondary" type="button" data-ev-night aria-pressed="false">Modo escuro</button>
+                    <span role="status" data-ev-status></span>
+                }
+            }
+        </div>
+        @if (!network)
+        {
+            <div class="ev-actions ev-shortcuts">
+                @foreach (var period in periods)
+                { <button type="submit" name="periodo" value="@period.Item1" formnovalidate>@period.Item2</button> }
+            </div>
+        }
+    </form>
+    @if (network)
+    {
+        <div class="ev-metrics" data-ev-summary>
+            <div>Conectores<strong>@Model.Points.Length</strong></div>
+            <div>Disponíveis<strong>@Model.Points.Count(x=>x.State == "Disponível")</strong></div>
+            <div>Reservados ou em uso<strong>@Model.Points.Count(x=>x.State is "Reservado" or "Em uso")</strong></div>
+            <div>Fora de serviço<strong>@Model.Points.Count(x=>x.State is "Em manutenção" or "Indisponível")</strong></div>
+        </div>
+        <p role="status" data-ev-message>Última consulta às @DateTime.Now.ToString("HH:mm:ss"). As distâncias usam somente as coordenadas cadastradas.</p>
+        @if (Model.Resource == "mapa-rede")
+        {
+            <section class="panel ev-map" hidden>
+                <h2>Posições das estações</h2>
+                <div class="ev-plot" data-ev-map></div>
+                <small>Distribuição por latitude e longitude, sem escala viária. Selecione um ponto para ver os conectores.</small>
+            </section>
+        }
+        <div class="ev-grid" data-ev-points>
+            @foreach (var point in Model.Points)
+            {
+                <section class="panel ev-card" data-lat="@point.Latitude" data-lon="@point.Longitude" data-station="@point.StationId" id="p-@point.Id">
+                    <span class="ev-state" data-state="@point.State">@point.State</span>
+                    <h2>@point.Station</h2>
+                    <p>@point.Address <strong data-distance></strong></p>
+                    <a href="@root/conectores/@point.Id">@point.Name</a>
+                    <p>@point.Equipment @point.Plug · @point.Power kW · @ExpansionModel.ChargingValue("tarifaContratada",point.Price)/kWh</p>
+                    @if(point.Stale){<strong class="ev-stale">Sem atualização de estado no intervalo configurado</strong>}
+                    <small>@(point.LastStatus.Length == 0 ? "Sem notificação de estado" : "Estado OCPP em " + ExpansionModel.ChargingValue("horarioEstadoOcpp",point.LastStatus))</small>
+                    @if (point.State == "Disponível")
+                    { <a class="button secondary" href="@root/sessoes/novo?estacao=@point.StationId&conector=@point.Id">Solicitar recarga</a> }
+                </section>
+            }
+            @if (Model.Points.Length == 0) { <p>Nenhum conector encontrado neste recorte.</p> }
+        </div>
+    }
+    else
+    {
+        var lines = Model.Lines;
+        <div class="ev-metrics" data-ev-summary>
+            <div>@(wallet || revenue ? "Movimentos" : "Registros")<strong>@lines.Length</strong></div>
+            @if (wallet)
+            {
+                <div>Entradas<strong>@Money(lines.Sum(x=>Math.Max(x.Gross,0)))</strong></div>
+                <div>Saídas<strong>@Money(lines.Sum(x=>Math.Max(-x.Gross,0)))</strong></div>
+                <div>Disponível hoje<strong data-ev-balance>@(Model.Available is decimal available ? Money(available) : "Por motorista")</strong></div>
+            }
+            else
+            {
+                @if (!revenue)
+                {
+                    <div>Consumo<strong>@Energy(lines.Sum(x=>x.Energy))</strong></div>
+                    <div>Valor bruto<strong>@Money(lines.Sum(x=>x.Gross))</strong></div>
+                }
+                @if (payments)
+                {
+                    <div>Descontos<strong>@Money(lines.Sum(x=>x.Discount))</strong></div>
+                    <div>Recebido<strong>@Money(lines.Sum(x=>x.Net))</strong></div>
+                    @if (!revenue)
+                    { <div>Em aberto<strong>@Money(lines.Where(x=>x.State is "Aguardando pagamento" or "Estornada").Sum(x=>x.Gross))</strong></div> }
+                }
+            }
+        </div>
+        @if (wallet) { <p>O disponível considera todo o histórico e as reservas. Os filtros delimitam as linhas, entradas e saídas exibidas.</p> }
+        @if (summary || Model.Resource == "transacoes")
+        {
+            <p>Valores das recargas pela data de encerramento e situação atual.
+                @if (Model.Finance) { <a href="@root/baixas-recarga?inicio=@filter.From&fim=@filter.To">Consultar movimentos pela data da baixa</a> }
+            </p>
+        }
+        @if (summary && Model.Operations)
+        {
+            <section class="panel expansion-panel">
+                <h2>Consumo por estação</h2>
+                <div class="table-scroll"><table data-ev-stations>
+                    <thead><tr><th>Estação</th><th>Sessões</th><th>Energia</th><th>Bruto</th>@if (payments){<th>Recebido</th>}</tr></thead>
+                    <tbody>
+                        @foreach (var group in lines.GroupBy(x=>x.StationId).OrderByDescending(x=>x.Sum(y=>y.Energy)))
+                        {
+                            <tr><th>@group.First().Station</th><td>@group.Count()</td><td>@Energy(group.Sum(x=>x.Energy))</td><td>@Money(group.Sum(x=>x.Gross))</td>
+                                @if (payments) { <td>@Money(group.Sum(x=>x.Net))</td> }</tr>
+                        }
+                    </tbody>
+                </table></div>
+            </section>
+        }
+        <section class="panel expansion-panel">
+            <h2>@(wallet || revenue ? "Movimentos no período" : "Detalhamento")</h2>
+            @if (lines.Length == 0) { <p>Nenhum registro para os filtros selecionados.</p> }
+            else
+            {
+                <div class="table-scroll"><table data-ev-lines>
+                    <thead><tr><th>Data</th><th>Referência</th><th>Motorista</th>
+                        @if (wallet) { <th>Movimento</th><th>Saldo</th> }
+                        else
+                        {
+                            @if (Model.Operations) { <th>Estação e conector</th> }
+                            @if (!revenue){ <th>Consumo</th><th>Bruto</th> }
+                            @if (payments) { <th>Meio</th><th>Desconto</th><th>Recebido</th> }
+                        }
+                        <th>Situação</th></tr></thead>
+                    <tbody>
+                    @foreach (var line in lines)
+                    {
+                        <tr><td>@line.Day.ToString("dd/MM/yyyy")</td>
+                            <td>
+                                @if (!summary || Model.Operations) { <a href="@root/@line.Kind/@line.Id">@line.Name</a> }
+                                else { @line.Name }
+                                @if (line.Order is Guid order) { <br><a href="@root/transacoes/@order">Ver cobrança</a> }
+                            </td>
+                            <td>@line.Driver</td>
+                            @if (wallet) { <td>@Money(line.Gross)</td><td>@Money(line.Balance)</td> }
+                            else
+                            {
+                                @if (Model.Operations) { <td>@line.Station<br>@line.Connector</td> }
+                                @if (!revenue) { <td>@Energy(line.Energy)</td><td>@Money(line.Gross)</td> }
+                                @if (payments) { <td>@line.Method</td><td>@Money(line.Discount)</td><td>@Money(line.Net)</td> }
+                            }
+                            <td>@line.State</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table></div>
+            }
+        </section>
+    }
+</div>

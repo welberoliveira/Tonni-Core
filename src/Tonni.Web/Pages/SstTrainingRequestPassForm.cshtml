@@ -1,0 +1,39 @@
+@page
+@model SstTrainingRequestPassFormModel
+@{ ViewData["Title"] = Model.Title; }
+<div class="page-heading"><div><h1>@Model.Title</h1><p>O código permite registrar uma solicitação para o estabelecimento escolhido.</p></div></div>
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Issued is { Code: { } code } issued)
+{
+    <section class="panel stack">
+        <p>Copie o código agora. Depois de sair desta tela, a ficha mostra somente a situação e a validade.</p>
+        <label>Código de uso único<input readonly value="@code" autocomplete="off"></label>
+        <div class="row-actions">
+            <a class="button primary" href="@Model.DetailPath(issued.Id)">Abrir detalhes</a>
+            <a class="button secondary" href="@Model.PublicPath">Abrir portal</a>
+        </div>
+    </section>
+}
+else
+{
+    <form method="post" class="panel record-form" asp-antiforgery="true">
+        <input asp-for="Input.Operation" type="hidden">
+        <input asp-for="Input.Version" type="hidden">
+        <div class="form-grid">
+            @if (Model.Existing is { } existing)
+            {
+                <input asp-for="Input.Establishment" type="hidden">
+                <label>Estabelecimento<input readonly value="@existing.Establishment"></label>
+            }
+            else
+            {
+                <label>Estabelecimento<select asp-for="Input.Establishment" required>
+                    <option value="">Selecione</option>
+                    @foreach (var site in Model.Sites) { <option value="@site.Id">@site.Label</option> }
+                </select></label>
+            }
+            <label>Validade em dias<input asp-for="Input.Days" type="number" min="1" max="30" required></label>
+            <partial name="_FormActions" model="@(Model.Existing is { } record ? Model.DetailPath(record.Id) : Model.ListPath)" />
+        </div>
+    </form>
+}

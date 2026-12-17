@@ -1,0 +1,80 @@
+@page
+@model ClimateBillFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar lançamento" : "Cadastrar lançamento"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel"><form method="post" asp-antiforgery="true" class="form-grid">
+    <partial name="_RecordFormContext" />
+    @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+    <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden"><input asp-for="Input.OrderId" type="hidden">
+    <input type="hidden" name="ordem" value="@Model.Order"><input type="hidden" name="contrato" value="@Model.Contract">
+    <input type="hidden" name="cliente" value="@Model.ClientFilter"><input type="hidden" name="origem" value="@Model.Origin">
+    <input type="hidden" name="periodo" value="@Model.Period"><input type="hidden" name="tamanho" value="@Model.Size">
+    <input type="hidden" name="recorrencia" value="@Model.Recurrence">
+    <input type="hidden" name="categoria" value="@Model.CategoryFilter"><input type="hidden" name="fornecedor" value="@Model.SupplierFilter">
+    <input type="hidden" name="centro" value="@Model.CostCenterFilter">
+    <input type="hidden" name="q" value="@Model.Search"><input type="hidden" name="tipo" value="@Model.Kind"><input type="hidden" name="situacao" value="@Model.State">
+    <input type="hidden" name="inicio" value="@Model.Start?.ToString("yyyy-MM-dd")"><input type="hidden" name="fim" value="@Model.End?.ToString("yyyy-MM-dd")"><input type="hidden" name="p" value="@Model.PageNumber">
+    @if (Model.FixedOrigin)
+    {
+        <input asp-for="Input.ClientId" type="hidden" id="parcel-client">
+        <input asp-for="Input.Kind" type="hidden" id="parcel-kind">
+        <input asp-for="Input.SupplierId" type="hidden">
+        <input asp-for="Input.ContractId" type="hidden" id="parcel-contract">
+    }
+    <label>Cliente<select asp-for="Input.ClientId" data-climate-bill-client disabled="@Model.FixedOrigin"><option value="">Sem cliente</option>
+        @foreach (var choice in Model.Clients) { <option value="@choice.Id">@choice.Label</option> }
+    </select></label>
+    <label>Tipo<select asp-for="Input.Kind" required disabled="@Model.FixedOrigin"><option>Recebimento</option><option>Despesa</option></select></label>
+    <partial name="_ClimateFinancialCategoryField" model="Model.CategoryField" />
+    @if (!Model.FixedOrigin)
+    { <partial name="_ClimateSupplierField" model="(Model.Input.SupplierId, Model.SupplierChoices)" /> }
+    else if (Model.Input.Kind == ClimateBilling.Expense)
+    { <label>Fornecedor da despesa<input value="@(Model.Existing!.SupplierName.Length == 0 ? "Sem fornecedor" : Model.Existing.SupplierName)" readonly></label> }
+    <partial name="_ClimateCostCenterField" model="(Model.Input.CostCenterId, Model.CenterChoices)" />
+    @if (!Model.Input.OrderId.HasValue)
+    {
+        <label>Contrato<select asp-for="Input.ContractId" disabled="@Model.FixedOrigin"><option value="">Sem contrato</option>
+            @foreach (var choice in Model.Contracts) { <option value="@choice.Id">@choice.Label</option> }
+        </select></label>
+    }
+    <label>Vencimento<input asp-for="Input.DueOn" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+    <label>Valor (R$)<input asp-for="Input.Amount" inputmode="decimal" maxlength="15" required></label>
+    <label class="wide">Descrição<textarea asp-for="Input.Description" rows="3" maxlength="250" required></textarea></label>
+    <label class="wide">Observação<textarea asp-for="Input.Note" rows="3" maxlength="1000"></textarea></label>
+    @if (Model.Existing?.InstallmentLabel is string installment)
+    {
+        <p class="wide muted">@installment. O tipo e os vínculos de origem são os mesmos da série.</p>
+    }
+    @if (!Model.Id.HasValue)
+    {
+        <fieldset class="wide">
+            <legend>Parcelamento</legend>
+            <label>Parcelas<select asp-for="Input.Installments" required>
+                <option value="1">À vista (1x)</option>
+                @for (var number = 2; number <= ClimateBilling.MaximumInstallments; number++)
+                { <option value="@number">@(number)x</option> }
+            </select></label>
+            <small>Informe o valor total e o vencimento da primeira parcela. As demais vencem mensalmente.</small>
+        </fieldset>
+        <fieldset class="wide">
+            <legend>Pagamento</legend>
+            <label class="check"><input asp-for="Input.AlreadySettled" data-initial-bill-toggle>Já foi recebido ou pago</label>
+            <div data-initial-bill-fields>
+                <label>Data da baixa<input asp-for="Input.PaidOn" type="date" asp-format="{0:yyyy-MM-dd}" data-payment-required></label>
+                <label>Forma da baixa<select asp-for="Input.PaymentMethod" data-payment-required><option value="">Selecione</option>
+                    @foreach (var method in ClimateBilling.Methods) { <option value="@method">@method</option> }
+                </select></label>
+                <label>Conta de caixa<select asp-for="Input.CashAccountId"><option value="">Sem conta vinculada</option>
+                    @foreach (var account in Model.PaymentAccounts) { <option value="@account.Id">@account.Label</option> }
+                </select></label>
+                <small>Ao marcar esta opção, o Tonni registra a baixa integral das parcelas na data informada.</small>
+            </div>
+        </fieldset>
+    }
+    <partial name="_FormActions" model="Model.Back" />
+</form></section>
+@section Scripts {
+    <script src="~/js/climate-financial-category.js" asp-append-version="true" type="module"></script>
+    <script src="~/js/climate-expense-supplier.js" asp-append-version="true" type="module"></script>
+    <script src="~/js/climate-initial-bill-payment.js" asp-append-version="true" type="module"></script>
+}

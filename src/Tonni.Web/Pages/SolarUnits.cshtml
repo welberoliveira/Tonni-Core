@@ -1,0 +1,61 @@
+@page "/unidades/{id:guid?}"
+@model SolarUnitsModel
+@{ ViewData["Title"] = "Unidades consumidoras"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Instalações e contas de referência dos clientes da filial.</p></div>
+    @if (Model.Detail is null) { <a class="button primary" href="@Model.NewLink">Cadastrar unidade consumidora</a> }
+    else { <a class="button secondary" href="@Model.List()">Voltar às unidades</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } row)
+{
+    var address = $"{Model.Base}/{row.Id:D}";
+    <section class="panel"><div class="section-title"><div><h2>@row.Name</h2><p>@row.Code · @(row.Active ? "Ativa" : "Arquivada")</p></div>
+        @if (row.Active) { <a class="button secondary" href="@address/editar">@(row.ClientId.HasValue ? "Editar unidade" : "Vincular cliente e instalação")</a> }
+    </div>
+        <dl class="info">
+            <dt>Cliente</dt><dd>@(row.Client ?? "Aguardando vínculo")</dd>
+            <dt>Local de instalação</dt><dd>@row.Site</dd>
+            <dt>Cidade</dt><dd>@row.City @row.State</dd><dt>Distribuidora</dt><dd>@row.Distributor</dd>
+            <dt>Classe de consumo</dt><dd>@row.ConsumerClass</dd>
+            @if (row.BillName is { } name)
+            { <dt>Conta de referência</dt><dd><a href="@(address + "?handler=Conta")">@name</a></dd> }
+        </dl>
+        <div class="row-actions">
+            @if (row.Active && row.ClientId.HasValue)
+            {
+                <a class="button primary" href="@Request.PathBase/oportunidades/novo?unidade=@row.Id">Cadastrar oportunidade</a>
+                if (Model.Finance) { <a class="button secondary" href="@Request.PathBase/consumo?unidade=@row.Id">Cenários de consumo</a> }
+            }
+            <form method="post" action="@(address + "?handler=Situacao")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="active" value="@(!row.Active ? "true" : "false")">
+                <button class="button secondary">@(row.Active ? "Arquivar unidade" : "Restaurar unidade")</button>
+            </form>
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters" action="@Model.Base">
+            @if (Model.Client.HasValue) { <input type="hidden" name="cliente" value="@Model.Client"> }
+            <label>Buscar unidade ou cliente<input name="q" type="search" value="@Model.Search" maxlength="150"></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativas</option>
+                <option value="true" selected="@Model.Archived">Arquivadas</option></select></label>
+            <button class="button secondary">Consultar</button>
+        </form>
+        @if (Model.Units.Rows.Count == 0) { <p>Nenhuma unidade neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Identificador</th><th>Unidade</th><th>Cliente</th><th>Distribuidora</th><th>Cidade</th></tr></thead><tbody>
+            @foreach (var item in Model.Units.Rows)
+            { <tr><th scope="row"><a href="@Model.Base/@item.Id">@item.Code</a></th><td>@item.Name</td><td>@(item.Client ?? "Aguardando vínculo")</td>
+                <td>@item.Distributor</td><td>@item.City @item.State</td></tr> }
+            </tbody></table></div>
+        }
+        <div class="row-actions">
+            @if (Model.Index > 1) { <a href="@Model.List(Model.Index - 1)">Página anterior</a> }
+            @if (Model.Units.More) { <a href="@Model.List(Model.Index + 1)">Próxima página</a> }
+        </div>
+    </section>
+}

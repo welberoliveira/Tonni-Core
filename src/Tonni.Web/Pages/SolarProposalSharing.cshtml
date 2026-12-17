@@ -1,0 +1,36 @@
+@page "/propostas/{id:guid}/compartilhamento"
+@model SolarProposalSharingModel
+@{ ViewData["Title"] = Model.Title; }
+<div class="page-heading"><div><h1>@Model.Title</h1></div>
+    <a class="button secondary" href="@Model.Back">@(Model.IsHandover ? "Voltar à entrega" : "Voltar à proposta")</a></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Share is { } share)
+{
+    <section class="panel stack">
+        <div class="section-title"><h2>@share.Label</h2><span class="pill">@share.Status</span></div>
+        @if (Model.CustomerAddress is { } address)
+        {
+            <label>Link para o cliente<input type="url" value="@address" readonly></label>
+            <p><a href="@address" target="_blank" rel="noopener noreferrer">Abrir link como cliente</a></p>
+        }
+        @if (share.ExpiresOn is DateOnly expiry)
+        { <p>Validade do link até @expiry.ToString("dd/MM/yyyy")</p> }
+        @if (share.CanShare)
+        {
+            <p>O próximo link vence em @share.SuggestedExpiry.ToString("dd/MM/yyyy").</p>
+        }
+        else
+        {
+            <p>@(Model.IsHandover ? "Registre a entrega e emita o PDF do termo para gerar o link." :
+                "Para gerar um link, use uma revisão válida, publicada e registrada na ordem com PDF emitido.")</p>
+        }
+        <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="row-actions">
+            <input type="hidden" name="version" value="@share.Version">
+            @if (share.CanShare)
+            { <button class="button primary" name="action" value="gerar">@(share.HasLink ? "Gerar novo link" : "Gerar link")</button> }
+            @if (share.HasLink && !share.RevokedAt.HasValue)
+            { <button class="button secondary" name="action" value="revogar">Revogar link</button> }
+        </form>
+    </section>
+}

@@ -1,0 +1,50 @@
+@model OrderFormModel
+<fieldset class="form-grid stage-field-group wide" data-workshop-order-opening
+          data-options-url="@Context.Request.PathBase/api/v1/ordens/oficina/dados-do-cliente">
+    <legend>Dados de abertura</legend>
+    <label class="wide">Detalhes do serviço<textarea asp-for="WorkshopOpening.Description" rows="3" maxlength="2000"></textarea></label>
+    <label>Hora prometida<input type="time" asp-for="WorkshopOpening.PromisedAt" asp-format="{0:HH:mm}"></label>
+    @if (Model.MaySetWorkshopEstimate)
+    {
+        <label>Valor previsto (R$)
+            <input asp-for="WorkshopOpening.Estimate" maxlength="24" inputmode="decimal">
+            <small>Estimativa inicial para o orçamento.</small>
+        </label>
+    }
+    else if (Model.Detail?.WorkshopOpening?.EstimatedAmount is decimal estimate)
+    {
+        <label>Valor previsto<input readonly value="@Ui.Money(estimate)"></label>
+    }
+    @if (Model.MayEditWorkshopLinks)
+    {
+        <label>Endereço de atendimento<select asp-for="WorkshopOpening.AddressId" data-workshop-address>
+            <option value="">Endereço principal da filial do cliente</option>
+            @if (Model.WorkshopOpening.AddressId is Guid oldAddress &&
+                Model.WorkshopOptions?.Addresses.Any(item => item.Id == oldAddress) != true)
+            {
+                <option value="@oldAddress">Endereço registrado na ordem (inativo)</option>
+            }
+            @foreach (var option in Model.WorkshopOptions?.Addresses ?? [])
+            { <option value="@option.Id" data-address="@option.Address">@option.Name · @option.Address</option> }
+        </select></label>
+        <label>Contato de WhatsApp<select asp-for="WorkshopOpening.ContactId" data-workshop-contact>
+            <option value="">Sem contato definido</option>
+            @if (Model.WorkshopOpening.ContactId is Guid oldContact &&
+                Model.WorkshopOptions?.Contacts.Any(item => item.Id == oldContact) != true)
+            {
+                <option value="@oldContact">Contato registrado na ordem (indisponível)</option>
+            }
+            @foreach (var option in Model.WorkshopOptions?.Contacts ?? [])
+            { <option value="@option.Id">@option.Name · @option.Phone</option> }
+        </select></label>
+        <small class="wide" data-workshop-address-status data-primary-address="@Model.WorkshopOptions?.Address" aria-live="polite">
+            @(Model.WorkshopOpening.AddressId is Guid selectedAddress
+                ? Model.WorkshopOptions?.Addresses.FirstOrDefault(item => item.Id == selectedAddress)?.Address
+                : Model.WorkshopOptions?.Address)
+        </small>
+    }
+    @if (Model.Detail?.WorkshopOpening?.Address is { Length: > 0 } registeredAddress)
+    {
+        <p class="wide">Endereço registrado na ordem: @registeredAddress</p>
+    }
+</fieldset>

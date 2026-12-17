@@ -1,0 +1,68 @@
+@page "/fiscal/configuracao"
+@model ClimateFiscalConfigurationModel
+@{ ViewData["Title"] = "Configuração da NFS-e"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>@Model.Branch</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar aos documentos</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel stack">
+    <div class="section-title"><h2>Emitente</h2><a href="@Request.PathBase/fiscal/emitente">@(Model.MayConfigure ? "Abrir cadastro da filial emissora" : "Consultar filial emissora")</a></div>
+    @if (Model.View.Issuer.Version == 0) { <p>Cadastre os dados do emitente para configurar a NFS-e.</p> }
+    else
+    {
+        <dl class="info">
+            <dt>Razão social</dt><dd>@Model.View.Issuer.Name</dd>
+            <dt>CNPJ</dt><dd>@Model.View.Issuer.Cnpj</dd>
+            <dt>Município do emitente (IBGE)</dt><dd>@Model.View.Issuer.Municipality</dd>
+        </dl>
+        @if (Model.View.IssuerChanged) { <p role="status">O CNPJ ou o município do emitente mudou. Confira os parâmetros desta filial.</p> }
+    }
+</section>
+@if (Model.View.Issuer.Version > 0)
+{
+    <section class="panel stack">
+        <form method="post" asp-antiforgery="true" class="form-grid">
+            <input asp-for="Input.Version" type="hidden">
+            <input asp-for="Input.IssuerVersion" type="hidden">
+            <fieldset class="wide" disabled="@(!Model.MayConfigure)">
+                <legend>Serviço e tributação</legend>
+                <div class="form-grid">
+                    <label>Código nacional do serviço padrão<input asp-for="Input.ServiceCode" inputmode="numeric" maxlength="6" pattern="[0-9]{6}"></label>
+                    <label>Código NBS do serviço padrão<input asp-for="Input.Nbs" inputmode="numeric" maxlength="9" pattern="[0-9]{9}"></label>
+                    <label>Opção do Simples Nacional<select asp-for="Input.SimpleOption">
+                        <option value="">Informada na DPS</option>
+                        @foreach (var item in NfseTaxSettings.SimpleOptions) { <option value="@item.Key">@item.Value</option> }
+                    </select></label>
+                    <label>Regime de apuração para ME ou EPP<select asp-for="Input.SimpleAssessment">
+                        <option value="">Sem padrão</option>
+                        @foreach (var item in NfseTaxSettings.Assessments) { <option value="@item.Key">@item.Value</option> }
+                    </select></label>
+                    <label>Regime especial<select asp-for="Input.SpecialRegime">
+                        <option value="">Informado na DPS</option>
+                        @foreach (var item in NfseTaxSettings.SpecialRegimes) { <option value="@item.Key">@item.Value</option> }
+                    </select></label>
+                </div>
+            </fieldset>
+            <fieldset class="wide" disabled="@(!Model.MayConfigure)">
+                <legend>Numeração da DPS em homologação</legend>
+                <div class="form-grid">
+                    <label>Série da DPS<input asp-for="Input.TestingSeries" type="number" min="0" max="89999" step="1"></label>
+                    <label>Informar último número usado fora do Tonni<input asp-for="Input.ExternalLast" type="number" min="0" max="999999999999999" step="1"></label>
+                    <p class="wide">Use a série e o número da Declaração de Prestação de Serviço. Ao trocar de série, informe o número correspondente ou deixe-o em branco para recuperar o histórico da série escolhida.</p>
+                    @if (Model.View.Numbering is { } sequence)
+                    {
+                        <dl class="info wide">
+                            <dt>Série ativa</dt><dd>@sequence.Series.ToString("D5")</dd>
+                            <dt>Último número externo registrado</dt><dd>@sequence.ExternalLast</dd>
+                            <dt>Último número no Tonni nesta filial</dt><dd>@(sequence.LocalLast > 0 ? sequence.LocalLast.ToString() : "Sem envios nesta série")</dd>
+                            <dt>Próximo número sugerido</dt><dd>@(sequence.Next?.ToString() ?? "Série esgotada")</dd>
+                        </dl>
+                    }
+                </div>
+            </fieldset>
+            @if (Model.MayConfigure) { <partial name="_FormActions" model="Model.Back" /> }
+        </form>
+    </section>
+}

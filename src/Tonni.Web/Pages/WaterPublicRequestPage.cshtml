@@ -1,0 +1,58 @@
+@page
+@model WaterPublicRequestPageModel
+@{
+    var item = Model.Detail;
+    ViewData["Title"] = "Pedido público " + item.Row.Code;
+    var origin = $"{Model.Root}/{item.Row.LinkId:D}";
+}
+<div class="page-heading">
+    <div><h1>Pedido público @item.Row.Code</h1><p>@item.Row.Status · @item.Row.Reference</p></div>
+    <a class="button secondary" href="@(Model.Root + "?guia=solicitacoes")">Solicitações recebidas</a>
+</div>
+<section class="panel">
+    <div class="section-title"><h2>Dados confirmados no link</h2><a href="@origin">Abrir link de origem</a></div>
+    <dl class="info">
+        <div><dt>Recebedor</dt><dd>@item.Row.Customer</dd></div>
+        <div><dt>Telefone</dt><dd>@item.Phone</dd></div>
+        <div><dt>Solicitado em</dt><dd>@Ui.Date(item.Row.ReceivedAt)</dd></div>
+        <div><dt>Endereço</dt><dd>@item.Street, @item.Number · @item.District · @item.City/@item.State @item.PostalCode</dd></div>
+        <div><dt>Produto e quantidade</dt><dd>@item.Row.Product · @item.Row.Quantity un.</dd></div>
+        <div><dt>Troca</dt><dd>@item.Mode</dd></div>
+        <div><dt>Pagamento previsto</dt><dd>@item.Payment</dd></div>
+        <div><dt>Preço unitário</dt><dd>@Ui.Money(item.UnitPrice)</dd></div>
+        <div><dt>Taxa de entrega</dt><dd>@Ui.Money(item.Fee)</dd></div>
+        <div><dt>Total da prévia enviada</dt><dd>@Ui.Money(item.Row.Total)</dd></div>
+        <div><dt>Tabela aplicada</dt><dd>@item.PriceStartsOn.ToString("dd/MM/yyyy") · Revisão @item.PriceVersion</dd></div>
+    </dl>
+    @if (item.Row.OrderId is Guid order) { <a class="button primary" href="@Request.PathBase/ordens/@order">Abrir ordem vinculada</a> }
+    @if (item.Decided is DateTimeOffset decided) { <p>Decisão registrada em @Ui.Date(decided).</p> }
+    @if (item.Reason.Length > 0) { <p>Motivo da recusa · @item.Reason</p> }
+</section>
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (item.Row.Status == "Pendente")
+{
+    <section class="panel">
+        <div class="section-title"><h2>Encaminhar para operação</h2>
+            @if (item.ClientId is null)
+            { <a class="button secondary" href="@Request.PathBase/clientes/novo?solicitacao=@item.Row.Id">Cadastrar cliente</a> }
+        </div>
+        <form method="post" action="@(Model.Self + "?handler=Aceitar")" asp-antiforgery="true" class="form-grid">
+            <input type="hidden" name="version" value="@item.Version">
+            <label>Cliente da filial<select name="cliente" required>
+                <option value="">Selecione</option>
+                @foreach (var client in Model.Clients.Where(row => item.ClientId is null || row.LocalId == item.ClientId))
+                { <option value="@client.LocalId" selected="@(Model.Client == client.LocalId)">@client.Name</option> }
+            </select></label>
+            <label>Data prevista de entrega<input asp-for="Delivery" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+            <div class="record-form-actions wide"><button type="submit" class="button primary">Aceitar e abrir ordem</button></div>
+        </form>
+    </section>
+    <section class="panel">
+        <h2>Recusar solicitação</h2>
+        <form method="post" action="@(Model.Self + "?handler=Recusar")" asp-antiforgery="true" class="form-grid">
+            <input type="hidden" name="version" value="@item.Version">
+            <label class="wide">Motivo<textarea asp-for="Reason" maxlength="300" required></textarea></label>
+            <div class="record-form-actions wide"><button type="submit" class="button secondary">Recusar pedido</button></div>
+        </form>
+    </section>
+}

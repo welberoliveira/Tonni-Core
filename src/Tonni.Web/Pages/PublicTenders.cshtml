@@ -1,0 +1,123 @@
+@page
+@model PublicTendersModel
+@using System.Globalization
+@using Tonni.Application
+@{
+    ViewData["Title"] = Model.Title;
+    var notice = Model.Kind == TenderKind.Notice;
+    var priceRecord = Model.Kind == TenderKind.PriceRecord;
+    var queryPath = Request.PathBase + "/consulta";
+}
+<link rel="stylesheet" href="@Url.Content("~/css/expansion.css")" asp-append-version="true">
+<div class="page-heading"><div><h1>@Model.Title</h1><p>@(notice ? "Consulte publicações do PNCP e do Compras.gov.br." : "Consulte publicações do PNCP.")</p></div>
+    <a class="button secondary" href="@Request.PathBase/login">Entrar para gerenciar alertas</a>
+</div>
+<partial name="_TenderNavigation" model="@(notice ? "editais" : Model.Tipo)" />
+<form method="get" class="panel expansion-panel">
+    @if (!notice) { <input type="hidden" name="tipo" value="@Model.Tipo"> }
+    <div class="expansion-grid">
+        <label>@(priceRecord ? "Vigência a partir de" : "Publicados desde") <input name="inicio" type="date" value="@PublicTendersModel.Date(Model.Inicio)" required></label>
+        <label>Até <input name="fim" type="date" value="@PublicTendersModel.Date(Model.Fim)" required></label>
+        @if (notice)
+        { <label>Código da modalidade PNCP <input name="modalidade" type="number" min="1" max="13" value="@Model.Modalidade" required></label> }
+        else
+        { <label>CNPJ do órgão, sem pontuação <input name="cnpj" maxlength="14" value="@Model.Cnpj"></label> }
+        @if (!priceRecord)
+        {
+            <label>@(notice ? "UF" : "UF na página consultada") <input name="uf" maxlength="2" value="@Model.Uf"></label>
+            <label>Esfera na página consultada <select name="esfera">
+                <option value="">Todas</option>
+                <option value="M" selected="@(Model.Esfera == "M")">Municipal</option>
+                <option value="E" selected="@(Model.Esfera == "E")">Estadual</option>
+                <option value="F" selected="@(Model.Esfera == "F")">Federal</option>
+                <option value="D" selected="@(Model.Esfera == "D")">Distrital</option>
+            </select></label>
+        }
+        <label>Palavra na página consultada <input name="q" type="search" maxlength="100" value="@Model.Q"></label>
+    </div>
+    @if (notice)
+    {
+        <details open="@(Model.NoticeOptions.Count > 0)">
+            <summary>Busca avançada e ordenação</summary>
+            <p>Estes filtros se aplicam à página retornada pelas fontes. O prazo de propostas e a situação oficial do processo são independentes.</p>
+            <div class="expansion-grid">
+                <label>Objeto <input type="search" name="objeto" maxlength="250" value="@Model.Objeto"></label>
+                <label>Número do processo <input type="search" name="processo" maxlength="50" value="@Model.Processo"></label>
+                <label>Órgão comprador <input type="search" name="orgao" maxlength="100" value="@Model.Orgao"></label>
+                <label>Município <input type="search" name="municipio" maxlength="100" value="@Model.Municipio"></label>
+                <label>Situação na fonte <input type="search" name="situacao" maxlength="100" value="@Model.Situacao" placeholder="Ex. Divulgada"></label>
+                <label>Prazo de propostas <select name="prazo">
+                    <option value="">Todos</option>
+                    <option value="vigente" selected="@(Model.Prazo == "vigente")">Ainda não encerrado</option>
+                    <option value="encerrado" selected="@(Model.Prazo == "encerrado")">Encerrado</option>
+                </select></label>
+                <label>Ordenar por <select name="ordem">
+                    <option value="">Ordem das fontes</option>
+                    <option value="recente" selected="@(Model.Ordem == "recente")">Publicação mais recente</option>
+                    <option value="antiga" selected="@(Model.Ordem == "antiga")">Publicação mais antiga</option>
+                    <option value="prazo" selected="@(Model.Ordem == "prazo")">Data de encerramento crescente</option>
+                    <option value="orgao" selected="@(Model.Ordem == "orgao")">Órgão de A a Z</option>
+                </select></label>
+            </div>
+        </details>
+    }
+    <div class="expansion-actions"><button type="submit" name="buscar" value="true" class="button primary">Pesquisar</button>
+        @if (Model.Result is { Rows.Count: > 0 })
+        { <a class="button secondary" href="@Model.SearchLink(Model.P, true)">Exportar página em CSV</a> }
+    </div>
+</form>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Result is { } found && found.Updated.HasValue)
+{
+    @if (found.Partial || found.Stale)
+    { <p role="status">Cobertura parcial ou fonte temporariamente indisponível. Dados consultados em @found.Updated.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm").</p> }
+    <section class="panel expansion-panel">
+        <h2>Publicações</h2>
+        @if (found.Rows.Count == 0) { <p>Nenhum resultado nesta página para os filtros escolhidos.</p> }
+        @foreach (var item in found.Rows)
+        {
+            <article class="expansion-operation">
+                <h3>@item.Object</h3>
+                <p>@item.Id · @item.Organization · @item.Municipality @item.State</p>
+                @if (item.Publication is { } publication)
+                {
+                    <p>@item.Sources · Número @publication.Number · Publicação @item.Published</p>
+                    <p>Vigência de @publication.ValidFrom até @publication.ValidThrough
+                    @if (publication.Status is not null) { <span> · @publication.Status</span> }
+                    @if (publication.Total is { } total) { <span> · Valor global @total.ToString("C2", CultureInfo.GetCultureInfo("pt-BR"))</span> }</p>
+                    @if (item.Link is not null) { <a href="@item.Link" rel="noopener noreferrer">Consultar no PNCP</a> }
+                    @if (publication.Purchase is { } purchase)
+                    {
+                        <a asp-page="/TenderDetail" asp-route-taxId="@purchase.TaxId" asp-route-year="@purchase.Year" asp-route-sequence="@purchase.Sequence"
+                           asp-route-inicio="@PublicTendersModel.Date(Model.Inicio)" asp-route-fim="@PublicTendersModel.Date(Model.Fim)"
+                           asp-route-tipo="@Model.Tipo" asp-route-cnpj="@Model.Cnpj" asp-route-uf="@Model.Uf" asp-route-esfera="@Model.Esfera"
+                           asp-route-q="@Model.Q" asp-route-p="@Model.P">Ver contratação de origem</a>
+                    }
+                }
+                else
+                {
+                    @if (item.Process.Length > 0 || item.Status.Length > 0)
+                    {
+                        <p>@if (item.Process.Length > 0) { <span>Processo @item.Process</span> }
+                           @if (item.Status.Length > 0) { <span>@item.Status</span> }</p>
+                    }
+                    <p>@item.Sources · Publicação @item.Published · Encerramento @item.Closing</p>
+                    @if (item.Link is not null)
+                { <a asp-page="/TenderDetail" asp-route-taxId="@item.TaxId" asp-route-year="@item.Year" asp-route-sequence="@item.Sequence"
+                    asp-route-inicio="@PublicTendersModel.Date(Model.Inicio)" asp-route-fim="@PublicTendersModel.Date(Model.Fim)"
+                    asp-route-modalidade="@Model.Modalidade" asp-route-uf="@Model.Uf" asp-route-esfera="@Model.Esfera"
+                    asp-route-objeto="@Model.Objeto" asp-route-processo="@Model.Processo" asp-route-orgao="@Model.Orgao"
+                    asp-route-municipio="@Model.Municipio" asp-route-situacao="@Model.Situacao"
+                    asp-route-prazo="@Model.Prazo" asp-route-ordem="@Model.Ordem"
+                    asp-route-q="@Model.Q" asp-route-p="@Model.P">Consultar documentos e itens</a> }
+                }
+            </article>
+        }
+        <div class="expansion-actions">
+            @if (Model.P > 1)
+            { <a href="@Model.SearchLink(Model.P - 1)">Anterior</a> }
+            @if (Model.P < found.Pages)
+            { <a href="@Model.SearchLink(Model.P + 1)">Próxima</a> }
+        </div>
+    </section>
+}

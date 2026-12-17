@@ -1,0 +1,49 @@
+@page
+@using Microsoft.AspNetCore.WebUtilities
+@model ClimateCostFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar lançamento de custo" : "Novo lançamento de custo"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+        @if (Model.Error is not null) { <p role="alert" class="record-form-error wide">@Model.Error</p> }
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden"><input asp-for="Input.RatesVersion" type="hidden">
+        <label>Categoria<select asp-for="Input.Category">
+            @foreach (var category in ClimateCosts.ManualCategories) { <option>@category</option> }
+        </select></label>
+        <label>Data do custo<input asp-for="Input.Day" asp-format="{0:yyyy-MM-dd}" type="date" min="2000-01-01" max="2100-12-31" required></label>
+        <label class="wide">Descrição<input asp-for="Input.Description" maxlength="250" required></label>
+        <partial name="_ClimateCostCenterField" model="(Model.Input.CostCenterId, Model.CenterChoices)" />
+        @if (Model.CenterChoices.Count == 0)
+        { <label>Centro de custo<input asp-for="Input.Center" maxlength="120"></label> }
+        else if (!string.IsNullOrWhiteSpace(Model.Input.Center))
+        { <label>Descrição anterior do centro<input asp-for="Input.Center" maxlength="120"></label> }
+        <label>Beneficiário da comissão<input asp-for="Input.Beneficiary" maxlength="150"></label>
+        @if (Model.MayLinkOrders)
+        {
+            var locked = Model.Order.HasValue && !Model.Id.HasValue;
+            @if (locked) { <input type="hidden" asp-for="Input.Order"> }
+            <label class="wide">Ordem vinculada<select asp-for="Input.Order" disabled="@locked">
+                <option value="">Sem ordem vinculada</option>
+                @foreach (var order in Model.Orders) { <option value="@order.Id">@order.Label</option> }
+            </select></label>
+        }
+        else { <input asp-for="Input.Order" type="hidden"> }
+        <label>Tempo de mão de obra (h)<input asp-for="Input.Hours" maxlength="18" inputmode="decimal"></label>
+        <label>Distância do deslocamento (km)<input asp-for="Input.Distance" maxlength="18" inputmode="decimal"></label>
+        <label>Tarifa por hora ou km (R$)<input asp-for="Input.Rate" maxlength="18" inputmode="decimal"></label>
+        <label>Valor fixo ou total conferido (R$)<input asp-for="Input.Amount" maxlength="18" inputmode="decimal"></label>
+        <p class="wide">Para usar a tarifa padrão da filial, informe horas ou quilometragem e deixe tarifa e valor em branco.</p>
+        @if (Model.Calculation is { } preview)
+        {
+            <dl class="info wide" role="status">
+                @if (preview.Rate.HasValue) { <dt>Tarifa aplicada</dt><dd>@Ui.Money(preview.Rate)</dd> }
+                <dt>Valor calculado</dt><dd>@Ui.Money(preview.Amount)</dd>
+            </dl>
+        }
+        <div class="record-form-actions wide">
+            <button class="button primary" type="submit">Salvar</button>
+            <button class="button secondary" type="submit" formaction="@QueryHelpers.AddQueryString(Model.FormAddress, "handler", "Prever")">Prévia de lançamento</button>
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+        </div>
+    </form>
+</section>

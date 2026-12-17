@@ -1,0 +1,93 @@
+@page "/fechamentos/{id:guid?}"
+@model WorkshopClosingsModel
+@{ ViewData["Title"] = "Fechamento mensal"; }
+<div class="page-heading"><div><h1>Fechamento mensal</h1><p>Confira o resultado de caixa da filial e o histórico de cada competência.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@($"{Request.PathBase}/caixa")">Fluxo de caixa</a>
+        @if (Model.Detail is { } saved)
+        {
+            <a class="button secondary" href="@Model.Link()">Histórico de fechamentos</a>
+            <a class="button secondary" href="@Model.Link(saved.Info.Id, format: "csv")">Exportar CSV</a>
+            <a class="button secondary" href="@Model.Link(saved.Info.Id, format: "pdf")">Relatório em PDF</a>
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } closing)
+{
+    var info = closing.Info;
+    <section class="panel">
+        <div class="section-title"><h2>@info.Code · @info.Month.ToString("MM/yyyy") · Revisão @info.Revision</h2>
+            <span class="pill">@(info.ReopenedAt.HasValue ? "Reaberta" : "Fechada")</span>
+        </div>
+        <dl class="info">
+            <dt>Empresa e filial</dt><dd>@info.Company · @info.Branch</dd>
+            <dt>Confirmado por</dt><dd>@info.Author · @Ui.Date(info.ClosedAt)</dd>
+            @if (info.ReopenedAt is DateTimeOffset reopened)
+            {
+                <dt>Reaberto por</dt><dd>@info.ReopenedBy · @Ui.Date(reopened)</dd>
+                <dt>Motivo da reabertura</dt><dd>@info.Reason</dd>
+            }
+        </dl>
+        <partial name="_WorkshopCashReport" model="closing.Report" />
+        @if (closing.CanReopen)
+        {
+            <details><summary>Reabrir competência</summary>
+                <form method="post" action="@Model.Link(info.Id, "Reabrir")" asp-antiforgery="true" class="form-grid">
+                    <label class="wide">Motivo da reabertura<textarea name="reason" maxlength="350" rows="2" required></textarea></label>
+                    <div class="record-form-actions wide"><button class="button secondary">Confirmar reabertura</button></div>
+                </form>
+            </details>
+        }
+    </section>
+}
+else
+{
+    @if (Model.MayManage)
+    {
+        <section class="panel">
+            <h2>Preparar fechamento</h2>
+            <p>O fechamento protege os movimentos até o último dia do mês. As próximas competências seguem a ordem do calendário.</p>
+            <form method="post" action="@Model.Link(handler: "Prever")" asp-antiforgery="true" class="filters">
+                <label>Competência<input type="month" name="Month" value="@Model.Month" max="@Model.MaxMonth" required></label>
+                <button class="button primary">Gerar prévia</button>
+            </form>
+        </section>
+    }
+    @if (Model.Preview is { } preview)
+    {
+        <section class="panel" aria-labelledby="previa-cx">
+            <h2 id="previa-cx">Prévia de @preview.Month.ToString("MM/yyyy")</h2>
+            <partial name="_WorkshopCashReport" model="preview.Report" />
+            <form method="post" action="@Model.Link(handler: "Confirmar")" asp-antiforgery="true">
+                <input type="hidden" name="Month" value="@WorkshopClosingsModel.Period(preview.Month)">
+                <input type="hidden" name="Operation" value="@Model.Operation">
+                <input type="hidden" name="Fingerprint" value="@Model.Fingerprint">
+                <button class="button primary">Confirmar fechamento</button>
+            </form>
+        </section>
+    }
+    <section class="panel">
+        <h2>Histórico de fechamentos</h2>
+        <form method="get" class="filters">
+            <label>Ano<input type="number" name="ano" value="@Model.Year" min="1000" max="9998" required></label>
+            <button class="button secondary">Consultar histórico</button>
+        </form>
+        @if (Model.History.Count == 0) { <p class="empty-state">Nenhum fechamento no ano selecionado.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr>
+                <th scope="col">Protocolo</th><th scope="col">Competência</th><th scope="col">Revisão</th>
+                <th scope="col">Confirmação</th><th scope="col">Responsável</th><th scope="col">Situação</th>
+            </tr></thead><tbody>
+                @foreach (var entry in Model.History)
+                {
+                    <tr><th scope="row"><a href="@Model.Link(entry.Id)">@entry.Code</a></th><td>@entry.Month.ToString("MM/yyyy")</td>
+                        <td>@entry.Revision</td><td>@Ui.Date(entry.ClosedAt)</td><td>@entry.Author</td>
+                        <td>@(entry.ReopenedAt.HasValue ? "Reaberta" : "Fechada")</td></tr>
+                }
+            </tbody></table></div>
+        }
+    </section>
+}

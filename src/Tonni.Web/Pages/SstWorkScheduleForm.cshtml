@@ -1,0 +1,42 @@
+@page
+@model SstWorkScheduleFormModel
+@{
+    var archived = Model.Current?.Active == false;
+    var title = archived ? "Jornada arquivada" : Model.EditId.HasValue ? "Editar jornada" : "Nova jornada";
+    var action = Model.Link(Model.EditId is Guid id ? $"/{id:D}/editar" : "/novo");
+    ViewData["Title"] = title;
+}
+<div class="page-heading"><div><h1>@title</h1><p>Registre a vigência, os dias regulares e as exceções de expediente.</p></div>
+    <a class="button secondary" href="@Model.Link()">Voltar à lista</a>
+</div>
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel">
+    <form class="stack" method="post" action="@action" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        <fieldset class="stack" disabled="@archived">
+            <legend>Dados da jornada</legend>
+            @if (Model.Current is { } row)
+            { <p><strong>@row.Name</strong> · @row.Site</p><input type="hidden" asp-for="Input.Worker"> }
+            else
+            {
+                <label>Trabalhador<select asp-for="Input.Worker" required><option value="">Selecione</option>
+                    @foreach (var worker in Model.Workers) { <option value="@worker.Id">@worker.Label</option> }
+                </select></label>
+            }
+            <div class="form-grid">
+                <label>Início da vigência<input asp-for="Input.From" asp-format="{0:yyyy-MM-dd}" type="date" required></label>
+                <label>Fim da vigência<input asp-for="Input.Through" asp-format="{0:yyyy-MM-dd}" type="date" required></label>
+            </div>
+            <fieldset><legend>Dias regulares de trabalho</legend><div class="row-actions">
+                @foreach (var day in SstWorkSchedules.Days)
+                { <label class="check"><input type="checkbox" name="Input.Weekdays" value="@day.Day" checked="@(Model.Input.Weekdays?.Contains(day.Day) == true)">@day.Label</label> }
+            </div></fieldset>
+            <p>Para folgas e expedientes extras, informe uma data por linha no formato DD/MM/AAAA.</p>
+            <div class="form-grid">
+                <label>Dias sem expediente<textarea asp-for="Input.DaysOff" rows="4" maxlength="4500"></textarea></label>
+                <label>Dias extras de expediente<textarea asp-for="Input.ExtraDays" rows="4" maxlength="4500"></textarea></label>
+            </div>
+        </fieldset>
+        @if (!archived) { <div class="row-actions"><button class="button primary">Salvar jornada</button></div> }
+    </form>
+</section>

@@ -1,0 +1,67 @@
+@page
+@model ClimateServiceVisitFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar visita conjunta" : "Nova visita conjunta"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Reúna as ordens e os equipamentos do mesmo local em um atendimento.</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar</a>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<form method="post" class="panel record-form stack" data-group-visit>
+    <input asp-for="Input.Operation" type="hidden">
+    <input asp-for="Input.Version" type="hidden">
+    <div class="form-grid">
+        @if (Model.Id.HasValue)
+        {
+            <input asp-for="Input.Client" type="hidden">
+            <input asp-for="Input.Place" type="hidden">
+            <label>Cliente<input readonly value="@Model.Options.Clients.FirstOrDefault(item => item.Id == Model.Input.Client)?.Label"></label>
+            <label>Local<input readonly value="@Model.Options.Places.FirstOrDefault(item => item.Id == Model.Input.Place)?.Label"></label>
+        }
+        else
+        {
+            <label>Cliente<select asp-for="Input.Client" required><option value="">Selecione</option>
+                @foreach (var item in Model.Options.Clients) { <option value="@item.Id">@item.Label</option> }
+            </select></label>
+            <label>Local<select asp-for="Input.Place" required><option value="">Selecione</option>
+                @foreach (var item in Model.Options.Places) { <option value="@item.Id" data-client="@item.Client">@item.Label</option> }
+            </select></label>
+        }
+        <label>Data<input asp-for="Input.Day" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+        <label>Técnico<select asp-for="Input.Technician"><option value="">Definir depois</option>
+            @foreach (var item in Model.Options.Technicians) { <option value="@item.Id">@item.Label</option> }
+        </select></label>
+        <label>Horário de início<input asp-for="Input.Time" type="time" asp-format="{0:HH:mm}"></label>
+        <label>Duração em minutos<input asp-for="Input.Minutes" type="number" min="15" max="480"></label>
+        <label class="wide">Observações<textarea asp-for="Input.Note" rows="3" maxlength="1000"></textarea></label>
+    </div>
+    <fieldset class="panel">
+        <legend>Ordens existentes</legend>
+        <div data-visit-choices>
+            @foreach (var item in Model.Options.Orders)
+            {
+                <label class="check" data-visit-choice data-client="@item.Client" data-place="@item.Place">
+                    <input type="checkbox" name="Input.Orders" value="@item.Id" checked="@Model.Input.Orders.Contains(item.Id)"> @item.Label
+                </label>
+            }
+            <p data-visit-empty hidden>Sem ordens disponíveis no local selecionado.</p>
+        </div>
+    </fieldset>
+    <fieldset class="panel">
+        <legend>Equipamentos para novas ordens</legend>
+        <div data-visit-choices>
+            @foreach (var item in Model.Options.Equipment)
+            {
+                <label class="check" data-visit-choice data-client="@item.ClientId" data-place="@item.PlaceId">
+                    <input type="checkbox" name="Input.Equipment" value="@item.Id" checked="@Model.Input.Equipment.Contains(item.Id)"> @item.Equipment
+                </label>
+            }
+            <p data-visit-empty hidden>Sem equipamentos disponíveis no local selecionado.</p>
+        </div>
+    </fieldset>
+    <div class="row-actions">
+        <button type="submit" class="button primary">Salvar visita</button>
+        <button type="button" class="button secondary" data-visit-clear>Limpar seleção</button>
+        <a class="button secondary" href="@Model.Back">Cancelar</a>
+    </div>
+</form>
+@section Scripts { <script type="module" src="~/js/climate-service-visit.js" asp-append-version="true"></script> }

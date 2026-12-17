@@ -1,0 +1,108 @@
+@page "/entrega-tecnica/{id:guid?}"
+@model SolarHandoversModel
+@{ ViewData["Title"] = Model.Detail is { } delivery ? $"Entrega técnica {delivery.Record.Code}" : "Entrega técnica e histórico"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1></div>
+    @if (Model.Detail is null) { <a class="button primary" href="@Model.NewLink">Preparar entrega</a> }
+    else { <a class="button secondary" href="@Model.Root?projeto=@Model.Detail.Project">Voltar às entregas do projeto</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } item)
+{
+    var row = item.Record;
+    var path = $"{Model.Root}/{row.Id:D}";
+    <section class="panel">
+        <div class="section-title"><div><h2>@item.ProjectCode · @item.Title</h2><p>@item.Client</p></div><span class="pill">@item.Status</span></div>
+        <dl class="info">
+            <dt>Data da entrega</dt><dd>@row.Day.ToString("dd/MM/yyyy")</dd>
+            <dt>Responsável pela entrega</dt><dd>@row.Responsible</dd>
+            <dt>Recebedor</dt><dd>@row.Recipient</dd>
+            <dt>Documentação entregue</dt><dd>@(row.Documented ? "Confirmada" : "Pendente")</dd>
+            @if (item.TermCode is { } code) { <dt>Número do termo</dt><dd>@code</dd> }
+            @if (row.Notes.Length > 0) { <dt>Observações</dt><dd class="preline">@row.Notes</dd> }
+            @if (row.ProofName is not null) { <dt>Comprovante</dt><dd><a href="@path?handler=Comprovante">@row.ProofName</a></dd> }
+        </dl>
+        <div class="row-actions">
+            <a class="button secondary" href="@Request.PathBase/projetos/@item.Project">Consultar projeto</a>
+            <a class="button secondary" href="@Request.PathBase/operacao/entrega/@item.Order">Histórico da etapa</a>
+            <a class="button secondary" href="@path?handler=Previa">Prévia do termo</a>
+            @if (item.CanEdit) { <a class="button secondary" href="@path/editar">Editar entrega</a> }
+            @if (item.Registered)
+            {
+                <a class="button secondary" href="@Request.PathBase/operacao/entrega/@item.Order/documentos">Termo de entrega técnica</a>
+                @if (Model.MayManage)
+                {
+                    <a class="button secondary" href="@path/compartilhamento">Compartilhar termo</a>
+                    <a class="button secondary" href="@path/assinatura">Assinatura eletrônica</a>
+                }
+            }
+        </div>
+    </section>
+    <section class="panel">
+        <h2>Revisões dos documentos</h2>
+        @if (item.Documents.Count == 0) { <p>Nenhuma revisão publicada vinculada a esta ficha.</p> }
+        else
+        {
+            <ul>@foreach (var revision in item.Documents)
+            { <li><a href="@Request.PathBase/documentos/@revision.Id">@revision.Code · revisão @revision.Revision · @revision.Title</a></li> }</ul>
+        }
+        @if (item.CanEdit)
+        { <a href="@Request.PathBase/documentos?projeto=@item.Project">Consultar biblioteca técnica</a> }
+    </section>
+    @if (item.CanRegister || Model.MayManage && item.OrderOpen && !item.Registered && !item.Pending)
+    {
+        <section class="panel"><div class="row-actions">
+            @if (item.CanRegister)
+            {
+                <form method="post" action="@path?handler=Confirmar" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version">
+                    <input type="hidden" name="operation" value="@Model.Operation">
+                    <button class="button primary">Registrar entrega</button>
+                </form>
+            }
+            @if (Model.MayManage && item.OrderOpen && !item.Registered && !item.Pending)
+            {
+                <form method="post" action="@path?handler=Situacao" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version">
+                    <button class="button secondary" name="active" value="@(!item.Active ? "true" : "false")">@(item.Active ? "Arquivar ficha" : "Restaurar ficha")</button>
+                </form>
+            }
+        </div></section>
+    }
+}
+else
+{
+    <section class="panel">
+        <form method="get" action="@Model.Root" class="filters">
+            @if (Model.Project.HasValue) { <input type="hidden" name="projeto" value="@Model.Project"> }
+            <label>Buscar entrega<input name="q" type="search" value="@Model.Search" maxlength="150" placeholder="Código da entrega, termo ou projeto"></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativas</option>
+                <option value="true" selected="@Model.Archived">Arquivadas</option></select></label>
+            <button class="button primary">Consultar</button>
+            @if (Model.Project.HasValue) { <a class="button secondary" href="@Model.Root">Todas as entregas</a> }
+        </form>
+        @if (Model.Results.Rows.Count == 0) { <p class="empty-state">Nenhuma ficha de entrega neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th>Entrega</th><th>Projeto</th><th>Responsável</th><th>Documentos</th><th>Situação</th></tr></thead>
+                <tbody>@foreach (var row in Model.Results.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Root/@row.Record.Id">@row.Record.Code</a>
+                        @if (row.TermCode is { } code) { <br><small>Termo @code</small> }
+                    </th><td>@row.ProjectCode · @row.Title</td>
+                        <td>@row.Record.Responsible</td><td>@row.Documents.Count</td><td>@row.Status</td></tr>
+                }</tbody>
+            </table></div>
+        }
+        @if (Model.Index > 1 || Model.Results.More)
+        {
+            <nav class="pagination" aria-label="Páginas de entregas">
+                @if (Model.Index > 1) { <a href="@Model.List(Model.Index - 1)">Anterior</a> }
+                <span>Página @Model.Index</span>
+                @if (Model.Results.More) { <a href="@Model.List(Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

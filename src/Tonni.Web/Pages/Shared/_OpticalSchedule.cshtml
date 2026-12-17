@@ -1,0 +1,57 @@
+@model OpticalSchedule
+@{
+    var root=Context.Request.PathBase+"/gestao";
+    var day=DateOnly.ParseExact(Model.Day,"yyyy-MM-dd").ToString("dd/MM/yyyy");
+}
+<link rel="stylesheet" href="@Url.Content("~/css/optical-schedule.css")" asp-append-version="true">
+<section class="panel expansion-panel optical-day">
+    <form method="get">
+        <label>Dia<input type="date" name="dia" value="@Model.Day" required></label>
+        <label>Profissional<select name="pessoa">
+            <option value="">Toda a equipe</option>
+            @foreach(var p in Model.People){<option value="@p.Value" selected="@(p.Value==Model.Staff)">@p.Label</option>}
+        </select></label>
+        <label>Das<input type="time" name="de" value="@Model.Start" required></label>
+        <label>Até<input type="time" name="ate" value="@Model.Finish" required></label>
+        <label>Duração (min)<input type="number" name="minutos" min="5" max="480" value="@Model.Minutes" required></label>
+        <button type="submit" class="button primary">Ver horários</button>
+    </form>
+    <h2>Horários livres · @day</h2>
+    @if(Model.Staff==""){<p>Selecione um profissional para ver os horários disponíveis.</p>}
+    else if(Model.Open.Count==0){<p>Sem horários livres nesse intervalo. Tente outra data, duração ou profissional.</p>}
+    else
+    {
+        <p>Escolha um horário para agendar @Model.Minutes minutos. A disponibilidade será verificada ao salvar.</p>
+        <div class="day-slots">
+        @foreach(var t in Model.Open)
+        {
+            var link=root+"/agenda/novo?inicio="+Model.Day+"T"+t+"&responsavel="+Model.Staff+"&duracao="+Model.Minutes;
+            <a href="@link" data-slot="@t" aria-label="Agendar às @t">@t</a>
+        }
+        </div>
+    }
+</section>
+<div class="optical-columns">
+@foreach(var queue in new[]{false,true})
+{
+    var rows=queue?Model.Queue:Model.Bookings;
+    var target=root+(queue?"/fila-balcao":"/agenda");
+    <section class="panel expansion-panel optical-day">
+        <h2>@(queue?"Fila do balcão":"Agenda") · @rows.Count</h2>
+        <p>@(queue?"Por ordem de chegada":"Por horário agendado") · @day</p>
+        <div class="expansion-actions">
+            <a class="button secondary" href="@target">Ver lista</a>
+            <a class="button primary" href="@(target+"/novo")">@(queue?"Incluir na fila":"Novo agendamento")</a>
+        </div>
+        @if(rows.Count==0){<p>Nenhum registro para os filtros selecionados.</p>}
+        <ol>
+        @foreach(var r in rows)
+        {
+            <li><a href="@(target+"/"+r.Id)" data-slot-id="@r.Id">
+                <strong>@r.Time</strong><span><b>@r.Name</b><br>@r.Staff</span><small>@r.Status</small>
+            </a></li>
+        }
+        </ol>
+    </section>
+}
+</div>

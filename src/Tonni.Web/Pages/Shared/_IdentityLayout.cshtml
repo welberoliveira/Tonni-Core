@@ -1,0 +1,21 @@
+@{
+    var root = Context.Request.PathBase.Value ?? "";
+    var product = Context.RequestServices.GetRequiredService<Product>();
+    var brandPath = ViewData["IdentityBrandHref"] as string ?? root + "/";
+}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@ViewData["Title"] · @product.Name | Tonni</title>
+    <link rel="icon" href="@root/brand/@product.Slug/simbolo.png">
+    <link rel="stylesheet" href="~/css/tonni.css" asp-append-version="true">
+</head>
+<body class="identity-page" style="--blue:@product.Color;--dark:@product.Dark;--pale:@product.Light;--orange:@product.Accent">
+    <main class="identity-card panel @(ViewData["IdentityCardClass"])">
+        <a class="identity-brand" href="@brandPath"><img src="@root/brand/@product.Slug/simbolo.png" width="56" height="56" alt=""><span><strong>Tonni</strong><small>@product.Name</small></span></a>
+        @RenderBody()
+    </main>
+</body>
+</html>

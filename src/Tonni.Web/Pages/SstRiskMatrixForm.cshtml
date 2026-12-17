@@ -1,0 +1,33 @@
+@page "/matrizes-de-risco/{id:guid}/editar"
+@model SstRiskMatrixFormModel
+@{ ViewData["Title"] = Model.Matrix is null ? "Nova matriz de risco" : "Editar matriz de risco"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Version">
+        <label class="wide">Nome da matriz<input asp-for="Input.Name" maxlength="100" required></label>
+        <div class="table-scroll wide"><table>
+            <thead><tr><th scope="col">Probabilidade / Gravidade</th>
+                @for (byte severity = 1; severity <= 3; severity++) { <th scope="col">@SstPrevention.LevelLabel(severity)</th> }
+            </tr></thead>
+            <tbody>@for (byte probability = 1; probability <= 3; probability++)
+            {
+                <tr><th scope="row">@SstPrevention.LevelLabel(probability)</th>
+                    @for (byte severity = 1; severity <= 3; severity++)
+                    {
+                        var index = (probability - 1) * 3 + severity - 1;
+                        <td><select name="Input.Cells[@index]" aria-label="@($"Probabilidade {SstPrevention.LevelLabel(probability)}, gravidade {SstPrevention.LevelLabel(severity)}")">
+                            @for (var band = 1; band <= SstPrevention.RiskBands.Count; band++)
+                            { <option value="@band" selected="@(Model.Cell(index) == band)">@SstPrevention.RiskBandLabel(band)</option> }
+                        </select></td>
+                    }
+                </tr>
+            }</tbody>
+        </table></div>
+        <div class="record-form-actions wide">
+            <button type="submit" class="button primary">Salvar</button>
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+        </div>
+    </form>
+</section>

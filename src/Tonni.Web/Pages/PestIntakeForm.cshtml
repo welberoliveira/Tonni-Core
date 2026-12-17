@@ -1,0 +1,17 @@
+@page
+@model PestIntakeFormModel
+@{ ViewData["Title"] = Model.Editing ? "Editar formulário de captação" : "Novo formulário de captação"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Defina o conteúdo que aparece para quem solicita um orçamento.</p></div></div>
+<section class="panel">
+    <form method="post" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Operation">
+        <input type="hidden" asp-for="Input.Version">
+        <input type="hidden" name="q" value="@Model.Search">
+        <input type="hidden" name="arquivados" value="@(Model.Archived ? "true" : "false")">
+        <input type="hidden" name="p" value="@Model.PageNumber">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label class="wide">Nome do formulário<input asp-for="Input.Title" maxlength="120" required></label>
+        <label class="wide">Apresentação<textarea asp-for="Input.Introduction" rows="4" maxlength="450"></textarea></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

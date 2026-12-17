@@ -1,0 +1,51 @@
+@page
+@model SstCertificateDirectoryModel
+@{ ViewData["Title"] = Model.Detail is null ? "Atestados e absenteísmo" : "Registro de atestado"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Registro de documentos e períodos de afastamento da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null) { <a class="button primary" href="@Model.Link("/novo")">Novo atestado</a> }
+        else { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+        @if (Model.MayReport) { <a class="button secondary" href="@Model.Link("/painel", page: 1)">Painel de absenteísmo</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is not null) { <partial name="_SstCertificateDetail" model="Model" /> }
+else if (Model.Results is { } result)
+{
+    <section class="panel">
+        <form method="get" action="@Model.BasePath" class="filters" data-sst-employer-scope>
+            <partial name="_SstCertificateFilters" model="Model" />
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var state in SstCertificates.Statuses) { <option selected="@(Model.State == state)">@state</option> }
+            </select></label>
+            <label>De<input type="date" name="de" value="@SstAgendaPage.Iso(Model.From)"></label>
+            <label>Até<input type="date" name="ate" value="@SstAgendaPage.Iso(Model.To)"></label>
+            <label class="toggle-field"><input type="checkbox" name="hoje" value="true" checked="@Model.Today"> Afastados hoje</label>
+            <button class="button primary">Consultar</button>
+        </form>
+    </section>
+    <section class="panel">
+        @if (result.Rows.Count == 0) { <p class="empty-state">Nenhum atestado neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Protocolo</th><th scope="col">Trabalhador</th><th scope="col">Estabelecimento</th>
+                    <th scope="col">Período</th><th scope="col">Documento</th><th scope="col">Situação</th></tr></thead>
+                <tbody>@foreach (var row in result.Rows)
+                { <tr><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@row.Code</a></th><td>@row.Worker · @row.Registration</td>
+                    <td>@row.Establishment</td><td>@SstAgendaPage.Display(row.StartsOn) a @SstAgendaPage.Display(row.EndsOn)</td><td>@row.Kind</td>
+                    <td>@row.Status @if (row.CountsAsAbsence) { <small>· Afastamento</small> }</td></tr> }
+                </tbody>
+            </table></div>
+        }
+        @if (Model.Index > 1 || result.HasNext)
+        {
+            <nav class="row-actions" aria-label="Páginas de atestados">
+                @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+                @if (result.HasNext) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}
+@section Scripts { <script src="@Request.PathBase/js/sst-employer-scope.js" defer></script> }

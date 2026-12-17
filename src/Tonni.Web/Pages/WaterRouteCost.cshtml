@@ -1,0 +1,82 @@
+@page
+@model WaterRouteCostModel
+@{ ViewData["Title"] = WaterRouteCosts.Title; }
+<div class="page-heading">
+    <div><h1>@WaterRouteCosts.Title</h1><p>Compare o resultado da rota com dois preços de diesel.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Request.PathBase/ferramentas">Roteirização de entregas</a>
+        <a class="button secondary" href="@Request.PathBase/simulador">Restaurar valores de exemplo</a>
+    </div>
+</div>
+@if (Model.Source is { } source)
+{
+    <section class="panel">
+        <div class="section-title"><h2>Pedido @source.Number</h2>
+            <div class="row-actions">
+                <a class="button secondary" href="@Request.PathBase/operacao/@(source.Delivered ? "fechamento" : "rotas")/@source.Id">Abrir pedido de origem</a>
+                <a class="button secondary" href="@Request.PathBase/simulador?pedido=@source.Id">Recarregar dados do pedido</a>
+            </div>
+        </div>
+        <p>@(source.Delivered ? "Entrega confirmada" : "Pedido confirmado") · @source.Units un. · @Ui.Money(source.Revenue)</p>
+    </section>
+}
+<section class="panel">
+    <form method="post" asp-antiforgery="true" class="form-grid" data-water-route-cost>
+        <input type="hidden" name="pedido" value="@Model.OrderId">
+        <input type="hidden" asp-for="SourceVersion"><input type="hidden" asp-for="Confirmation">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Quilometragem da rota (km)<input asp-for="Input.Distance" inputmode="decimal" maxlength="18" required></label>
+        <label>Quantidade de paradas<input asp-for="Input.Stops" type="number" min="1" max="10000" required></label>
+        <label>Preço do diesel por litro (R$)<input asp-for="Input.Diesel" inputmode="decimal" maxlength="18" required></label>
+        <label>Consumo do veículo (km/L)<input asp-for="Input.Consumption" inputmode="decimal" maxlength="18" required></label>
+        <label>Receita prevista (R$)<input asp-for="Input.Revenue" inputmode="decimal" maxlength="18">
+            <small>Em branco, a receita é calculada pela quantidade e pelo preço unitário.</small></label>
+        <label>Quantidade de produtos<input asp-for="Input.Units" type="number" min="1" max="10000000"></label>
+        <label>Preço de venda por unidade (R$)<input asp-for="Input.UnitPrice" inputmode="decimal" maxlength="18"></label>
+        <label>Custo de compra por unidade (R$)<input asp-for="Input.UnitCost" inputmode="decimal" maxlength="18"></label>
+        <label>Outros custos da rota (R$)<input asp-for="Input.OtherCosts" inputmode="decimal" maxlength="18"></label>
+        <label>Preço alternativo do diesel por litro (R$)<input asp-for="Input.AlternativeDiesel" inputmode="decimal" maxlength="18">
+            <small>Em branco, o cenário alternativo usa um acréscimo de R$ 1,00 por litro.</small></label>
+        <div class="record-form-actions wide">
+            <button type="submit" class="button primary">Ver cenário comparativo</button>
+            @if (Model.Result is not null)
+            {
+                <button type="submit" class="button secondary" asp-page-handler="Resumo" data-route-pdf>Baixar resumo em PDF</button>
+                <button type="button" class="button secondary" data-route-share="@WaterRouteCosts.Title" aria-controls="compartilhar-rota" aria-expanded="false" hidden>Compartilhar resumo</button>
+            }
+        </div>
+        @if (Model.Result is not null)
+        {
+            <div id="compartilhar-rota" class="wide" hidden>
+                <p role="status" data-route-share-status></p>
+                <div class="row-actions">
+                    <button type="button" class="button primary" data-route-share-open hidden>Escolher aplicativo</button>
+                    <a class="button secondary" download="@WaterRouteCosts.SummaryFileName" data-route-share-download hidden>Baixar PDF para anexar</a>
+                </div>
+            </div>
+        }
+    </form>
+</section>
+@if (Model.Result is { } result)
+{
+    <section class="panel" aria-labelledby="comparativo" role="status">
+        <h2 id="comparativo">Comparativo da rota</h2>
+        <dl class="metrics">
+            <div><dt>Receita da simulação</dt><dd>@Ui.Money(result.Revenue)</dd></div>
+            <div><dt>Diesel estimado</dt><dd>@WaterRouteCostForm.Display(result.Litres) L</dd></div>
+            <div><dt>Custo de produtos</dt><dd>@(result.GoodsCost is decimal goods ? Ui.Money(goods) : "A informar")</dd></div>
+            <div><dt>Diferença no resultado</dt><dd>@Ui.Money(result.ProfitDifference)</dd></div>
+        </dl>
+        <p>Outros custos informados de @Ui.Money(result.OtherCosts). O resultado considera o combustível e os demais custos preenchidos.</p>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Indicador</th><th scope="col">Cenário base</th><th scope="col">Cenário alternativo</th></tr></thead><tbody>
+            <tr><th scope="row">Preço do diesel</th><td>@WaterRouteCostForm.DieselPrice(result.Base.Diesel)</td><td>@WaterRouteCostForm.DieselPrice(result.Alternative.Diesel)</td></tr>
+            <tr><th scope="row">Combustível</th><td>@Ui.Money(result.Base.FuelCost)</td><td>@Ui.Money(result.Alternative.FuelCost)</td></tr>
+            <tr><th scope="row">Custo operacional informado</th><td>@Ui.Money(result.Base.TotalCost)</td><td>@Ui.Money(result.Alternative.TotalCost)</td></tr>
+            <tr><th scope="row">Custo por parada</th><td>@Ui.Money(result.Base.CostPerStop)</td><td>@Ui.Money(result.Alternative.CostPerStop)</td></tr>
+            <tr><th scope="row">Resultado estimado</th><td>@Ui.Money(result.Base.Profit)</td><td>@Ui.Money(result.Alternative.Profit)</td></tr>
+            <tr><th scope="row">Margem sobre receita</th><td>@(result.Base.Margin is decimal margin ? WaterRouteCostForm.Display(margin) + "%" : "Sem receita")</td>
+                <td>@(result.Alternative.Margin is decimal alt ? WaterRouteCostForm.Display(alt) + "%" : "Sem receita")</td></tr>
+        </tbody></table></div>
+    </section>
+    <script src="@Request.PathBase/js/water-route-cost.js" asp-append-version="true" defer></script>
+}

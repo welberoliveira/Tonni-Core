@@ -1,0 +1,170 @@
+@page "/pmoc/{id:guid?}"
+@model ClimateSitePmocPageModel
+@{
+    ViewData["Title"] = Model.Detail is { } detail ? $"PMOC · {detail.Plan.Code}" : ClimateSitePmocs.Title;
+}
+<div class="page-heading">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        @if (Model.Detail is { } header) { <p>@header.Plan.Client · @header.Plan.Place</p> }
+        else { <p>Consulte os planos e as emissões por local de atendimento.</p> }
+    </div>
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar à carteira</a> }
+    else
+    {
+        <div class="row-actions">
+            <a class="button secondary" href="@(Request.PathBase + ClimateSiteMaintenance.PortfolioPath)">Planos de manutenção (PDF)</a>
+            @if (Model.Manage)
+            {
+                <a class="button secondary" href="@(Request.PathBase + ClimateQuickPmoc.Path)">Cadastro rápido</a>
+                <a class="button primary" href="@($"{Request.PathBase}{ClimateSitePmocs.Path}/novo?local={Model.Place}")">Novo PMOC</a>
+            }
+        </div>
+    }
+</div>
+@if (TempData["RegistroSalvo"] is string message) { <p class="record-form-notice" role="status">@message</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } planDetail)
+{
+    var plan = planDetail.Plan;
+    var data = planDetail.Data;
+    var address = $"{Request.PathBase}{ClimateSitePmocs.Path}/{plan.Id:D}";
+    <section class="panel">
+        <dl class="info">
+            <dt>Situação da carteira</dt><dd>@plan.Status</dd>
+            <dt>Local</dt><dd><a href="@($"{Request.PathBase}/locais/{plan.PlaceId:D}")">@plan.Place</a></dd>
+            <dt>Atividade do local</dt><dd>@data.Category</dd>
+            <dt>Responsável pelo imóvel</dt><dd>@data.PropertyResponsible · @data.PropertyRole</dd>
+            @if (!string.IsNullOrEmpty(data.TechnicalResponsible)) { <dt>Responsável técnico</dt><dd>@data.TechnicalResponsible · @data.ProfessionalRegistration</dd> }
+            <dt>Vigência no rascunho</dt><dd>@data.StartsOn.ToString("dd/MM/yyyy") a @data.ValidUntil.ToString("dd/MM/yyyy")</dd>
+            @if (plan.ValidUntil.HasValue) { <dt>Validade da última emissão</dt><dd>@plan.ValidUntil.Value.ToString("dd/MM/yyyy")</dd> }
+        </dl>
+        <div class="row-actions">
+            @if (Model.Manage)
+            {
+                @if (!plan.Archived)
+                {
+                    <a class="button secondary" href="@(address + "/editar")">Editar PMOC</a>
+                    <a class="button primary" href="@(address + "?previa=true")">Conferir prévia</a>
+                }
+                <form method="post" asp-page-handler="Situacao" asp-route-id="@plan.Id">
+                    <input type="hidden" name="version" value="@plan.Version">
+                    <input type="hidden" name="archived" value="@(!plan.Archived ? "true" : "false")">
+                    <button class="button secondary" type="submit">@(plan.Archived ? "Restaurar PMOC" : "Arquivar PMOC")</button>
+                </form>
+            }
+            <a class="button secondary" href="@($"{Request.PathBase}/relatorio-pmoc?local={Uri.EscapeDataString(plan.Place)}")">Conformidade do local</a>
+        </div>
+    </section>
+    @if (Model.Preview is { } preview)
+    {
+        <section class="panel stack" aria-label="Prévia de emissão">
+            <h2>Prévia de emissão</h2>
+            @foreach (var suggested in Model.Suggestions.Values.OrderBy(item => item.EquipmentCode))
+            {
+                <p>@suggested.EquipmentCode · @suggested.Name
+                    <a class="button secondary" href="@ClimateMaintenanceApplyModel.SuggestionLink(Request, suggested, plan.PlaceId, plan.Id)">Aplicar plano sugerido</a>
+                </p>
+            }
+            @if (preview.Pending.Count != 0)
+            {
+                <div class="record-form-error">
+                    <p>Antes de emitir, confira as pendências.</p>
+                    <ul>@foreach (var problem in preview.Pending) { <li>@problem</li> }</ul>
+                    <a href="@($"{Request.PathBase}/rotinas")">Consultar rotinas de manutenção</a>
+                </div>
+            }
+            @if (preview.Lines.Count > 0)
+            {
+                <details open><summary>Conteúdo do PDF</summary>
+                    <div class="pmoc-preview">@string.Join(Environment.NewLine, preview.Lines)</div>
+                </details>
+            }
+            @if (preview.Ready)
+            {
+                <form method="post" class="stack" asp-page-handler="Emitir" asp-route-id="@plan.Id">
+                    <input type="hidden" name="operation" value="@Model.Operation">
+                    <input type="hidden" name="version" value="@preview.Version">
+                    <input type="hidden" name="digest" value="@preview.Digest">
+                    <label class="check"><input type="checkbox" name="confirm" value="true" required> Conferi o local, a responsabilidade técnica, os equipamentos e as atividades.</label>
+                    <div><button class="button primary" type="submit">Emitir PDF de PMOC</button></div>
+                </form>
+            }
+        </section>
+    }
+    <section class="panel">
+        <h2>Histórico de emissões</h2>
+        @if (planDetail.History.Count == 0) { <p class="empty-state">Nenhuma emissão registrada.</p> }
+        @foreach (var edition in planDetail.History)
+        {
+            <article class="message">
+                <h3>Emissão @edition.Revision</h3>
+                <p>@edition.Author · @Ui.Date(edition.Issued) · válida de @edition.StartsOn.ToString("dd/MM/yyyy") a @edition.ValidUntil.ToString("dd/MM/yyyy")</p>
+                @if (edition.Revoked.HasValue) { <p>Revogada em @Ui.Date(edition.Revoked.Value) · @edition.Reason</p> }
+                <div class="row-actions">
+                    <a class="button secondary" href="@($"{address}?handler=Pdf&edition={edition.Id:D}")">Baixar PDF</a>
+                    @if (Model.Manage && !plan.Archived && edition.Revoked is null && edition.ValidUntil >= ClimatePortal.Today)
+                    {
+                        <a class="button secondary" href="@($"{Request.PathBase}{ClimatePortal.Path}/novo?origem={ClimatePortal.SitePmocOrigin}&documento={edition.Id:D}")">Compartilhar no portal</a>
+                    }
+                </div>
+                @if (Model.Manage && edition.Revoked is null)
+                {
+                    <details><summary>Revogar emissão</summary>
+                        <form method="post" class="form-grid" asp-page-handler="Revogar" asp-route-id="@plan.Id">
+                            <input type="hidden" name="edition" value="@edition.Id">
+                            <input type="hidden" name="version" value="@plan.Version">
+                            <label>Motivo da revogação<input name="reason" required maxlength="400"></label>
+                            <div><button class="button secondary" type="submit">Confirmar revogação</button></div>
+                        </form>
+                    </details>
+                }
+            </article>
+        }
+        <nav class="row-actions" aria-label="Páginas de emissões">
+            @if (planDetail.Page > 1) { <a href="@Model.Link($"/{plan.Id:D}", planDetail.Page - 1)">Anterior</a> }
+            @if (planDetail.More) { <a href="@Model.Link($"/{plan.Id:D}", planDetail.Page + 1)">Próxima</a> }
+        </nav>
+    </section>
+}
+else if (Model.Directory is { } directory)
+{
+    <section class="panel">
+        <form method="get" class="filter-form">
+            <input type="hidden" name="local" value="@Model.Place">
+            <label>Buscar por cliente, local ou código<input name="q" type="search" value="@Model.Search" maxlength="150"></label>
+            <label>Situação<select name="situacao" asp-for="State">
+                <option value="">Ativos</option>
+                @foreach (var state in ClimateSitePmocs.States) { <option value="@state">@state</option> }
+            </select></label>
+            <div><button class="button secondary" type="submit">Filtrar</button></div>
+        </form>
+        @if (directory.Total == 0)
+        {
+            <p class="empty-state">Nenhum PMOC atende aos filtros.</p>
+            @if (Model.Manage) { <p>Cadastre o cliente e o local, vincule os equipamentos às rotinas e prepare a prévia do PMOC.</p> }
+        }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th>Código</th><th>Local</th><th>Cliente</th><th>Última emissão</th><th>Validade</th><th>Situação</th><th>Ações</th></tr></thead>
+                <tbody>
+                @foreach (var row in directory.Rows)
+                {
+                    <tr><td><a href="@Model.Link($"/{row.Id:D}")">@row.Code</a></td><td>@row.Place</td><td>@row.Client</td>
+                        <td>@(row.Issued.HasValue ? Ui.Date(row.Issued.Value) : "—")</td><td>@(row.ValidUntil?.ToString("dd/MM/yyyy") ?? "—")</td>
+                        <td>@row.Status</td>
+                        <td><a href="@Model.Link($"/{row.Id:D}")">Consultar</a>
+                            @if (Model.Manage && !row.Archived) { <a href="@Model.Link($"/{row.Id:D}/editar")">Editar</a> }</td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+            <nav class="row-actions" aria-label="Páginas da carteira">
+                @if (directory.Page > 1) { <a href="@Model.Link(page: directory.Page - 1)">Anterior</a> }
+                <span>Página @directory.Page de @directory.Pages</span>
+                @if (directory.Page < directory.Pages) { <a href="@Model.Link(page: directory.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

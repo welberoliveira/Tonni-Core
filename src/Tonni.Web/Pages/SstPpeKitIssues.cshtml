@@ -1,0 +1,57 @@
+@page "/epis/kits/entregas/{id:guid?}"
+@model SstPpeKitIssuesModel
+@{ ViewData["Title"] = Model.Detail is null ? "Histórico de entregas de kits" : "Entrega de kit de EPIs"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Entregas confirmadas na filial em uso.</p></div>
+    @if (Model.Detail is not null && Model.Worker.HasValue) { <a class="button secondary" href="@Model.TabletBack">Voltar à ficha no tablet</a> }
+    else { <a class="button secondary" href="@(Model.Detail is null ? Model.KitsPath : Model.Link())">@(Model.Detail is null ? "Voltar aos kits" : "Voltar ao histórico")</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } issue)
+{
+    var receipt = issue.Receipt;
+    var first = issue.Deliveries.FirstOrDefault();
+    <section class="panel">
+        <div class="section-title"><h2>@SstPpeKitIssuesModel.Code(receipt.Number) · @receipt.KitName</h2></div>
+        <dl class="info">
+            <dt>Trabalhador</dt><dd>@first?.Worker</dd><dt>Estabelecimento</dt><dd>@first?.Establishment</dd>
+            <dt>Pessoa que recebeu</dt><dd>@receipt.Receiver</dd><dt>Data da entrega</dt><dd>@SstPpePage.Display(receipt.DeliveredOn)</dd>
+            <dt>Registrado por</dt><dd>@first?.ConfirmedBy · @Ui.Date(receipt.ConfirmedAt)</dd>
+        </dl>
+        <div class="row-actions">
+            <a class="button secondary" href="@Model.KitsPath/@receipt.KitId">Abrir kit</a>
+            @if (Model.MayManageSignatures) { <a class="button secondary" href="@($"{Request.PathBase}/epis/assinaturas/kit/{receipt.Id:D}")">Assinatura da ficha</a> }
+            @if (Model.MayReport) { <a class="button secondary" href="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.Link($"/{receipt.Id:D}"), "handler", "Ficha")">Baixar ficha do kit</a> }
+        </div>
+    </section>
+    <section class="panel"><h2>Entregas vinculadas</h2>
+        <div class="table-wrap"><table><thead><tr><th>Entrega</th><th>Equipamento</th><th>CA e lote</th><th>Quantidade</th><th>Situação</th></tr></thead>
+            <tbody>@foreach (var row in issue.Deliveries)
+            {
+                <tr><td><a href="@Model.DeliveryLink(row.Id)">@SstPpePage.Code(row)</a></td><td>@row.Equipment</td>
+                    <td>@SstPpe.MaterialName(row.IsPpe) · @SstPpe.ApprovalLabel(row.Approval) · lote @row.Batch</td><td>@row.Quantity</td><td>@row.Status</td></tr>
+            }</tbody>
+        </table></div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        @if (Model.Kit is Guid kit) { <a class="button secondary" href="@Model.KitsPath/@kit">Abrir kit filtrado</a> }
+        @if (Model.Rows.Count == 0) { <p>Nenhuma entrega neste recorte.</p> }
+        else
+        {
+            <div class="table-wrap"><table><thead><tr><th>Código</th><th>Kit</th><th>Trabalhador</th><th>Data da entrega</th></tr></thead>
+                <tbody>@foreach (var row in Model.Rows)
+                { <tr><td><a href="@Model.Link($"/{row.Id:D}")">@SstPpeKitIssuesModel.Code(row.Number)</a></td><td>@row.KitName</td><td>@row.Worker</td><td>@SstPpePage.Display(row.Day)</td></tr> }
+                </tbody>
+            </table></div>
+        }
+        @if (Model.Index > 1 || Model.Rows.Count == SstPpe.PageSize)
+        {
+            <nav class="row-actions" aria-label="Páginas de entregas de kits">
+                @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+                @if (Model.Rows.Count == SstPpe.PageSize) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

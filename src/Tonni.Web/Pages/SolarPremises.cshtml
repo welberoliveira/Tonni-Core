@@ -1,0 +1,65 @@
+@page "/consumo/{id:guid?}"
+@model SolarPremisesModel
+@{ ViewData["Title"] = "Consumo, tarifa e premissas"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Conferência de contas e cenários por unidade consumidora.</p></div>
+    @if (Model.Detail is null) { <a class="button primary" href="@Model.NewLink">Cadastrar cenário</a> }
+    else { <a class="button secondary" href="@Model.List()">Voltar aos cenários</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail && Model.Context is { } unit)
+{
+    var row = detail.Record;
+    var address = $"{Model.Base}/{row.Id:D}";
+    <section class="panel"><div class="section-title"><div><h2>@detail.Code · @row.Name</h2>
+        <p>@detail.Status · Revisão @row.Version</p></div>
+        @if (row.Active) { <a class="button secondary" href="@address/editar">Editar premissas</a> }
+    </div>
+    <p><a href="@Request.PathBase/unidades/@unit.Id">@unit.Code · @unit.Name</a> · @unit.Client</p>
+    <partial name="_SolarPremiseValues" model="detail.Values" />
+    @if (detail.BillName is { } own) { <p><a href="@(address + "?handler=Conta")">Baixar conta do cenário · @own</a></p> }
+    else if (unit.BillName is { } file)
+    { <p><a href="@($"{Request.PathBase}/unidades/{unit.Id:D}?handler=Conta")">Baixar conta da unidade · @file</a></p> }
+    <div class="row-actions">
+        @if (row.Active && !row.Confirmed.HasValue)
+        {
+            <form method="post" action="@(address + "?handler=Situacao")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="action" value="conferir">
+                <button class="button primary">Conferir premissas</button>
+            </form>
+        }
+        <form method="post" action="@(address + "?handler=Situacao")" asp-antiforgery="true">
+            <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="action" value="@(row.Active ? "arquivar" : "restaurar")">
+            <button class="button secondary">@(row.Active ? "Arquivar cenário" : "Restaurar cenário")</button>
+        </form>
+    </div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters" action="@Model.Base">
+            @if (Model.Context is { } selected) { <input type="hidden" name="unidade" value="@selected.Id"><p>@selected.Code · @selected.Name</p> }
+            <label>Buscar cenário, unidade ou cliente<input name="q" type="search" value="@Model.Search" maxlength="150"></label>
+            <label>Situação<select name="situacao"><option value="">Ativas</option>
+                <option value="revisao" selected="@(Model.State == "revisao")">Em revisão</option>
+                <option value="conferida" selected="@(Model.State == "conferida")">Conferidas</option>
+                <option value="arquivada" selected="@(Model.State == "arquivada")">Arquivadas</option>
+            </select></label>
+            <button class="button secondary">Consultar</button>
+        </form>
+        @if (Model.Premises.Rows.Count == 0) { <p>Nenhum cenário neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Cenário</th><th>Unidade</th><th>Consumo médio</th><th>Tarifa</th><th>Situação</th></tr></thead><tbody>
+                @foreach (var row in Model.Premises.Rows)
+                { <tr><th scope="row"><a href="@Model.Base/@row.Record.Id">@row.Code · @row.Record.Name</a></th><td>@row.UnitCode · @row.UnitName</td>
+                    <td>@SolarNumber.Format(row.Record.MonthlyUsage) kWh</td><td>R$ @SolarNumber.Format(row.Record.Tariff)/kWh</td><td>@row.Status</td></tr> }
+            </tbody></table></div>
+        }
+        <div class="row-actions">
+            @if (Model.Index > 1) { <a href="@Model.List(Model.Index - 1)">Página anterior</a> }
+            @if (Model.Premises.More) { <a href="@Model.List(Model.Index + 1)">Próxima página</a> }
+        </div>
+    </section>
+}

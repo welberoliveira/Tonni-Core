@@ -1,0 +1,58 @@
+@model OrderFormModel
+@inject Microsoft.Extensions.Configuration.IConfiguration Settings
+@{
+    var saved = Model.Detail?.ClimateOpening?.ServiceAddress;
+    var mode = Model.Opening.ServiceAddress.Source ?? "local";
+    var selected = Model.Opening.ServiceAddress.RegistryId;
+    var key = Settings["Tonni:ClimateMapsEmbedKey"]?.Trim();
+}
+<fieldset class="wide form-grid stage-field-group" data-climate-address
+          data-options="@(Model.Request.PathBase + "/api/v1/ordens/abertura/enderecos")"
+          data-saved-address="@saved?.Text" data-saved-source="@saved?.Source" data-saved-id="@saved?.RegistryId"
+          data-embed-key="@key">
+    <legend>Endereço do atendimento</legend>
+    <input asp-for="Opening.ServiceAddress.Refresh" type="hidden" data-address-refresh>
+    @if (Model.Detail is not null)
+    { <input asp-for="Opening.Place" type="hidden"> }
+    <label>Origem
+        <select name="Opening.ServiceAddress.Source" data-address-mode>
+            <option value="local" selected="@(mode == "local")">Endereço do local</option>
+            <option value="cadastro" selected="@(mode == "cadastro")">Endereço do cadastro do cliente</option>
+            <option value="manual" selected="@(mode == "manual")">Outro endereço</option>
+        </select>
+    </label>
+    <label data-address-register hidden="@(mode != "cadastro")">Endereço cadastrado
+        <select name="Opening.ServiceAddress.RegistryId" data-address-choice disabled="@(mode != "cadastro")">
+            <option value="">Endereço principal</option>
+            @if (selected.HasValue)
+            { <option value="@selected" selected>Endereço selecionado</option> }
+        </select>
+    </label>
+    <div class="wide form-grid" data-address-manual hidden="@(mode != "manual")">
+        <label>CEP<input asp-for="Opening.ServiceAddress.PostalCode" inputmode="numeric" maxlength="9"></label>
+        <label>Rua ou avenida<input asp-for="Opening.ServiceAddress.Street" maxlength="160" data-address-required></label>
+        <label>Número<input asp-for="Opening.ServiceAddress.Number" maxlength="20" data-address-required></label>
+        <label>Complemento<input asp-for="Opening.ServiceAddress.Complement" maxlength="100"></label>
+        <label>Bairro<input asp-for="Opening.ServiceAddress.District" maxlength="100"></label>
+        <label>Cidade<input asp-for="Opening.ServiceAddress.City" maxlength="100" data-address-required></label>
+        <label>UF
+            <select asp-for="Opening.ServiceAddress.State" data-address-required>
+                <option value="">Selecione</option>
+                @foreach (var state in ClientDirectory.States) { <option value="@state">@state</option> }
+            </select>
+        </label>
+    </div>
+    @if (saved is not null)
+    { <p class="wide">Endereço registrado · @saved.Text</p> }
+    <div class="wide row-actions">
+        <button class="button secondary" type="button" data-address-use-registry>Usar endereço do cadastro</button>
+        <button class="button secondary" type="button" data-address-map>Atualizar mapa</button>
+        <a class="button secondary" data-address-link target="_blank" rel="noopener noreferrer" hidden>Abrir no Google Maps</a>
+    </div>
+    <p class="wide" data-address-message role="status" hidden></p>
+    @if (!string.IsNullOrWhiteSpace(key))
+    {
+        <iframe class="wide" style="width:100%;height:300px;border:0" title="Mapa do endereço de atendimento"
+                referrerpolicy="strict-origin-when-cross-origin" data-address-frame hidden></iframe>
+    }
+</fieldset>

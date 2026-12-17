@@ -1,0 +1,64 @@
+@page "/visitas/preventivas/registrar"
+@model ClimateRecordedPreventiveVisitModel
+@{ ViewData["Title"] = "Registrar manutenção preventiva realizada"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1>
+        @if (Model.Result is { } completed) { <p>@completed.Client · @completed.Place</p> }
+    </div>
+    <a class="button secondary" href="@Model.Back">Voltar à nova ordem</a>
+</div>
+@if (Model.Result is { } result)
+{
+    <section class="panel stack">
+        <h2>Ordens registradas</h2>
+        <ul>
+            @foreach (var order in result.Orders)
+            {
+                <li><a href="@Request.PathBase/visitas/@order.Id">@order.Code</a> · @(order.Closed ? "Concluída" : "Em andamento")</li>
+            }
+        </ul>
+        <div class="row-actions"><a class="button secondary" href="@Request.PathBase/visitas">Manutenções realizadas</a></div>
+    </section>
+}
+else
+{
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    <section class="panel">
+        <form method="get" action="@Model.Address" class="filters">
+            <label>Cliente e local<select name="local" required>
+                <option value="">Selecione</option>
+                @foreach (var place in Model.Sites)
+                { <option value="@place.PlaceId" selected="@(place.PlaceId == Model.Input.Place)">@place.Client · @place.Place</option> }
+            </select></label>
+            <button type="submit" class="button secondary">Carregar equipamentos</button>
+        </form>
+    </section>
+    @if (Model.Equipment.Count != 0)
+    {
+        <section class="panel">
+            <form method="post" action="@Model.Address" asp-antiforgery="true" class="form-grid" data-preventive-visit data-limit="@ClimateVisitRegistration.PreventiveLimit">
+                <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Place" type="hidden">
+                <label>Data da execução<input asp-for="Input.Day" type="date" asp-format="{0:yyyy-MM-dd}" max="@Model.Today.ToString("yyyy-MM-dd")" required></label>
+                <label>Hora da execução<input asp-for="Input.Time" type="time" asp-format="{0:HH:mm}"></label>
+                @if (Model.MayAssign)
+                {
+                    <label>Responsável<select asp-for="Input.Technician">
+                        <option value="">Eu, que estou registrando</option>
+                        @foreach (var technician in Model.Technicians)
+                        { <option value="@technician.Id">@technician.Label</option> }
+                    </select></label>
+                }
+                <label>Produto de limpeza<input asp-for="Input.CleaningProduct" maxlength="120"></label>
+                <div class="wide stack" data-preventive-assets>
+                    @for (var index = 0; index < Model.Input.Items.Count; index++)
+                    { <partial name="_ClimatePreventiveAsset" model="@((Model.Equipment, Model.Input.Items[index], index))" /> }
+                </div>
+                <template data-preventive-template><partial name="_ClimatePreventiveAsset" model="@((Model.Equipment, new ClimateRecordedPreventiveVisitModel.AssetFields(), 0))" /></template>
+                <div class="wide"><button class="button secondary" type="button" data-preventive-add hidden>Adicionar equipamento</button></div>
+                <partial name="_FormActions" model="Model.Back" />
+            </form>
+        </section>
+    }
+    else if (Model.Sites.Count == 0) { <p class="empty-state">Nenhum local com equipamento ativo disponível nesta filial.</p> }
+}
+@section Scripts { <script src="~/js/climate-preventive-visit.js" asp-append-version="true" defer></script> }

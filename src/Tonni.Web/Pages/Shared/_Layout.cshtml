@@ -1,0 +1,156 @@
+@using Microsoft.Extensions.DependencyInjection
+@{
+    var product = Context.RequestServices.GetService<Product>();
+    var access = Context.RequestServices.GetService<Access>();
+    var current = access?.Current;
+    var root = Context.Request.PathBase.Value ?? "";
+    var title = ViewData["Title"] as string ?? "Sistemas de gestão";
+    var appearance = current is not null ? Context.RequestServices.GetRequiredService<AppearanceService>() : null;
+    var theme = product is null ? null : appearance is null ? AppearanceService.Default(product) : await appearance.ReadAsync(Context.RequestAborted);
+    var overrideColor = product is not null && !string.Equals(product.Color, theme?.Color, StringComparison.OrdinalIgnoreCase);
+    var blue = overrideColor ? theme!.Ink : product?.Color ?? "#194979";
+    var dark = overrideColor ? $"color-mix(in srgb,{blue} 64%,#101f38)" : product?.Dark ?? "#102f56";
+    var pale = overrideColor ? $"color-mix(in srgb,{theme!.Color} 14%,white)" : product?.Light ?? "#e9f1fc";
+    ClimateScreenPinControl? pinControl = null;
+}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@title | Tonni</title>
+    <link rel="icon" href="@root/brand/tonni-tecnologia.png">
+    <link rel="stylesheet" href="~/css/tonni.css" asp-append-version="true">
+    <script defer src="@root/js/ui.js"></script>
+    @if (product is not null && (current?.Can(Permission.Support) == true || access?.Support == true))
+    { <script defer src="~/js/support-form.js" asp-append-version="true"></script> }
+    @if (product?.Slug == "climatizacao" && current is not null)
+    { <script defer src="~/js/climate-screen-pins.js" asp-append-version="true"></script> }
+</head>
+<body style="--blue:@blue;--dark:@dark;--pale:@pale;--orange:@(product?.Accent ?? "#fa8149");--segment-color:@(theme?.Color ?? blue)">
+@if (product is not null && theme is not null)
+{
+    <a class="skip" href="#principal">Pular para o conteúdo</a>
+    <div class="workspace">
+        <aside class="sidebar" id="menu-segmento" aria-label="Menu do segmento">
+            <a class="brand" href="@root/"><img src="@theme.Logo(product)" width="42" height="42" alt=""><span>tonni<b>.</b><small>@theme.DisplayName</small></span></a>
+            @if (current is not null)
+            {
+                <a class="context-card" href="@root/contexto"><strong>@current.Company</strong><span>@current.Branch</span></a>
+                var work = Context.RequestServices.GetRequiredService<WorkService>();
+                var groups = await Navigation.CurrentAsync(product, access!, appearance!, work, Context.RequestAborted);
+                if(product.Slug=="advocacia" && Context.RequestServices.GetService<ExpansionDirectory>() is { } office)
+                    groups=await Navigation.WithLawPreferencesAsync(groups,office,Context.RequestAborted);
+                if(product.Slug=="oticas" && Context.RequestServices.GetService<ExpansionDirectory>() is { } store)
+                    groups=await Navigation.WithOpticalPreferencesAsync(groups,store,Context.RequestAborted);
+                if(product.Slug=="recarga" && Context.RequestServices.GetService<ExpansionDirectory>() is { } network)
+                    groups=await Navigation.WithChargingMenuAsync(groups,network,Context.RequestAborted);
+                if (product.Slug == "climatizacao")
+                {
+                    var links = Navigation.LinksByPath(Navigation.WithClimateShortcuts(groups, current));
+                    var pins = await Context.RequestServices.GetRequiredService<ClimateScreenPins>().ReadAsync(links.Keys, Context.RequestAborted);
+                    var path = Context.Request.Path.Value ?? "";
+                    if (links.TryGetValue(path, out var selected))
+                        pinControl = new(selected, pins.Paths.Contains(path), pins.Version, root + path + Context.Request.QueryString);
+                    <nav class="screen-pins" aria-label="Telas fixadas" data-pinned-screens hidden="@(pins.Paths.Count == 0)">
+                        <span class="screen-pins-title">Telas fixadas</span>
+                        @foreach (var pinned in pins.Paths)
+                        {
+                            <a href="@(root + pinned)" aria-current="@(path == pinned ? "page" : null)">
+                                <span aria-hidden="true">★</span> @links[pinned].Label
+                            </a>
+                        }
+                    </nav>
+                }
+                foreach (var group in groups)
+                {
+                    if (group == groups[0])
+                    {
+                        <nav aria-label="@group.Label">@foreach (var link in group.Links)
+                        { <a href="@(root + link.Path)">@if (link.Icon is not null) { <span aria-hidden="true">@link.Icon</span> } @link.Label</a> }</nav>
+                    }
+                    else
+                    {
+                        <details class="nav-group" open="@group.Links.Any(link => Context.Request.Path.StartsWithSegments(link.Path))">
+                            <summary>@group.Label</summary>
+                            <nav aria-label="@group.Label">@foreach (var link in group.Links) { <a href="@(root + link.Path)">@link.Label</a> }</nav>
+                        </details>
+                    }
+                }
+            }
+            @if (ExpansionProducts.Includes(product.Slug) && access!=null && ExpansionSubscriptions.CanRead(access))
+            { <nav aria-label="Plano da empresa"><a href="@root/assinatura">Minha assinatura</a></nav> }
+            @if (access?.Support == true) { <nav><a href="@root/atendimento">Fila Tonni</a></nav> }
+        </aside>
+        <div class="work-area">
+            <header class="topbar">
+                <button class="secondary button menu-button" data-menu aria-controls="menu-segmento" aria-expanded="false">Menu</button>
+                <div class="top-context"><span class="top-tonni">Tonni</span><strong>@theme.DisplayName</strong>@if (current is not null) { <span>@current.Company</span> }</div>
+                <div class="top-actions">
+                    @if (current is not null)
+                    {
+                        <button class="button secondary" type="button" data-dialog="buscar-telas">Buscar telas</button>
+                        @if (current.Can(Permission.Support))
+                        {
+                            <button class="button secondary support-trigger" type="button" data-dialog="abrir-chamado"><span aria-hidden="true">◉</span> Suporte Técnico</button>
+                        }
+                        <a class="context-link" href="@root/contexto">@current.Branch</a>
+                    }
+                    @if (access?.Account is not null)
+                    {
+                        <form action="@root/contexto?handler=Sair" method="post" data-logout="@product.Slug">@Html.AntiForgeryToken()<button class="text-button" type="submit">Sair</button></form>
+                    }
+                </div>
+            </header>
+            <main id="principal" class="main">
+                @if (pinControl is not null)
+                { <div class="screen-pin-actions"><partial name="_ClimateScreenPin" model="pinControl" /></div> }
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+    @if (current is not null)
+    {
+        <dialog id="buscar-telas" class="modal">
+            <header><h2>Buscar telas</h2><button class="text-button" type="button" data-close>Fechar</button></header>
+            <div class="modal-body">
+                <label for="busca-menu">Nome da tela</label><input id="busca-menu" type="search" data-search-menu>
+                <nav class="search-results" data-search-results></nav>
+            </div>
+        </dialog>
+        @if (current.Can(Permission.Support))
+        {
+            <dialog id="abrir-chamado" class="modal">
+                <header><div><div class="eyebrow">Suporte Técnico</div><h2>Abrir chamado</h2></div><button class="text-button" type="button" data-close>Fechar</button></header>
+                <form method="post" asp-page="/Support" asp-page-handler="Open" enctype="multipart/form-data" data-support-form>
+                    <input type="hidden" name="company" value="@current.CompanyId">
+                    <input type="hidden" name="branch" value="@current.BranchId">
+                    <input type="hidden" name="operation" value="@Guid.NewGuid()">
+                    <div class="modal-body form-grid">
+                        <p class="scope wide">@current.Company · @current.Branch</p>
+                        <p class="record-form-error wide" role="alert" data-support-error hidden></p>
+                        <label class="wide">Assunto<input name="Subject" maxlength="100" required></label>
+                        <label>Categoria<select name="Category">@foreach(var item in SupportService.Categories) { <option>@item</option> }</select></label>
+                        <label>Prioridade<select name="Priority">@foreach(var item in SupportService.Priorities) { <option selected="@(item == "Normal" ? "selected" : null)">@item</option> }</select></label>
+                        <label class="wide">Descrição<textarea name="Text" maxlength="1200" rows="4" required></textarea></label>
+                        <partial name="_FilePicker" model='"novo-chamado"' />
+                    </div>
+                    <footer class="@(WorkshopSupportGuide.Supports(product.Slug) ? "workshop-help-footer" : null)">
+                        @if (WorkshopSupportGuide.Supports(product.Slug))
+                        { <a class="button secondary" href="@(root + WorkshopSupportGuide.Path)">Tutorial (PDF)</a> }
+                        <a class="button secondary" href="@root/chamados">Ver chamados</a>
+                        <button class="button primary">Abrir chamado</button>
+                    </footer>
+                </form>
+            </dialog>
+        }
+    }
+}
+else
+{
+    <header class="catalog-top"><a class="brand" href="/"><img src="/brand/tonni-tecnologia.png" width="44" height="44" alt=""><span>tonni<b>.</b><small>Tecnologia</small></span></a></header>
+    <main class="catalog-main">@RenderBody()</main>
+}
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

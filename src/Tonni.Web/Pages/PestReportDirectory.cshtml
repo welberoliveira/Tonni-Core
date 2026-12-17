@@ -1,0 +1,140 @@
+@page
+@model PestReportDirectoryModel
+@{
+    ViewData["Title"] = PestReportOutput.Title;
+    var report = Model.Data;
+    var filter = report.Filter;
+    var columns = PestReportOutput.Columns(filter.View, Model.Finance);
+    var amounts = PestReportOutput.IncludeAmounts(filter.View, Model.Finance);
+    var groupQuantities = report.Groups.Any(group => group.Quantity.HasValue);
+}
+<div class="page-heading">
+    <div><h1>@PestReportOutput.Title</h1><p>@report.Company · @report.Branch</p></div>
+    <div class="row-actions"><a class="button secondary" href="@Request.PathBase/relatorios">Relatório geral da filial</a></div>
+</div>
+<section class="panel">
+    <nav class="row-actions" aria-label="Visões de atendimento e custos">
+        @foreach (var tab in Model.Tabs)
+        {
+            var active = filter.View == tab.Key;
+            <a class="button @(active ? "primary" : "secondary")" aria-current="@(active ? "page" : null)" href="@Model.Link(tab: tab.Key)">@tab.Label</a>
+        }
+        @if (Model.Finance)
+        { <a class="button secondary" href="@(Request.PathBase + PestReports.FinanceDashboardPath)">@PestReports.FinanceDashboardTitle</a> }
+        @if (Model.ClientReport)
+        { <a class="button secondary" href="@(Request.PathBase + PestReports.ClientPath)">@PestReports.ClientTitle</a> }
+        @if (Model.OriginReport)
+        { <a class="button secondary" href="@(Request.PathBase + PestReports.OriginPath)">@PestReports.OriginTitle</a> }
+        @if (Model.ProductCosts)
+        { <a class="button secondary" href="@(Request.PathBase + PestReports.ProductCostPath)">@PestReports.ProductCostTitle</a> }
+    </nav>
+    <form method="get" action="@Model.Root" class="filters">
+        <input type="hidden" name="visao" value="@filter.View"><input type="hidden" name="ordem" value="@filter.Order">
+        <label>Cliente<input type="search" name="cliente" value="@filter.Client" maxlength="150"></label>
+        <label>Origem<input type="search" name="origem" value="@filter.Origin" maxlength="80"></label>
+        <label>Serviço<input type="search" name="servico" value="@filter.Service" maxlength="150"></label>
+        <label>Responsável<input type="search" name="responsavel" value="@filter.Person" maxlength="150"></label>
+        @if (PestReports.ListsPlaces(filter.View))
+        {
+            var fields = new[] { ("cidade", "Cidade", filter.City, report.Options.Cities), ("uf", "UF", filter.State, report.Options.States),
+                ("tipoLocal", "Tipo de local", filter.SiteType, report.Options.SiteTypes), ("local", "Local", filter.Site, report.Options.Sites),
+                ("situacao", "Situação", filter.Status, report.Options.Statuses) };
+            @foreach (var (name, label, value, options) in fields)
+            {
+                <label>@label<select name="@name"><option value="" selected="@string.IsNullOrEmpty(value)">Qualquer</option>
+                    @foreach (var item in options) { <option selected="@(item == value)">@item</option> }
+                    @if (!string.IsNullOrEmpty(value) && !options.Contains(value)) { <option selected>@value</option> }
+                </select></label>
+            }
+        }
+        @if (filter.View == PestReports.Operations)
+        {
+            <label>Data de referência<select name="data">
+                <option value="@PestReports.ScheduledDate" selected="@(filter.DateBasis == PestReports.ScheduledDate)">Data da agenda</option>
+                <option value="@PestReports.CompletedDate" selected="@(filter.DateBasis == PestReports.CompletedDate)">Data de realização</option>
+            </select></label>
+        }
+        @if (PestReports.ListsSellers(filter.View))
+        {
+            <label>Vendedor<select name="vendedor">
+                <option value="" selected="@(filter.SellerId is null)">Todos os vendedores</option>
+                <option value="@Guid.Empty" selected="@(filter.SellerId == Guid.Empty)">@PestReports.UnknownSeller</option>
+                @foreach (var seller in report.Sellers) { <option value="@seller.Id" selected="@(seller.Id == filter.SellerId)">@seller.Name</option> }
+                @if (filter.SellerId is Guid sellerId && sellerId != Guid.Empty && report.Sellers.All(seller => seller.Id != sellerId))
+                { <option value="@sellerId" selected>Vendedor sem registros no recorte</option> }
+            </select></label>
+        }
+        <label>Período inicial<input type="date" name="inicio" value="@PestReportOutput.Iso(filter.From)"></label>
+        <label>Período final<input type="date" name="fim" value="@PestReportOutput.Iso(filter.To)"></label>
+        <button class="button primary">Consultar</button>
+        <button class="button secondary" name="formato" value="previa">Prévia de exportação</button>
+    </form>
+    @if (filter.Order.HasValue)
+    { <p>Recorte da ordem selecionada. <a href="@Model.Root">Consultar todas as ordens da filial</a></p> }
+</section>
+<section class="metrics" aria-label="Indicadores do recorte">
+    @foreach (var metric in report.Metrics)
+    { <article><span>@metric.Label</span><strong>@PestReportOutput.Metric(metric)</strong></article> }
+</section>
+<section class="panel">
+    <div class="section-title">
+        <div><h2>@(Model.Preview ? "Prévia de exportação" : "Resultado do recorte")</h2>
+            <p>@report.Count registros · @PestReportOutput.Day(filter.From) a @PestReportOutput.Day(filter.To)</p></div>
+        <div class="row-actions">
+            <a class="button secondary" href="@Model.Link(format: "csv")">Exportar CSV</a>
+            <a class="button secondary" href="@Model.Link(format: "pdf")">Exportar PDF</a>
+        </div>
+    </div>
+    @if (filter.View == PestReports.Operations)
+    {
+        <p>@(filter.DateBasis == PestReports.CompletedDate ? "O período considera a conclusão das visitas e a data da inspeção." : "O período considera a data da agenda e a data da inspeção.") A taxa de retorno divide os retornos realizados pelas visitas realizadas no recorte.</p>
+    }
+    @if (filter.View == PestReports.Commercial && report.Groups.Any(group => group.Group == "Ranking por vendedor"))
+    { <p>O ranking soma o valor dos orçamentos aprovados ou convertidos no recorte.</p> }
+    @if (filter.View == PestReports.Financial)
+    { <p>O período filtra a emissão dos títulos e das despesas. Os saldos e as baixas refletem a situação atual desses registros.</p> }
+    @if (filter.View == PestReports.Stock)
+    { <p>Quantidades por data de movimentação e unidade de medida. Os estornos reduzem o total de entradas. As despesas de produto vêm do financeiro da filial.</p> }
+    @if (report.Groups.Count > 0)
+    {
+        <div class="table-scroll"><table><caption>Totais agrupados</caption><thead><tr>
+            <th scope="col">Indicador</th><th scope="col">Grupo</th><th scope="col">Registros</th>
+            @if (groupQuantities) { <th scope="col">Quantidade e unidade</th> }
+            @if (amounts) { <th scope="col">Valor</th> }
+        </tr></thead><tbody>
+            @foreach (var group in report.Groups)
+            {
+                <tr><th scope="row">@group.Group</th><td>@group.Name</td><td>@group.Count</td>
+                    @if (groupQuantities) { <td>@PestReportOutput.Quantity(group.Quantity) @group.Unit</td> }
+                    @if (amounts) { <td>@Ui.Money(group.Amount)</td> }
+                </tr>
+            }
+        </tbody></table></div>
+    }
+    @if (report.Rows.Count == 0)
+    { <p class="empty-state">Nenhum registro no recorte desta página.</p> }
+    else
+    {
+        <div class="table-scroll"><table><caption>Registros do recorte</caption><thead><tr>
+            @foreach (var column in columns) { <th scope="col">@column</th> }
+        </tr></thead><tbody>
+            @foreach (var row in report.Rows)
+            {
+                var cells = PestReportOutput.Cells(row, filter.View, Model.Finance);
+                var link = Model.RecordLink(row);
+                <tr><td>@cells[0]</td><td>@cells[1]</td><th scope="row">@if (link is not null) { <a href="@link">@cells[2]</a> } else { @cells[2] }</th>
+                    @foreach (var cell in cells.Skip(3)) { <td>@cell</td> }
+                </tr>
+            }
+        </tbody></table></div>
+    }
+    @if (report.Page > 1 || report.HasNext)
+    {
+        var mode = Model.Preview ? "previa" : null;
+        <nav class="pagination" aria-label="Páginas de registros">
+            @if (report.Page > 1) { <a href="@Model.Link(page: report.Page - 1, format: mode)">Anterior</a> }
+            <span>Página @report.Page</span>
+            @if (report.HasNext) { <a href="@Model.Link(page: report.Page + 1, format: mode)">Próxima</a> }
+        </nav>
+    }
+</section>

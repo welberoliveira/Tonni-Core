@@ -1,0 +1,95 @@
+@page
+@model WaterOperationalReportModel
+@{
+    ViewData["Title"] = Model.ReportType.Title;
+    var prefix = Request.PathBase.Value;
+}
+<div class="page-heading water-report-controls">
+    <div><div class="eyebrow">Relatórios de Água e Gás</div><h1>@Model.ReportType.Title</h1><p>@Model.ReportType.Description</p></div>
+    <div class="row-actions">
+        @if (Model.Print)
+        {
+            <button class="button primary" type="button" data-document-print>Imprimir</button>
+            <a class="button secondary" href="@Model.Address()">Voltar à consulta</a>
+        }
+        else
+        {
+            @if (Model.Report is not null)
+            {
+                <a class="button secondary" href="@Model.Address("imprimir")">Imprimir</a>
+                <a class="button primary" href="@Model.Address("pdf")">Baixar PDF</a>
+            }
+            <a class="button secondary" href="@prefix/relatorios">Todos os relatórios</a>
+        }
+    </div>
+</div>
+@if (!Model.Print)
+{
+    <section class="panel water-report-controls">
+        <form class="filters" method="get">
+            <label>Buscar<input name="q" type="search" maxlength="150" value="@Model.Filter.Search"></label>
+            @if (Model.ReportType.HasDates)
+            {
+                <label>@Model.ReportType.DateLabel de<input type="date" name="inicio" value="@Model.Filter.Start?.ToString("yyyy-MM-dd")"></label>
+                <label>Até<input type="date" name="fim" value="@Model.Filter.End?.ToString("yyyy-MM-dd")"></label>
+            }
+            <button class="button primary" type="submit">Consultar</button>
+            <a class="button secondary" href="@($"{prefix}{WaterOperationalReports.Path}/{Model.ReportType.Key}")">Limpar filtros</a>
+        </form>
+        @if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+    </section>
+}
+@if (Model.Report is { } report)
+{
+    <section class="panel water-report-sheet @(Model.Print ? "water-report-print" : null)">
+        @if (Model.Print)
+        { <h2>@report.Definition.Title</h2> }
+        <p class="muted">@report.Company · @report.Branch</p>
+        <p>@WaterOperationalReports.Selection(report)</p>
+        @if (report.Metrics.Count != 0)
+        {
+            <dl class="metrics obligation-metrics water-report-metrics" aria-label="Totais do relatório">
+                @foreach (var total in report.Metrics)
+                { <div><dt>@total.Label</dt><dd>@Ui.Money(total.Amount)</dd></div> }
+            </dl>
+        }
+        <p role="status" data-water-report-count="@report.Count">@report.Count @(report.Count == 1 ? "registro no recorte" : "registros no recorte")</p>
+        @if (report.Rows.Count == 0)
+        { <p class="empty-state">Nenhum registro nesta página do relatório.</p> }
+        else
+        {
+            <div class="table-scroll">
+                <table>
+                    <thead><tr>@foreach (var title in report.Columns) { <th scope="col">@title</th> }</tr></thead>
+                    <tbody>
+                    @foreach (var row in report.Rows)
+                    {
+                        <tr>
+                            <th scope="row">
+                                @if (!Model.Print && row.Source is { } source)
+                                { <a href="@(prefix + source)">@row.Cells[0].Display()</a> }
+                                else
+                                { @row.Cells[0].Display() }
+                            </th>
+                            @foreach (var cell in row.Cells.Skip(1))
+                            { <td>@cell.Display()</td> }
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+        @if (!Model.Print)
+        {
+            <div class="pagination">
+                @if (report.Filter.Page > 1)
+                { <a class="button secondary" href="@Model.Address(page: report.Filter.Page - 1)">Anterior</a> }
+                @if (report.Filter.Page * WaterOperationalReports.PageSize < report.Count)
+                { <a class="button secondary" href="@Model.Address(page: report.Filter.Page + 1)">Próxima</a> }
+            </div>
+        }
+    </section>
+}
+@section Scripts {
+    @if (Model.Print) { <script src="~/js/document-access.js" asp-append-version="true" defer></script> }
+}

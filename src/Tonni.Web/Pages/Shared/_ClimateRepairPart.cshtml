@@ -1,0 +1,14 @@
+@model (int Index, ClimateRecordedVisitFormModel.PartFields Part, bool MayConsumeStock)
+@{
+    var prefix = $"Input.RepairParts[{Model.Index}]";
+}
+<div class="form-grid" data-repair-part>
+    <label>Peça<input name="@(prefix + ".Name")" value="@Model.Part.Name" maxlength="150" data-repair-field="Name"></label>
+    <label>Quantidade<input name="@(prefix + ".Quantity")" value="@Model.Part.Quantity" inputmode="decimal" maxlength="12" data-repair-field="Quantity"></label>
+    <label>Unidade<select name="@(prefix + ".Unit")" data-repair-field="Unit">
+        @foreach (var unit in ClimateInventory.Units) { <option selected="@(unit == Model.Part.Unit)">@unit</option> }
+    </select></label>
+    @if (Model.MayConsumeStock)
+    { <label>Código de estoque (opcional)<input name="@(prefix + ".StockCode")" value="@Model.Part.StockCode" maxlength="15" placeholder="PC001" data-repair-field="StockCode"></label> }
+    <button class="button secondary" type="button" data-remove-repair-part>Remover peça</button>
+</div>

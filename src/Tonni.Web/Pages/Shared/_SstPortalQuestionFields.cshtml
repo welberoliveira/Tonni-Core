@@ -1,0 +1,16 @@
+@model (int Index, SstPortalCourseFormModel.QuestionFields Value)
+@{ var prefix = $"Input.Questions[{Model.Index}]"; }
+<fieldset class="form-grid sst-portal-fieldset">
+    <legend>Questão <span data-portal-position>@(Model.Index + 1)</span></legend>
+    <label class="wide">Enunciado<input name="@(prefix + ".Prompt")" value="@Model.Value.Prompt" maxlength="500" required></label>
+    <label>Alternativa A<input name="@(prefix + ".A")" value="@Model.Value.A" maxlength="300" required></label>
+    <label>Alternativa B<input name="@(prefix + ".B")" value="@Model.Value.B" maxlength="300" required></label>
+    <label>Alternativa C<input name="@(prefix + ".C")" value="@Model.Value.C" maxlength="300" required></label>
+    <label>Resposta correta<select name="@(prefix + ".Answer")" required>
+        <option value="">Selecione</option>
+        <option value="0" selected="@(Model.Value.Answer == 0)">A</option>
+        <option value="1" selected="@(Model.Value.Answer == 1)">B</option>
+        <option value="2" selected="@(Model.Value.Answer == 2)">C</option>
+    </select></label>
+    <div><button type="button" class="button secondary" data-portal-remove>Remover questão</button></div>
+</fieldset>

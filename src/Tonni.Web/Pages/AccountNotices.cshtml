@@ -1,0 +1,49 @@
+@page "/notificacoes"
+@model AccountNoticesModel
+@{ ViewData["Title"] = "Notificações"; }
+<div class="page-heading"><div><h1>Notificações</h1><p>Atualizações para sua conta em @Model.Branch.</p></div>
+    <a class="button secondary" asp-page="/AccountProfile">Meu perfil</a>
+</div>
+<section class="panel">
+    <div class="row-actions">
+        <form method="get" class="filters"><label>Situação
+            <select name="situacao"><option value="">Todas</option>
+                <option value="nao-lidas" selected="@(Model.Status == "nao-lidas")">Não lidas</option>
+                <option value="lidas" selected="@(Model.Status == "lidas")">Lidas</option>
+            </select>
+        </label><button class="button primary">Consultar</button></form>
+        @if (Model.Items.Any(item => !item.Read))
+        {
+            <form method="post" asp-page-handler="LerTodas" asp-route-situacao="@Model.Status">
+                <button class="button secondary">Marcar todas como lidas</button>
+            </form>
+        }
+    </div>
+    @if (Model.Items.Count == 0) { <p class="empty-state">Nenhuma notificação neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Assunto</th><th scope="col">Unidade</th><th scope="col">Recebida em</th><th scope="col">Situação</th><th scope="col">Ação</th></tr></thead>
+            <tbody>
+                @foreach (var item in Model.Items)
+                {
+                    <tr>
+                        <th scope="row"><a href="@(Request.PathBase + item.Path)">@item.Subject</a></th>
+                        <td>@item.Branch</td>
+                        <td><time datetime="@item.Received.ToString("O")">@Ui.Date(item.Received)</time></td>
+                        <td><span class="pill">@(item.Read ? "Lida" : "Não lida")</span></td>
+                        <td>
+                            @if (!item.Read)
+                            {
+                                <form method="post" asp-page-handler="Ler" asp-route-situacao="@Model.Status">
+                                    <input type="hidden" name="id" value="@item.Id"><input type="hidden" name="tipo" value="@item.Kind">
+                                    <button class="button secondary">Marcar como lida</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+    }
+</section>

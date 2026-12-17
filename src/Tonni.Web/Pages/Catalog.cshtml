@@ -1,0 +1,246 @@
+@page "/cadastros"
+@model CatalogModel
+@{
+    ViewData["Title"] = Model.ShowExtinguishers ? "Extintores e identificação" : Model.ShowWaterPrices ? "Água, gás e acessórios" : Model.Definition.Title;
+    var codeLabel = Model.ShowRentalLinks ? "Código patrimonial" : Model.ShowExtinguishers ? "Número de série ou chassi" : Model.Definition.CodeLabel;
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Cadastros operacionais da filial em uso.</p></div>
+    <div class="row-actions">
+        @if (Model.ShowRentalImport && Model.Detail is null) { <a class="button secondary" asp-page="/DirectoryImportForm" asp-route-tipo="@DirectoryCsvImports.Equipment">Importar CSV</a> }
+        @if (Model.CanManageCatalog)
+        {
+            <a class="button primary" href="@RecordForm.Address(Request, "cadastros", null, Model.Search, Model.PageNumber, Model.Archived)">@(Model.ShowExtinguishers ? "Novo extintor" : Model.ShowRentalLinks ? "Novo equipamento" : Model.ShowWaterPrices ? "Novo produto" : "Novo cadastro")</a>
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } item)
+{
+    <section class="panel">
+        <div class="section-title"><h2>@(Model.ShowWaterPrices ? item.Name : item.Active ? "Ficha do cadastro" : "Cadastro arquivado")</h2>
+            @if (item.Active && !Model.SstProfile && Model.CanManageCatalog) { <a class="button secondary" href="@RecordForm.Address(Request, "cadastros", item.Id, Model.Search, Model.PageNumber, Model.Archived)">Editar</a> }
+            <a class="button secondary" href="@Model.ListLink(Model.PageNumber)">Voltar à lista</a></div>
+        <p>@codeLabel · <strong>@item.Code</strong></p>
+        @if (!Model.ShowRentalLinks && !Model.ShowExtinguishers && !Model.ShowWaterPrices)
+        {
+            <p>@item.Name · @(Model.Definition.Stock ? Ui.Money(item.Price) + " · Saldo " + item.Balance : item.Detail)</p>
+        }
+        @if (Model.ExtinguisherDetail is { Asset: var extinguisher })
+        {
+            <dl class="info">
+                <dt>Cliente</dt><dd>@(extinguisher.Client ?? "Sem vínculo de cliente")</dd>
+                <dt>Local de instalação</dt><dd>@(extinguisher.Site.Length == 0 ? "—" : extinguisher.Site)</dd>
+                <dt>Agente e capacidade</dt><dd>@extinguisher.Name</dd>
+                <dt>Classe de fogo</dt><dd>@(extinguisher.FireClass ?? "—")</dd>
+                <dt>Número do lacre</dt><dd>@(extinguisher.SealNumber ?? "—")</dd>
+                <dt>Fabricante</dt><dd>@(extinguisher.Manufacturer ?? "—")</dd>
+                <dt>Próxima revisão</dt><dd>@ExtinguisherValidityModel.Day(extinguisher.NextReview)</dd>
+                <dt>Situação</dt><dd><span class="pill">@extinguisher.Situation</span></dd>
+                <dt>Referência QR</dt><dd>@(extinguisher.QrReference ?? "—")</dd>
+                <dt>Ficha técnica</dt><dd style="white-space:pre-wrap">@(extinguisher.Notes ?? "—")</dd>
+            </dl>
+            <div class="row-actions">
+                <a class="button secondary" asp-page="/ExtinguisherLabel" asp-route-id="@item.Id">Prévia da etiqueta QR</a>
+                @if (Model.CanSeeValidity)
+                {
+                    <a class="button secondary" asp-page="/ExtinguisherValidity" asp-route-q="@item.Code" asp-route-situacao="todos">Consultar validades</a>
+                    @if (extinguisher.ClientUnitId is Guid client)
+                    { <a class="button secondary" asp-page="/ExtinguisherCustomerAssets" asp-route-cliente="@client">Ativos deste cliente</a> }
+                }
+            </div>
+        }
+        @if (Model.ShowRentalLinks)
+        {
+            var rental = Model.RentalDetail!;
+            <dl class="info">
+                <dt>Equipamento</dt><dd>@item.Name</dd>
+                <dt>Categoria</dt><dd>@(rental.Asset.Category.Length == 0 ? "Sem categoria" : rental.Asset.Category)</dd>
+                <dt>Quantidade</dt><dd>1 unidade</dd>
+                <dt>Situação operacional</dt><dd><span class="pill">@rental.Asset.Situation</span></dd>
+                <dt>Observações e histórico</dt><dd>@(string.IsNullOrEmpty(item.Detail) ? "Sem observações" : item.Detail)</dd>
+                @if (rental.Asset.Fees is { } fees)
+                {
+                    <dt>Indenização por avaria por unidade</dt><dd>@Ui.Money(fees.Damage)</dd>
+                    <dt>Indenização por limpeza por unidade</dt><dd>@Ui.Money(fees.Cleaning)</dd>
+                }
+            </dl>
+            @if (rental.Asset.HasPhoto)
+            {
+                var photo = Url.Page("/Catalog", "Foto", new { id = item.Id });
+                <figure><a href="@photo"><img src="@photo" width="240" loading="lazy" alt="Foto de @item.Name"></a></figure>
+            }
+            <div class="row-actions">
+            @if (Model.RentalPurchase is { } purchase)
+            {
+                if (Model.ShowRentalPurchaseLink)
+                { <a class="button secondary" href="@($"{Request.PathBase}/compras/{purchase.Purchase:D}#recebimento-{purchase.Receipt:D}")">Compra de origem @purchase.Number</a> }
+                else
+                { <span>Compra de origem @purchase.Number</span> }
+            }
+            @if (item.Active)
+            { <a class="button secondary" href="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString($"{Request.PathBase}/disponibilidade", "equipamento", item.Code)">Consultar disponibilidade</a> }
+            <a class="button secondary" href="@Request.PathBase/manutencao?equipamento=@item.Id">Consultar manutenção</a>
+            @if (Model.CanSeeRentalHistory)
+            { <a class="button secondary" asp-page="/RentalManagementReports" asp-route-visao="@RentalManagementReports.Equipment" asp-route-equipamento="@item.Id">Consultar histórico por período</a> }
+            @if (Model.CanSeeRentalRates) { <a class="button secondary" href="@Request.PathBase/tabela-precos?equipamento=@item.Id">Consultar tarifas</a> }
+            @if (item.Active && Model.CanPublishRentalAsset)
+            {
+                var publicationAddress = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString($"{Request.PathBase}/catalogo-publico/novo",
+                    new Dictionary<string, string?> { ["equipamento"] = item.Id.ToString("D"), ["voltar"] = Url.Page("/Catalog", new { id = item.Id }) });
+                <a class="button secondary" href="@publicationAddress">Configurar no catálogo público</a>
+            }
+            @if (item.Active && Model.CanScheduleRentalMaintenance)
+            {
+                var address = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString($"{Request.PathBase}/manutencao/novo", new Dictionary<string, string?>
+                { ["equipamento"] = item.Id.ToString("D"), ["voltar"] = Url.Page("/Catalog", new { id = item.Id, q = Model.Search, p = Model.PageNumber, arquivados = Model.Archived }) });
+                <a class="button secondary" href="@address">Encaminhar para manutenção</a>
+            }
+            </div>
+        }
+        @if (Model.ShowWaterPrices)
+        {
+            <dl class="info">
+                <dt>Categoria</dt><dd>@(item.Category ?? "Não informada")</dd>
+                <dt>Embalagem</dt><dd>@(item.Packaging ?? "Não informada")</dd>
+                <dt>Volume ou capacidade</dt><dd>@(item.Capacity ?? "Não informado")</dd>
+                <dt>Estoque mínimo</dt><dd>@(item.MinimumStock.HasValue ? $"{item.MinimumStock} un." : "Não informado")</dd>
+                <dt>Saldo</dt><dd>@item.Balance un.</dd>
+                <dt>Preço base</dt><dd>@Ui.Money(item.Price)</dd>
+                <dt>Situação</dt><dd><span class="pill">@CatalogModel.WaterSituation(item)</span></dd>
+            </dl>
+            @if (item.Active && Model.MaySellWater) { <a class="button secondary" href="@Request.PathBase/balcao/novo?produto=@item.Id">Vender no balcão</a> }
+            <a class="button secondary" href="@Request.PathBase/precos?produto=@item.Id">Consultar tabelas de preço</a>
+            <a class="button secondary" href="@Request.PathBase/estoque?produto=@item.Id">Consultar movimentos do produto</a>
+            @if (item.Active && Model.MayAddWaterPrice)
+            {
+                <a class="button secondary" href="@Request.PathBase/precos/novo?produto=@item.Id">Cadastrar tabela para este produto</a>
+                <a class="button secondary" href="@Request.PathBase/compras/novo?produto=@item.Id">Cadastrar compra deste produto</a>
+            }
+        }
+        @if (Model.ShowPestLots)
+        {
+            <a class="button secondary" href="@Request.PathBase/produtos?produto=@item.Id">Consultar lotes do produto</a>
+            @if (item.Active && Model.MayRegisterPestLot)
+            { <a class="button secondary" href="@Request.PathBase/produtos/novo?produto=@item.Id">Cadastrar lote deste produto</a> }
+        }
+        @if (Model.ShowClimateLink && (Model.ClimateProfile || item.Active && Model.CanManageCatalog))
+        {
+            <a class="button secondary" href="@($"{Request.PathBase}/equipamentos/{item.Id:D}{(Model.ClimateProfile ? "" : "/vincular")}")">
+                @(Model.ClimateProfile ? "Abrir ficha do equipamento" : "Vincular local, ambiente e modelo")
+            </a>
+        }
+        @if (Model.ShowSstLink && (item.Active || Model.SstProfile))
+        {
+            <a class="button secondary" href="@($"{Request.PathBase}/trabalhadores/{item.Id:D}{(Model.SstProfile ? "" : "/vincular")}")">
+                @(Model.SstProfile ? "Abrir ficha do trabalhador" : "Vincular estabelecimento e função")
+            </a>
+        }
+    </section>
+    @if (Model.ExtinguisherDetail is { } extinguisherRecord)
+    { <partial name="_ExtinguisherAssetHistory" model="extinguisherRecord.Visits" /> }
+    @if (Model.RentalDetail is { } record)
+    {
+        <section class="panel">
+            <h2>Histórico do equipamento</h2>
+            @if (record.History.Count == 0) { <p class="empty-state">Nenhuma movimentação registrada.</p> }
+            else
+            {
+                <div class="table-scroll"><table><thead><tr><th>Data e hora</th><th>Movimentação</th><th>Referência</th></tr></thead>
+                    <tbody>
+                    @foreach (var entry in record.History)
+                    {
+                        <tr><td>@entry.At.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy HH:mm")</td><th scope="row">@entry.Action</th>
+                            <td>
+                                @if (entry.Order is Guid order) { <a href="@Request.PathBase/ordens/@order">@entry.Reference</a> }
+                                else if (entry.Maintenance is Guid visit) { <a href="@Request.PathBase/manutencao/@visit">@(entry.Reference ?? "Consultar manutenção")</a> }
+                                else { <text>—</text> }
+                            </td></tr>
+                    }
+                    </tbody></table></div>
+            }
+        </section>
+    }
+}
+<section class="panel">
+    <form method="get" class="filters">
+        <label>@(Model.ShowExtinguishers ? "Buscar por série, cliente, local, QR ou lacre" : Model.ShowRentalLinks ? "Buscar por código, nome ou categoria" : Model.ShowWaterPrices ? "Buscar por código, nome, categoria ou embalagem" : "Buscar por código ou nome")<input type="search" name="q" maxlength="150" value="@Model.Search"></label>
+        <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option><option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+        @if (Model.ShowRentalLinks)
+        {
+            <label>Categoria<input type="search" name="categoria" maxlength="80" value="@Model.Category"></label>
+            <label>Situação operacional<select name="situacao"><option value="">Todas</option>
+                @foreach (var state in RentalAssets.Situations) { <option value="@state" selected="@(Model.AssetSituation == state)">@state</option> }
+            </select></label>
+        }
+        @if (Model.ShowExtinguishers)
+        {
+            <label>Cliente<select name="cliente"><option value="">Todos</option>
+                @foreach (var client in Model.ExtinguisherClients)
+                { <option value="@client.LocalId" selected="@(Model.AssetClient == client.LocalId)">@client.Name</option> }
+            </select></label>
+            <label>Agente<select name="agente"><option value="">Todos</option>
+                @foreach (var agent in ExtinguisherAssets.Agents)
+                { <option value="@agent" selected="@(Model.AssetAgent == agent)">@agent</option> }
+            </select></label>
+        }
+        @if (Model.ShowWaterPrices)
+        {
+            <label>Categoria<select name="categoria"><option value="">Todas</option>
+                @foreach (var category in WaterProductProfile.Categories)
+                { <option value="@category" selected="@(Model.Category == category)">@category</option> }
+            </select></label>
+            <label class="check"><input type="checkbox" name="abaixoDoMinimo" value="true" checked="@Model.BelowMinimum"> Somente abaixo do mínimo</label>
+        }
+        <button class="button secondary">Filtrar</button></form>
+    <div class="table-scroll"><table><thead><tr><th>@codeLabel</th><th>@(Model.ShowExtinguishers ? "Agente e capacidade" : Model.Definition.NameLabel)</th>
+        @if (Model.ShowExtinguishers) { <th>Cliente e local</th><th>Próxima revisão</th><th>Situação</th> }
+        else if (Model.ShowRentalLinks) { <th>Categoria</th><th>Quantidade</th><th>Situação operacional</th> }
+        else if (Model.ShowWaterPrices) { <th>Categoria</th><th>Embalagem</th><th>Saldo</th><th>Preço base</th><th>Situação do estoque</th> }
+        else if (Model.Definition.Stock) { <th>Saldo</th><th>Preço unitário</th> } else { <th>@Model.Definition.DetailLabel</th> }
+        <th>Ações</th></tr></thead><tbody>
+    @foreach (var row in Model.Rows)
+    {
+        <tr><th scope="row"><a href="@Model.ListLink(Model.PageNumber, row.Id)">@row.Code</a></th>
+            <td>@(string.IsNullOrEmpty(row.Name) ? row.Code : row.Name)</td>
+            @if (Model.ExtinguisherRows.TryGetValue(row.Id, out var extinguisher))
+            {
+                <td>@(extinguisher.Client ?? "Sem vínculo")<br><small>@extinguisher.Site</small></td>
+                <td>@ExtinguisherValidityModel.Day(extinguisher.NextReview)</td>
+                <td><span class="pill">@extinguisher.Situation</span></td>
+            }
+            else if (Model.RentalRows.TryGetValue(row.Id, out var rental))
+            {
+                <td>@(rental.Category.Length == 0 ? "Sem categoria" : rental.Category)</td><td>1</td><td><span class="pill">@rental.Situation</span></td>
+            }
+            else if (Model.ShowWaterPrices)
+            {
+                <td>@(row.Category ?? "Não informada")</td><td>@(row.Packaging ?? "—")</td><td>@row.Balance un.</td>
+                <td>@Ui.Money(row.Price)</td><td><span class="pill">@CatalogModel.WaterSituation(row)</span></td>
+            }
+            else if (Model.Definition.Stock) { <td>@row.Balance</td><td>@Ui.Money(row.Price)</td> } else { <td>@row.Detail</td> }
+            <td><div class="row-actions">
+                @if (Model.SstProfiles.Contains(row.Id))
+                {
+                    <a class="button secondary" href="@($"{Request.PathBase}/trabalhadores/{row.Id:D}")">Abrir ficha do trabalhador</a>
+                }
+                else
+                {
+                @if (row.Active && Model.CanManageCatalog) { <a class="button secondary" href="@RecordForm.Address(Request, "cadastros", row.Id, Model.Search, Model.PageNumber, Model.Archived)">Editar</a> }
+                else { <a class="button secondary" asp-page="/Catalog" asp-route-id="@row.Id" asp-route-arquivados="@Model.Archived">Consultar</a> }
+                @if (Model.CanManageCatalog)
+                {
+                    <form method="post" asp-page-handler="Situacao">
+                        <input type="hidden" name="id" value="@row.Id"><input type="hidden" name="version" value="@row.Version">
+                        <input type="hidden" name="active" value="@((!row.Active).ToString().ToLowerInvariant())">
+                        <button class="button secondary">@(row.Active ? "Arquivar" : "Restaurar")</button>
+                    </form>
+                }
+                }</div></td></tr>
+    }
+    </tbody></table></div>
+    @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum cadastro neste recorte.</p> }
+    <div class="pagination">
+        @if (Model.PageNumber > 1) { <a class="button secondary" href="@Model.ListLink(Model.PageNumber - 1)">Anterior</a> }
+        @if (Model.Rows.Count == CatalogModel.PageSize) { <a class="button secondary" href="@Model.ListLink(Model.PageNumber + 1)">Próxima</a> }
+    </div>
+</section>

@@ -1,0 +1,72 @@
+@page
+@model ExtinguisherRechargeDocumentsPageModel
+@{
+    ViewData["Title"] = "Documento da recarga programada";
+    var detail = Model.Detail;
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>@detail.Serial · @detail.Client</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Model.PlanPath">Voltar ao plano</a>
+        @if (detail.CanIncludePrice)
+        { <a class="button secondary" href="@(Model.DocumentPath + "?handler=Pdf&incluirValor=true")">Baixar PDF com valor previsto</a> }
+        <a class="button primary" href="@(Model.DocumentPath + "?handler=Pdf")">Baixar PDF</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel stack">
+    <dl class="info"><dt>Cliente</dt><dd>@detail.Client</dd><dt>Extintor</dt><dd>@detail.Serial</dd>
+        <dt>Periodicidade</dt><dd>@detail.Period</dd><dt>Próxima data prevista</dt><dd>@ExtinguisherValidityModel.Day(detail.NextDay)</dd></dl>
+</section>
+@if (detail.MaySeeHistory && !detail.CanContact)
+{ <p class="record-form-notice">Confira a situação do plano, do cadastro do cliente e do extintor para liberar o envio.</p> }
+@if (detail.CanContact && detail.Email.Count == 0 && detail.WhatsApp.Count == 0)
+{ <p class="record-form-notice">Cadastre um e-mail ou um contato com WhatsApp na ficha do cliente.</p> }
+@if (detail.Email.Count != 0)
+{
+    <section class="panel stack" aria-labelledby="recarga-email">
+        <h2 id="recarga-email">Enviar plano por e-mail</h2>
+        <form method="post" asp-page-handler="Email" class="form-grid">
+            <partial name="_ExtinguisherRechargeContactFields" model="@Model.Input" />
+            <label class="wide">Destinatário<select name="Destination" required>
+                <option value="">Selecione</option>
+                @foreach (var destination in detail.Email)
+                { <option value="@($"{destination.Id:D}:{destination.Version}")">@destination.Name · @destination.Address</option> }
+            </select></label>
+            <div class="wide"><button class="button primary" type="submit">Solicitar envio do PDF</button></div>
+        </form>
+    </section>
+}
+@if (detail.WhatsApp.Count != 0)
+{
+    <section class="panel stack" aria-labelledby="recarga-whatsapp">
+        <h2 id="recarga-whatsapp">Combinar atendimento pelo WhatsApp</h2>
+        <blockquote>@detail.Message</blockquote>
+        <form method="post" asp-page-handler="WhatsApp" class="form-grid">
+            <partial name="_ExtinguisherRechargeContactFields" model="@Model.Input" />
+            <label class="wide">Destinatário<select name="Destination" required>
+                <option value="">Selecione</option>
+                @foreach (var destination in detail.WhatsApp)
+                { <option value="@($"{destination.Id:D}:{destination.Version}")">@destination.Name · @destination.Address</option> }
+            </select></label>
+            <div class="wide"><button class="button secondary" type="submit">Abrir no WhatsApp</button></div>
+        </form>
+    </section>
+}
+@if (detail.MaySeeHistory)
+{
+    <section class="panel stack" aria-labelledby="recarga-envios">
+        <h2 id="recarga-envios">Histórico de e-mail</h2>
+        @if (detail.Deliveries.Count == 0) { <p class="empty-state">Nenhum envio registrado.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th>Solicitado em</th><th>Situação</th><th>Enviado em</th></tr></thead>
+                <tbody>@foreach (var delivery in detail.Deliveries)
+                    { <tr><td>@Ui.Date(delivery.Requested)</td><td>@delivery.Status</td><td>@(delivery.Sent is DateTimeOffset sent ? Ui.Date(sent) : "—")</td></tr> }
+                </tbody>
+            </table></div>
+        }
+    </section>
+}

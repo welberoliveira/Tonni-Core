@@ -1,0 +1,27 @@
+@page "/ordens/configuracao"
+@model ClimateOrderDirectorySettingsPageModel
+@{ ViewData["Title"] = "Configurações da carteira de ordens"; }
+<div class="page-heading"><div><h1>Configurações da carteira de ordens</h1><p>Preferências da sua conta em Climatização.</p></div></div>
+<section class="panel">
+    <form method="post" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Quantidade padrão por página<select asp-for="Input.PageSize" required>
+            @foreach (var size in ClimateOrderDirectory.PageSizes) { <option value="@size">@size</option> }
+        </select></label>
+        <fieldset class="form-grid stage-field-group wide">
+            <legend>Colunas da carteira</legend>
+            <p class="wide">Número, título e ações ficam sempre visíveis.</p>
+            @foreach (var (key, label) in ClimateOrderDirectorySettings.OptionalColumns)
+            {
+                <label class="check"><input type="checkbox" name="Input.Columns" value="@key"
+                    checked="@(Model.Input.Columns?.Contains(key) == true)"> @label</label>
+            }
+        </fieldset>
+        <div class="row-actions wide">
+            <button class="button primary" type="submit">Salvar preferências</button>
+            <button class="button secondary" type="submit" name="restaurar" value="true" formnovalidate>Restaurar padrão</button>
+            <a class="button secondary" href="@Model.Back">Voltar à carteira</a>
+        </div>
+    </form>
+</section>

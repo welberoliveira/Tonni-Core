@@ -1,0 +1,12 @@
+@page "/campo/{vista:regex(^(checklist|fotos|assinatura|andamento|sincronizacao)$)?}"
+@model FieldModel
+@{ ViewData["Title"] = Model.Title; }
+<link rel="manifest" crossorigin="use-credentials" href="@Model.Product.Prefix/field.webmanifest">
+<div class="page-heading"><div><div class="eyebrow" data-field-product>@Model.Theme.DisplayName</div><h1 data-field-heading>@Model.Title</h1><p data-field-description>Ordens atribuídas e evidências de execução.</p></div></div>
+<section class="panel" data-field-root data-prefix="@Model.Product.Prefix" data-context="@Model.ContextKey" data-branch="@Model.Branch">
+    <div class="section-title"><h2 data-field-subtitle>Tarefas e sincronização</h2><span class="pill" data-field-status role="status">Carregando</span></div>
+    <nav class="field-navigation" aria-label="Etapas do modo de campo" data-field-nav></nav>
+    <div data-field-orders></div>
+    <div data-field-pending aria-live="polite"></div>
+</section>
+@section Scripts { <script type="module" src="@Model.Product.Prefix/js/field.js"></script> }

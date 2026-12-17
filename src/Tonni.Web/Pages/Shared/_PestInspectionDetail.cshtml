@@ -1,0 +1,57 @@
+@model PestInspectionDirectoryModel
+@{ var detail = Model.Detail!; var row = detail.Record; var suffix = $"/{row.Id:D}"; var root = Context.Request.PathBase; }
+<section class="panel">
+    <div class="section-title"><h2>@detail.Code · @row.Point</h2><span class="pill">@row.Status</span></div>
+    <dl class="info">
+        <dt>Cliente e local</dt><dd>@row.Client · @row.Site</dd>
+        <dt>Área</dt><dd><a href="@root/areas-pragas/@row.AreaId">@row.Area</a></dd>
+        <dt>Ponto de monitoramento</dt><dd><a href="@root/areas-pragas/@row.PointId">@row.Point</a></dd>
+        @if (row.Pest.Length > 0) { <dt>Praga observada</dt><dd>@row.Pest</dd> }
+        <dt>Evidência</dt><dd>@row.Evidence</dd><dt>Inspecionado em</dt><dd>@row.InspectedOn.ToString("dd/MM/yyyy")</dd>
+        <dt>Responsável pelo registro</dt><dd>@row.Recorder</dd>
+        @if (row.OrderId.HasValue) { <dt>Ordem de origem</dt><dd><a href="@root/ordens/@row.OrderId">@detail.OrderCode</a></dd> }
+        @if (row.RegisteredAt is { } registered) { <dt>Confirmada em</dt><dd>@Ui.Date(registered)</dd> }
+        @if (row.CancellationReason.Length > 0) { <dt>Motivo do cancelamento</dt><dd>@row.CancellationReason</dd> }
+    </dl>
+    <div class="row-actions">
+        @if (row.Status == PestMonitoring.Draft) { <a class="button secondary" href="@Model.Link(suffix + "/editar")">Editar inspeção</a> }
+        <a class="button secondary" href="@root/mip?ponto=@row.PointId">Evolução do ponto</a>
+        @if (Model.MayReport) { <a class="button secondary" href="@Model.Link(suffix, handler: "Pdf")">Resumo da inspeção em PDF</a> }
+        @if (Model.MayReport && row.OrderId is Guid order && row.Status is PestMonitoring.Registered or PestMonitoring.Reviewed)
+        { <a class="button secondary" href="@root/laudos/novo?ordem=@order&amp;inspecao=@row.Id&amp;voltar=ordem">Gerar laudo ou termo</a> }
+    </div>
+</section>
+<section class="panel">
+    <h2>Providência e revisão</h2>
+    <p>@(row.Action.Length > 0 ? row.Action : "Nenhuma providência registrada.")</p>
+    @if (row.ReviewedAt is { } reviewed)
+    { <p><strong>@row.Reviewer</strong> · @Ui.Date(reviewed)</p><p>@row.Review</p> }
+    @if (row.Status == PestMonitoring.Draft)
+    {
+        <form method="post" action="@Model.Link(suffix, handler: "Situacao")" asp-antiforgery="true">
+            <input type="hidden" name="version" value="@row.Version">
+            <button class="button primary" name="destino" value="@PestMonitoring.Registered">Confirmar inspeção</button>
+        </form>
+    }
+    @if (Model.MayManage && row.Status == PestMonitoring.Registered)
+    {
+        <form method="post" action="@Model.Link(suffix, handler: "Situacao")" class="form-grid" asp-antiforgery="true">
+            <input type="hidden" name="version" value="@row.Version">
+            <label class="wide">Resultado da revisão<textarea name="nota" maxlength="4000" required rows="3">@Model.Review</textarea></label>
+            <div class="row-actions wide"><button class="button primary" name="destino" value="@PestMonitoring.Reviewed">Registrar revisão da providência</button></div>
+        </form>
+    }
+</section>
+<section class="panel">
+    <h2>Histórico da inspeção</h2>
+    <ul>@foreach (var entry in detail.History)
+    { <li>@Ui.AuditAction(Products.Find("dedetizacao")!, entry.Action) · @entry.Author · @Ui.Date(entry.At) @entry.Detail</li> }</ul>
+    @if (row.Status == PestMonitoring.Draft || Model.MayManage && row.Status != PestMonitoring.Canceled)
+    {
+        <form method="post" action="@Model.Link(suffix, handler: "Situacao")" class="form-grid" asp-antiforgery="true">
+            <input type="hidden" name="version" value="@row.Version">
+            <label class="wide">Motivo do cancelamento<textarea name="nota" maxlength="400" required rows="2">@Model.Reason</textarea></label>
+            <div class="row-actions wide"><button class="button secondary" name="destino" value="@PestMonitoring.Canceled">Cancelar inspeção</button></div>
+        </form>
+    }
+</section>

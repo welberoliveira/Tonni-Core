@@ -1,0 +1,33 @@
+@model ReportsModel
+@if (Model.WaterSummary is { } summary)
+{
+    <section class="panel stack" aria-label="Resumo financeiro de Água e Gás">
+        <div class="water-report-summary-heading"><h2>Resumo financeiro</h2><p class="muted">Filial atual · posição em @summary.Through.ToString("dd/MM/yyyy")</p></div>
+        <dl class="metrics obligation-metrics water-report-metrics" data-water-report-summary>
+            <div><dt>Recebido líquido total</dt><dd>@Ui.Money(summary.Received)</dd></div>
+            <div><dt>A receber em aberto</dt><dd>@Ui.Money(summary.Receivable)</dd></div>
+            <div><dt>A pagar em aberto</dt><dd>@Ui.Money(summary.Payable)</dd></div>
+            <div><dt>Saldo de caixa</dt><dd>@Ui.Money(summary.Cash)</dd></div>
+        </dl>
+    </section>
+}
+@if (Model.WaterReports.Count > 0)
+{
+    <section class="panel stack" aria-label="Relatórios de Água e Gás">
+        <h2>Relatórios da filial</h2>
+        <div class="form-grid">
+            @foreach (var report in Model.WaterReports)
+            {
+                <article class="compact-card stack">
+                    <h3><a asp-page="/WaterOperationalReport" asp-route-tipo="@report.Key">@report.Title</a></h3>
+                    <p>@report.Description</p>
+                    <div class="row-actions">
+                        <a class="button secondary" asp-page="/WaterOperationalReport" asp-route-tipo="@report.Key" asp-route-formato="imprimir" aria-label="Imprimir @report.Title">Imprimir</a>
+                        <a class="button secondary" asp-page="/WaterOperationalReport" asp-route-tipo="@report.Key" asp-route-formato="pdf" aria-label="Baixar PDF de @report.Title">PDF</a>
+                    </div>
+                </article>
+            }
+        </div>
+    </section>
+    <partial name="_WorkshopSupportHelp" model="WaterOperationalReports.Help" />
+}

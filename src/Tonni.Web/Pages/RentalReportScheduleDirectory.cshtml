@@ -1,0 +1,83 @@
+@page "/ajustes/relatorios-agendados/{id:guid?}"
+@model RentalReportScheduleDirectoryModel
+@{ ViewData["Title"] = RentalReportSchedules.Title; }
+<div class="page-heading"><div><h1>@RentalReportSchedules.Title</h1><p>Envios por e-mail da filial em uso.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is { } current)
+        {
+            <a class="button secondary" href="@Model.Link()">Voltar à lista</a>
+            <a class="button primary" href="@Model.Edit(current.Row.Id)">Editar agendamento</a>
+        }
+        else
+        {
+            <a class="button secondary" asp-page="/RentalSettings">Voltar aos ajustes</a>
+            <a class="button primary" href="@Model.Edit()">Novo agendamento</a>
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } schedule)
+{
+    <section class="panel">
+        <div class="section-title"><h2>@schedule.Row.Name</h2><span class="pill">@(schedule.Row.Active ? "Ativo" : "Pausado")</span></div>
+        <dl class="info">
+            <dt>Relatório</dt><dd>@RentalManagementReports.Label(schedule.Row.View)</dd>
+            <dt>Frequência</dt><dd>@RentalReportSchedules.FrequencyName(schedule.Row.Frequency)</dd>
+            <dt>Formato</dt><dd>@schedule.Row.Format.ToUpperInvariant()</dd>
+            <dt>Destinatário</dt><dd>@schedule.Row.Recipient</dd>
+            <dt>Próximo envio</dt><dd>@(schedule.Row.NextAt is { } next ? Ui.Date(next) : "—")</dd>
+        </dl>
+        <form method="post" asp-page-handler="Situacao" asp-route-id="@schedule.Row.Id" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber">
+            <input type="hidden" name="version" value="@schedule.Input.Version">
+            <input type="hidden" name="active" value="@(!schedule.Row.Active ? "true" : "false")">
+            <button class="button secondary" type="submit">@(schedule.Row.Active ? "Pausar agendamento" : "Retomar agendamento")</button>
+        </form>
+    </section>
+    <section class="panel">
+        <h2>Histórico de envios</h2>
+        @if (schedule.Runs.Count == 0) { <p class="empty-state">Nenhuma execução registrada.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Programado</th><th scope="col">Período</th><th scope="col">Situação</th>
+                <th scope="col">Tentativas</th><th scope="col">Enviado em</th></tr></thead><tbody>
+                @foreach (var run in schedule.Runs)
+                {
+                    <tr><th scope="row">@Ui.Date(run.Due)</th><td>@run.From.ToString("dd/MM/yyyy") a @run.To.ToString("dd/MM/yyyy")</td>
+                        <td>@run.Status</td><td>@run.Attempts</td><td>@(run.Sent is { } sent ? Ui.Date(sent) : "—")</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="row-actions">
+            @if (Model.Current > 1) { <a class="button secondary" href="@Model.Link(schedule.Row.Id, Model.Current - 1)">Anterior</a> }
+            @if (schedule.HasMore) { <a class="button secondary" href="@Model.Link(schedule.Row.Id, Model.Current + 1)">Próxima</a> }
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            <label>Nome do agendamento<input type="search" name="q" value="@Model.Search" maxlength="120"></label>
+            <label>Situação<select name="pausados"><option value="false" selected="@(!Model.Paused)">Ativos</option>
+                <option value="true" selected="@Model.Paused">Pausados</option></select></label>
+            <button class="button primary" type="submit">Consultar</button>
+        </form>
+        @if (Model.Entries.Items.Count == 0) { <p class="empty-state">Nenhum agendamento neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Agendamento</th><th scope="col">Relatório</th><th scope="col">Frequência</th>
+                <th scope="col">Destinatário</th><th scope="col">Próximo envio</th></tr></thead><tbody>
+                @foreach (var row in Model.Entries.Items)
+                {
+                    <tr><th scope="row"><a href="@Model.Link(row.Id)">@row.Name</a></th><td>@RentalManagementReports.Label(row.View)</td>
+                        <td>@RentalReportSchedules.FrequencyName(row.Frequency)</td><td>@row.Recipient</td><td>@(row.NextAt is { } next ? Ui.Date(next) : "—")</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="row-actions">
+            @if (Model.Current > 1) { <a class="button secondary" href="@Model.Link(page: Model.Current - 1)">Anterior</a> }
+            @if (Model.Entries.HasMore) { <a class="button secondary" href="@Model.Link(page: Model.Current + 1)">Próxima</a> }
+        </div>
+    </section>
+}

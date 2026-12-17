@@ -1,0 +1,41 @@
+@page
+@model SolarSizingFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar cenário fotovoltaico" : "Cadastrar cenário fotovoltaico"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel">
+    @if (Model.Orders.Count == 0) { <p><a href="@Request.PathBase/oportunidades">Abra uma operação com premissas conferidas</a> para dimensionar.</p> }
+    @if (Model.Modules.Count == 0) { <p><a href="@Request.PathBase/catalogo">Cadastre um módulo ativo no catálogo</a>.</p> }
+    @if (Model.Sources.Count == 0) { <p><a href="@Request.PathBase/irradiancia">Cadastre uma fonte de geração</a>.</p> }
+    <form method="post" class="form-grid" action="@Model.FormAddress" asp-antiforgery="true">
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.FixedOrder) { <input asp-for="Input.Order" id="FixedSolarOrder" type="hidden"> }
+        <label class="wide">Operação fotovoltaica<select asp-for="Input.Order" disabled="@Model.FixedOrder" required>
+            <option value="">Selecione</option>
+            @foreach (var row in Model.Orders) { <option value="@row.Id">@row.Label</option> }
+            @if (Model.Existing is { } old && Model.Orders.All(row => row.Id != old.Order)) { <option value="@old.Order">@old.OrderCode · @old.OrderTitle</option> }
+        </select></label>
+        @if (Model.Origin is { } origin)
+        {
+            <p class="wide">Unidade @origin.UnitCode · premissas @origin.PremiseCode, revisão @origin.PremiseRevision · @SolarNumber.Format(origin.MonthlyUsage) kWh/mês
+                @if (origin.Tariff.HasValue) { <span>· R$ @SolarNumber.Format(origin.Tariff)/kWh</span> }
+            </p>
+        }
+        <label class="wide">Nome do cenário<input asp-for="Input.Name" maxlength="120" required></label>
+        <label class="wide">Módulo do catálogo<select asp-for="Input.Module" required><option value="">Selecione</option>
+            @foreach (var row in Model.Modules) { <option value="@row.Id">@row.Label</option> }
+        </select></label>
+        <label class="wide">Fonte de geração<select asp-for="Input.Source" required><option value="">Selecione</option>
+            @foreach (var row in Model.Sources) { <option value="@row.Id">@row.Label</option> }
+        </select></label>
+        <label>Área disponível (m²)<input asp-for="Input.Area" inputmode="decimal" maxlength="16" required></label>
+        <label>Quantidade de módulos<input asp-for="Input.Count" type="number" min="1" max="1000000" placeholder="Calcular pela meta"></label>
+        @if (Model.Preview is { } result)
+        { <div class="compact-card wide" role="status"><h2>Prévia de dimensionamento</h2><partial name="_SolarSizingValues" model="result" /></div> }
+        <div class="record-form-actions wide">
+            <button class="button primary">Salvar</button>
+            <button class="button secondary" formaction="@(Model.FormAddress + (Model.OriginId.HasValue ? "&" : "?") + "handler=Prever")">Calcular prévia</button>
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+        </div>
+    </form>
+</section>

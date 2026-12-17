@@ -1,0 +1,20 @@
+@page "/configuracao/campos-equipamento"
+@model SecurityAssetFieldSettingsModel
+@{ ViewData["Title"] = SecurityAssetFields.Title; }
+<div class="page-heading"><div><h1>@SecurityAssetFields.Title</h1><p>@Model.Company</p></div></div>
+<section class="panel">
+    <form method="post" class="form-grid" asp-antiforgery="true">
+        <input type="hidden" asp-for="Version">
+        @if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice wide" role="status">@notice</p> }
+        @if (Model.Error is { } error) { <p class="record-form-error wide" role="alert">@error</p> }
+        <fieldset class="form-grid stage-field-group wide">
+            <legend>Obrigatórios no cadastro e na edição</legend>
+            <p class="wide">Marque os campos exigidos em todas as filiais da empresa. Unidade, sistema e nome são sempre obrigatórios.</p>
+            @foreach (var field in SecurityAssetFields.Labels)
+            {
+                <label class="check"><input type="checkbox" name="Required" value="@field.Key" checked="@Model.Required.Contains(field.Key)"> @field.Value</label>
+            }
+        </fieldset>
+        <partial name="_FormActions" model="@(Request.PathBase + "/configuracao")" />
+    </form>
+</section>

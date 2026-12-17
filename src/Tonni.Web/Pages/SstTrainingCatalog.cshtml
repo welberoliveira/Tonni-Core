@@ -1,0 +1,81 @@
+@page
+@model SstTrainingCatalogModel
+@{ ViewData["Title"] = "Catálogo de treinamentos"; }
+<div class="page-heading"><div><h1>Catálogo de treinamentos</h1><p>Grupos e modelos de treinamento por estabelecimento.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Model.BasePath">Voltar a treinamentos</a>
+        @if (Model.Administrator && !Model.Archived)
+        {
+            <a class="button primary" href="@Model.Link("/grupos/novo")">Cadastrar grupo</a>
+            <a class="button secondary" href="@Model.Link("/modelos/novo")">Cadastrar modelo</a>
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <form method="get" class="filters">
+        <label>Estabelecimento<select name="pai"><option value="">Todos</option>
+            @foreach (var item in Model.Sites) { <option value="@item.Id" selected="@(item.Id == Model.Site)">@item.Label</option> }
+        </select></label>
+        <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option>
+            <option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+        <button class="button primary">Consultar</button>
+    </form>
+</section>
+<section class="panel"><h2>Grupos</h2>
+    @if (Model.Groups.Count == 0) { <p class="empty-state">Nenhum grupo neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Grupo</th><th scope="col">Estabelecimento</th><th scope="col">Função</th><th scope="col">Ações</th></tr></thead>
+            <tbody>@foreach (var row in Model.Groups)
+            {
+                <tr><th scope="row">@row.Name</th><td>@(Model.Sites.FirstOrDefault(site => site.Id == row.EstablishmentId)?.Label ?? "Estabelecimento inativo")</td>
+                    <td>@(row.RoleId.HasValue ? Model.Roles.FirstOrDefault(role => role.Id == row.RoleId)?.Label ?? "Função inativa" : "Todas as funções")</td>
+                    <td><div class="row-actions">
+                        @if (Model.Administrator)
+                        {
+                            @if (row.Active)
+                            {
+                                var add = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.Link("/modelos/novo"), "grupo", row.Id.ToString("D"));
+                                <a href="@add">Novo modelo do grupo</a><a href="@Model.Link($"/grupos/{row.Id:D}/editar")">Editar grupo</a>
+                            }
+                            <form method="post" action="@Model.Link(handler: "Situacao")" asp-antiforgery="true">
+                                <input type="hidden" name="id" value="@row.Id"><input type="hidden" name="resource" value="grupos">
+                                <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="active" value="@(!row.Active ? "true" : "false")">
+                                <button class="button secondary">@(row.Active ? "Arquivar" : "Restaurar")</button>
+                            </form>
+                        }
+                    </div></td></tr>
+            }</tbody>
+        </table></div>
+    }
+</section>
+<section class="panel"><h2>Modelos</h2>
+    @if (Model.Courses.Count == 0) { <p class="empty-state">Nenhum modelo neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Sigla e título</th><th scope="col">Estabelecimento</th><th scope="col">Carga horária</th>
+                <th scope="col">Renovação</th><th scope="col">Ações</th></tr></thead>
+            <tbody>@foreach (var row in Model.Courses)
+            {
+                <tr><th scope="row">@row.Acronym · @row.Title</th><td>@(Model.Sites.FirstOrDefault(site => site.Id == row.EstablishmentId)?.Label ?? "Estabelecimento inativo")</td>
+                    <td>@row.Hours.ToString("0.##") h</td><td>@(row.RenewalMonths is int months ? $"{months} meses" : "Livre")</td>
+                    <td><div class="row-actions">
+                        @if (row.Active) { <a href="@($"{Model.BasePath}/nova?modelo={row.Id:D}")">Programar turma</a> }
+                        @if (Model.Administrator)
+                        {
+                            @if (row.Active) { <a href="@Model.Link($"/modelos/{row.Id:D}/editar")">Editar modelo</a> }
+                            <form method="post" action="@Model.Link(handler: "Situacao")" asp-antiforgery="true">
+                                <input type="hidden" name="id" value="@row.Id"><input type="hidden" name="resource" value="modelos">
+                                <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="active" value="@(!row.Active ? "true" : "false")">
+                                <button class="button secondary">@(row.Active ? "Arquivar" : "Restaurar")</button>
+                            </form>
+                        }
+                    </div></td></tr>
+            }</tbody>
+        </table></div>
+    }
+</section>

@@ -1,0 +1,9 @@
+@model EsocialDeadline
+<div>
+    <dt>Referência de envio ao eSocial</dt>
+    <dd>
+        <strong>@(Model.Day?.ToString("dd/MM/yyyy") ?? "Data a confirmar")</strong>
+        <span class="block">@Model.Basis</span>
+        <small class="block">@Model.Guidance</small>
+    </dd>
+</div>

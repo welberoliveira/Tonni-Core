@@ -1,0 +1,148 @@
+@page "/chamados/{id:guid?}"
+@model SupportModel
+@{
+    ViewData["Title"] = Model.Conversation?.Header.Ticket.Protocol ?? (Model.Queue ? "Fila Tonni" : "Chamados de suporte");
+}
+@if (Model.Conversation is { } chat)
+{
+    var ticket = chat.Header.Ticket;
+    var link = Model.Route + "/" + ticket.Id;
+    <div class="page-heading" data-support-title>
+        <div><div class="eyebrow">Suporte Técnico</div><h1>@ticket.Protocol</h1><p>@ticket.Subject</p></div>
+        <a class="button secondary" href="@Model.Route">Voltar aos chamados</a>
+    </div>
+    @if (Model.ShowWorkshopHelp)
+    { <partial name="_WorkshopSupportHelp" model="WorkshopSupportGuide.ConversationHelp" /> }
+    <div class="detail-grid">
+        <section class="panel">
+            <div class="section-title" data-support-status><h2>Histórico de mensagens</h2><span class="pill">@ticket.Status</span></div>
+            <ol class="messages" data-support-timeline>
+                @foreach (var entry in chat.Messages)
+                {
+                    <li class="message @(entry.Message.Support ? "from-support" : "")" id="@(entry == chat.Messages.Last() ? "ultima-mensagem" : null)">
+                        <header><div><strong>@entry.Message.Author</strong><small>@(entry.Message.Support ? "Resposta do suporte" : "Solicitante")</small></div>
+                        <time datetime="@entry.Message.Created.ToString("O")">@Ui.Date(entry.Message.Created)</time></header>
+                        <p>@entry.Message.Text</p>
+                        @if (entry.Files.Count > 0)
+                        {
+                            <ul class="attachment-list">
+                                @foreach (var file in entry.Files)
+                                {
+                                    var download = link + "?handler=File&file=" + file.Id;
+                                    <li>
+                                        @if (file.MediaType.StartsWith("image/")) { <img src="@(download + "&preview=true")" alt="Prévia de @file.Name" loading="lazy"> }
+                                        <div><strong>@file.Name</strong><small>@Math.Ceiling(file.Length / 1024d) KB</small></div>
+                                        <a class="button secondary" href="@download">Baixar</a>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </li>
+                }
+            </ol>
+            @if (chat.MayReply)
+            {
+                <form class="composer" method="post" action="@(link + "?handler=Reply")" enctype="multipart/form-data" data-support-form data-support-reply>
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="version" value="@ticket.Version">
+                    <h3>Responder ao chamado</h3>
+                    <p class="record-form-error" role="alert" data-support-error hidden></p>
+                    <label>Mensagem<textarea name="text" maxlength="1200" rows="3" required></textarea></label>
+                    <partial name="_FilePicker" model='"anexo-resposta"' />
+                    <div class="record-form-actions">
+                        <button type="button" class="button secondary" data-support-refresh hidden>Atualizar conversa</button>
+                        <button type="submit" class="button primary">Enviar resposta</button>
+                    </div>
+                </form>
+            }
+        </section>
+        <aside class="panel" data-support-context>
+            <h2>Contexto</h2>
+            <dl class="info">
+                <dt>Empresa</dt><dd>@chat.Header.Company</dd><dt>Filial</dt><dd>@chat.Header.Branch</dd>
+                <dt>Categoria</dt><dd>@ticket.Category</dd><dt>Prioridade</dt><dd>@ticket.Priority</dd>
+                <dt>Atualização</dt><dd>@Ui.Date(ticket.Updated)</dd>
+            </dl>
+            @if (chat.MayManage)
+            {
+                if (ticket.Status is not (TicketStates.Cancelled or TicketStates.Closed))
+                {
+                    <details><summary>Editar chamado</summary>
+                        <form method="post" action="@(link + "?handler=Editar")" class="stack">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="version" value="@ticket.Version">
+                            <label>Assunto<input name="subject" maxlength="100" required value="@ticket.Subject"></label>
+                            <label>Categoria<select name="category">@foreach (var item in SupportService.Categories)
+                                { <option selected="@(item == ticket.Category)">@item</option> }</select></label>
+                            <label>Prioridade<select name="priority">@foreach (var item in SupportService.Priorities)
+                                { <option selected="@(item == ticket.Priority)">@item</option> }</select></label>
+                            <button class="button primary">Salvar alterações</button>
+                        </form>
+                    </details>
+                }
+                var reopen = ticket.Status is TicketStates.Cancelled or TicketStates.Closed;
+                <form method="post" action="@(link + "?handler=Cancelar")">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="version" value="@ticket.Version"><input type="hidden" name="cancelled" value="@((!reopen).ToString().ToLowerInvariant())">
+                    <button class="button secondary">@(reopen ? "Reabrir chamado" : "Cancelar chamado")</button>
+                </form>
+            }
+            @if (Model.Queue)
+            {
+                <form method="post" action="@(link + "?handler=Status")" class="stack">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="version" value="@ticket.Version">
+                    <label>Situação<select name="status">@foreach (var state in TicketStates.All) { <option selected="@(state == ticket.Status ? "selected" : null)">@state</option> }</select></label>
+                    <button class="button secondary">Atualizar situação</button>
+                </form>
+            }
+            <h3>Movimentações</h3>
+            <ul class="status-list">@foreach (var item in chat.StatusHistory) { <li>@item.Status <small>@Ui.Date(item.Created)</small></li> }</ul>
+        </aside>
+    </div>
+}
+else
+{
+    <div class="page-heading">
+        <div><div class="eyebrow">Suporte Técnico</div><h1>@(Model.Queue ? "Fila de atendimento Tonni" : "Chamados de suporte")</h1></div>
+        @if (!Model.Queue)
+        {
+            <div class="row-actions">
+                @if (Model.ShowWorkshopHelp)
+                { <a class="button secondary" href="@(Request.PathBase + WorkshopSupportGuide.Path)">Tutorial (PDF)</a> }
+                <button class="button primary" type="button" data-dialog="abrir-chamado">Abrir chamado</button>
+            </div>
+        }
+    </div>
+    @if (Model.ShowWorkshopHelp)
+    { <partial name="_WorkshopSupportHelp" model="WorkshopSupportGuide.ListHelp" /> }
+    <section class="panel">
+        <form class="filters" method="get" action="@Model.Route">
+            <label>Buscar por assunto ou protocolo<input type="search" name="q" value="@Model.Query" maxlength="@(Model.ShowWorkshopHelp ? 100 : (int?)null)"></label>
+            <label>Situação<select name="status"><option value="">Todas</option>@foreach (var state in TicketStates.All) { <option selected="@(state == Model.Status ? "selected" : null)">@state</option> }</select></label>
+            <button class="button secondary">Filtrar</button>
+        </form>
+        @if (Model.WorkshopSummary is not null)
+        { <partial name="_WorkshopSupportSummary" model="Model" /> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Protocolo</th><th>Assunto</th><th>Categoria</th><th>Prioridade</th><th>Atualização</th><th>Situação</th></tr></thead>
+                <tbody>@foreach (var entry in Model.Tickets)
+                {
+                    <tr><th scope="row"><a href="@Model.Route/@entry.Ticket.Id">@entry.Ticket.Protocol</a></th>
+                        <td>@entry.Ticket.Subject @if (Model.Queue) { <small class="block">@entry.Company · @entry.Branch</small> }</td>
+                        <td>@entry.Ticket.Category</td><td>@entry.Ticket.Priority</td><td>@Ui.Date(entry.Ticket.Updated)</td><td><span class="pill">@entry.Ticket.Status</span></td></tr>
+                }</tbody>
+            </table></div>
+            @if (Model.Tickets.Count == 0) { <p class="empty-state">Nenhum chamado neste recorte.</p> }
+            <div class="pagination">
+                @if (Model.CurrentPage > 1) { <a class="button secondary" href="@Model.Route?p=@(Model.CurrentPage - 1)&q=@Model.Query&status=@Model.Status">Anterior</a> }
+                @if (Model.Tickets.Count == SupportModel.PageSize) { <a class="button secondary" href="@Model.Route?p=@(Model.CurrentPage + 1)&q=@Model.Query&status=@Model.Status">Próxima</a> }
+            </div>
+        }
+    </section>
+}
+@if (Model.ShowWorkshopHelp)
+{
+    <script src="@Url.Content("~/js/workshop-support-help.js")" asp-append-version="true" defer></script>
+}

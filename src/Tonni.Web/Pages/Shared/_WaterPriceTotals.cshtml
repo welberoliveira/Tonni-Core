@@ -1,0 +1,7 @@
+@model Tonni.Application.WaterPriceTotals
+<dl class="info">
+    <dt>Preço unitário</dt><dd>@Ui.Money(Model.UnitPrice)</dd>
+    <dt>Subtotal</dt><dd>@Ui.Money(Model.Subtotal)</dd>
+    <dt>Taxa de entrega</dt><dd>@Ui.Money(Model.Fee)</dd>
+    <dt>Total</dt><dd><strong>@Ui.Money(Model.Total)</strong></dd>
+</dl>

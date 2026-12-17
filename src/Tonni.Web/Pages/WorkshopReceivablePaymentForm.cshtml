@@ -1,0 +1,41 @@
+@page "/contas-a-receber/{id:guid}/baixar"
+@model WorkshopReceivablePaymentFormModel
+@{ ViewData["Title"] = "Registrar recebimento"; }
+<div class="page-heading"><div><h1>Registrar recebimento</h1><p>@Model.Record.Number · @Model.Record.Client</p></div></div>
+<section class="panel"><form method="post" action="@Model.SubmitTo" asp-antiforgery="true" class="form-grid">
+    <partial name="_ReceivableFilters" model="Model" />
+    <input type="hidden" asp-for="Operation"><input type="hidden" name="Version" value="@Model.Version">
+    @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+    <p class="wide">Parcela @Model.Part.Number/@Model.PartCount · vencimento em @ExtinguisherValidityModel.Day(Model.Part.DueOn) · saldo @Ui.Money(Model.Part.Charges?.Total ?? Model.Part.Balance).</p>
+    <label>Data do recebimento<input asp-for="ReceivedOn" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+    <label>Valor recebido em reais<input asp-for="Amount" inputmode="decimal" maxlength="20" required></label>
+    <label>Forma de recebimento<select asp-for="Method" required><option value="">Selecione</option>
+        @foreach (var method in WorkshopPayables.Methods) { <option>@method</option> }
+    </select></label>
+    <label>Comprovante ou referência<input asp-for="Reference" maxlength="150"></label>
+    @if (Model.Accounts.Count > 0)
+    {
+        <label>Conta de caixa<select asp-for="CashAccountId" required>
+            @foreach (var account in Model.Accounts) { <option value="@account.Id">@account.Name</option> }
+        </select></label>
+    }
+    @if (Model.HasPreview)
+    {
+        <div class="wide"><button class="button secondary" formaction="@Model.PreviewAddress">Prévia de baixa</button></div>
+        @if (Model.Preview is { } preview)
+        {
+            <p class="wide" role="status">Recebimento previsto de @Ui.Money(preview.Amount) via @preview.Method. Saldo após a baixa @Ui.Money(preview.RemainingBalance).</p>
+            @if (preview.CashAccount is { } account) { <p class="wide">Conta de caixa @account</p> }
+            @if (preview.Charges is { } charges && preview.Allocation is { } allocation)
+            {
+                <dl class="info wide">
+                    <dt>Saldo na data da baixa</dt><dd>@Ui.Money(charges.Total)</dd>
+                    <dt>Principal</dt><dd>@Ui.Money(charges.Principal) · abatimento de @Ui.Money(allocation.Principal)</dd>
+                    <dt>Multa</dt><dd>@Ui.Money(charges.Penalty) · abatimento de @Ui.Money(allocation.Penalty)</dd>
+                    <dt>Juros</dt><dd>@Ui.Money(charges.Interest) · abatimento de @Ui.Money(allocation.Interest)</dd>
+                </dl>
+            }
+        }
+    }
+    <partial name="_FormActions" model="Model.Back" />
+</form></section>

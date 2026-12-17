@@ -1,0 +1,43 @@
+@model Tonni.Application.WaveView
+<section class="panel expansion-panel">
+    <h2>Separação por endereço</h2>
+    <div class="table-scroll"><table class="wave-table">
+        <thead><tr><th>Endereço</th><th>Produto e lote</th><th>Depositante</th><th>Pedidos</th><th>Unidades</th></tr></thead>
+        <tbody>
+            @foreach (var line in Model.Picking)
+            {
+                <tr><td>@line.Location</td><td>@line.Product · @line.Lot</td><td>@line.Depositor</td>
+                    <td>@line.Orders</td><td>@line.Quantity</td></tr>
+            }
+        </tbody>
+    </table></div>
+</section>
+<section class="panel expansion-panel">
+    <h2>Pedidos da onda</h2>
+    <div class="table-scroll"><table class="wave-table">
+        <thead><tr><th>Endereço</th><th>Pedido</th><th>Depositante</th><th>Data</th><th>Produto e lote</th>
+            <th>Quantidade</th><th>Conferido</th><th>Situação</th></tr></thead>
+        <tbody>
+            @foreach (var line in Model.Orders.OrderBy(line => line.Location).ThenBy(line => line.Name))
+            {
+                <tr><td>@line.Location</td><td><a href="@Context.Request.PathBase/gestao/pedidos/@line.Id">@line.Name</a></td>
+                    <td>@line.Depositor</td><td><time datetime="@line.Date">@(DateOnly.TryParseExact(line.Date, "yyyy-MM-dd", out var date) ? date.ToString("dd/MM/yyyy") : line.Date)</time></td><td>@line.Product · @line.Lot</td><td>@line.Quantity</td>
+                    <td>@(line.Counted ?? "—")</td><td>@line.State</td></tr>
+            }
+        </tbody>
+    </table></div>
+</section>
+@if (Model.Discrepancies.Count > 0)
+{
+    <section class="panel expansion-panel">
+        <h2>Divergências registradas</h2>
+        <div class="table-scroll"><table class="wave-table">
+            <thead><tr><th>Pedido</th><th>Esperado</th><th>Conferido</th><th>Motivo</th><th>Registro</th></tr></thead>
+            <tbody>
+                @foreach (var item in Model.Discrepancies)
+                { <tr><td><a href="@Context.Request.PathBase/gestao/pedidos/@item.Order">@item.Name</a></td><td>@item.Expected</td><td>@item.Counted</td>
+                    <td>@item.Reason</td><td><time datetime="@item.At.ToString("O")">@item.At.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</time></td></tr> }
+            </tbody>
+        </table></div>
+    </section>
+}

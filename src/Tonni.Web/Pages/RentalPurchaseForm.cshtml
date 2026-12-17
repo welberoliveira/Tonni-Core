@@ -1,0 +1,60 @@
+@page "/compras/{id:guid}/editar"
+@model RentalPurchaseFormModel
+@{ var title = Model.Existing is null ? "Cadastrar compra" : "Editar compra"; ViewData["Title"] = title; }
+<div class="page-heading"><div><h1>@title</h1><p>Informe o fornecedor, o vencimento e os itens do pedido.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid" data-rental-purchase data-maximum-items="@RentalPurchasing.MaximumItems">
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Fornecedor<select asp-for="Input.SupplierId" required><option value="">Selecione</option>
+            @foreach (var supplier in Model.Suppliers) { <option value="@supplier.Id">@supplier.Name</option> }
+        </select></label>
+        <label>Data do pedido<input asp-for="Input.OrderedOn" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+        <label>Vencimento previsto<input asp-for="Input.DueOn" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+        <label>Documento ou referência<input asp-for="Input.Reference" maxlength="150"></label>
+        <div class="row-actions wide"><button type="submit" class="button secondary" formnovalidate formaction="@Model.NewSupplier">Cadastrar fornecedor</button></div>
+        <div class="wide stack" data-purchase-items>
+            @for (var i = 0; i < Model.Input.Items.Count; i++)
+            {
+                <fieldset class="stage-field-group" data-purchase-item>
+                    <legend>Item do pedido</legend>
+                    <div class="form-grid">
+                        <label>Descrição do item<input asp-for="Input.Items[i].Description" data-field="Description" maxlength="150" required></label>
+                        <label>Quantidade<input asp-for="Input.Items[i].Quantity" data-field="Quantity" type="number" min="1" max="500" required></label>
+                        <label>Preço unitário em reais<input asp-for="Input.Items[i].UnitPrice" data-field="UnitPrice" inputmode="decimal" maxlength="20" required></label>
+                        <label class="check"><input name="Input.Items[@i].AddToAcervo" data-field="AddToAcervo" type="checkbox" value="true"
+                            checked="@Model.Input.Items[i].AddToAcervo">Cadastrar equipamentos no acervo ao receber</label>
+                        <button class="button secondary" type="button" data-remove-item>Remover item</button>
+                    </div>
+                </fieldset>
+            }
+        </div>
+        <template data-purchase-template>
+            <fieldset class="stage-field-group" data-purchase-item>
+                <legend>Item do pedido</legend>
+                <div class="form-grid">
+                    <label>Descrição do item<input data-field="Description" maxlength="150" required></label>
+                    <label>Quantidade<input data-field="Quantity" type="number" min="1" max="500" value="1" required></label>
+                    <label>Preço unitário em reais<input data-field="UnitPrice" inputmode="decimal" maxlength="20" required></label>
+                    <label class="check"><input data-field="AddToAcervo" type="checkbox" value="true">Cadastrar equipamentos no acervo ao receber</label>
+                    <button class="button secondary" type="button" data-remove-item>Remover item</button>
+                </div>
+            </fieldset>
+        </template>
+        <div class="row-actions wide"><button class="button secondary" type="button" data-add-item>Adicionar item</button></div>
+        <div class="record-form-actions wide">
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+            <button class="button secondary" formaction="@(Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.FormAddress, "handler", "Prever"))">Prévia da compra</button>
+            <button class="button primary">Salvar</button>
+        </div>
+    </form>
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel" aria-labelledby="purchase-preview">
+        <h2 id="purchase-preview">Prévia da compra</h2>
+        <dl class="info"><dt>Fornecedor</dt><dd>@preview.Supplier</dd><dt>Total</dt><dd>@Ui.Money(preview.Total)</dd></dl>
+        <ul>@foreach (var item in preview.Items) { <li>@item.Description · @item.Quantity un. · @Ui.Money(item.Quantity * item.UnitPrice)</li> }</ul>
+    </section>
+}
+@section Scripts { <script src="~/js/rental-purchase-form.js" asp-append-version="true" defer></script> }

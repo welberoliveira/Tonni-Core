@@ -1,0 +1,60 @@
+@page
+@model SstPcmsoAnnualHistoryModel
+@{ ViewData["Title"] = Model.Detail is { } detail ? $"Relatório anual emitido · {detail.Edition.Code}" : "Histórico de emissões do PCMSO"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.HistoryPath">Histórico de emissões</a> }
+        <a class="button secondary" href="@Model.ReportPath">Voltar ao relatório anual</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } current)
+{
+    var edition = current.Edition;
+    <section class="panel">
+        <dl class="info">
+            <dt>Emitido em</dt><dd>@Ui.Date(edition.Issued)</dd>
+            <dt>Autor</dt><dd>@edition.Author · @edition.Credential</dd>
+            <dt>Revisão do programa</dt><dd>@edition.ProgramRevision</dd>
+            @if (edition.SupersedesId is { } superseded)
+            {
+                <dt>Corrige</dt><dd><a href="@Model.IssuePath(superseded)">@edition.SupersedesCode</a></dd>
+            }
+            @if (current.Report.Comparison is { } previous)
+            {
+                <dt>Relatório de referência</dt><dd><a href="@Model.IssuePath(previous.Previous.Id)">@previous.Previous.Code</a></dd>
+            }
+        </dl>
+        <div class="row-actions">
+            <a class="button primary" href="@(Model.IssuePath(edition.Id) + "?handler=Arquivo&formato=pdf")">Baixar PDF emitido</a>
+            <a class="button secondary" href="@(Model.IssuePath(edition.Id) + "?handler=Arquivo&formato=word")">Baixar Word emitido</a>
+        </div>
+    </section>
+    <partial name="_SstPcmsoAnnualReport" model="current.Report" />
+}
+else
+{
+    <section class="panel">
+        @if (Model.History.Rows.Count == 0) { <p class="empty-state">Nenhum relatório anual emitido neste programa.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Emissão</th><th scope="col">Período analisado</th><th scope="col">Data de emissão</th><th scope="col">Autor</th></tr></thead>
+                <tbody>@foreach (var item in Model.History.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.IssuePath(item.Id)">@item.Code</a>
+                        @if (item.SupersedesCode is { } corrects) { <small> · Corrige @corrects</small> }</th>
+                        <td>@SstAgendaPage.Display(item.From) a @SstAgendaPage.Display(item.To)</td><td>@Ui.Date(item.Issued)</td><td>@item.Author</td></tr>
+                }</tbody>
+            </table></div>
+        }
+        @if (Model.Index > 1 || Model.History.HasNext)
+        {
+            <nav class="row-actions" aria-label="Páginas do histórico">
+                @if (Model.Index > 1) { <a class="button secondary" href="@(Model.HistoryPath + "?p=" + (Model.Index - 1))">Anterior</a> }
+                @if (Model.History.HasNext) { <a class="button secondary" href="@(Model.HistoryPath + "?p=" + (Model.Index + 1))">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

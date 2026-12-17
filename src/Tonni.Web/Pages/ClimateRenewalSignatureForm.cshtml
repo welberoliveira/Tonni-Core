@@ -1,0 +1,49 @@
+@page "/contratos/{contract:guid}/renovacoes/{renewal:guid}/assinatura"
+@model ClimateRenewalSignatureFormModel
+@{ ViewData["Title"] = "Assinatura do termo de renovação"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@Model.History.Term</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar ao contrato</a>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.ShareLink is not null)
+{
+    <section class="panel"><h2>Convite gerado</h2>
+        <p>Copie o link e compartilhe com o signatário. A abertura do termo exige um código enviado ao e-mail informado.</p>
+        <label class="stack">Link para assinatura<input type="text" value="@Model.ShareLink" readonly></label>
+        <p>O link é exibido somente nesta etapa. Para gerar outro, revogue o convite atual.</p>
+    </section>
+}
+@if (Model.History.CanCreate)
+{
+    <section class="panel"><h2>Novo convite</h2>
+        <form class="form-grid" method="post" action="@Model.FormPath" asp-antiforgery="true">
+            <label>Nome do signatário<input asp-for="Signer" maxlength="150" required></label>
+            <label>E-mail do signatário<input asp-for="Email" type="email" maxlength="254" required></label>
+            <label>Válido até<input asp-for="ExpiresOn" type="date" asp-format="{0:yyyy-MM-dd}"
+                min="@ClimatePortal.Today.ToString("yyyy-MM-dd")" max="@ClimatePortal.Today.AddDays(30).ToString("yyyy-MM-dd")" required></label>
+            <div class="wide"><button type="submit" class="button primary">Gerar convite</button></div>
+        </form>
+    </section>
+}
+<section class="panel"><h2>Histórico da assinatura</h2>
+    @if (Model.History.Invites.Count == 0) { <p>Nenhum convite emitido para este termo.</p> }
+    @foreach (var invite in Model.History.Invites)
+    {
+        <article class="message">
+            <header><strong>@invite.Signer</strong><span>@invite.Status</span></header>
+            <p>@invite.MaskedEmail · Emitido em @Ui.Date(invite.Created) · Válido até @invite.ExpiresOn.ToString("dd/MM/yyyy")</p>
+            @if (invite.SignedAt is { } signed)
+            {
+                <p>Assinado em @Ui.Date(signed).</p>
+                <a class="button secondary" href="@(Model.FormPath + $"?handler=Comprovante&invite={invite.Id:D}")">Baixar comprovante</a>
+            }
+            else if (Model.MayManage && invite.Pending)
+            {
+                <form method="post" action="@(Model.FormPath + "?handler=Revogar")" asp-antiforgery="true">
+                    <input type="hidden" name="invite" value="@invite.Id"><input type="hidden" name="version" value="@invite.Version">
+                    <button type="submit" class="button secondary">Revogar convite</button>
+                </form>
+            }
+        </article>
+    }
+</section>

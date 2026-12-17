@@ -1,0 +1,211 @@
+@page "/clientes"
+@model ClientsModel
+@{
+    var title = Model.Sst ? "Empregadores" : "Clientes";
+    var record = Model.Sst ? "Empregador" : "Cliente";
+    ViewData["Title"] = title;
+}
+<div class="page-heading"><div><h1>@title</h1><p>Fichas vinculadas à filial em uso.</p></div>
+    <div class="row-actions">
+        @if (Model.ShowClientImport && Model.Detail is null) { <a class="button secondary" asp-page="/DirectoryImportForm" asp-route-tipo="@DirectoryCsvImports.Clients">@Model.ClientImportLabel</a> }
+        @if (Model.MayManageClients)
+        { <a class="button primary" href="@Model.FormAddress()">Cadastrar @record.ToLowerInvariant()</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } client)
+{
+    <section class="panel">
+        <div class="section-title"><h2>@(client.Active ? $"Ficha do {record.ToLowerInvariant()}" : $"{record} arquivado")</h2>
+            @if (Model.MayManageClients && (client.Active || Model.Security)) { <a class="button secondary" href="@Model.FormAddress(client.LocalId)">Editar</a> }
+            @if (Model.Sst) { <a class="button secondary" href="@Model.EmployerAddress()">Voltar à lista</a> }
+            else if (Model.Rental) { <a class="button secondary" href="@Model.RentalAddress()">Voltar à lista</a> }
+            else { <a class="button secondary" href="@Model.DirectoryAddress()">Voltar à lista</a> }
+        </div>
+        <dl class="info"><dt>@record</dt><dd>@client.Name</dd><dt>@(Model.Sst ? "Inscrição" : "Documento")</dt><dd>@client.Document</dd>
+            @if (Model.Sst && client.EmployerGroup is { } group) { <dt>Grupo do empregador</dt><dd>@group</dd> }
+            @if (Model.Security)
+            {
+                <dt>Tipo de cliente</dt><dd>@SecurityClientTypes.Label(client.SecurityProfile?.PersonType, client.Document)</dd>
+                <dt>Situação na filial</dt><dd>@(client.Active ? "Ativo" : "Inativo")</dd>
+            }
+            @if (Model.Climate)
+            {
+                <dt>Tipo de cliente</dt><dd>@SecurityClientTypes.Label(client.ClimateProfile?.PersonType, client.Document)</dd>
+                @if (client.ClimateCompletion is { } completion)
+                {
+                    <dt>Preenchimento da ficha</dt>
+                    <dd>
+                        <strong>Cadastro @completion.Filled de @completion.Total</strong>
+                        @if (completion.Missing.Count > 0) { <p>Dados faltantes · @string.Join(", ", completion.Missing)</p> }
+                    </dd>
+                }
+                @if (client.ClimateProfile?.Phone is { } climatePhone) { <dt>Telefone</dt><dd>@climatePhone</dd> }
+                <dt>OS automática por alarme</dt><dd>@ClimateAlarmOrderPolicy.Label(client.ClimateProfile?.AlarmOrder?.Mode)</dd>
+                @if (client.ClimateProfile?.Notes is { } climateNotes) { <dt>Observações</dt><dd class="preserve-lines">@climateNotes</dd> }
+            }
+            @if (client.SecurityProfile?.TradeName is { } alias) { <dt>Nome fantasia</dt><dd>@alias</dd> }
+            <dt>Endereço de referência</dt><dd>@client.Address</dd>
+            @if (client.Cities is { } detailCities)
+            {
+                <dt>Cidades dos endereços</dt><dd>@(detailCities.Count > 0 ? string.Join(" · ", detailCities.Select(city => city.Label)) : "Cidade não cadastrada")</dd>
+            }
+            <dt>Contato de referência</dt><dd>@client.Contact</dd><dt>E-mail</dt><dd>@client.Email</dd>
+            @if (client.SecurityProfile is { } profile)
+            {
+                @if (profile.Phone is { } phone) { <dt>Telefone</dt><dd>@phone</dd> }
+                @if (profile.WhatsApp is { } whatsapp) { <dt>WhatsApp</dt><dd>+@whatsapp</dd> }
+                @if (profile.Notes is { } notes) { <dt>Observações</dt><dd class="preserve-lines">@notes</dd> }
+            }
+        </dl>
+        <div class="row-actions">
+            @if (Model.ShowSecurityEquipment && client.Active)
+            {
+                <a class="button primary" href="@Model.SecurityEquipmentForm(client.LocalId)">Cadastrar equipamento</a>
+                <a class="button secondary" asp-page="/SecurityAssetDirectory" asp-route-cliente="@client.LocalId">Equipamentos do cliente</a>
+            }
+            @if (Model.ShowExtinguisherCustomerAssets)
+            { <a class="button secondary" asp-page="/ExtinguisherCustomerAssets" asp-route-cliente="@client.LocalId">Ativos deste cliente</a> }
+            @if (Model.ShowSolarUnits && client.Active)
+            {
+                <a class="button secondary" href="@($"{Request.PathBase}/unidades?cliente={client.LocalId:D}")">Unidades consumidoras</a>
+                <a class="button secondary" href="@($"{Request.PathBase}/unidades/novo?cliente={client.LocalId:D}")">Cadastrar unidade consumidora</a>
+            }
+            @if (Model.ShowClimatePlaces && client.Active)
+            {
+                @if (Model.CanManageClimateAssets)
+                {
+                    <a class="button primary" href="@($"{Request.PathBase}/locais/novo?pai={client.LocalId:D}")">Cadastrar local atendido</a>
+                    <a class="button secondary" href="@($"{Request.PathBase}{ClimateAssetImports.Path}?cliente={client.LocalId:D}")">Importar para este cliente</a>
+                }
+                @if (Model.CanReadClimateAssets)
+                {
+                    <a class="button secondary" href="@($"{Request.PathBase}/locais?pai={client.LocalId:D}")">Locais atendidos</a>
+                    <a class="button secondary" href="@($"{Request.PathBase}/equipamentos?cliente={client.LocalId:D}")">Equipamentos do cliente</a>
+                }
+                @if (Model.CanReadClimateOrders)
+                { <a class="button secondary" href="@($"{Request.PathBase}/ordens?cliente={client.LocalId:D}")">Ordens de serviço do cliente</a> }
+                @if (Model.CanReadClimateStock)
+                { <a class="button secondary" href="@($"{Request.PathBase}/estoque?cliente={client.LocalId:D}")">Estoque do cliente</a> }
+                @if (Model.CanManageClimateStock)
+                { <a class="button secondary" href="@($"{Request.PathBase}/estoque/novo?cliente={client.LocalId:D}")">Cadastrar peça no estoque</a> }
+                @if (Model.CanWithdrawClimateStock)
+                { <a class="button secondary" href="@($"{Request.PathBase}/estoque/baixar?cliente={client.LocalId:D}")">Dar baixa no estoque</a> }
+                <a class="button secondary" href="@($"{Request.PathBase}/oportunidades/novo?cliente={client.LocalId:D}")">Registrar oportunidade</a>
+                <a class="button secondary" href="@($"{Request.PathBase}/oportunidades?cliente={client.LocalId:D}")">Oportunidades do cliente</a>
+            }
+            @if (Model.CanAuditClimateClient)
+            { <a class="button secondary" asp-page="/AuditLog" asp-route-cliente="@client.LocalId">Auditoria do cliente</a> }
+            @if (Model.ShowClimateBills)
+            {
+                <a class="button secondary" href="@($"{Request.PathBase}/recebimentos?cliente={client.LocalId:D}")">Lançamentos do cliente</a>
+                <a class="button secondary" asp-page="/ClimateCommissions" asp-route-cliente="@client.LocalId">Comissões do cliente</a>
+            }
+            @if (Model.ShowClimateQuotes)
+            { <a class="button secondary" href="@($"{Request.PathBase}/orcamentos?cliente={client.LocalId:D}")">Orçamentos do cliente</a> }
+            @if (Model.ShowClimatePortal)
+            {
+                @if (client.Active && Model.MayManageClimateCustomerAccess)
+                { <a class="button secondary" href="@($"{Request.PathBase}/clientes/{client.LocalId:D}/espaco")">Espaço do cliente</a> }
+                <a class="button secondary" href="@($"{Request.PathBase}{ClimatePortal.Path}?cliente={client.LocalId:D}")">Documentos compartilhados</a>
+            }
+            @if (Model.ShowSstEstablishments && client.Active)
+            {
+                <a class="button primary" href="@($"{Request.PathBase}/empregadores/novo?pai={client.LocalId:D}")">Cadastrar estabelecimento</a>
+                <a class="button secondary" href="@($"{Request.PathBase}/empregadores?pai={client.LocalId:D}")">Estabelecimentos do empregador</a>
+                <a class="button secondary" href="@($"{Request.PathBase}/terceiros?pai={client.LocalId:D}")">Terceiros do empregador</a>
+            }
+            <a class="button secondary" asp-page="/ClientDirectory" asp-route-directory="contatos" asp-route-cliente="@client.LocalId"
+                asp-route-arquivados="@(!client.Active)">Contatos da filial</a>
+            <a class="button secondary" asp-page="/ClientDirectory" asp-route-directory="enderecos" asp-route-cliente="@client.LocalId"
+                asp-route-arquivados="@(!client.Active)">Endereços da filial</a>
+            @if (Model.ShowReceivableBalance)
+            { <a class="button secondary" href="@Request.PathBase/contas-a-receber?cliente=@client.LocalId">Ver saldo do cliente</a> }
+            @if (Model.ShowRentalReminders)
+            { <a class="button secondary" href="@Request.PathBase/lembretes?cliente=@client.LocalId">Lembretes e documentos</a> }
+        </div>
+    </section>
+}
+@if (Model.Sst)
+{
+    <partial name="_SstEmployerList" model="Model" />
+}
+else if (Model.Rental)
+{
+    <partial name="_RentalClientList" model="Model" />
+}
+else if (Model.Climate)
+{
+    <partial name="_ClimateClientList" model="Model" />
+}
+else
+{
+<section class="panel">
+    <form method="get" class="filters" asp-page="/Clients">
+        @if (Model.Security)
+        {
+            <label>Nome, razão social ou nome fantasia<input type="search" name="nome" value="@Model.SecurityFilter.Name" maxlength="150"></label>
+            <label>CPF<input type="search" name="cpf" value="@Model.SecurityFilter.Cpf" inputmode="numeric" maxlength="14"></label>
+            <label>CNPJ<input type="search" name="cnpj" value="@Model.SecurityFilter.Cnpj" inputmode="numeric" maxlength="18"></label>
+        }
+        @if (!Model.Security || !string.IsNullOrWhiteSpace(Model.Search))
+        {
+            <label>Buscar por nome ou documento<input type="search" name="q" value="@Model.Search"></label>
+        }
+        <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option><option value="true" selected="@Model.Archived">@(Model.Security ? "Inativos (arquivados)" : "Arquivados")</option></select></label>
+        <div class="row-actions">
+            <button class="button secondary">Filtrar</button>
+            @if (Model.Security) { <a class="button secondary" asp-page="/Clients">Limpar filtros</a> }
+        </div>
+    </form>
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    <div class="table-scroll"><table><thead><tr><th>Cliente</th>
+        @if (Model.Security) { <th>Tipo</th> }
+        <th>Documento</th><th>Endereço</th>
+        @if (Model.Security) { <th>Cidade</th> }
+        <th>Contato</th><th>E-mail</th>
+        @if (Model.Security) { <th>Situação</th> }
+        <th>Ações</th></tr></thead>
+        <tbody>@foreach (var item in Model.Clients)
+        {
+            <tr><th scope="row"><a href="@Model.DirectoryAddress(item.LocalId)">@item.Name</a>
+                @if (item.SecurityProfile?.TradeName is { } alias) { <div><small>@alias</small></div> }
+                </th>
+                @if (Model.Security)
+                {
+                    <td>@SecurityClientTypes.Label(item.SecurityProfile?.PersonType, item.Document)</td>
+                }
+                <td>@item.Document</td><td>@item.Address</td>
+                @if (Model.Security)
+                {
+                    <td>
+                        @if (item.Cities is { Count: > 0 } cities)
+                        {
+                            @foreach (var city in cities) { <div>@city.Label</div> }
+                        }
+                        else { <span>Cidade não cadastrada</span> }
+                    </td>
+                }
+                <td>@item.Contact</td><td>@item.Email</td>
+                @if (Model.Security) { <td>@(item.Active ? "Ativo" : "Inativo")</td> }
+                <td><div class="row-actions">
+                    @if (item.Active || Model.Security) { <a class="button secondary" href="@Model.FormAddress(item.LocalId)">Editar</a> }
+                    else { <a class="button secondary" href="@Model.DirectoryAddress(item.LocalId)">Consultar</a> }
+                    <form method="post" action="@Model.StatusAction()" asp-antiforgery="true">
+                        <input type="hidden" name="id" value="@item.LocalId"><input type="hidden" name="version" value="@item.Version">
+                        <input type="hidden" name="active" value="@((!item.Active).ToString().ToLowerInvariant())">
+                        <button class="button secondary">@(item.Active ? "Arquivar" : "Restaurar")</button>
+                    </form>
+                </div></td></tr>
+        }</tbody></table></div>
+    @if (Model.Clients.Count == 0) { <p class="empty-state">Nenhum cliente neste recorte.</p> }
+    <div class="pagination">
+        @if (Model.PageNumber > 1) { <a class="button secondary" href="@Model.DirectoryAddress(page: Model.PageNumber - 1)">Anterior</a> }
+        @if (Model.HasNextPage) { <a class="button secondary" href="@Model.DirectoryAddress(page: Model.PageNumber + 1)">Próxima</a> }
+    </div>
+</section>
+}
+@section Scripts
+{
+    @if (Model.Climate) { <script type="module" src="~/js/climate-directory-selection.js" asp-append-version="true"></script> }
+}

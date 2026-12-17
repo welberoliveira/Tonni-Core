@@ -1,0 +1,44 @@
+@page "/preventivas/{id:guid}/pmoc/{modo:regex(^(novo|editar)$)}"
+@model SecurityPmocDraftModel
+@{ ViewData["Title"] = Model.Input.Version == 0 ? "Cadastrar dados técnicos do PMOC" : "Editar dados técnicos do PMOC"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@Model.Plan.Plan.Name · @Model.Plan.Site</p></div></div>
+<section class="panel">
+    <form method="post" class="form-grid" data-pmoc-form data-limit="@SecurityPmoc.MaxEquipment">
+        <input type="hidden" asp-for="Input.PlanVersion">
+        <input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is string error) { <p class="record-form-error wide" role="alert">@error</p> }
+        <label class="wide">Responsável técnico<input asp-for="Input.Responsible" maxlength="150" required></label>
+        <label>Registro profissional<input asp-for="Input.Registration" maxlength="80" required></label>
+        <label>ART<input asp-for="Input.Art" maxlength="80" required></label>
+        <div class="wide">
+            <h2>Ambientes e equipamentos</h2>
+            <div data-pmoc-equipment>
+                @for (var i = 0; i < Model.Input.Equipment.Count; i++)
+                {
+                    <fieldset class="form-grid" data-pmoc-row>
+                        <legend>Equipamento @(i + 1)</legend>
+                        <label>Ambiente<input asp-for="Input.Equipment[i].Environment" data-field="Environment" maxlength="120" required></label>
+                        <label>Identificação<input asp-for="Input.Equipment[i].Identification" data-field="Identification" maxlength="80" required></label>
+                        <label>Equipamento<input asp-for="Input.Equipment[i].Equipment" data-field="Equipment" maxlength="120" required></label>
+                        <label>Capacidade (BTU/h)<input asp-for="Input.Equipment[i].Capacity" data-field="Capacity" type="number" min="1" max="10000000" required></label>
+                        <button class="button secondary" type="button" data-pmoc-remove hidden>Remover equipamento</button>
+                    </fieldset>
+                }
+            </div>
+            <button class="button secondary" type="button" data-pmoc-add hidden>Adicionar equipamento</button>
+        </div>
+        <label class="wide">Observações e rotinas complementares<textarea asp-for="Input.Notes" maxlength="1600"></textarea></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+    <template data-pmoc-template>
+        <fieldset class="form-grid" data-pmoc-row>
+            <legend>Equipamento</legend>
+            <label>Ambiente<input data-field="Environment" maxlength="120" required></label>
+            <label>Identificação<input data-field="Identification" maxlength="80" required></label>
+            <label>Equipamento<input data-field="Equipment" maxlength="120" required></label>
+            <label>Capacidade (BTU/h)<input data-field="Capacity" type="number" min="1" max="10000000" required></label>
+            <button class="button secondary" type="button" data-pmoc-remove>Remover equipamento</button>
+        </fieldset>
+    </template>
+</section>
+<script src="@Request.PathBase/js/security-pmoc.js" defer></script>

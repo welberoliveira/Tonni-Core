@@ -1,0 +1,26 @@
+@page
+@model RentalCatalogListingFormModel
+@{
+    ViewData["Title"] = Model.Existing is null ? "Novo equipamento no catálogo" : "Editar equipamento no catálogo";
+    var editing = Model.Existing is not null;
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Use os dados que podem aparecer na página pública.</p></div></div>
+<section class="panel">
+    @if (Model.Assets.Count == 0) { <p>Cadastre um equipamento ativo no acervo.</p> }
+    <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true" data-rental-catalog-form>
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (editing) { <input type="hidden" asp-for="Input.Asset" id="rental-listing-asset"> }
+        <label>Equipamento<select asp-for="Input.Asset" disabled="@editing" required><option value="">Selecione</option>
+            @foreach (var row in Model.Assets) { <option value="@row.Id">@row.Label</option> }
+        </select></label>
+        <label>Categoria<input asp-for="Input.Category" maxlength="80"></label>
+        <label class="wide">Texto de apresentação<textarea asp-for="Input.Description" maxlength="1000" rows="4"></textarea></label>
+        <label>Canal de contato<input asp-for="Input.Contact" maxlength="150" placeholder="Ex. telefone comercial"></label>
+        <label class="check"><input asp-for="Input.Visible" aria-describedby="catalog-visible"> Visível no catálogo</label>
+        <p class="wide" id="catalog-visible">A ficha visível aparece na página quando o catálogo está publicado e o equipamento está ativo no acervo.</p>
+        <div class="row-actions wide"><button class="button primary" type="submit" disabled="@(Model.Assets.Count == 0)">Salvar ficha</button>
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+        </div>
+    </form>
+</section>

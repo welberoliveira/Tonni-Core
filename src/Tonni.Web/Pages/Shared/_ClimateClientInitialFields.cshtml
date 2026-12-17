@@ -1,0 +1,56 @@
+@model ClientFormModel
+<fieldset class="form-grid stage-field-group">
+    <legend>Endereço detalhado</legend>
+    <label>CEP<input asp-for="ClimateInitial.PostalCode" inputmode="numeric" autocomplete="postal-code" maxlength="9"></label>
+    <label>Logradouro<input asp-for="ClimateInitial.Street" maxlength="150"></label>
+    <label>Número<input asp-for="ClimateInitial.Number" maxlength="20"></label>
+    <label>Complemento<input asp-for="ClimateInitial.Complement" maxlength="100"></label>
+    <label>Bairro<input asp-for="ClimateInitial.District" maxlength="100"></label>
+    <label>Cidade<input asp-for="ClimateInitial.City" maxlength="100"></label>
+    <label>UF<select asp-for="ClimateInitial.State">
+        <option value="">Selecione</option>
+        @foreach (var state in ClientDirectory.States) { <option>@state</option> }
+    </select></label>
+</fieldset>
+@if (Model.ClimateRegistrationOperations)
+{
+    <fieldset class="form-grid stage-field-group">
+        <legend>Local inicial</legend>
+        <label>Nome do local<input asp-for="ClimateInitial.SiteName" maxlength="150"><small>Em branco, usa o nome do cliente.</small></label>
+        <label class="wide">Observações do local<textarea asp-for="ClimateInitial.SiteNote" maxlength="1000" rows="2"></textarea></label>
+    </fieldset>
+    <fieldset class="form-grid stage-field-group">
+        <legend>Equipamentos opcionais</legend>
+        @if (Model.ClimateInitial.Equipment.Count == 0) { <p class="wide">Adicione os equipamentos agora ou cadastre-os depois pela ficha do cliente.</p> }
+        @for (var index = 0; index < Model.ClimateInitial.Equipment.Count; index++)
+        {
+            <fieldset class="form-grid stage-field-group wide">
+                <legend>Equipamento @(index + 1)</legend>
+                <label class="wide">Modelo já cadastrado<select asp-for="ClimateInitial.Equipment[index].ModelId">
+                    <option value="">Informar fabricante e tipo</option>
+                    @foreach (var option in Model.ClimateModels) { <option value="@option.Id">@option.Label</option> }
+                </select></label>
+                <label>Fabricante do novo modelo<input asp-for="ClimateInitial.Equipment[index].Manufacturer" maxlength="120"></label>
+                <label>Tipo de equipamento<input asp-for="ClimateInitial.Equipment[index].Type" maxlength="80" placeholder="Ex. Split, Câmara fria ou Expositor"></label>
+                <label>Nome do novo modelo<input asp-for="ClimateInitial.Equipment[index].Model" maxlength="150"></label>
+                <label>Ambiente<input asp-for="ClimateInitial.Equipment[index].Room" maxlength="150"><small>Em branco, usa o ambiente Geral.</small></label>
+                <label>Capacidade (BTU/h)<input asp-for="ClimateInitial.Equipment[index].Capacity" type="number" min="1" max="10000000"></label>
+                <label>Quantidade<input asp-for="ClimateInitial.Equipment[index].Quantity" type="number" min="1" max="@ClimateClientRegistration.MaxEquipment" required></label>
+                <label>Temperatura mínima (°C)<input asp-for="ClimateInitial.Equipment[index].Minimum" inputmode="decimal" maxlength="14"></label>
+                <label>Temperatura máxima (°C)<input asp-for="ClimateInitial.Equipment[index].Maximum" inputmode="decimal" maxlength="14"></label>
+                <label>Série ou patrimônio<input asp-for="ClimateInitial.Equipment[index].Serial" maxlength="100">
+                    <small>Informe para um equipamento ou deixe em branco para gerar o patrimônio.</small>
+                </label>
+                <div class="row-actions wide">
+                    <button class="button secondary" type="submit" name="climateAction" value="@($"remover-{index}")" formnovalidate>Remover equipamento</button>
+                </div>
+            </fieldset>
+        }
+        @if (Model.ClimateInitial.Equipment.Count < ClimateClientRegistration.MaxLines)
+        {
+            <div class="row-actions wide">
+                <button class="button secondary" type="submit" name="climateAction" value="adicionar" formnovalidate>Adicionar equipamento</button>
+            </div>
+        }
+    </fieldset>
+}

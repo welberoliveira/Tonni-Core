@@ -1,0 +1,188 @@
+@page
+@model ClimateExecutionsModel
+@{
+    var title = Model.History ? "Histórico de manutenção" : "Manutenções realizadas";
+    ViewData["Title"] = Model.Detail is null ? title : $"{Model.Detail.Number} · {title}";
+}
+<div class="page-heading"><div><h1>@title</h1></div><div class="row-actions">
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Back">Voltar à lista</a> }
+    else if (!Model.History)
+    {
+        @if (Model.MayRegister)
+        {
+            <a class="button primary" href="@Model.RegistrationLink()">Registrar visita realizada</a>
+            <a class="button secondary" href="@(Request.PathBase + ClimateVisitRegistration.PreventivePath)">Registrar manutenção preventiva</a>
+            <a class="button secondary" href="@Model.RegistrationLink(sheet: true)">Lançar folha preenchida</a>
+            <a class="button secondary" href="@Model.RegistrationLink(repair: true)">Registrar conserto feito</a>
+        }
+        @if (Model.MayPlan) { <a class="button secondary" href="@($"{Request.PathBase}/agenda/novo")">Agendar nova visita</a> }
+    }
+</div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } detail)
+{
+    <section class="panel">
+        <h2>@detail.Number · @detail.Title</h2>
+        <dl class="info">
+            <dt>Cliente</dt><dd>@detail.Client</dd>
+            <dt>Local e ambiente</dt><dd>@(detail.Location ?? "—") @detail.Room</dd>
+            <dt>Equipamento</dt><dd>@if (detail.EquipmentId.HasValue)
+                { <a href="@($"{Request.PathBase}/equipamentos/{detail.EquipmentId:D}")">@detail.Equipment</a> }
+                else { <span>—</span> }</dd>
+            <dt>Tipo de visita</dt><dd>@(detail.Kind ?? "Execução em ordem")</dd>
+            <dt>@(detail.Status == ClimateAftercare.NotPerformed ? "Data prevista" : detail.Confirmed || detail.Recorded ? "Data da execução" : "Data da solicitação")</dt>
+            <dd>@ClimateExecutionsModel.Performed(detail)</dd>
+            <dt>Origem</dt><dd>@ClimateAftercare.MaintenanceOrigins[detail.Origin]</dd>
+            @if (detail.Routine is { } routine) { <dt>Rotina</dt><dd>@routine</dd> }
+            <dt>@(detail.Recorded ? "Quem realizou a visita" : "Responsável")</dt><dd>@(detail.Technician.Length > 0 ? detail.Technician : "—")</dd>
+            @if (detail.Service.Length > 0) { <dt>Serviço executado</dt><dd>@detail.Service</dd> }
+            @if (detail.Temperature is not null) { <dt>Temperatura</dt><dd>@detail.Temperature.Replace('.', ',') °C</dd> }
+            @if (detail.Conclusion is not null) { <dt>Conclusão técnica</dt><dd>@detail.Conclusion</dd> }
+            <dt>Situação</dt><dd>@ClimateAftercare.MaintenanceStatuses[detail.Status]
+                @if (detail.Archived) { <span>· Ordem arquivada</span> }
+                @if (detail.ScheduleCancelled && detail.Status == ClimateAftercare.NotPerformed) { <span>· Agendamento cancelado</span> }
+                else if (detail.Status == ClimateAftercare.NotPerformed) { <span>· Sem execução registrada até o fim do agendamento</span> }
+            </dd>
+            @if (detail.Decided is { } decided)
+            {
+                <dt>Decisão</dt><dd>@detail.Reviewer · @ClimateExecutionsModel.Date(decided)</dd>
+                @if (!string.IsNullOrEmpty(detail.DecisionNote)) { <dt>Justificativa</dt><dd>@detail.DecisionNote</dd> }
+            }
+            @if (Model.Record is { } record)
+            {
+                @if (record.Visit.CleaningProduct.Length > 0) { <dt>Produto de limpeza</dt><dd>@record.Visit.CleaningProduct</dd> }
+                @if (record.Visit.Parts.Length > 0) { <dt>Peças utilizadas</dt><dd class="climate-warranty-conditions">@record.Visit.Parts</dd> }
+                @if (record.Visit.Repair is { } repair)
+                {
+                    <dt>Causa do defeito</dt><dd>@repair.Cause</dd>
+                    @if (repair.Parts.Length > 0)
+                    {
+                        <dt>Peças do conserto</dt><dd><ul>
+                            @foreach (var part in repair.Parts) { <li>@part.Label</li> }
+                        </ul></dd>
+                    }
+                }
+                @if (record.Visit.Note.Length > 0) { <dt>Observações da visita</dt><dd class="climate-warranty-conditions">@record.Visit.Note</dd> }
+            }
+        </dl>
+        <div class="row-actions">
+            @if (detail.Status is ClimateAftercare.AwaitingApproval or ClimateAftercare.Refused)
+            {
+                <a class="button primary" href="@($"{Request.PathBase}/ordens/{detail.OrderId:D}#aprovacoes-da-ordem")">Consultar aprovação na ordem</a>
+            }
+            else if (!detail.Confirmed) { <a class="button primary" href="@($"{Request.PathBase}/ordens/{detail.OrderId:D}")">@(detail.Status == ClimateAftercare.NotPerformed ? "Consultar ordem" : "Revisar ordem vinculada")</a> }
+            else
+            {
+                <a class="button secondary" href="@($"{Request.PathBase}/ordens/{detail.OrderId:D}#historico-da-ordem")">Ver evidências da ordem</a>
+                <a class="button secondary" href="@($"{Request.PathBase}/operacao/historico/{detail.OrderId:D}/documentos")">Relatório de manutenção</a>
+            }
+            @if (Model.Record?.MayEdit == true)
+            { <a class="button secondary" href="@Model.RegistrationLink(detail.OrderId)">@(Model.Record.Visit.Repair is not null ? "Editar conserto" : "Editar visita realizada")</a> }
+            @if (detail.WarrantyId.HasValue)
+            { <a class="button secondary" href="@($"{Request.PathBase}/garantias/{detail.WarrantyId:D}")">Consultar garantia</a> }
+            else if (Model.Manage && !detail.Archived && detail.Confirmed)
+            { <a class="button primary" href="@Model.NewWarranty(detail.OrderId)">Nova garantia</a> }
+        </div>
+    </section>
+    @if (Model.Record?.Files.Count > 0)
+    {
+        <section class="panel"><h2>Arquivos da visita</h2>
+            <ul>
+                @foreach (var file in Model.Record.Files)
+                {
+                    var address = $"{Request.PathBase}/api/v1/visitas/{detail.OrderId:D}/arquivos/{file.Id:D}";
+                    <li><a href="@address">@(file.Sheet ? $"Folha preenchida · {file.Name}" : file.Name)</a>
+                        @if (file.Signature)
+                        {
+                            <img class="visit-signature-preview" src="@(address + "?inline=true")" alt="Assinatura registrada na visita" loading="lazy">
+                        }
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+}
+else
+{
+    <section class="panel">
+        @if (Model.Maintenance is { } results)
+        {
+            <nav class="row-actions" aria-label="Situação das manutenções">
+                @foreach (var state in results.Counters)
+                {
+                    var selected = state.Key == (Model.Filter.Status ?? "");
+                    <a class="button @(selected ? "primary" : "secondary")" href="@Model.Link(page: 1, status: state.Key)"
+                       aria-current="@(selected ? "page" : null)">@state.Label <span>@state.Count</span></a>
+                }
+            </nav>
+        }
+        <form method="get" class="filters">
+            @if (Model.History && Model.Equipment.HasValue) { <input type="hidden" name="equipamento" value="@Model.Equipment"> }
+            <label>Buscar manutenção<input name="q" type="search" value="@Model.Search" maxlength="150" placeholder="Ordem, rotina, equipamento ou responsável"></label>
+            @if (!Model.History)
+            {
+                <input type="hidden" name="situacao" value="@Model.Filter.Status">
+                <label>Cliente<select name="cliente"><option value="">Todos</option>
+                    @foreach (var client in Model.Options.Clients) { <option value="@client.Id" selected="@(Model.Filter.Client == client.Id)">@client.Label</option> }
+                </select></label>
+                <label>Local<select name="local"><option value="">Todos</option>
+                    @foreach (var place in Model.Options.Places) { <option value="@place.Id" selected="@(Model.Filter.Place == place.Id)">@place.Label</option> }
+                </select></label>
+                <label>Equipamento<select name="equipamento"><option value="">Todos</option>
+                    @foreach (var asset in Model.Options.Equipment) { <option value="@asset.Id" selected="@(Model.Filter.Equipment == asset.Id)">@asset.Label</option> }
+                </select></label>
+                <label>Origem<select name="origem"><option value="">Todas</option>
+                    @foreach (var origin in ClimateAftercare.MaintenanceOrigins) { <option value="@origin.Key" selected="@(Model.Filter.Origin == origin.Key)">@origin.Value</option> }
+                </select></label>
+            }
+            <label>@(Model.History ? "Executada a partir de" : "A partir de")<input name="inicio" type="date" value="@Model.Start?.ToString("yyyy-MM-dd")"></label>
+            <label>@(Model.History ? "Executada até" : "Até")<input name="fim" type="date" value="@Model.End?.ToString("yyyy-MM-dd")"></label>
+            @if (!Model.History)
+            {
+                <label>Ordenação<select name="antigas">
+                    <option value="false" selected="@(!Model.Filter.OldestFirst)">Mais recentes primeiro</option>
+                    <option value="true" selected="@Model.Filter.OldestFirst">Mais antigas primeiro</option>
+                </select></label>
+                <label>Itens por página<select name="tamanho">
+                    @foreach (var size in ClimateAftercare.MaintenanceSizes) { <option value="@size" selected="@(size == Model.Filter.Size)">@size</option> }
+                </select></label>
+            }
+            <button class="button primary" type="submit">Filtrar</button>
+            <a class="button secondary" href="@($"{Request.PathBase}/{Model.Resource}")">Limpar filtros</a>
+        </form>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma execução registrada neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr>
+                <th scope="col">Ordem</th><th scope="col">Cliente e local</th><th scope="col">Equipamento</th>
+                <th scope="col">@(Model.History ? "Execução" : "Data")</th>
+                <th scope="col">@(Model.History ? "Serviço executado" : "Tipo de visita")</th>
+                @if (!Model.History) { <th scope="col">Origem</th><th scope="col">Situação</th> }
+            </tr></thead><tbody>
+            @foreach (var row in Model.History ? Model.Rows.Take(ClimateAftercare.PageSize) : Model.Rows)
+            {
+                <tr><th scope="row"><a href="@Model.Link(row.OrderId)">@row.Number · @row.Title</a>
+                    @if (row.Archived) { <small>· Arquivada</small> }</th>
+                    <td>@row.Client @if (row.Location is not null) { <small>· @row.Location</small> }</td>
+                    <td>@(row.Equipment ?? "—")</td><td>@ClimateExecutionsModel.Performed(row)<br><small>@row.Technician</small>
+                    @if (Model.History && !row.Confirmed) { <span class="pill">@ClimateAftercare.MaintenanceStatuses[row.Status]</span> }</td>
+                    <td>@(Model.History ? row.Service : row.Kind ?? "Execução em ordem")
+                        @if (!Model.History && row.Routine is { } routine) { <br><small>@routine</small> }
+                    </td>
+                    @if (!Model.History)
+                    {
+                        <td>@ClimateAftercare.MaintenanceOrigins[row.Origin]</td>
+                        <td><span class="pill">@ClimateAftercare.MaintenanceStatuses[row.Status]</span>
+                            @if (row.ScheduleCancelled && row.Status == ClimateAftercare.NotPerformed) { <small>Agendamento cancelado</small> }
+                        </td>
+                    }
+                </tr>
+            }
+            </tbody></table></div>
+        }
+        <div class="pagination">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (Model.More) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </div>
+    </section>
+}

@@ -1,0 +1,25 @@
+@model (RentalPublicPage Page, string? Destination)
+@if (Model.Page.Items.Count == 0)
+{
+    <p>Nenhum equipamento encontrado.</p>
+}
+else
+{
+    <div class="rental-catalog-grid">
+        @foreach (var item in Model.Page.Items)
+        {
+            <article class="rental-catalog-card">
+                @if (item.Category.Length > 0) { <small>@item.Category</small> }
+                <h2>@item.Name</h2>
+                @if (item.Description.Length > 0) { <p>@item.Description</p> }
+                <dl class="info">
+                    <dt>Diária</dt><dd>@(item.Daily.HasValue ? Ui.Money(item.Daily) : "Sob consulta")</dd>
+                    <dt>Disponibilidade</dt><dd>@(item.AvailableToday ? "Disponível hoje" : "Ocupado hoje")</dd>
+                    @if (item.Contact.Length > 0) { <dt>Contato</dt><dd>@item.Contact</dd> }
+                </dl>
+                @if (Model.Destination is { } destination)
+                { <a class="button primary" href="@destination/@item.Id">Solicitar orçamento</a> }
+            </article>
+        }
+    </div>
+}

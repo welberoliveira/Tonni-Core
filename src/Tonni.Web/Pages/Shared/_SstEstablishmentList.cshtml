@@ -1,0 +1,69 @@
+@model SstStructureDirectoryModel
+@{
+    var columns = new[] { (Key: "nome", Label: "Nome"), (Key: "inscricao", Label: "Inscrição"), (Key: "empregador", Label: "Empregador"),
+        (Key: "responsavel", Label: "Responsável"), (Key: "ultima-inspecao", Label: "Última inspeção") };
+}
+<section class="panel">
+    <form method="get" class="filters">
+        @if (Model.Parent is Guid parent) { <input type="hidden" name="pai" value="@parent"> }
+        @if (Model.DirectoryOrder is { } order) { <input type="hidden" name="ordem" value="@order"> }
+        <label>Busca geral<input type="search" name="q" maxlength="150" value="@Model.Search"></label>
+        <label>Nome<input type="search" name="nome" maxlength="150" value="@Model.DirectoryName"></label>
+        <label>Inscrição<input type="search" name="inscricao" maxlength="20" value="@Model.SiteRegistration"></label>
+        <label>Empregador<input type="search" name="empregador" maxlength="150" value="@Model.SiteEmployer"></label>
+        <label>Responsável<input type="search" name="responsavel" maxlength="150" value="@Model.SiteResponsible"></label>
+        <label>Situação<select name="arquivados">
+            <option value="false" selected="@(!Model.Archived)">Ativos</option>
+            <option value="true" selected="@Model.Archived">Arquivados</option>
+        </select></label>
+        <label>Linhas por página<select name="linhas">
+            @foreach (var size in SstDirectoryPagination.Sizes)
+            { <option value="@size" selected="@(size == (Model.DirectoryLineLimit ?? SstStructure.PageSize))">@size</option> }
+        </select></label>
+        <button class="button primary">Consultar</button>
+    </form>
+    @if (Model.SitePage is { } sites)
+    {
+        @if (sites.Total == 0) { <p class="empty-state">Nenhum estabelecimento neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll">
+                <table>
+                    <thead><tr>
+                        @foreach (var column in columns)
+                        {
+                            var direction = Model.DirectorySortDirection(column.Key);
+                            <th scope="col" aria-sort="@direction">
+                                <a href="@Model.DirectorySort(column.Key)">@column.Label@if (direction != "none") { <span aria-hidden="true"> @(direction == "ascending" ? "↑" : "↓")</span> }</a>
+                            </th>
+                        }
+                        <th scope="col">E-mails para relatórios de inspeção</th><th scope="col">Situação</th>
+                    </tr></thead>
+                    <tbody>
+                        @foreach (var row in sites.Items)
+                        {
+                            <tr>
+                                <th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@row.Title</a></th>
+                                <td>@(string.IsNullOrEmpty(row.Form.TaxId) ? "—" : row.Form.TaxId)</td>
+                                <td>@row.Context</td>
+                                <td>@row.Form.Responsible</td>
+                                <td>
+                                    @if (row.LastInspectionId is Guid last)
+                                    { <a asp-page="/SstInspectionList" asp-route-id="@last">@row.LastInspectionDay?.ToString("dd/MM/yyyy")</a> }
+                                    else { <span aria-label="Sem inspeção concluída no seu acesso">—</span> }
+                                </td>
+                                <td>@(row.Form.InspectionReportEmails ?? "—")</td>
+                                <td>@(row.Active ? "Ativo" : "Arquivado")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <nav class="pagination" aria-label="Paginação dos estabelecimentos">
+                <span>@sites.First–@sites.Last de @sites.Total @(sites.Total == 1 ? "registro" : "registros")</span>
+                @if (sites.Page > 1) { <a class="button secondary" href="@Model.Link(page: sites.Page - 1)">Anterior</a> }
+                @if (sites.Page < sites.Pages) { <a class="button secondary" href="@Model.Link(page: sites.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    }
+</section>

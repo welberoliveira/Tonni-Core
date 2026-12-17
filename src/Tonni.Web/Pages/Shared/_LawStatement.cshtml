@@ -1,0 +1,38 @@
+@model ExpansionModel
+@using System.Globalization
+@{
+    var root=Context.Request.PathBase+"/gestao";
+    var detail=Model.Detail!;
+    var br=CultureInfo.GetCultureInfo("pt-BR");
+}
+@if(Model.Statement is {} month)
+{
+    <section class="panel expansion-panel law-statement" data-month>
+        <div class="expansion-actions">
+            <h2>@month.Company · @detail.Fields["competencia"]</h2>
+            <a href="@root/fechamento-escritorio/@detail.Record.Id?xlsx=1" data-sheet class="button primary">Gerar planilha</a>
+            <a href="@root/planilhas-escritorio" class="button secondary">Todos os meses</a>
+        </div>
+        <p>@(detail.Record.State=="Fechado"?"Saldos confirmados":"Prévia salva") · @month.Accountant · @month.Email</p>
+        <div class="table-scroll"><table><thead><tr><th>Conta</th><th>Saldo inicial</th><th>Entradas</th><th>Saídas</th><th>Saldo final</th></tr></thead>
+        <tbody>
+        @foreach(var line in month.Accounts)
+        { <tr><td>@line.Name</td><td>@line.Opening.ToString("C2",br)</td><td>@line.Incoming.ToString("C2",br)</td>
+            <td>@line.Outgoing.ToString("C2",br)</td><td>@line.Balance.ToString("C2",br)</td></tr> }
+        </tbody></table></div>
+        <h3>Movimentos do mês</h3>
+        @if(month.Lines.Length==0){<p>Sem movimentos confirmados no mês.</p>}
+        @foreach(var line in month.Lines)
+        {
+            <a class="practice-cash" href="@root/caixa/@line.Id"><time>@ExpansionModel.LawValue("data",line.Day)</time>
+                <span>@line.Name · @line.Account</span><span>@line.Category</span><b>@line.Amount.ToString("C2",br)</b></a>
+        }
+    </section>
+}
+else if(detail.Fields.ContainsKey("regrasMes"))
+{
+    <section class="panel expansion-panel"><h2>Classificação por descrição</h2>
+        @foreach(var rule in System.Text.Json.JsonSerializer.Deserialize<Dictionary<string,string>[]>(detail.Fields["regrasMes"])!)
+        { <p>@rule["padrao"] → @rule["categoria"]</p> }
+    </section>
+}

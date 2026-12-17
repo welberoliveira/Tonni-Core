@@ -1,0 +1,49 @@
+@page "/triagem"
+@model SecurityTriageModel
+@{ ViewData["Title"] = "Encaminhamento de ocorrências"; }
+<div class="page-heading"><div><h1>Encaminhamento de ocorrências</h1><p>Priorize e atribua o atendimento na filial.</p></div>
+    @if (Model.Detail is not null) { <a class="button secondary" asp-page="/SecurityTriage">Voltar à fila</a> }
+</div>
+@if (Model.Detail is { } detail)
+{
+    var item = detail.Occurrence;
+    var back = Url.Page("/SecurityOccurrences", new { id = item.Id });
+    <section class="panel"><h2>@item.Number · @detail.Site</h2>
+        <p>@item.Category · @Ui.Date(item.Occurred)</p>
+        <form method="post" asp-antiforgery="true" class="form-grid">
+            <input type="hidden" name="id" value="@item.Id"><input type="hidden" asp-for="Version">
+            @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+            <label>Prioridade<select asp-for="Priority">@foreach (var priority in SecurityOperations.Priorities) { <option>@priority</option> }</select></label>
+            <label>Responsável<select asp-for="Technician" required><option value="">Selecione</option>
+                @foreach (var person in Model.Technicians) { <option value="@person.Id">@person.Name</option> }
+            </select></label>
+            <label>Prazo<input asp-for="Deadline" type="datetime-local" required></label>
+            @if (item.OrderId.HasValue) { <p>Ordem de serviço já vinculada.</p> }
+            else { <label class="check"><input asp-for="CreateOrder">Criar e vincular ordem de serviço</label> }
+            <label class="wide">Resumo do encaminhamento<textarea asp-for="Note" rows="4" maxlength="2000"></textarea></label>
+            <partial name="_FormActions" model="back" />
+        </form>
+    </section>
+}
+else
+{
+    <section class="panel"><form method="get" class="filters">
+        <label>Código, unidade ou protocolo<input type="search" name="q" value="@Model.Search"></label>
+        <label>Situação<select name="status">@foreach (var state in SecurityOperations.States.Take(3))
+            { <option selected="@(state == Model.SelectedState)">@state</option> }</select></label>
+        <button class="button secondary">Buscar</button></form>
+        <div class="table-scroll"><table><thead><tr><th>Ocorrência</th><th>Unidade</th><th>Prioridade</th><th>Responsável</th><th>Situação</th><th>Ação</th></tr></thead><tbody>
+        @foreach (var row in Model.Rows)
+        {
+            <tr><th scope="row"><a asp-page="/SecurityOccurrences" asp-route-id="@row.Occurrence.Id">@row.Occurrence.Number</a></th>
+                <td>@row.Site</td><td>@row.Occurrence.Priority</td><td>@(row.Technician ?? "A definir")</td><td>@row.Occurrence.Status</td>
+                <td><a class="button secondary" asp-page="/SecurityTriage" asp-route-id="@row.Occurrence.Id">Encaminhar</a></td></tr>
+        }
+        </tbody></table></div>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma ocorrência neste recorte.</p> }
+        <div class="pagination">
+            @if (Model.PageNumber > 1) { <a asp-page="/SecurityTriage" asp-route-q="@Model.Search" asp-route-status="@Model.SelectedState" asp-route-p="@(Model.PageNumber - 1)">Anterior</a> }
+            @if (Model.Rows.Count == SecurityTriageModel.PageSize) { <a asp-page="/SecurityTriage" asp-route-q="@Model.Search" asp-route-status="@Model.SelectedState" asp-route-p="@(Model.PageNumber + 1)">Próxima</a> }
+        </div>
+    </section>
+}

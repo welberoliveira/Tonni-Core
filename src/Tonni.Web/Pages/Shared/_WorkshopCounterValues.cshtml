@@ -1,0 +1,30 @@
+@using System.Globalization
+@model WorkshopCounterPreview
+@{ string Quantity(decimal value) => value.ToString("0.###", CultureInfo.GetCultureInfo("pt-BR")); }
+<dl class="info">
+    <dt>Cliente</dt><dd>@Model.Client</dd>
+    <dt>Forma de pagamento</dt><dd>@Model.Method</dd>
+    @if (Model.Reference.Length > 0) { <dt>Pedido ou referência</dt><dd>@Model.Reference</dd> }
+</dl>
+<div class="table-scroll"><table>
+    <thead><tr><th>Produto ou serviço</th><th>Quantidade</th><th>Valor unitário</th><th>Total do item</th></tr></thead>
+    <tbody>
+        @foreach (var item in Model.Items)
+        {
+            <tr>
+                <td>
+                    @if (item.Material.Length > 0) { <small>@item.Material</small><br> }
+                    @item.Description
+                    @if (item.Catalog is { } catalog) { <br><small>Catálogo · @catalog.Name</small> }
+                    @if (item.Available is decimal amount) { <br><small>Saldo atual @Quantity(amount)</small> }
+                </td>
+                <td>@Quantity(item.Quantity)</td><td>@Ui.Money(item.UnitPrice)</td><td>@Ui.Money(item.Total)</td>
+            </tr>
+        }
+    </tbody>
+</table></div>
+<dl class="info">
+    <dt>Subtotal</dt><dd>@Ui.Money(Model.Subtotal)</dd>
+    <dt>Desconto</dt><dd>@Ui.Money(Model.Discount)</dd>
+    <dt>Total da venda</dt><dd><strong>@Ui.Money(Model.Total)</strong></dd>
+</dl>

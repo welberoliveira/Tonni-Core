@@ -1,0 +1,86 @@
+@page "/epis/tablet/{trabalhador:guid?}"
+@model SstPpeTabletModel
+@{ ViewData["Title"] = "Ficha de EPI no tablet"; }
+<div class="page-heading">
+    <div><h1>Ficha de EPI no tablet</h1><p>Entregas e devoluções na filial em uso.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.TabletRoot">Trocar trabalhador</a> }
+        <a class="button secondary" href="@Model.BasePath">Controle de EPIs</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } record)
+{
+    var worker = record.Worker;
+    <section class="panel ppe-tablet">
+        <div class="section-title"><h2>@worker.Name</h2><span class="pill">Matrícula @worker.Registration</span></div>
+        <p>@worker.Employer · @worker.Establishment</p>
+        <div class="row-actions">
+            @if (worker.CanReceive)
+            {
+                <a class="button primary" href="@Model.DeliveryLink("/nova")">Entregar EPI</a>
+                <a class="button secondary" href="@($"{Model.BasePath}/kits?trabalhador={worker.Id:D}")">Entregar kit</a>
+            }
+            @if (Model.MayReport)
+            { <a class="button secondary" href="@($"{Model.BasePath}/fichas?trabalhador={worker.Id:D}")">Emitir ficha</a> }
+        </div>
+        @if (!worker.CanReceive) { <p>Cadastro indisponível para novas entregas. Consulte as movimentações já registradas.</p> }
+    </section>
+    <section class="panel ppe-tablet">
+        <h2>Movimentações do trabalhador</h2>
+        @if (record.Movements.Count == 0) { <p>Nenhuma movimentação registrada.</p> }
+        else
+        {
+            <ul class="ppe-tablet-list">
+                @foreach (var item in record.Movements)
+                {
+                    var path = $"/{item.Id:D}";
+                    <li>
+                        <div><h3>@item.Equipment</h3><p>@RecordCode.Format(item.Number, SstPpe.DeliveryPrefix) · @SstPpe.MaterialName(item.IsPpe) · @SstPpe.ApprovalLabel(item.Approval) · lote @item.Batch</p>
+                            <p>@item.Quantity un. · @SstPpePage.Display(item.DeliveredOn)</p><span class="pill">@item.Status</span></div>
+                        <div class="row-actions">
+                            @if (item.MayEdit) { <a class="button primary" href="@Model.DeliveryLink(path + "/editar")">Editar e confirmar</a> }
+                            @if (item.MayReturn) { <a class="button primary" href="@Model.DeliveryLink(path, close: true)">Devolver EPI</a> }
+                            <a class="button secondary" href="@Model.DeliveryLink(path)">Detalhes</a>
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+        @if (Model.Index > 1 || record.HasMore)
+        {
+            <nav class="pagination" aria-label="Páginas de movimentações">
+                @if (Model.Index > 1) { <a class="button secondary" href="@Model.RecordLink(Model.Index - 1)">Anterior</a> }
+                <span>Página @Model.Index</span>
+                @if (record.HasMore) { <a class="button secondary" href="@Model.RecordLink(Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}
+else
+{
+    <section class="panel ppe-tablet">
+        <h2>Quem vai receber ou devolver EPIs?</h2>
+        <form method="post" action="@Model.TabletRoot?handler=Buscar" asp-antiforgery="true" class="filters">
+            <label>Nome ou CPF completo<input type="search" name="identificacao" maxlength="150" required autocomplete="off" aria-describedby="busca-trabalhador-ajuda"></label>
+            <button class="button primary">Buscar trabalhador</button>
+        </form>
+        <p id="busca-trabalhador-ajuda">Use pelo menos duas letras do nome ou informe o CPF completo.</p>
+        @if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+        @if (Model.Candidates is { } results)
+        {
+            @if (results.Workers.Count == 0) { <p role="status">Nenhum trabalhador encontrado na filial.</p> }
+            else
+            {
+                <ul class="ppe-tablet-list" aria-label="Trabalhadores encontrados">
+                    @foreach (var result in results.Workers)
+                    {
+                        <li><div><h3>@result.Name</h3><p>Matrícula @result.Registration · @result.Employer · @result.Establishment</p></div>
+                            <a class="button primary" href="@Model.TabletRoot/@result.Id" aria-label="Selecionar @result.Name, matrícula @result.Registration">Selecionar</a></li>
+                    }
+                </ul>
+                @if (results.HasMore) { <p role="status">Refine o nome para localizar os demais trabalhadores.</p> }
+            }
+        }
+    </section>
+}

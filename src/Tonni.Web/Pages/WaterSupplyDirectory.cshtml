@@ -1,0 +1,196 @@
+@page
+@model WaterSupplyDirectoryModel
+@inject Access DocumentAccess
+@{ ViewData["Title"] = WaterSupplyContracts.Title; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Consulte acordos por cliente e acompanhe os pedidos vinculados.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar aos contratos</a> }
+        else { <a class="button primary" href="@Model.Link("/novo")">Novo contrato</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } row)
+{
+    var item = row.Item;
+    var suffix = $"/{item.Id:D}";
+    <section class="panel"><div class="section-title"><h2>@row.Code · @row.Status</h2>
+        <div class="row-actions">
+            @if (row.Status == WaterSupplyContracts.Draft)
+            {
+                <a class="button secondary" href="@Model.Link(suffix + "/editar")">Editar contrato</a>
+                <form method="post" action="@Model.Link(suffix, handler: "Ativar")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@item.Version"><button class="button primary">Ativar contrato</button>
+                </form>
+            }
+            @if (item.Published.HasValue)
+            {
+                <a class="button secondary" href="@Model.Link(suffix, handler: "Documento")">Baixar contrato em PDF</a>
+                @if (DocumentAccess.Current is { } unit && WaterDocumentDeliveries.CanManage(unit))
+                { <a class="button secondary" asp-page="/WaterDocumentDispatch" asp-route-tipo="@WaterDocumentDeliveries.Contract" asp-route-id="@item.Id">Enviar contrato</a> }
+            }
+            @if (row.Status is WaterSupplyContracts.Active or WaterSupplyContracts.Future)
+            { <a class="button primary" href="@Request.PathBase/ordens/novo?contrato=@item.Id">Iniciar pedido</a> }
+        </div>
+    </div>
+        <partial name="_WaterSupplyTerms" model="row" />
+        @if (Model.Loan is { } loan)
+        { <p><a href="@Request.PathBase/comodato/@loan.Item.Id">Comodato @loan.Code</a> · @loan.Status · @loan.Remaining un. em comodato</p> }
+        else { <p><a href="@Request.PathBase/comodato?cliente=@item.ClientUnitId">Consultar comodatos do cliente</a></p> }
+        @if (!item.Closed.HasValue)
+        {
+            <details><summary>Encerrar contrato</summary>
+                <form method="post" action="@Model.Link(suffix, handler: "Encerrar")" asp-antiforgery="true" class="form-grid">
+                    <input type="hidden" name="version" value="@item.Version">
+                    <label class="wide">Motivo do encerramento<textarea name="reason" required maxlength="300">@Model.Reason</textarea></label>
+                    <div class="wide"><button class="button secondary">Confirmar encerramento</button></div>
+                </form>
+            </details>
+        }
+    </section>
+    @if (Model.Quotes is { } quotes && (quotes.Draft is not null || quotes.Rows.Count != 0 || Model.QuoteIndex > 1))
+    {
+        <section class="panel" id="orcamentos" aria-labelledby="orcamentos-titulo">
+            <h2 id="orcamentos-titulo">Orçamentos de fornecimento</h2>
+            @if (quotes.Draft is { } draft)
+            {
+                <form method="post" action="@Model.Link(suffix, handler: "EmitirOrcamento")" asp-antiforgery="true" class="form-grid">
+                    <input type="hidden" name="operation" value="@Model.QuoteOperation">
+                    <input type="hidden" name="contractVersion" value="@draft.ContractVersion">
+                    <input type="hidden" name="settingsVersion" value="@draft.SettingsVersion">
+                    <label>Válido até<input type="date" name="validThrough" value="@((Model.QuoteThrough ?? draft.SuggestedThrough).ToString("yyyy-MM-dd"))"
+                        min="@draft.Today.ToString("yyyy-MM-dd")" max="@draft.MaximumThrough.ToString("yyyy-MM-dd")" required></label>
+                    <div><strong>E-mail para resposta</strong><p>@(draft.ReplyTo ?? "Sem e-mail configurado")</p></div>
+                    <div class="wide row-actions">
+                        <button class="button secondary">Emitir orçamento em PDF</button>
+                        <a class="button secondary" href="@(Request.PathBase + WorkshopCommercialSettings.Path)">Configurações comerciais</a>
+                    </div>
+                </form>
+            }
+            @if (quotes.Rows.Count == 0) { <p class="empty-state">Nenhum orçamento nesta página.</p> }
+            else
+            {
+                <div class="table-scroll"><table>
+                    <thead><tr><th>Orçamento</th><th>Versão do contrato</th><th>Emissão</th><th>Validade</th><th>E-mail para resposta</th></tr></thead>
+                    <tbody>
+                        @foreach (var quote in quotes.Rows)
+                        {
+                            <tr><th scope="row"><a href="@Model.QuoteDocument(item.Id, quote.Id)">Orçamento @quote.Number (PDF)</a></th>
+                                <td>@quote.ContractVersion</td><td>@Ui.Date(quote.Issued)</td><td>@quote.ValidThrough.ToString("dd/MM/yyyy")</td>
+                                <td>@(quote.ReplyTo ?? "—")</td></tr>
+                        }
+                    </tbody>
+                </table></div>
+            }
+            @if (Model.QuoteIndex > 1 || quotes.More)
+            {
+                <nav class="pagination" aria-label="Páginas de orçamentos">
+                    @if (Model.QuoteIndex > 1) { <a href="@Model.QuoteLink(item.Id, Model.QuoteIndex - 1)">Anterior</a> }
+                    @if (quotes.More) { <a href="@Model.QuoteLink(item.Id, Model.QuoteIndex + 1)">Próxima</a> }
+                </nav>
+            }
+        </section>
+    }
+    @if (item.Published.HasValue && Model.Billing is { } billing)
+    {
+        var from = billing.From ?? row.NextBilling ?? item.FirstBilling;
+        <section class="panel" id="faturamento-periodico" aria-labelledby="faturamento-periodico-titulo">
+            <h2 id="faturamento-periodico-titulo">Faturamento por período</h2>
+            <p>Habilite esta cobrança para contratos com um valor fixo por período separado do valor das entregas. Cada competência gera uma conta a receber.</p>
+            <dl class="info">
+                <dt>Configuração</dt><dd>@(billing.From.HasValue ? item.BillingOwnerId.HasValue ? "Automática" : "Manual" : "A configurar")</dd>
+                <dt>Automação</dt><dd>@billing.Automation</dd>
+                <dt>Próxima competência</dt><dd>@(billing.Next?.ToString("dd/MM/yyyy") ?? "—")</dd>
+            </dl>
+            @if (billing.CanConfigure)
+            {
+                <details><summary>Configurar cobrança por período</summary>
+                    <form method="post" action="@Model.Link(suffix, handler: "ConfigurarCobranca")" asp-antiforgery="true" class="form-grid">
+                        <input type="hidden" name="version" value="@item.Version">
+                        <label>Primeira competência<input type="date" name="from" value="@from.ToString("yyyy-MM-dd")"
+                                min="@item.FirstBilling.ToString("yyyy-MM-dd")" max="@item.EndsOn.ToString("yyyy-MM-dd")" required></label>
+                        <label>Modo de geração<select name="automatic"><option value="false" selected="@(!item.BillingOwnerId.HasValue)">Manual</option>
+                            <option value="true" selected="@item.BillingOwnerId.HasValue">Automático</option></select></label>
+                        <p class="wide">Use uma data do calendário @item.BillingPeriod.ToLowerInvariant() do contrato. Escolha Manual para pausar a automação.</p>
+                        <div class="wide"><button class="button secondary">Salvar configuração</button></div>
+                    </form>
+                </details>
+            }
+            @if (billing.CanIssue && billing.Next is DateOnly period)
+            {
+                <form method="post" action="@Model.Link(suffix, handler: "GerarCobranca")" asp-antiforgery="true">
+                    <input type="hidden" name="period" value="@period.ToString("yyyy-MM-dd")">
+                    <button class="button primary">Gerar cobrança de @period.ToString("dd/MM/yyyy")</button>
+                </form>
+            }
+            @if (billing.Items.Count > 0)
+            {
+                <div class="table-wrap"><table><thead><tr><th>Cobrança</th><th>Competência</th><th>Emissão</th><th>Valor</th><th>Saldo</th><th>Geração</th></tr></thead><tbody>
+                    @foreach (var charge in billing.Items)
+                    {
+                        <tr><th scope="row"><a href="@Request.PathBase/contas-a-receber/@charge.Id">@charge.Number</a></th>
+                            <td>@charge.Period.ToString("dd/MM/yyyy")</td><td>@charge.IssuedOn.ToString("dd/MM/yyyy")</td>
+                            <td>@Ui.Money(charge.Amount)</td><td>@(charge.Cancelled ? "Cancelada" : Ui.Money(charge.Balance))</td>
+                            <td>@(charge.Automatic ? "Automática" : "Manual")</td></tr>
+                    }
+                </tbody></table></div>
+            }
+            else { <p>Nenhuma cobrança nesta página.</p> }
+            <div class="row-actions">
+                @if (Model.BillingIndex > 1) { <a href="@(Model.BillingPageLink(item.Id, Model.BillingIndex - 1))#faturamento-periodico">Cobranças anteriores</a> }
+                @if (billing.More) { <a href="@(Model.BillingPageLink(item.Id, Model.BillingIndex + 1))#faturamento-periodico">Próximas cobranças</a> }
+            </div>
+        </section>
+    }
+    <section class="panel"><h2>Pedidos do contrato</h2>
+        @if (Model.Orders is { Items.Count: > 0 } orders)
+        {
+            <div class="table-wrap"><table><thead><tr><th>Pedido</th><th>Data da entrega</th><th>Revisão contratada</th><th>Situação</th></tr></thead><tbody>
+                @foreach (var order in orders.Items)
+                {
+                    <tr><td><a href="@Request.PathBase/ordens/@order.Id">@order.Number</a></td><td>@order.DeliveryDay.ToString("dd/MM/yyyy")</td>
+                        <td>@order.ContractVersion</td><td>@(order.Archived ? "Arquivado" : order.Closed.HasValue ? "Concluído" : "Em andamento")</td></tr>
+                }
+            </tbody></table></div>
+        }
+        else { <p>Nenhum pedido nesta página.</p> }
+        <div class="row-actions">
+            @if (Model.OrdersIndex > 1) { <a href="@Model.OrderPageLink(item.Id, Model.OrdersIndex - 1)">Pedidos anteriores</a> }
+            @if (Model.Orders?.More == true) { <a href="@Model.OrderPageLink(item.Id, Model.OrdersIndex + 1)">Próximos pedidos</a> }
+        </div>
+    </section>
+}
+else if (Model.Results is { } list)
+{
+    <section class="panel">
+        <form method="get" action="@Model.Root" class="toolbar">
+            <label>Buscar<input name="q" value="@Model.Search" placeholder="Código, cliente ou produto" maxlength="150"></label>
+            <label>Cliente<select name="cliente"><option value="">Todos</option>
+                @foreach (var client in Model.Clients) { <option value="@client.Id" selected="@(client.Id == Model.Client)">@client.Name</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var status in WaterSupplyContracts.Statuses) { <option value="@status" selected="@(status == Model.Status)">@status</option> }
+            </select></label>
+            <button class="button secondary">Filtrar</button>
+        </form>
+        @if (list.Items.Count > 0)
+        {
+            <div class="table-wrap"><table><thead><tr><th>Contrato</th><th>Cliente</th><th>Produto</th><th>Vigência</th><th>Situação</th>
+                <th>Faturamento</th><th>Próximo previsto</th><th>Valor por período</th><th>Unidades por entrega</th><th>Preço unitário</th></tr></thead><tbody>
+                @foreach (var entry in list.Items)
+                {
+                    var item = entry.Item;
+                    <tr><td><a href="@Model.Link($"/{item.Id:D}")">@entry.Code</a></td><td>@item.ClientName</td><td>@item.ProductName</td>
+                        <td>@item.StartsOn.ToString("dd/MM/yyyy") a @item.EndsOn.ToString("dd/MM/yyyy")</td><td>@entry.Status</td>
+                        <td>@item.BillingPeriod</td><td>@(entry.NextBilling?.ToString("dd/MM/yyyy") ?? "—")</td><td>@Ui.Money(item.PeriodAmount)</td>
+                        <td>@item.Quantity</td><td>@Ui.Money(item.UnitPrice)</td></tr>
+                }
+            </tbody></table></div>
+        }
+        else { <p>Nenhum contrato encontrado para estes filtros.</p> }
+        <div class="row-actions">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Página anterior</a> }
+            @if (list.More) { <a href="@Model.Link(page: Model.Index + 1)">Próxima página</a> }
+        </div>
+    </section>
+}

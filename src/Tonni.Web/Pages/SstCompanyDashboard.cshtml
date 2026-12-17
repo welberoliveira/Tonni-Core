@@ -1,0 +1,156 @@
+@page "/painel-empregador"
+@model SstCompanyDashboardModel
+@{
+    ViewData["Title"] = SstCompanyDashboard.Title;
+    var root = Request.PathBase;
+    var pt = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+}
+<div class="page-heading">
+    <div><h1>@SstCompanyDashboard.Title</h1><p>Vínculos de trabalho, investigações, atestados e CATs da filial atual.</p></div>
+</div>
+<section class="panel">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    <form method="get" action="@Model.BasePath" class="filters" data-sst-employer-scope>
+        <partial name="_SstEmployerScopeFilters" model="Model.ScopeFields" />
+        <label>Período<select name="periodo">
+            @foreach (var option in SstCertificates.Periods)
+            {
+                <option value="@option.Key" selected="@(option.Key == (Model.Period ?? "doze"))">@option.Label</option>
+            }
+        </select></label>
+        <label>Data inicial personalizada<input type="date" name="de" value="@SstAgendaPage.Iso(Model.From)"></label>
+        <label>Data final personalizada<input type="date" name="ate" value="@SstAgendaPage.Iso(Model.Through)"></label>
+        <button class="button primary">Consultar</button>
+        @if (Model.Employer.HasValue || Model.Establishment.HasValue || !string.IsNullOrWhiteSpace(Model.EmployerGroup))
+        {
+            <a class="button secondary" href="@Model.PanelLink(reset: true)">Todos os empregadores</a>
+        }
+    </form>
+</section>
+@if (Model.Data is { } data)
+{
+    <section class="panel">
+        <h2>Totais de @SstAgendaPage.Display(data.From) a @SstAgendaPage.Display(data.Through)</h2>
+        <dl class="info">
+            <dt>Estabelecimentos ativos no cadastro</dt><dd>@data.Establishments</dd>
+            <dt>Vínculos ativos hoje no cadastro</dt><dd>@data.CurrentWorkers</dd>
+            <dt>Ocorrências no período</dt><dd><a href="@Model.SourceLink("/acidentes/painel")">@data.Investigations.Sum(row => row.Count) · Abrir painel de acidentes</a></dd>
+            @if (data.Health is { } health)
+            {
+                var absence = health.Absences;
+                <dt>Atestados confirmados no período</dt><dd><a href="@Model.SourceLink("/atestados/painel")">@absence.Certificates · Abrir painel de absenteísmo</a></dd>
+                <dt>Afastados hoje</dt><dd><a href="@Model.SourceLink("/atestados", today: true)">@absence.AbsentToday · Abrir atestados</a></dd>
+                <dt>Dias calendário de afastamento</dt><dd>@absence.CalendarDays</dd>
+                <dt>Taxa de absenteísmo nas jornadas cadastradas</dt>
+                <dd>
+                    @if (absence.WorkDays is { Rate: decimal rate } workdays)
+                    {
+                        <text>@rate.ToString("0.00", pt)% · @workdays.AbsenceDays de @workdays.PlannedDays dias previstos</text>
+                    }
+                    else { <text>@(absence.WorkDaysNote ?? "Sem dias previstos nas jornadas cadastradas")</text> }
+                    @if (absence.WorkDays is { AbsenceDaysWithoutSchedule: > 0 } coverage)
+                    {
+                        <p>@coverage.AbsenceDaysWithoutSchedule dias de afastamento sem jornada registrada.</p>
+                    }
+                </dd>
+                <dt>CATs com primeiro aceite em produção no período</dt><dd><a href="#cats">@health.AcceptedCats · Ver eventos</a></dd>
+                <dt>Benefícios do INSS com vigência no período</dt><dd><a href="@Model.SourceLink(SstInssBenefits.Path)">@health.Benefits.Total · Abrir benefícios</a></dd>
+            }
+        </dl>
+        @if (data.Health is null) { <p>Os indicadores de atestados, afastamentos, CATs e benefícios exigem autorização clínica na filial.</p> }
+    </section>
+    <partial name="_SstAccidentRates" model="Model" />
+    @if (data.Fap is { } fap)
+    {
+        <section class="panel">
+            <div class="section-title"><h2>Fator Acidentário de Prevenção</h2>
+                @if (fap.HasEstablishment)
+                {
+                    <div class="row-actions">
+                        <a class="button secondary" href="@Model.FapLink()">Histórico de FAP</a>
+                        @if (Model.MayRegisterFap)
+                        {
+                            <a class="button primary" href="@Model.FapLink("/novo", Math.Clamp(data.Through.Year, 2010, SstFapRecords.MaximumYear))">Registrar FAP</a>
+                        }
+                    </div>
+                }
+            </div>
+            @if (!fap.HasEstablishment) { <p>Selecione um estabelecimento para consultar o FAP.</p> }
+            else if (fap.Records.Count == 0) { <p class="empty-state">Nenhum FAP registrado para os anos do período.</p> }
+            else
+            {
+                <div class="table-scroll"><table>
+                    <thead><tr><th scope="col">Vigência</th><th scope="col">FAP informado</th><th scope="col">Indicações do extrato</th></tr></thead>
+                    <tbody>
+                    @foreach (var record in fap.Records)
+                    {
+                        <tr><th scope="row"><a href="@Model.FapLink($"/{record.Establishment:D}/{record.Year}")">@record.Year</a></th>
+                            <td>@SstFapPage.Format(record.Factor)</td><td>@SstFapPage.Indications(record)</td></tr>
+                    }
+                    </tbody>
+                </table></div>
+            }
+        </section>
+    }
+    @if (data.Health is { } authorized)
+    {
+        var absence = authorized.Absences;
+        <partial name="_SstCompanyBreakdown" model="@(new SstCompanyBreakdown("Dias de afastamento por mês", "Dias calendário", absence.Months))" />
+        <partial name="_SstCompanyBreakdown" model="@(new SstCompanyBreakdown("Setores com mais dias de afastamento", "Dias calendário", absence.Sectors.Take(10).ToArray()))" />
+        <partial name="_SstCompanyBreakdown" model="@(new SstCompanyBreakdown("CIDs informados", "Ocorrências", absence.Codes.Take(10).ToArray()))" />
+        <partial name="_SstCompanyBreakdown" model="@(new SstCompanyBreakdown("Grupos de CID informados", "Ocorrências", absence.Groups.Take(10).ToArray()))" />
+        <section class="panel">
+            <h2>Trabalhadores com mais dias de afastamento</h2>
+            @if (absence.Ranking.Count == 0) { <p class="empty-state">Nenhum afastamento neste recorte.</p> }
+            else
+            {
+                <div class="table-scroll"><table>
+                    <thead><tr><th scope="col">Trabalhador</th><th scope="col">Dias calendário</th></tr></thead>
+                    <tbody>
+                    @foreach (var person in absence.Ranking)
+                    {
+                        <tr><th scope="row"><a href="@root/trabalhadores/@person.Id">@person.Name · @person.Registration</a></th><td>@person.Days</td></tr>
+                    }
+                    </tbody>
+                </table></div>
+            }
+        </section>
+        <section class="panel">
+            <h2>Benefícios do INSS por espécie</h2>
+            @if (authorized.Benefits.Counts.Count == 0) { <p class="empty-state">Nenhum benefício vigente no recorte.</p> }
+            else
+            {
+                <dl class="info">
+                @foreach (var row in authorized.Benefits.Counts)
+                {
+                    <dt>@row.Kind · @SstInssBenefits.Kinds[row.Kind]</dt><dd>@row.Count</dd>
+                }
+                </dl>
+            }
+        </section>
+        <section class="panel" id="cats">
+            <h2>CATs com primeiro aceite registrado em produção</h2>
+            @if (authorized.Cats.Count == 0) { <p class="empty-state">Nenhuma CAT nesta página do recorte.</p> }
+            else
+            {
+                <div class="table-scroll"><table>
+                    <thead><tr><th scope="col">Evento</th><th scope="col">Estabelecimento</th><th scope="col">Primeiro aceite</th></tr></thead>
+                    <tbody>
+                    @foreach (var cat in authorized.Cats)
+                    {
+                        <tr><th scope="row"><a href="@root/eventos-esocial/@cat.Id">@cat.Code</a></th><td>@cat.Establishment</td><td>@Ui.Date(cat.FirstAcceptance)</td></tr>
+                    }
+                    </tbody>
+                </table></div>
+            }
+            @if (Model.Index > 1 || authorized.HasNextCatPage)
+            {
+                <nav class="pagination" aria-label="Paginação das CATs">
+                    @if (Model.Index > 1) { <a href="@(Model.PanelLink(Model.Index - 1) + "#cats")">Anterior</a> }
+                    @if (authorized.HasNextCatPage) { <a href="@(Model.PanelLink(Model.Index + 1) + "#cats")">Próxima</a> }
+                </nav>
+            }
+        </section>
+    }
+}
+@section Scripts { <script src="@root/js/sst-employer-scope.js" defer></script> }

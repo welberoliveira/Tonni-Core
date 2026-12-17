@@ -1,0 +1,84 @@
+@page "/experimentar"
+@model ExperimentModel
+@{
+    Layout="_IdentityLayout";
+    ViewData["Title"]="Avaliação";
+    ViewData["IdentityCardClass"]="explore-card";
+    ViewData["IdentityBrandHref"]=Model.Product.Prefix+"/conhecer";
+    var data=Model.Data;
+    var accounting=Model.Product.Slug=="contabilidade";
+}
+<link rel="stylesheet" href="~/css/explore.css" asp-append-version="true">
+<div class="xp" data-trial-step="@Model.Stage">
+    @if (Model.Error!=null){ <p class="xp-warning" role="alert">@Model.Error</p> }
+    @if (Model.Stage=="cadastro")
+    {
+        <span class="xp-over">01 / 03 · Dados da conta</span>
+        <h1>@(accounting?"Cadastre seu escritório":"Cadastre sua ótica")</h1>
+        <p>Experimente por 14 dias sem cartão. Você vai definir a senha depois de confirmar o e-mail.</p>
+        <form method="post" asp-page-handler="Solicitar" class="xp-stack" data-trial-start>
+            <label>Nome completo<input required minlength="2" maxlength="130" name="nome" value="@data.Name" autocomplete="name"></label>
+            <label>@(accounting?"Nome do escritório":"Nome da ótica")<input required minlength="2" maxlength="130" name="empresa" value="@data.Business" autocomplete="organization"></label>
+            @if (accounting) { <label>CNPJ do escritório<input required inputmode="numeric" maxlength="18" name="documento" value="@data.Document"></label> }
+            <label>E-mail de acesso<input type="email" required maxlength="200" name="email" value="@data.Email" autocomplete="email"></label>
+            <label>Telefone (opcional)<input type="tel" maxlength="24" name="telefone" value="@data.Phone" autocomplete="tel"></label>
+            <label>Plano de interesse<select name="plano" required>
+                @foreach (var name in new[]{"Essencial","Completo"}) { <option selected="@(data.Plan==name)">@name</option> }
+            </select></label>
+            <details class="xp-terms"><summary>Condições da avaliação e privacidade</summary>
+                <p>A avaliação termina após 14 dias e não inicia uma assinatura paga. Use dados fictícios para testar. O nome, a empresa e o e-mail identificam a conta. Se informado, o telefone fica no perfil.</p>
+                @if (accounting) {<p>Conferimos o formato do CNPJ. A avaliação não comprova titularidade nem dá acesso a outro escritório.</p>}
+                <p>O histórico registra o aceite. Durante a avaliação, a administração pode registrar pedidos de exportação e encerramento em Minha assinatura.</p>
+            </details>
+            <label class="xp-tick"><input type="checkbox" name="aceito" value="sim" required> Li e aceito as condições da avaliação.</label>
+            <button class="button primary">Enviar link de confirmação</button>
+        </form>
+    }
+    else if (Model.Stage=="enviado")
+    {
+        <span class="xp-over">02 / 03 · Confirmação</span>
+        <h1>Confira seu e-mail</h1>
+        <p>Se o cadastro estiver disponível, o link chegará a <strong>@data.Email</strong> e valerá por 24 horas. Se já tem conta, entre ou recupere a senha.</p>
+        <form method="post" asp-page-handler="Solicitar" data-resend>
+            <input type="hidden" name="nome" value="@data.Name"><input type="hidden" name="empresa" value="@data.Business">
+            <input type="hidden" name="email" value="@data.Email"><input type="hidden" name="documento" value="@data.Document">
+            <input type="hidden" name="telefone" value="@data.Phone"><input type="hidden" name="plano" value="@data.Plan">
+            <input type="hidden" name="aceito" value="sim">
+            <button class="button secondary">Reenviar e-mail de confirmação</button>
+        </form>
+        <a href="@Model.Product.Prefix/experimentar">Corrigir os dados</a>
+    }
+    else if (Model.Stage=="confirmar")
+    {
+        <h1>Confirme seu e-mail</h1>
+        <form method="post" asp-page-handler="Confirmar" class="xp-stack" data-link-review>
+            <p data-link-status>Abra o link completo recebido no e-mail para conferir sua conta.</p>
+            <input type="hidden" name="codigo">
+            <button class="button primary" disabled>Conferir meus dados</button>
+        </form>
+    }
+    else if (Model.Stage=="revisar")
+    {
+        <span class="xp-over">03 / 03 · Confirmação de acesso</span>
+        <h1>Crie sua senha</h1>
+        <p><strong>@data.Name · @data.Business</strong><br>@data.Email<br>Plano de interesse · @data.Plan</p>
+        <p>A conta de avaliação é individual e não exige pagamento. Confira os dados antes de confirmar.</p>
+        <form method="post" asp-page-handler="Confirmar" class="xp-stack" data-trial-confirm>
+            <input type="hidden" name="codigo" value="@Model.Ticket">
+            <label>Senha de 15 a 128 caracteres<input type="password" required minlength="15" maxlength="128" name="senha" autocomplete="new-password"></label>
+            <label>Confirmar senha<input type="password" required minlength="15" maxlength="128" name="confirmar" autocomplete="new-password"></label>
+            <label class="xp-tick"><input type="checkbox" data-reveal> Mostrar senhas</label>
+            <label class="xp-tick"><input type="checkbox" name="aceito" value="sim" required> Reconheço este cadastro e aceito avaliar o Tonni por 14 dias.</label>
+            <button class="button primary" name="acao" value="ativar">Ativar avaliação</button>
+        </form>
+    }
+    else if (Model.Stage=="ativado")
+    {
+        <h1>E-mail confirmado</h1>
+        <p>A avaliação de <strong>@data.Business</strong> está ativa. Entre com o e-mail confirmado e a senha que você criou.</p>
+        <a class="button primary" href="@Model.Product.Prefix/login">Continuar para o acesso</a>
+    }
+    else { <a href="@Model.Product.Prefix/experimentar">Solicitar nova ativação</a> }
+    @if (Model.Stage!="ativado"){<a href="@Model.Product.Prefix/login">Já tenho conta · Entrar</a>}
+</div>
+<script src="~/js/explore.js" asp-append-version="true" defer></script>

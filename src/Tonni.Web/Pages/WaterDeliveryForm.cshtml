@@ -1,0 +1,53 @@
+@page
+@model WaterDeliveryFormModel
+@{
+    var heading = Model.Detail is null ? "Montar rota" : "Editar rota";
+    ViewData["Title"] = heading;
+}
+<div class="page-heading"><div><h1>@heading</h1><p>Use os pedidos separados e defina a sequência da entrega.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.Action()" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is { } error) { <p class="record-form-error wide" role="alert">@error</p> }
+        <label>Data da entrega<input asp-for="Input.Day" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+        <label>Entregador<select asp-for="Input.Courier" required><option value="">Selecione</option>
+            @foreach (var driver in Model.Couriers) { <option value="@driver.Account">@driver.Name</option> }
+        </select></label>
+        <label>Veículo<input asp-for="Input.Vehicle" maxlength="100"></label>
+        <label>Quilometragem<input asp-for="Input.Distance" inputmode="decimal" maxlength="15"></label>
+        <label class="wide">Ordem das paradas<textarea asp-for="Input.Stops" maxlength="2000" rows="6" required data-water-route-sequence></textarea>
+            <small>Informe um código por linha. Para incluir uma janela, use OP001 | 09:00-10:00.</small></label>
+        <details class="wide" open="@(Model.Optimization is not null || Model.Latitude.HasValue || Model.Longitude.HasValue)">
+            <summary>Otimizar sequência</summary>
+            <div class="form-grid">
+                <label>Latitude da base<input asp-for="Latitude" type="number" step="any" min="-90" max="90"></label>
+                <label>Longitude da base<input asp-for="Longitude" type="number" step="any" min="-180" max="180"></label>
+                <div class="record-form-actions wide"><button class="button secondary" formaction="@Model.Action("Otimizar")">Sugerir sequência</button></div>
+            </div>
+        </details>
+        <div class="row-actions wide"><button class="button secondary" formaction="@Model.Action("Previa")">Prévia da rota</button></div>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel" role="status">
+        <h2>Prévia da rota de @preview.Courier</h2>
+        @if (Model.Optimization is { } suggestion) { <p>Sequência sugerida por @suggestion.Source · @suggestion.Minutes min estimados.</p> }
+        <partial name="_WaterDeliveryStops" model="preview.Stops" />
+    </section>
+}
+<section class="panel">
+    <h2>Pedidos disponíveis</h2>
+    @if (Model.Choices.Count == 0) { <p>Separe os pedidos para montar uma rota.</p> }
+    else {
+        <div class="table-scroll"><table><thead><tr><th>Pedido</th><th>Cliente</th><th>Bairro e endereço</th><th>Itens</th><th>Ação</th></tr></thead><tbody>
+            @foreach (var row in Model.Choices)
+            {
+                <tr><td><a href="@Request.PathBase/ordens/@row.Order.Id">@row.Order.Number</a></td><td>@row.Order.Client</td><td>@row.District <small>@row.Address</small></td>
+                    <td>@row.Item · @row.Quantity un.</td><td><button type="button" class="button secondary" data-water-route-add="@row.Order.Number">Incluir @row.Order.Number</button></td></tr>
+            }
+        </tbody></table></div>
+    }
+</section>
+<script src="@Request.PathBase/js/water-delivery.js" defer></script>

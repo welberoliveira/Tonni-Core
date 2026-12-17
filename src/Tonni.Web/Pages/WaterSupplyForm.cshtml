@@ -1,0 +1,39 @@
+@page
+@model WaterSupplyFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Novo contrato de fornecimento" : "Editar contrato de fornecimento"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Defina o produto, as condições de entrega e a vigência na filial atual.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.Form()" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Cliente<select asp-for="Input.Client" required>
+            <option value="">Selecione</option>
+            @foreach (var client in Model.Clients) { <option value="@client.Id">@client.Name</option> }
+        </select></label>
+        <label>Produto<select asp-for="Input.Product" required>
+            <option value="">Selecione</option>
+            @foreach (var item in Model.Products) { <option value="@item.Id">@item.Code · @item.Name</option> }
+        </select></label>
+        <label class="wide">Comodato vinculado<select asp-for="Input.Loan">
+            <option value="">Sem vínculo</option>
+            @foreach (var loan in Model.Loans) { <option value="@loan.Item.Id">@loan.Code · @loan.Item.TypeName · @loan.Status</option> }
+        </select><small>As opções do cliente aparecem na prévia. Também é possível iniciar pela ficha do comodato.</small></label>
+        <label>Vigência inicial<input asp-for="Input.StartsOn" type="date" required></label>
+        <label>Vigência final<input asp-for="Input.EndsOn" type="date" required></label>
+        <label>Quantidade por entrega<input asp-for="Input.Quantity" type="number" min="1" step="1" required></label>
+        <label>Preço combinado por unidade (R$)<input asp-for="Input.UnitPrice" inputmode="decimal" maxlength="16" required></label>
+        <label>Taxa por entrega (R$)<input asp-for="Input.DeliveryFee" inputmode="decimal" maxlength="16" required></label>
+        <label>Período de faturamento<select asp-for="Input.BillingPeriod" required>
+            @foreach (var period in WaterSupplyContracts.Periods) { <option value="@period">@period</option> }
+        </select></label>
+        <label>Primeiro faturamento previsto<input asp-for="Input.FirstBilling" type="date" required></label>
+        <label>Valor pactuado por período (R$)<input asp-for="Input.PeriodAmount" inputmode="decimal" maxlength="16" required></label>
+        <label class="wide">Termos<textarea asp-for="Input.Terms" maxlength="1500" rows="4"></textarea></label>
+        @if (Model.Preview is { } preview)
+        {
+            <div class="wide" role="status"><h2>Prévia de contrato</h2><partial name="_WaterSupplyTerms" model="preview" /></div>
+        }
+        <div class="record-form-actions wide"><button class="button secondary" type="submit" formaction="@Model.Form("Previa")">Prévia de contrato</button></div>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

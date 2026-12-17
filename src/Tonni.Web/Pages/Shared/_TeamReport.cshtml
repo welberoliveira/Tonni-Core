@@ -1,0 +1,140 @@
+@model TeamReport
+@{
+    var root=Context.Request.PathBase+"/gestao";
+    var f=Model.Filter;
+    var quality=Model.Key=="painel-equipe";
+    var sales=Model.Key=="painel-comissoes";
+    var query=QueryString.Create(Context.Request.Query.Where(q=>q.Key is not ("csv" or "xlsx" or "secao")));
+    var period=QueryString.Create("colaborador",f.Person);
+    if(f.Mode=="Intervalo"){period=period.Add("inicio",f.Start).Add("fim",f.End);}
+    else if(f.Mode=="Mês" && DateOnly.TryParseExact(f.Month+"-01","yyyy-MM-dd",out var month))
+    {
+        var end=month.AddDays(DateTime.DaysInMonth(month.Year,month.Month)-1);
+        period=period.Add("inicio",f.Month+"-01").Add("fim",end.ToString("yyyy-MM-dd"));
+    }
+}
+<section class="tr-report team-report" data-team-report>
+    <nav class="expansion-actions" aria-label="Equipe e pagamentos">
+        <a class="button secondary" href="@root/painel-equipe" aria-current="@(quality?"page":null)">Qualidade</a>
+        <a class="button secondary" href="@root/painel-comissoes" aria-current="@(sales?"page":null)">Comissões</a>
+        <a class="button secondary" href="@root/extrato-equipe" aria-current="@(!quality && !sales?"page":null)">Pagamentos</a>
+        @if(quality)
+        {
+            <a class="button secondary" href="@root/colaboradores-frota/novo">Novo colaborador</a>
+            <a class="button primary" href="@root/avaliacoes-equipe/novo?colaborador=@f.Person">Nova avaliação</a>
+        }
+        else
+        {
+            @if(sales)
+            { <a class="button secondary" href="@root/comissoes-frota/novo?colaborador=@f.Person">Nova comissão</a> }
+            else
+            {
+                <a class="button secondary" href="@root/pagamentos-parceiros/novo">Pagar parceiro</a>
+                <a class="button secondary" href="@root/vales-frota/novo?colaborador=@f.Person">Novo vale</a>
+            }
+            <a class="button primary" href="@(root+"/acertos-equipe/novo"+period)">Preparar acerto</a>
+        }
+    </nav>
+    <form method="get" class="panel tr-filter" data-team-filters>
+        @if(!quality)
+        {
+            <label>Período<select name="periodo">
+                @foreach(var option in new[]{"Mês","Ano","Intervalo","Todo o histórico"})
+                { <option selected="@(option==f.Mode)">@option</option> }
+            </select></label>
+        }
+        <label>Mês de referência<input name="mes" type="month" required value="@f.Month"></label>
+        @if(!quality)
+        {
+            <label data-team-date>Início<input type="date" name="inicio" value="@f.Start"></label>
+            <label data-team-date>Fim<input type="date" name="fim" value="@f.End"></label>
+        }
+        else
+        {
+            <label>Avaliações<select name="dias">
+                @foreach(var option in new[]{"7","30","90","Todas"})
+                { <option value="@option" selected="@(option==f.Days)">@(option=="Todas"?"Todas":"Últimos "+option+" dias")</option> }
+            </select></label>
+        }
+        <label>Colaborador<select name="pessoa"><option value="">Todos</option>
+            @foreach(var person in Model.People)
+            { <option value="@person.Value" selected="@(person.Value==f.Person)">@person.Label</option> }
+        </select></label>
+        <label>Nome, matrícula ou contato<input name="q" type="search" value="@f.Search" maxlength="120"></label>
+        @if(quality || sales)
+        {
+            <label>Papel<select name="papel"><option value="">Todos</option>
+                @foreach(var role in Model.Roles)
+                { <option selected="@(role==f.Role)">@role</option> }
+            </select></label>
+        }
+        @if(sales)
+        {
+            <label>Tipo<select name="tipo"><option value="">Todos</option>
+                @foreach(var type in Model.Types)
+                { <option value="@type.Value" selected="@(type.Value==f.Type)">@type.Label</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach(var status in new[]{"Pendente","Aprovada","Paga","Cancelada","Estornada"})
+                { <option selected="@(status==f.Status)">@status</option> }
+            </select></label>
+            <label>Origem<select name="origem"><option value="">Todas</option>
+                @foreach(var origin in new[]{"Emissão","Recebimento","Avulsa"})
+                { <option selected="@(origin==f.Origin)">@origin</option> }
+            </select></label>
+            <label>Agrupar por<select name="agrupar">
+                @foreach(var grouping in new[]{"Mês","Tipo","Pessoa","Situação"})
+                { <option selected="@(grouping==f.Group)">@grouping</option> }
+            </select></label>
+        }
+        <div class="expansion-actions"><button type="submit" class="button primary">Aplicar filtros</button>
+        <a href="@root/@Model.Key" class="button secondary">Limpar</a></div>
+    </form>
+    <dl class="tr-cards" data-team-totals>
+        @foreach(var (label,value) in Model.Totals)
+        { <div><dt>@label</dt><dd>@value</dd></div> }
+    </dl>
+    <div class="tr-title">
+        @if(quality)
+        { <p>A variação compara a média com a janela anterior de igual duração. O mês filtra os ingressos e aniversários.</p> }
+        else if(sales)
+        { <p>As comissões vigentes excluem cancelamentos e estornos. A evolução mostra o ano escolhido ou os seis meses até o mês de referência.</p> }
+        else
+        { <p>O período filtra a data dos vales, o fim dos acertos e o vencimento dos parceiros. Os pagamentos são registros internos.</p> }
+        <div class="expansion-actions">
+            <a class="button secondary" href="@query.Add("xlsx","1").ToString()" data-team-excel>Exportar Excel</a>
+            <button type="button" class="button secondary" data-team-print>Imprimir</button>
+        </div>
+    </div>
+    @for(var i=0;i<Model.Sections.Count;i++)
+    {
+        var table=Model.Sections[i];
+        var csv=query.Add("csv","1").Add("secao",i.ToString());
+        <section class="panel expansion-panel">
+            <div class="tr-title"><h2>@table.Title</h2><a href="@csv.ToString()" aria-label="Exportar @table.Title em CSV">CSV</a></div>
+            @if(table.Rows.Length==0)
+            { <p>Sem registros para esta seleção.</p> }
+            else
+            {
+                <div class="table-scroll"><table class="team-lines">
+                    <thead><tr>@foreach(var column in table.Columns){<th>@column</th>}</tr></thead>
+                    <tbody>
+                    @foreach(var row in table.Rows)
+                    {
+                        <tr>
+                            @for(var col=0;col<row.Cells.Length;col++)
+                            {
+                                <td data-label="@table.Columns[col]">
+                                    @if(col==0 && row.Link!=null){<a href="@root/@row.Link">@row.Cells[col]</a>}
+                                    else { @row.Cells[col] }
+                                </td>
+                            }
+                        </tr>
+                    }
+                    </tbody>
+                </table></div>
+            }
+        </section>
+    }
+</section>
+<script src="@Url.Content("~/js/logistics-team.js")" asp-append-version="true" defer></script>

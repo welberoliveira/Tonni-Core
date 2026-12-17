@@ -1,0 +1,47 @@
+@page "/contexto"
+@model ContextModel
+@{ ViewData["Title"] = "Empresa e filial"; }
+<div class="page-heading"><div><h1>Empresa e filial</h1><p>Selecione a unidade em que deseja trabalhar.</p></div></div>
+<div class="quick-links"><a class="button secondary" href="@Model.Request.PathBase/conta/perfil">Meu perfil</a>
+    <a class="button secondary" href="@Model.Request.PathBase/conta/seguranca">Segurança da conta</a></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (!Model.Access.Units.Any(unit => unit.Active) && Model.Suspended.Count == 0)
+{
+    <p class="empty-state">O acesso às empresas é concedido por convite.</p>
+}
+@if (Model.Suspended.Count > 0)
+{
+    <section class="panel">
+        <h2>Empresas suspensas</h2>
+        @foreach (var row in Model.Suspended)
+        {
+            <div class="section-title">
+                <div>
+                    <strong>@row.Name</strong>
+                    @if (Model.CanRestore(row) && row.RestoreUntil is { } until)
+                    { <p>Reativação disponível até @Ui.Date(until).</p> }
+                    else { <p>Prazo de reativação encerrado. A empresa aguarda exclusão definitiva.</p> }
+                </div>
+                @if (Model.CanRestore(row))
+                {
+                    <form method="post" asp-page="/SolarCompanyRestore">
+                        <input type="hidden" name="empresa" value="@row.Company">
+                        <input type="hidden" name="versao" value="@row.Version">
+                        <button class="button secondary" type="submit">Reativar empresa</button>
+                    </form>
+                }
+            </div>
+        }
+    </section>
+}
+@foreach (var company in Model.Access.Units.Where(item => item.Active).GroupBy(item => new { item.CompanyId, item.Company }))
+{
+    <section class="panel"><h2>@company.Key.Company</h2><div class="context-units">
+        @foreach (var unit in company)
+        {
+            <form method="post" asp-page-handler="Selecionar"><input type="hidden" name="empresa" value="@unit.CompanyId"><input type="hidden" name="filial" value="@unit.BranchId">
+                <button class="button secondary">@unit.Branch · @unit.Role</button>
+            </form>
+        }
+    </div></section>
+}

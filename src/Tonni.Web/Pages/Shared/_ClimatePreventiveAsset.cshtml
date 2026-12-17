@@ -1,0 +1,14 @@
+@model (IReadOnlyList<RecordedVisitOption> Equipment, ClimateRecordedPreventiveVisitModel.AssetFields Item, int Index)
+@{ var prefix = $"Input.Items[{Model.Index}]"; }
+<fieldset class="form-grid" data-preventive-asset>
+    <legend>Equipamento e atividades</legend>
+    <label>Equipamento<select name="@($"{prefix}.Equipment")" data-preventive-field="Equipment" required>
+        <option value="">Selecione</option>
+        @foreach (var item in Model.Equipment)
+        { <option value="@item.Id" selected="@(item.Id == Model.Item.Equipment)">@item.Equipment</option> }
+    </select></label>
+    <label>Temperatura registrada (°C)<input name="@($"{prefix}.Temperature")" data-preventive-field="Temperature" value="@Model.Item.Temperature" maxlength="12" inputmode="decimal"></label>
+    <label class="wide">O que foi feito<textarea name="@($"{prefix}.Service")" data-preventive-field="Service" rows="2" maxlength="300" required>@Model.Item.Service</textarea></label>
+    <label class="wide">Observações<textarea name="@($"{prefix}.Note")" data-preventive-field="Note" rows="2" maxlength="3000">@Model.Item.Note</textarea></label>
+    <div class="wide"><button class="button secondary" type="button" data-preventive-remove hidden>Remover equipamento</button></div>
+</fieldset>

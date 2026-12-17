@@ -1,0 +1,21 @@
+@model ClimateQuickPmocEquipmentField
+@{ var prefix = $"Input.NewEquipment[{Model.Index}]."; }
+<fieldset data-pmoc-equipment-line class="form-grid">
+    <legend>Equipamento @(Model.Index + 1)</legend>
+    <label>Modelo cadastrado<select name="@(prefix + "ModelId")" data-pmoc-field="ModelId">
+        <option value="">Cadastrar novo modelo</option>
+        @foreach (var choice in Model.Models)
+        { <option value="@choice.Id" selected="@(choice.Id == Model.Item.ModelId)">@choice.Label</option> }
+    </select></label>
+    <label data-pmoc-model-field>Tipo<select name="@(prefix + "Type")" data-pmoc-field="Type">
+        <option value="">Selecione</option>
+        @foreach (var type in ClimateQuickPmocFormModel.EquipmentTypes)
+        { <option value="@type" selected="@(type == Model.Item.Type)">@type</option> }
+    </select></label>
+    <label data-pmoc-model-field>Fabricante (opcional)<input name="@(prefix + "Manufacturer")" data-pmoc-field="Manufacturer" value="@Model.Item.Manufacturer" maxlength="120"></label>
+    <label data-pmoc-model-field>Nome do modelo (opcional)<input name="@(prefix + "Model")" data-pmoc-field="Model" value="@Model.Item.Model" maxlength="150"></label>
+    <label>Ambiente (opcional)<input name="@(prefix + "Room")" data-pmoc-field="Room" value="@Model.Item.Room" maxlength="150" placeholder="Geral"></label>
+    <label>Capacidade em BTU/h (opcional)<input name="@(prefix + "Capacity")" data-pmoc-field="Capacity" type="number" min="1" max="10000000" list="pmoc-capacidades" value="@Model.Item.Capacity" placeholder="Deixe em branco se não souber"></label>
+    <label>Quantidade<input name="@(prefix + "Quantity")" data-pmoc-field="Quantity" type="number" min="1" max="@ClimateClientRegistration.MaxEquipment" value="@Model.Item.Quantity" required></label>
+    <div class="row-actions"><button class="button secondary" type="button" data-pmoc-remove>Remover equipamento</button></div>
+</fieldset>

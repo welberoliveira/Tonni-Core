@@ -1,0 +1,27 @@
+@model ClimateInitialClientOverview
+<section class="wide" aria-labelledby="climate-initial-review">
+    <h2 id="climate-initial-review">Conferir cadastro</h2>
+    <dl class="info">
+        <dt>Cliente</dt><dd>@Model.Client</dd>
+        @if (Model.PersonType is { } type) { <dt>Tipo de cliente</dt><dd>@SecurityClientTypes.Label(type, null)</dd> }
+        @if (!string.IsNullOrWhiteSpace(Model.Phone)) { <dt>Telefone</dt><dd>@Model.Phone</dd> }
+        <dt>Endereço</dt><dd>@(string.IsNullOrWhiteSpace(Model.Reference) ? "A informar" : Model.Reference)</dd>
+        @if (!string.IsNullOrWhiteSpace(Model.Notes)) { <dt>Observações</dt><dd class="preserve-lines">@Model.Notes</dd> }
+        @if (Model.AlarmOrderMode is { } mode) { <dt>OS automática por alarme</dt><dd>@ClimateAlarmOrderPolicy.Label(mode)</dd> }
+        @if (Model.AlarmOrderAssignee is { } responsible) { <dt>Responsável pela OS automática</dt><dd>@responsible</dd> }
+        @if (Model.Site is { } site) { <dt>Local a cadastrar</dt><dd>@site</dd> }
+        @if (Model.EquipmentCount > 0)
+        {
+            <dt>Ambientes</dt><dd>@Model.RoomCount</dd>
+            <dt>Equipamentos</dt><dd>@Model.EquipmentCount</dd>
+        }
+    </dl>
+    @if (Model.Equipment.Count > 0)
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Equipamento</th><th scope="col">Ambiente</th><th scope="col">Capacidade ou faixa</th><th scope="col">Quantidade</th></tr></thead>
+            <tbody>@foreach (var item in Model.Equipment)
+            { <tr><th scope="row">@item.Model</th><td>@item.Room</td><td>@item.Specification</td><td>@item.Quantity</td></tr> }</tbody>
+        </table></div>
+    }
+</section>

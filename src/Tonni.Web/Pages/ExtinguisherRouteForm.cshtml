@@ -1,0 +1,54 @@
+@page
+@model ExtinguisherRouteFormModel
+@{
+    var heading = Model.Detail is null ? "Nova rota" : "Editar rota";
+    ViewData["Title"] = heading;
+    var back = $"{Request.PathBase}/rota-coleta" + (Model.Detail is null ? "" : $"/{Model.Detail.Route.Id:D}");
+    var action = Model.Detail is null ? $"{back}/nova" : $"{back}/editar";
+}
+<div class="page-heading"><div><h1>@heading</h1><p>@ExtinguisherRouting.Title</p></div></div>
+@if (Model.FromPlanning)
+{ <p class="record-form-notice" role="status">Sequência carregada. Confira o responsável, a data e as janelas antes de salvar.</p> }
+<section class="panel">
+    <form method="post" action="@action" asp-antiforgery="true" class="form-grid" data-workshop-route>
+        <input type="hidden" asp-for="Input.Operation">
+        <input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Data<input asp-for="Input.Day" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+        <label>Responsável<select asp-for="Input.Technician" required><option value="">Selecione</option>
+            @foreach (var member in Model.Technicians) { <option value="@member.Account">@member.Name</option> }
+        </select><small>Antes do despacho, atribua as ordens a este responsável.</small></label>
+        <label>Transportadora<select asp-for="CarrierId"><option value="">Sem transportadora</option>
+            @foreach (var carrier in Model.Carriers)
+            { <option value="@carrier.Id">@carrier.Name@(carrier.City.Length > 0 ? $" · {carrier.City}" : "")</option> }
+            @if (Model.Detail?.Route.Carrier is { } assigned && Model.Carriers.All(row => row.Id != assigned.Id))
+            { <option value="@assigned.Id">@assigned.Name · Inativa</option> }
+        </select><small>A equipe despacha a rota com o contato vigente da transportadora.</small></label>
+        <label>Quilometragem prevista<input asp-for="Input.Distance" inputmode="decimal" maxlength="12" placeholder="0,000"></label>
+        @if (Model.Choices.Count > 0)
+        {
+            <div class="wide" data-route-picker hidden>
+                <label>Ordem disponível<select data-route-order><option value="">Selecione uma ordem</option>
+                @foreach (var option in Model.Choices)
+                {
+                    var code = RecordCode.Format(option.Number, RecordCode.OrderPrefix);
+                    <option value="@ExtinguisherRouting.StopLine(option.Stage, code, "", "")">@ExtinguisherRouting.Kind(option.Stage) · @code · @option.Client</option>
+                }
+                </select></label>
+                <button type="button" class="button secondary" data-route-add>Adicionar parada</button>
+            </div>
+        }
+        else { <p class="wide">Nenhuma ordem disponível para coleta ou entrega. Confira a etapa das ordens abertas na filial.</p> }
+        <label class="wide">Paradas na ordem da visita<textarea asp-for="Input.Stops" rows="7" maxlength="20000"
+            aria-describedby="paradas-formato" data-route-stops required></textarea>
+            <small id="paradas-formato">Use uma linha por parada, como Coleta | OP001 | 09:00-10:00 | Rua das Flores, 10. São até 30 paradas. Use Entrega para expedir. A janela é opcional. Sem endereço informado, será usado o endereço do cliente na filial.</small>
+        </label>
+        <div class="row-actions wide">
+            <button class="button primary">Salvar programação</button>
+            <a class="button secondary" href="@back">Cancelar</a>
+        </div>
+    </form>
+</section>
+@section Scripts {
+    <script src="~/js/extinguisher-route.js" asp-append-version="true" type="module"></script>
+}

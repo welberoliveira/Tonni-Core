@@ -1,0 +1,78 @@
+@model ClimateCalculatorsPageModel
+<p class="wide">Estimativa preliminar para uma câmara retangular. Informe as dimensões internas, o isolamento e as temperaturas de trabalho.</p>
+<label>Comprimento (m)<input name="Values[comprimento]" value="@Model.Values.GetValueOrDefault("comprimento")" inputmode="decimal" maxlength="18" required></label>
+<label>Largura (m)<input name="Values[largura]" value="@Model.Values.GetValueOrDefault("largura")" inputmode="decimal" maxlength="18" required></label>
+<label>Altura (m)<input name="Values[altura]" value="@Model.Values.GetValueOrDefault("altura")" inputmode="decimal" maxlength="18" required></label>
+<label>Isolamento<select name="Values[isolamento]">
+    <option value="pu">Poliuretano (PU)</option>
+    <option value="pir" selected="@(Model.Values.GetValueOrDefault("isolamento") == "pir")">Poliisocianurato (PIR)</option>
+    <option value="eps" selected="@(Model.Values.GetValueOrDefault("isolamento") == "eps")">Poliestireno expandido (EPS)</option>
+    <option value="la" selected="@(Model.Values.GetValueOrDefault("isolamento") == "la")">Lã mineral</option>
+    <option value="personalizado" selected="@(Model.Values.GetValueOrDefault("isolamento") == "personalizado")">Outro material</option>
+</select></label>
+<label>Temperatura externa (°C)<input name="Values[temperaturaExterna]" value="@Model.Values.GetValueOrDefault("temperaturaExterna")" inputmode="decimal" maxlength="18" required></label>
+<label>Temperatura interna (°C)<input name="Values[temperaturaInterna]" value="@Model.Values.GetValueOrDefault("temperaturaInterna")" inputmode="decimal" maxlength="18" required></label>
+<details class="wide" open="@(Model.Error is not null)">
+    <summary>Produtos, estoque e congelamento</summary>
+    <div class="form-grid">
+        <label>Produto<select name="Values[produto]">
+            <option value="">Nenhum ou propriedades informadas abaixo</option>
+            @foreach (var (code, label) in ClimateCalculators.ColdProductProfiles)
+            {
+                <option value="@code" selected="@(Model.Values.GetValueOrDefault("produto") == code)">@label</option>
+            }
+        </select></label>
+        <label>Massa recebida por dia (kg)<input name="Values[massaRecebida]" value="@Model.Values.GetValueOrDefault("massaRecebida")" inputmode="decimal" maxlength="18"></label>
+        <label>Temperatura de chegada (°C)<input name="Values[temperaturaChegada]" value="@Model.Values.GetValueOrDefault("temperaturaChegada")" inputmode="decimal" maxlength="18"></label>
+        <label>Temperatura final do produto (°C)<input name="Values[temperaturaFinal]" value="@Model.Values.GetValueOrDefault("temperaturaFinal")" inputmode="decimal" maxlength="18" placeholder="Temperatura interna"></label>
+        <label>Tempo para atingir a temperatura final (h)<input name="Values[prazoProduto]" value="@Model.Values.GetValueOrDefault("prazoProduto")" inputmode="decimal" maxlength="18"></label>
+        <label>Massa estocada (kg)<input name="Values[massaEstocada]" value="@Model.Values.GetValueOrDefault("massaEstocada")" inputmode="decimal" maxlength="18" placeholder="Igual à massa recebida"></label>
+        <label class="wide">Taxa de respiração (mW/kg)<input name="Values[taxaRespiracao]" value="@Model.Values.GetValueOrDefault("taxaRespiracao")" inputmode="decimal" maxlength="18">
+            <small>Deixe em branco para estimar a partir do produto e da temperatura final. Use a taxa medida quando disponível.</small>
+        </label>
+        <details class="wide" open="@(Model.Error is not null)">
+            <summary>Propriedades térmicas do produto</summary>
+            <div class="form-grid">
+                <label>Ponto inicial de congelamento (°C)<input name="Values[pontoCongelamento]" value="@Model.Values.GetValueOrDefault("pontoCongelamento")" inputmode="decimal" maxlength="18"></label>
+                <label>Calor específico acima do congelamento (kJ/kg·K)<input name="Values[calorAcimaCongelamento]" value="@Model.Values.GetValueOrDefault("calorAcimaCongelamento")" inputmode="decimal" maxlength="18"></label>
+                <label>Calor específico abaixo do congelamento (kJ/kg·K)<input name="Values[calorAbaixoCongelamento]" value="@Model.Values.GetValueOrDefault("calorAbaixoCongelamento")" inputmode="decimal" maxlength="18"></label>
+                <label>Calor latente de congelamento (kJ/kg)<input name="Values[calorLatente]" value="@Model.Values.GetValueOrDefault("calorLatente")" inputmode="decimal" maxlength="18"></label>
+            </div>
+        </details>
+    </div>
+</details>
+<details class="wide" open="@(Model.Error is not null)">
+    <summary>Ventiladores, iluminação e pessoas</summary>
+    <div class="form-grid">
+        <label>Potência total dos ventiladores<input name="Values[potenciaVentilador]" value="@Model.Values.GetValueOrDefault("potenciaVentilador")" inputmode="decimal" maxlength="18"></label>
+        <label>Unidade dos ventiladores<select name="Values[unidadeVentilador]">
+            <option value="w">W</option>
+            <option value="cv" selected="@(Model.Values.GetValueOrDefault("unidadeVentilador") == "cv")">cv</option>
+        </select></label>
+        <label>Horas de ventilação por dia<input name="Values[horasVentilador]" value="@Model.Values.GetValueOrDefault("horasVentilador")" inputmode="decimal" maxlength="18" placeholder="Horas do compressor"></label>
+        <label>Potência total da iluminação (W)<input name="Values[potenciaLuz]" value="@Model.Values.GetValueOrDefault("potenciaLuz")" inputmode="decimal" maxlength="18"></label>
+        <label>Horas de iluminação por dia<input name="Values[horasLuz]" value="@Model.Values.GetValueOrDefault("horasLuz")" inputmode="decimal" maxlength="18"></label>
+        <label>Pessoas simultâneas<input name="Values[pessoas]" value="@Model.Values.GetValueOrDefault("pessoas")" inputmode="numeric" maxlength="6"></label>
+        <label>Horas de permanência das pessoas por dia<input name="Values[horasPessoas]" value="@Model.Values.GetValueOrDefault("horasPessoas")" inputmode="decimal" maxlength="18"></label>
+    </div>
+</details>
+<details class="wide" open="@(Model.Error is not null)">
+    <summary>Isolamento, infiltração e operação</summary>
+    <div class="form-grid">
+        <label>Espessura do isolamento (mm)<input name="Values[espessura]" value="@Model.Values.GetValueOrDefault("espessura")" inputmode="decimal" maxlength="18" placeholder="100"></label>
+        <label>Condutividade do isolamento (W/m·K)<input name="Values[condutividade]" value="@Model.Values.GetValueOrDefault("condutividade")" inputmode="decimal" maxlength="18" placeholder="Padrão do material"></label>
+        <label>Temperatura do lado externo do piso (°C)<input name="Values[temperaturaPiso]" value="@Model.Values.GetValueOrDefault("temperaturaPiso")" inputmode="decimal" maxlength="18" placeholder="Temperatura externa"></label>
+        <label>Umidade relativa externa (%)<input name="Values[umidadeExterna]" value="@Model.Values.GetValueOrDefault("umidadeExterna")" inputmode="decimal" maxlength="18" placeholder="60"></label>
+        <label>Umidade relativa interna (%)<input name="Values[umidadeInterna]" value="@Model.Values.GetValueOrDefault("umidadeInterna")" inputmode="decimal" maxlength="18" placeholder="90 em resfriados ou 100 em congelados"></label>
+        <label>Abertura da porta<select name="Values[usoPorta]">
+            <option value="normal">Uso normal</option>
+            <option value="intenso" selected="@(Model.Values.GetValueOrDefault("usoPorta") == "intenso")">Uso intenso</option>
+            <option value="estoque" selected="@(Model.Values.GetValueOrDefault("usoPorta") == "estoque")">Estocagem de longa duração</option>
+        </select></label>
+        <label>Trocas de ar por 24 horas<input name="Values[trocasAr]" value="@Model.Values.GetValueOrDefault("trocasAr")" inputmode="decimal" maxlength="18">
+            <small>Deixe em branco para estimar pelo volume e pelo uso da porta.</small>
+        </label>
+        <label>Horas diárias do compressor<input name="Values[horasCompressor]" value="@Model.Values.GetValueOrDefault("horasCompressor")" inputmode="decimal" maxlength="18" placeholder="16 em resfriados ou 18 em congelados"></label>
+        <label>Margem adicional (%)<input name="Values[margem]" value="@Model.Values.GetValueOrDefault("margem")" inputmode="decimal" maxlength="18" placeholder="10"></label>
+    </div>
+</details>

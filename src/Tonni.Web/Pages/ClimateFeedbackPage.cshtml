@@ -1,0 +1,70 @@
+@page "/nota-do-cliente"
+@model ClimateFeedbackPageModel
+@{
+    ViewData["Title"] = ClimateFeedback.Title;
+    var root = Request.PathBase.Value ?? "";
+    var address = root + ClimateFeedback.Path;
+    var filter = Model.ResponsesOnly ? "&respondidas=true" : "";
+    string LocalStamp(DateTimeOffset at) => $"{ClimateAgenda.LocalDay(at):dd/MM/yyyy} {ClimateAgenda.LocalTime(at):HH:mm}";
+}
+<header class="page-heading">
+    <div><h1>Nota do cliente</h1><p>Avaliações dos atendimentos concluídos nesta filial.</p></div>
+</header>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel stack" aria-labelledby="configuracao-avaliacao">
+    <h2 id="configuracao-avaliacao">Envio de avaliações</h2>
+    <p>O envio está <strong>@(Model.Policy.Enabled ? "ligado" : "desligado")</strong>. Com o envio ligado, a ordem concluída gera um convite por e-mail após 24 horas. Cada cliente recebe, no máximo, um convite a cada sete dias na empresa.</p>
+    @if (Model.CanManage)
+    {
+        <form method="post" class="stack" asp-antiforgery="true">
+            <input type="hidden" asp-for="Version">
+            <label class="check"><input asp-for="Enabled" disabled="@(!Model.Policy.EmailAvailable && !Model.Policy.Enabled)"> Enviar avaliação por e-mail</label>
+            @if (!Model.Policy.EmailAvailable) { <small>Configure o e-mail transacional para habilitar este envio.</small> }
+            <label class="check"><input asp-for="WhatsApp" disabled="@(!Model.Policy.WhatsAppAvailable)"> Enviar também por WhatsApp</label>
+            @if (!Model.Policy.WhatsAppAvailable) { <small>WhatsApp indisponível nesta filial. A entrega usa o contato que escolheu WhatsApp no cadastro.</small> }
+            <div><button class="button primary" type="submit">Salvar configuração</button></div>
+        </form>
+    }
+</section>
+<section class="panel stack" aria-labelledby="respostas-avaliacao">
+    <h2 id="respostas-avaliacao">Respostas dos clientes</h2>
+    <dl class="info">
+        <dt>Avaliações respondidas</dt><dd>@Model.Report.Responses</dd>
+        <dt>Nota média</dt><dd>@(Model.Report.Average?.ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) ?? "Sem respostas")</dd>
+    </dl>
+    <form method="get" action="@address" class="filters">
+        <label class="check"><input type="checkbox" name="respondidas" value="true" checked="@Model.ResponsesOnly"> Mostrar apenas respondidas</label>
+        <button class="button secondary" type="submit">Filtrar</button>
+    </form>
+    @if (Model.Report.Rows.Count == 0)
+    {
+        <p>Nenhuma avaliação encontrada.</p>
+    }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th>Ordem</th><th>Cliente</th><th>Envio previsto</th><th>E-mail</th><th>WhatsApp</th><th>Resposta</th><th>Nota</th><th>Comentário</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Report.Rows)
+            {
+                <tr>
+                    <td>@if (Model.CanOpenOrder) { <a href="@($"{root}/ordens/{row.Order:D}")">@row.OrderCode</a> } else { @row.OrderCode }</td>
+                    <td>@row.Client</td>
+                    <td>@LocalStamp(row.DueAt)</td>
+                    <td>@row.Email</td><td>@(row.WhatsApp ?? "Não solicitado")</td>
+                    <td>@(row.AnsweredAt is { } at ? LocalStamp(at) : "Aguardando")</td>
+                    <td>@(row.Rating is { } rating ? $"{rating}/5" : "—")</td><td>@(row.Comment ?? "—")</td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+        @if (Model.CurrentPage > 1 || Model.Report.More)
+        {
+            <nav class="pagination" aria-label="Páginas de avaliações">
+                @if (Model.CurrentPage > 1) { <a class="button secondary" href="@($"{address}?p={Model.CurrentPage - 1}{filter}")">Anterior</a> }
+                @if (Model.Report.More) { <a class="button secondary" href="@($"{address}?p={Model.CurrentPage + 1}{filter}")">Próxima</a> }
+            </nav>
+        }
+    }
+</section>

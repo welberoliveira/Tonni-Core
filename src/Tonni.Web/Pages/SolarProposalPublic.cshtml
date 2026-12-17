@@ -1,0 +1,75 @@
+@page "/consultar-proposta"
+@model SolarProposalPublicModel
+@{ Layout = "_IdentityLayout"; ViewData["Title"] = Model.Title; }
+<h1>@Model.Heading</h1>
+@if (Model.Unavailable)
+{
+    <p class="record-form-error" role="alert">Este acesso está indisponível. @(Model.IsHandover
+        ? "Solicite um novo link à empresa responsável pela entrega."
+        : "Solicite um novo link à empresa que enviou a proposta.")</p>
+}
+@if (Model.DocumentLabel is { } document && Model.ExpiresOn is DateOnly expires)
+{
+    <section class="stack" aria-label="@Model.Heading">
+        <h2>@document</h2>
+        <p>Link válido até @expires.ToString("dd/MM/yyyy")</p>
+        <form method="post" action="@(Model.Address + "?handler=Baixar")" asp-antiforgery="true" data-solar-proposal-download>
+            <input type="hidden" asp-for="Code"><button class="button primary" type="submit">Baixar PDF</button>
+        </form>
+    </section>
+    @if (Model.MeasurementProviders is not null && (!Model.MeasurementChosen || Model.MeasurementTicket is not null))
+    {
+        <section class="stack" aria-label="Preferência de medição">
+            @if (Model.MeasurementTicket is null)
+            {
+                <p>Se você permitir, enviaremos eventos de visualização e solicitação de PDF para @Model.MeasurementProviders.</p>
+            }
+            else
+            {
+                <p role="status">Medição permitida nesta consulta.</p>
+            }
+            <form method="post" action="@(Model.Address + "?handler=Medicao")" asp-antiforgery="true" class="row-actions">
+                <input type="hidden" asp-for="Code">
+                @if (Model.MeasurementTicket is { } current)
+                {
+                    <input type="hidden" name="anterior" value="@current">
+                    <button type="submit" name="permitir" value="false" class="button secondary">Desativar medição</button>
+                }
+                else
+                {
+                    <button type="submit" name="permitir" value="true" class="button secondary">Permitir medição</button>
+                    <button type="submit" name="permitir" value="false" class="button secondary">Agora não</button>
+                }
+            </form>
+        </section>
+    }
+    @if (Model.MeasurementTicket is { } ticket)
+    {
+        <iframe name="tn-medicao-vista" title="Medição de visualização" sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe>
+        <iframe name="tn-medicao-pdf" title="Medição de solicitação de PDF" sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe>
+        <form method="post" action="@Model.MeasurementAddress" target="tn-medicao-vista" asp-antiforgery="true" data-solar-view-measurement hidden>
+            <input type="hidden" name="ticket" value="@ticket">
+            <input type="hidden" name="evento" value="@SolarEngineering.ViewMeasurementEvent">
+        </form>
+        <form method="post" action="@Model.MeasurementAddress" target="tn-medicao-pdf" asp-antiforgery="true" data-solar-pdf-measurement hidden>
+            <input type="hidden" name="ticket" value="@ticket">
+            <input type="hidden" name="evento" value="@SolarEngineering.PdfMeasurementEvent">
+        </form>
+        @if (Model.FallbackAddress is { } fallback)
+        {
+            <noscript><iframe title="Medição sem JavaScript" src="@fallback" sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe></noscript>
+        }
+        <script src="@Url.Content("~/js/solar-proposal-measurement.js")" defer></script>
+    }
+    <form method="post" action="@Model.Address" asp-antiforgery="true" data-document-access hidden>
+        <input type="hidden" name="Code">
+    </form>
+}
+else
+{
+    <form method="post" action="@Model.Address" asp-antiforgery="true" class="stack" data-document-access>
+        <label>Código de acesso<input asp-for="Code" maxlength="64" autocomplete="off" spellcheck="false" required></label>
+        <button class="button primary" type="submit">@Model.Title</button>
+    </form>
+}
+<script src="@Url.Content("~/js/document-access.js")" defer></script>

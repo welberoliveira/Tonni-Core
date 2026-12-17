@@ -1,0 +1,21 @@
+@model KeyValuePair<string, SstErgonomicFinding>
+@{ var prefix = $"Input.Findings[{Model.Key}]"; var finding = Model.Value; }
+<fieldset class="form-grid compact-card" data-ergonomic-finding>
+    <legend>Fator de risco</legend>
+    <input type="hidden" name="Input.Findings.index" value="@Model.Key">
+    <input type="hidden" name="@(prefix + ".Id")" value="@finding.Id">
+    <label>Fator<input name="@(prefix + ".Hazard")" maxlength="150" value="@finding.Hazard"></label>
+    <label>Categoria<select name="@(prefix + ".Category")" data-finding-category>
+        <option value="">Selecione</option>@foreach (var category in SstErgonomics.Categories)
+        { <option value="@category" selected="@(finding.Category == category)">@category</option> }
+    </select></label>
+    <label class="wide">Exposição ou condição de trabalho<textarea name="@(prefix + ".Exposure")" maxlength="1000" rows="2">@finding.Exposure</textarea></label>
+    <label>Probabilidade<select name="@(prefix + ".Probability")"><option value="">Qualitativa</option>
+        @for (byte score = 1; score <= 3; score++) { <option value="@score" selected="@(finding.Probability == score)">@SstPrevention.LevelLabel(score)</option> }
+    </select></label>
+    <label>Gravidade<select name="@(prefix + ".Severity")"><option value="">Qualitativa</option>
+        @for (byte score = 1; score <= 3; score++) { <option value="@score" selected="@(finding.Severity == score)">@SstPrevention.LevelLabel(score)</option> }
+    </select></label>
+    <label class="wide">Ação sugerida<textarea name="@(prefix + ".Measure")" maxlength="1500" rows="2">@finding.Measure</textarea></label>
+    <div class="row-actions wide"><button class="button secondary" type="button" data-remove-finding>Remover fator</button></div>
+</fieldset>

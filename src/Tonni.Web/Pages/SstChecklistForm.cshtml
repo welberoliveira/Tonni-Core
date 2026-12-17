@@ -1,0 +1,22 @@
+@page
+@model SstChecklistFormModel
+@{
+    ViewData["Title"] = Model.Detail is null ? "Cadastrar checklist" : "Editar checklist";
+    var action = Model.Detail is { } current ? Model.Link($"/{current.Template.Id:D}/editar") : Model.Link("/novo");
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Checklists de inspeção da filial em uso.</p></div></div>
+<section class="panel">
+    <form method="post" action="@action" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.Operation">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Nome<input asp-for="Input.Name" maxlength="150" required></label>
+        <label>Tipo<select asp-for="Input.Kind" required disabled="@(Model.Detail is not null)"><option value="">Selecione</option>
+            @foreach (var type in SstInspections.TemplateKinds) { <option>@type</option> }
+        </select></label>
+        @if (Model.Detail is { } saved) { <input type="hidden" name="Input.Kind" value="@saved.Template.Kind"> }
+        <label class="wide">Perguntas<textarea asp-for="Input.Questions" maxlength="5000" rows="8" required aria-describedby="sst-checklist-help"></textarea></label>
+        <p id="sst-checklist-help" class="wide">Informe uma pergunta por linha, até 20. As inspeções abertas continuam usando a revisão selecionada na criação.</p>
+        <label class="wide check"><input asp-for="Input.EvidenceRequired"> Exigir evidência para concluir</label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

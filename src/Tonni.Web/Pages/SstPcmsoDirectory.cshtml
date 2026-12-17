@@ -1,0 +1,63 @@
+@page
+@model SstPcmsoDirectoryModel
+@{ ViewData["Title"] = Model.Preview is not null ? "Prévia do PCMSO" : Model.Detail is null ? "PCMSO e vencimentos" : "Programa de saúde ocupacional"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Acompanhe os programas, as revisões publicadas e os exames planejados.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null && Model.Preview is null && Model.MayManage) { <a class="button primary" href="@Model.Link("/novo")">Novo PCMSO</a> }
+        <a class="button secondary" href="@Model.Link("/protocolos", page: 1)">Protocolos de exames</a>
+        <a class="button secondary" href="@Request.PathBase/exames">Carteira de exames</a>
+        @if (Model.MayManage && Model.MayReport)
+        { <a class="button secondary" href="@($"{Request.PathBase}{SstPcmso.ConferencePath}")">Conferência de periódicos</a> }
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+        @if (Model.Preview is { } program) { <a class="button secondary" href="@Model.Link($"/{program.Id:D}")">Voltar ao PCMSO</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Preview is not null) { <partial name="_SstPcmsoProgramPreview" model="Model" /> }
+else if (Model.Detail is not null) { <partial name="_SstPcmsoDetail" model="Model" /> }
+else if (Model.Results is { } result)
+{
+    <section class="panel" aria-label="Prazos do PCMSO">
+        <nav class="row-actions">
+            <a class="button secondary" href="@Model.Link(page: 1, state: "vigentes")">Vigentes · @result.Current</a>
+            <a class="button secondary" href="@Model.Link(page: 1, state: "vence")">Vencem em até 30 dias · @result.DueSoon</a>
+            <a class="button secondary" href="@Model.Link(page: 1, state: "vencidos")">Vencidos · @result.Overdue</a>
+        </nav>
+    </section>
+    <section class="panel">
+        <form method="get" action="@Model.BasePath" class="filters">
+            <label>Busca<input name="q" type="search" value="@Model.Search" maxlength="150" placeholder="Programa, protocolo ou empregador"></label>
+            <label>Estabelecimento<select name="pai"><option value="">Todos</option>
+                @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(site.Id == Model.Site)">@site.Employer · @site.Establishment</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Ativos</option>
+                @foreach (var state in SstPcmso.States) { <option value="@state.Value" selected="@(state.Value == Model.State)">@state.Label</option> }
+            </select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+    </section>
+    <section class="panel">
+        @if (result.Rows.Count == 0) { <p class="empty-state">Nenhum programa neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Programa</th><th scope="col">Empregador e estabelecimento</th><th scope="col">Médico</th>
+                    <th scope="col">Vencimento</th><th scope="col">Situação</th></tr></thead>
+                <tbody>@foreach (var row in result.Rows)
+                { <tr><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@row.Code · @row.Title</a></th>
+                    <td>@row.Employer · @row.Site</td><td>@row.Doctor</td><td>@SstAgendaPage.Display(row.EndsOn)</td>
+                    <td>@row.Status @if (row.Revision.HasValue) { <small>· Revisão @row.Revision</small> }
+                        @if (row.HasDraft && row.Revision.HasValue) { <br><small>Alterações em rascunho</small> }</td></tr> }
+                </tbody>
+            </table></div>
+        }
+        @if (Model.Index > 1 || result.HasNext)
+        {
+            <nav class="row-actions" aria-label="Páginas de programas">
+                @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+                @if (result.HasNext) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

@@ -1,0 +1,118 @@
+@using System.Globalization
+@model IndexModel
+@{
+    var dashboard = Model.WorkshopDashboard!;
+    var root = Context.Request.PathBase;
+    var pt = CultureInfo.GetCultureInfo("pt-BR");
+    string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}
+@if (dashboard.Setup is { Count: > 0 } steps)
+{
+    var done = steps.Count(step => step.Done);
+    <details class="panel extinguisher-first-steps" data-extinguisher-first-steps open="@(done < steps.Count)">
+        <summary><strong>Primeiros passos</strong> <small>@done de @steps.Count concluídos</small></summary>
+        <progress value="@done" max="@steps.Count" aria-label="Etapas concluídas"></progress>
+        <ul class="record-list">
+        @foreach (var step in steps)
+        {
+            <li>
+                @if (step.Done) { <span>@step.Label</span><span class="pill">Concluído</span> }
+                else
+                {
+                    <a href="@(root + step.Path)">@step.Label</a>
+                    @if (step.ExtraPath is not null)
+                    {
+                        <a href="@(root + step.ExtraPath)">@(step.ExtraPath == "/estoque" ? "Abrir estoque" : "Nova venda")</a>
+                    }
+                    <span class="pill">Pendente</span>
+                }
+            </li>
+        }
+        </ul>
+    </details>
+}
+@if (Model.WorkshopPeriodError is string error)
+{
+    <p class="record-form-error" role="alert">@error</p>
+}
+@if (dashboard.Period is { } period)
+{
+    <section class="panel" aria-labelledby="extintores-periodo" id="analise-periodo">
+        <h2 id="extintores-periodo">Análise por período</h2>
+        <form class="filters" method="get" action="@(root + "/#analise-periodo")">
+            <label>Data inicial<input type="date" name="inicio" value="@Iso(period.From)" min="1002-01-01" max="9998-12-31" required></label>
+            <label>Data final<input type="date" name="fim" value="@Iso(period.To)" min="1002-01-01" max="9998-12-31" required></label>
+            <button class="button primary" type="submit">Aplicar período</button>
+            <a class="button secondary" href="@(root + "/#analise-periodo")">Mês atual</a>
+        </form>
+        <dl class="extinguisher-dashboard-values extinguisher-period-values">
+            @if (period.Finance is { } finance)
+            {
+                <div><dt>Receitas de caixa</dt><dd>@Ui.Money(finance.Income)</dd></div>
+                <div><dt>Gastos de caixa</dt><dd>@Ui.Money(finance.Expenses)</dd></div>
+                <div><dt>Resultado de caixa</dt><dd>@Ui.Money(finance.CashResult)</dd></div>
+                <div><dt>Faturamento total</dt><dd>@Ui.Money(finance.Billed)</dd></div>
+                @if (finance.Retention is { } retention)
+                {
+                    <div><dt>Retenção de clientes</dt><dd>@(retention.Rate?.ToString("P1", pt) ?? "—")</dd>
+                        <small>@retention.ReturningCustomers de @retention.PreviousCustomers clientes do intervalo anterior (@retention.From.ToString("dd/MM/yyyy") a @retention.To.ToString("dd/MM/yyyy")).</small></div>
+                }
+            }
+            <div>
+                <dt>Assistências previstas</dt><dd>@period.ScheduledAssistance</dd>
+                @if (period.To >= dashboard.Today)
+                {
+                    var start = period.From < dashboard.Today ? dashboard.Today : period.From;
+                    <a href="@(root + ExtinguisherAssistanceReport.Path)?inicio=@Iso(start)&amp;fim=@Iso(period.To)">Consultar assistências</a>
+                }
+                else { <small>Este intervalo já terminou.</small> }
+            </div>
+        </dl>
+    </section>
+    @if (period.Orders is { } orders)
+    {
+        <partial name="_ExtinguisherMetricsChart" model='new ExtinguisherChartModel("extintores-situacao-os", "Ordens de serviço por situação",
+            "Ordens abertas no intervalo, pela situação atual.", false,
+            new (string, decimal)[] { ("Abertas", orders.Open), ("Em execução", orders.InProgress), ("Concluídas", orders.Closed), ("Arquivadas", orders.Archived) })' />
+    }
+    @if (period.Finance is { } money)
+    {
+        <div class="extinguisher-dashboard-grid">
+            <partial name="_ExtinguisherMetricsChart" model='new ExtinguisherChartModel("extintores-formas", "Formas de pagamento",
+                "Recebimentos líquidos de estornos, por forma registrada.", true,
+                money.Payments.Select(row => (row.Method, row.Net)).ToArray())' />
+            <partial name="_ExtinguisherMetricsChart" model='new ExtinguisherChartModel("extintores-tipos-receita", "Vendas e serviços",
+                "Vendas de balcão líquidas de estornos e cobranças emitidas válidas.", true,
+                new (string, decimal)[] { ("Balcão", money.CounterSales), ("Serviços em OS", money.OrderCharges), ("Outras cobranças", money.OtherCharges) })' />
+        </div>
+        @if (money.ProductsByQuantity is not null || money.Customers is not null)
+        {
+            <div class="extinguisher-dashboard-grid">
+                @if (money.ProductsByQuantity is { } quantity && money.ProductsByValue is { } value)
+                {
+                    <section class="panel" aria-labelledby="extintores-produtos">
+                        <h2 id="extintores-produtos">Cinco principais produtos</h2>
+                        <p>Vendas de balcão confirmadas, descontadas as devoluções e os descontos.</p>
+                        <partial name="_ExtinguisherProductRanking" model='new ExtinguisherProductRankingModel("Por quantidade", true, quantity)' />
+                        <partial name="_ExtinguisherProductRanking" model='new ExtinguisherProductRankingModel("Por valor", false, value)' />
+                    </section>
+                }
+                @if (money.Customers is { } clients)
+                {
+                    <section class="panel" aria-labelledby="extintores-clientes-ranking">
+                        <h2 id="extintores-clientes-ranking">Cinco principais clientes</h2>
+                        <p>Clientes com recebimentos líquidos positivos no intervalo.</p>
+                        @if (clients.Count == 0) { <p class="empty-state">Nenhum cliente com recebimentos no período.</p> }
+                        else
+                        {
+                            <ol class="record-list">
+                            @foreach (var client in clients)
+                            { <li><span>@client.Name</span><strong>@Ui.Money(client.Net)</strong></li> }
+                            </ol>
+                        }
+                    </section>
+                }
+            </div>
+        }
+    }
+}

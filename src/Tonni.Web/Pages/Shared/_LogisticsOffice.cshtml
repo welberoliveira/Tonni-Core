@@ -1,0 +1,82 @@
+@model ExpansionModel
+@inject ProductSession Session
+@using System.Globalization
+@{
+    var root=Context.Request.PathBase+"/gestao";
+    var br=CultureInfo.GetCultureInfo("pt-BR");
+}
+@if(Model.Resource?.Key==DepositorPortal.Key)
+{
+    <script src="@Url.Content("~/js/depositor-portal.js")" asp-append-version="true" defer></script>
+    <section class="panel dp-card">
+        <h2>Acesso individual</h2>
+        @if(Model.DepositorTicket is {} ticket)
+        {
+            var target=$"{Session.PublicOrigin}{Context.Request.PathBase}/depositante#{ticket}";
+            <p>Quem tiver este link poderá consultar os dados deste depositante e solicitar pedidos até o vencimento. Cada edição substitui o link.</p>
+            <div class="dp-tools">
+                <input type="password" value="@target" readonly autocomplete="off" aria-label="Link individual do cliente" data-dp-link>
+                <button type="button" class="button secondary" data-dp-copy>Copiar link</button>
+                <a class="button primary" href="@target" target="_blank" rel="noreferrer">Abrir portal</a>
+            </div>
+        }
+        else {<p>Acesso vencido ou desativado. Edite a ficha para emitir um novo link.</p>}
+        <a href="@root/solicitacoes-portal">Revisar solicitações dos clientes</a>
+    </section>
+}
+else if(Model.WarehouseOffice is {} office)
+{
+    var files=office.Key=="arquivos-logistica";
+    <section class="panel dp-card">
+        <h2>@Model.Store</h2>
+        <p>@office.Count registro(s) @(files?"· "+office.Bytes.ToString("N0",br)+" bytes nos anexos de registros ativos":"· Horários de Brasília")</p>
+        <form class="dp-tools" method="get">
+            <label>Pesquisar<input type="search" name="q" value="@office.Search" maxlength="120" placeholder="@(files?"Registro ou arquivo":"Registro, autor ou ação")"></label>
+            <label>Rotina<select name="tipo"><option value="">Todas</option>
+                @foreach(var option in office.Sections)
+                {<option value="@option.Key" selected="@(option.Key==office.Kind)">@option.Value</option>}
+            </select></label>
+            @if(!files)
+            {
+                <label>De<input type="date" name="de" value="@office.From" required></label>
+                <label>Até<input type="date" name="ate" value="@office.To" required></label>
+            }
+            <button class="button primary">Consultar</button>
+            <a class="button secondary" href="@root/@office.Key">Limpar</a>
+            <button name="csv" value="1" class="button secondary">Exportar CSV</button>
+            @if(office.Current>1){<button name="p" value="@(office.Current-1)" class="button secondary">Anterior</button>}
+            @if(office.Current*LogisticsOfficePage.Size<office.Count)
+            {<button name="p" value="@(office.Current+1)" class="button secondary">Próxima</button>}
+        </form>
+        @if(office.Files.Length+office.Events.Length==0){<p>Nenhum registro para esta consulta.</p>}
+        @if(files && office.Files.Length>0)
+        {
+            <table data-dp-files>
+                <thead><tr><th>Ligado a</th><th>Arquivo</th><th>Tipo</th><th>Tamanho</th></tr></thead>
+                <tbody>@foreach(var file in office.Files)
+                {
+                    <tr><td data-label="Ligado a"><small>@office.Sections[file.Page]</small><br>
+                        <a href="@root/@file.Page/@file.RecordId">@file.Record</a></td>
+                    <td data-label="Arquivo"><a href="@Context.Request.PathBase/api/v1/gestao/@file.Page/@file.RecordId/anexos/@file.Id">@file.File</a></td>
+                    <td data-label="Tipo">@file.Type</td><td data-label="Tamanho">@file.Bytes.ToString("N0",br) bytes</td></tr>
+                }</tbody>
+            </table>
+        }
+        @foreach(var change in office.Events)
+        {
+            <details data-dp-event="@change.Action">
+                <summary>@change.Date.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy HH:mm:ss",br) · @change.Actor · @change.Action · @change.Record</summary>
+                <p>@office.Sections[change.Page] · Versão @change.Version · @change.State · <a href="@root/@change.Page/@change.RecordId">Abrir ficha</a></p>
+                @if(change.Changes==null){<p>Evento sem valores anteriores armazenados.</p>}
+                else if(change.Changes.Length==0){<p>Sem diferenças nos campos exibidos.</p>}
+                else
+                {
+                    <table><thead><tr><th>Campo</th><th>Valor anterior</th><th>Valor novo</th></tr></thead>
+                    <tbody>@foreach(var field in change.Changes)
+                    { <tr><td data-label="Campo">@field.Field</td><td data-label="Valor anterior">@field.Before</td><td data-label="Valor novo">@field.After</td></tr> }
+                    </tbody></table>
+                }
+            </details>
+        }
+    </section>
+}

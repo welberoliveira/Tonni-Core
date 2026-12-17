@@ -1,0 +1,24 @@
+@page
+@model SecurityFleetVehicleFormModel
+@{
+    ViewData["Title"] = Model.Id.HasValue ? "Editar veículo" : "Cadastrar veículo";
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Frota de Segurança Eletrônica</p></div></div>
+<section class="panel">
+    <form method="post" class="form-grid">
+        <input asp-for="Input.OperationId" type="hidden">
+        <input asp-for="Input.Version" type="hidden">
+        @if (Model.Error is { } error) { <p class="record-form-error wide" role="alert">@error</p> }
+        <label>Placa<input asp-for="Input.Plate" maxlength="8" required></label>
+        <label>Identificação do veículo<input asp-for="Input.Name" maxlength="100" required></label>
+        <label>Modelo<input asp-for="Input.Model" maxlength="100"></label>
+        @if (Model.Vehicle is { } vehicle)
+        {
+            <label>Quilometragem atual<input value="@vehicle.Odometer" readonly></label>
+            <input asp-for="Input.InitialOdometer" type="hidden">
+        }
+        else { <label>Quilometragem inicial<input asp-for="Input.InitialOdometer" type="number" min="0" required></label> }
+        <label class="wide">Observações<textarea asp-for="Input.Note" maxlength="600" rows="3"></textarea></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

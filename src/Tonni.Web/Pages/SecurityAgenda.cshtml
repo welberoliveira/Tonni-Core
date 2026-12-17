@@ -1,0 +1,123 @@
+@page
+@model SecurityAgendaModel
+@{ ViewData["Title"] = "Agenda de instalações e manutenções"; }
+<div class="page-heading"><div><h1>Agenda de instalações e manutenções</h1><p>Visitas e ordens programadas na filial.</p></div>
+    @if (Model.MayManage && Model.Detail is null) { <a class="button primary" href="@Model.VisitForm()">Agendar atendimento</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var visit = detail.Visit;
+    <section class="panel"><div class="section-title"><h2>@visit.Kind · @detail.Site</h2><a class="button secondary" href="@Model.Link()">Voltar à agenda</a></div>
+        <dl class="info"><dt>Unidade</dt><dd><a asp-page="/SecuritySites" asp-route-id="@visit.SiteId">@detail.Site</a></dd>
+            <dt>Sistema</dt><dd>@(detail.System ?? "A definir")</dd><dt>Responsável</dt><dd>@(detail.Technician ?? "Sem técnico")</dd>
+            @if (visit.AssetId is Guid asset)
+            { <dt>Equipamento</dt><dd><a href="@SecurityAssetDirectoryModel.Address(Request, $"/{asset:D}")">@detail.Asset @detail.AssetSerial</a></dd> }
+            <dt>Início</dt><dd>@Ui.Date(visit.Starts)</dd><dt>Término previsto</dt><dd>@Ui.Date(visit.Ends)</dd>
+            <dt>Situação</dt><dd>@detail.Status</dd><dt>Observações</dt><dd>@visit.Note</dd>
+            @if (detail.ChecklistId.HasValue)
+            { <dt>Checklist da visita</dt><dd><a asp-page="/SecurityChecklists" asp-route-id="@detail.ChecklistId" asp-route-revisao="@detail.Revision">@detail.Checklist · revisão @detail.Revision</a></dd> }
+            @if (visit.PlanId.HasValue && Model.MayManage)
+            { <dt>Origem</dt><dd><a asp-page="/SecurityPlans" asp-route-id="@visit.PlanId">Plano de manutenção</a></dd> }
+        </dl>
+        <div class="row-actions">
+            @if (visit.OrderId is Guid id)
+            {
+                <a class="button primary" asp-page="/Orders" asp-route-id="@id">Abrir ordem vinculada</a>
+                @if (visit.DirectOrder && Model.MayManage && detail.Closed is null)
+                { <a class="button secondary" href="@RecordForm.Address(Request,"ordens",id,null,null,false)">Editar planejamento na ordem</a> }
+            }
+            else if (Model.MayManage && visit.Cancelled is null)
+            {
+                <a class="button secondary" href="@Model.VisitForm(visit.Id)">@(visit.TechnicianId is null ? "Atribuir técnico ou editar visita" : "Editar visita")</a>
+                @if (visit.TechnicianId.HasValue)
+                {
+                    <form method="post" action="@Model.Link(handler: "Ordem")" asp-antiforgery="true">
+                        <input type="hidden" name="id" value="@visit.Id"><input type="hidden" name="version" value="@visit.Version">
+                        <button class="button primary">Criar ordem da visita</button>
+                    </form>
+                }
+                <form method="post" action="@Model.Link(handler: "Cancelar")" asp-antiforgery="true">
+                    <input type="hidden" name="id" value="@visit.Id"><input type="hidden" name="version" value="@visit.Version">
+                    <button class="button secondary">Cancelar visita</button></form>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <nav class="row-actions agenda-views" aria-label="Visões da agenda">
+        <a class="button secondary" href="@Model.Link(day: Model.Today, page: 1)">Hoje</a>
+        @foreach (var (key, label) in SecurityAgendaModel.Views)
+        {
+            <a class="button @(Model.Mode == key ? "primary" : "secondary")" href="@Model.Link(mode: key, page: 1)"
+                aria-current="@(Model.Mode == key ? "page" : null)">@label</a>
+        }
+    </nav>
+    <section class="panel"><form method="get" action="@(Request.PathBase + "/agenda")" class="filters">
+        <input type="hidden" name="visao" value="@Model.Mode">
+        @if (Model.Plan.HasValue) { <input type="hidden" name="plano" value="@Model.Plan"> }
+        @if (Model.IsList)
+        {
+            <label>De<input type="date" name="inicio" value="@SecurityAgendaModel.Iso(Model.Start)" min="2000-01-01" max="2100-12-31" required></label>
+            <label>Até<input type="date" name="fim" value="@SecurityAgendaModel.Iso(Model.End)" min="2000-01-01" max="2100-12-31" required></label>
+        }
+        else
+        {
+            <label>Data de referência<input type="date" name="data" value="@SecurityAgendaModel.Iso(Model.Anchor)" min="2000-01-01" max="2100-12-31" required></label>
+        }
+        <label>Unidade<select name="unidade"><option value="">Todas autorizadas</option>
+            @foreach (var unit in Model.Sites) { <option value="@unit.Id" selected="@(unit.Id == Model.Site)">@unit.Name</option> }
+        </select></label>
+        @if (Model.MayManage)
+        {
+            <label>Responsável<select name="tecnico"><option value="">Todos</option>
+                <option value="@SecurityAgendaModel.Unassigned" selected="@Model.WithoutTechnician">Sem técnico</option>
+                @foreach (var person in Model.Technicians) { <option value="@person.Id" selected="@(person.Id == Model.Technician)">@person.Name</option> }
+            </select></label>
+        }
+        <label>Situação<select name="status"><option value="">Todas</option>
+            @foreach (var state in SecurityScheduling.VisitStates) { <option selected="@(state == Model.State)">@state</option> }
+        </select></label><button class="button secondary">Consultar</button></form>
+    </section>
+    <section class="panel">
+        <div class="section-title"><h2>@Model.RangeLabel</h2>
+            <nav class="row-actions" aria-label="Período da agenda">
+                @if (Model.Adjacent(-1) is { } previous) { <a class="button secondary" href="@previous">Período anterior</a> }
+                @if (Model.Adjacent(1) is { } next) { <a class="button secondary" href="@next">Próximo período</a> }
+            </nav>
+        </div>
+        @if (Model.Mode is "semana" or "mes")
+        {
+            <partial name="_SecurityAgendaCalendar" model="Model" />
+        }
+        else
+        {
+            @foreach (var day in Model.Rows.GroupBy(Model.FirstDisplayDay))
+            {
+                <div class="agenda-day">
+                    @if (Model.IsList) { <h3>@SecurityAgendaModel.Display(day.Key)</h3> }
+                    <div class="table-scroll"><table><thead><tr><th>Horário</th><th>Visita</th><th>Sistema</th><th>Responsável</th><th>Situação</th></tr></thead><tbody>
+                    @foreach (var row in day)
+                    {
+                        <tr>
+                            <td>@(Model.IsList ? Ui.Date(row.Visit.Starts) : SecurityAgendaModel.VisitHours(row, day.Key))</td>
+                            <th scope="row"><a href="@Model.Link(id: row.Visit.Id)">@row.Visit.Kind · @row.Site</a></th>
+                            <td>@row.System</td><td>@(row.Technician ?? "Sem técnico")</td><td><span class="pill">@row.Status</span></td>
+                        </tr>
+                    }
+                    </tbody></table></div>
+                </div>
+            }
+        }
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma visita neste período.</p> }
+        @if (Model.IsList && (Model.PageNumber > 1 || Model.HasNext))
+        {
+            <nav class="pagination" aria-label="Páginas de visitas">
+                @if (Model.PageNumber > 1) { <a href="@Model.Link(page: Model.PageNumber - 1)">Página anterior</a> }
+                @if (Model.HasNext) { <a href="@Model.Link(page: Model.PageNumber + 1)">Próxima página</a> }
+            </nav>
+        }
+    </section>
+}

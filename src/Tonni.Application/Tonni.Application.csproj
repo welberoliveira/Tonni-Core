@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="AngleSharp" Version="1.11.1" />
+    <ProjectReference Include="../Tonni.Modules/Tonni.Modules.csproj" />
+    <ProjectReference Include="../Tonni.Infrastructure/Tonni.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Data/ClimateSaturation.csv" LogicalName="Tonni.Application.ClimateSaturation.csv" />
+  </ItemGroup>
+</Project>

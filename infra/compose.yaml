@@ -1,0 +1,18 @@
+services:
+  s3:
+    image: chrislusf/seaweedfs:4.00
+    command: ["server", "-dir=/data", "-ip=s3", "-ip.bind=0.0.0.0", "-s3", "-s3.config=/etc/tonni-s3.json"]
+    ports:
+      - "127.0.0.1:58333:8333"
+    volumes:
+      - objects:/data
+      - ./s3.dev.json:/etc/tonni-s3.json:ro
+
+  mail:
+    image: axllent/mailpit:v1.27.8
+    ports:
+      - "127.0.0.1:51025:1025"
+      - "127.0.0.1:58125:8025"
+
+volumes:
+  objects:

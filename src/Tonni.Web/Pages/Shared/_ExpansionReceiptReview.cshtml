@@ -1,0 +1,79 @@
+@model Tonni.Application.ExpansionDetail
+@using Tonni.Application
+@using System.Globalization
+@{
+    var lines = BlindReceipt.Lines(Model.Fields);
+    var counts = BlindReceipt.Counts(Model.Fields);
+    var last = counts.LastOrDefault();
+    var state = Model.Record.State;
+    var root = Context.Request.PathBase + "/gestao";
+    string Date(string? value) => DateOnly.TryParseExact(value, "yyyy-MM-dd", out var date) ? date.ToString("dd/MM/yyyy") : "—";
+}
+<section class="panel expansion-panel">
+    <h2>@(last is null ? "Previsão de entrada" : "Resultado da contagem")</h2>
+    @if (state == "Divergência")
+    { <p class="receipt-alert" role="status">Há diferenças na descarga. Revise as quantidades antes de decidir. O estoque permanece inalterado.</p> }
+    else if (state is "Aguardando contagem" or "Recontagem")
+    { <p>Aguardando um operador da filial. A supervisão pode consultar a previsão e acompanhar a conferência.</p> }
+    else if (state == "Recusada")
+    { <p>Entrada encerrada sem movimentação de estoque.</p> }
+    <div class="table-scroll">
+        <table class="wave-table">
+            <thead><tr><th>Produto e lote</th><th>Local e palete</th><th>Previsto</th>
+                @if (last is not null) { <th>Contado</th><th>Diferença</th> }
+                @if (state == "Recebida") { <th>Estoque</th> }
+            </tr></thead>
+            <tbody>
+            @for (var i = 0; i < lines.Length; i++)
+            {
+                var line = lines[i];
+                var expected = decimal.Parse(line["quantidade"], CultureInfo.InvariantCulture);
+                <tr>
+                    <td><strong>@line["nome"]</strong><br />Lote @line["lote"]
+                        <details><summary>Dados do lote</summary>
+                            Fabricação @Date(line.GetValueOrDefault("fabricacao"))<br />
+                            Validade @Date(line.GetValueOrDefault("validade"))<br />
+                            Custo unitário @(decimal.TryParse(line.GetValueOrDefault("custo"), NumberStyles.Number, CultureInfo.InvariantCulture, out var cost)
+                                ? cost.ToString("C2", CultureInfo.GetCultureInfo("pt-BR")) : "—")
+                        </details>
+                    </td>
+                    <td>@line.GetValueOrDefault("local", "Alocar depois")
+                        @if (line.TryGetValue("paleteRecebido", out var palletId))
+                        { <br /><a href="@root/paletes/@palletId">Palete @line["palete"]</a> }
+                        else if (line.TryGetValue("palete", out var pallet)) { <br /><span>Palete @pallet</span> }
+                    </td>
+                    <td>@expected.ToString("0")</td>
+                    @if (last is not null)
+                    {
+                        var delta = last.Quantities[i] - expected;
+                        <td>@last.Quantities[i]</td>
+                        <td class="@(delta != 0 ? "receipt-difference" : "")">@delta.ToString("+0;-0;0")</td>
+                    }
+                    @if (state == "Recebida")
+                    {
+                        <td>@if (line.TryGetValue("loteRecebido", out var lotId))
+                            { <a href="@root/estoque/@lotId">Ver lote</a> }
+                            else { <span>Sem entrada</span> }
+                        </td>
+                    }
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @for (var i = counts.Length - 1; i >= 0; i--)
+    {
+        var count = counts[i];
+        <details class="expansion-operation" open="@(i == counts.Length - 1)">
+            <summary>Contagem @(i + 1) · @count.Operator · @count.At.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</summary>
+            <ul>
+                @for (var index = 0; index < lines.Length; index++)
+                {
+                    <li>@lines[index]["nome"] · Lote @lines[index]["lote"] · @count.Quantities[index] un.</li>
+                }
+            </ul>
+            @if (count.Notes.Length > 0) { <p>@count.Notes</p> }
+            @if (count.RecountReason is not null) { <p><strong>Motivo da recontagem</strong> · @count.RecountReason</p> }
+        </details>
+    }
+</section>

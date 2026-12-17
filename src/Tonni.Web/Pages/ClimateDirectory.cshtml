@@ -1,0 +1,427 @@
+@page "/{recurso:regex(^(locais|ambientes|equipamentos|modelos-equipamentos|fabricantes|tipos-equipamentos)$)}/{id:guid?}"
+@model ClimateDirectoryModel
+@{ ViewData["Title"] = Model.Title; }
+<div class="page-heading"><div><h1>@Model.Title</h1><p>Cadastros de climatização da filial em uso.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null)
+        {
+            @if (Model.CanManageAssets) { <a class="button primary" href="@Model.Link("/novo")">Cadastrar @Model.Name</a> }
+            @if (Model.IsModel)
+            {
+                <a class="button secondary" href="@Request.PathBase/fabricantes">Fabricantes</a>
+                <a class="button secondary" href="@Request.PathBase/tipos-equipamentos">Tipos de equipamento</a>
+            }
+            @if (Model.IsReference)
+            {
+                <a class="button secondary" href="@Request.PathBase/modelos-equipamentos">Modelos de equipamento</a>
+            }
+            @if (Model.CanManageAssets && Model.HasAssetDirectory)
+            {
+                var key = Model.Resource switch { "locais" => "cliente", "ambientes" => "local", _ => "ambiente" };
+                var query = Model.Parent is Guid parent ? $"?{key}={parent:D}" : "";
+                <a class="button secondary" href="@($"{Request.PathBase}{ClimateAssetImports.Path}{query}")">Cadastro assistido</a>
+            }
+            @if (Model.Resource == "equipamentos")
+            {
+                <a class="button secondary" href="@Model.Link("/etiquetas")">Etiquetas QR</a>
+                <a class="button secondary" asp-page="/Catalog">Cadastros anteriores</a>
+            }
+        }
+        else
+        {
+            @if (Model.IsEquipment)
+            {
+                <a class="button secondary" href="@Request.PathBase/equipamentos/@(Model.Detail.Id.ToString("D"))?handler=Ficha">Baixar ficha em PDF</a>
+            }
+            <a class="button secondary" href="@Model.Link()">Voltar à lista</a>
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string message) { <p class="record-form-notice" role="status">@message</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var record = detail.Form;
+    Model.LocationPmocs.TryGetValue(detail.Id, out var pmoc);
+    <section class="panel">
+        <div class="section-title"><h2>@detail.Name</h2><span class="pill">@(detail.Active ? "Ativo" : Model.HasAssetDirectory ? "Inativo" : "Arquivado")</span></div>
+        <dl class="info">
+            @if (!Model.IsModel && !Model.IsReference && (!Model.IsRoom || record.ParentId.HasValue))
+            { <dt>@(Model.IsLocation ? "Cliente" : "Vínculo")</dt><dd>@detail.Context</dd> }
+            @if (Model.IsLocation)
+            {
+                <dt>Cidade/UF</dt><dd>@ClimateDirectoryModel.CityAndState(record)</dd>
+                @if (Model.CanReadLocationPmoc)
+                {
+                    <dt>PMOC</dt><dd><a href="@Model.LocationPmocLink(detail.Id)">@(pmoc?.Status ?? "Sem PMOC")</a></dd>
+                }
+            }
+            @if (Model.IsRoom && record.Room is { } room)
+            {
+                <dt>Tipo de ambiente</dt><dd>@(room.Type ?? ClimateAssets.UnclassifiedRoom)</dd>
+                @if (record.ParentId is Guid place)
+                { <dt>Local</dt><dd><a href="@Request.PathBase/locais/@place">@detail.PlaceName</a></dd> }
+                else { <dt>Local</dt><dd>Sem local</dd> }
+                <dt>Faixa de temperatura</dt><dd>@ClimateDirectoryModel.TemperatureRange(room)</dd>
+                @if (room.TargetTemperature.HasValue)
+                { <dt>Temperatura de referência</dt><dd>@ClimateMonitoringFields.Number(room.TargetTemperature) °C</dd> }
+                @if (room.TargetHumidity.HasValue)
+                { <dt>Umidade-alvo</dt><dd>@(ClimateMonitoringFields.Number(room.TargetHumidity))%</dd> }
+                @if (room.OutsideAir is not null) { <dt>Entrada de ar exterior</dt><dd>@room.OutsideAir</dd> }
+                @if (room.FixedOccupants.HasValue) { <dt>Ocupantes fixos</dt><dd>@room.FixedOccupants</dd> }
+                @if (room.FloatingOccupants.HasValue) { <dt>Ocupantes flutuantes</dt><dd>@room.FloatingOccupants</dd> }
+            }
+            @if (record.Address is not null) { <dt>Endereço local</dt><dd>@record.Address</dd> }
+            @if (record.Place is { } location)
+            {
+                @if (location.Phone is { } phone) { <dt>Telefone do local</dt><dd>@phone</dd> }
+                <dt>Preventivas deste local</dt><dd>@ClimatePreventiveModes.Label(location.PreventiveMode)</dd>
+                @if (location.Observation is { } observation) { <dt>Observação</dt><dd class="preserve-lines">@observation</dd> }
+            }
+            @if (record.Contact?.Length > 0) { <dt>Responsável no local</dt><dd>@record.Contact</dd> }
+            @if (record.Manufacturer is not null)
+            {
+                <dt>Fabricante</dt><dd>
+                    @if (record.ManufacturerId is Guid manufacturer)
+                    { <a href="@Request.PathBase/fabricantes/@manufacturer">@record.Manufacturer</a> }
+                    else { @record.Manufacturer }
+                </dd>
+            }
+            @if (Model.IsModel || Model.IsEquipment && record.ModelCode is not null)
+            { <dt>Código do modelo</dt><dd>@(record.ModelCode ?? "Não informado")</dd> }
+            @if (record.Kind is not null)
+            {
+                <dt>@(Model.Resource == "ambientes" ? "Uso" : "Tipo")</dt><dd>
+                    @if (record.EquipmentTypeId is Guid type)
+                    { <a href="@Request.PathBase/tipos-equipamentos/@type">@record.Kind</a> }
+                    else { @record.Kind }
+                </dd>
+            }
+            @if (record.TypeSettings is { } typeSettings)
+            {
+                <dt>Participação no PMOC</dt><dd>@(typeSettings.IncludesInPmoc ? "Incluído" : "Fora do PMOC")</dd>
+                <dt>Plano de manutenção sugerido</dt>
+                <dd>
+                    @if (typeSettings.SuggestedPlanId is Guid planId)
+                    { <a href="@Request.PathBase/planos-manutencao/@planId">Consultar plano configurado</a> }
+                    else { @(typeSettings.AutomaticallySuggestPlan ? "Sugestão padrão do Tonni" : "Nenhum") }
+                </dd>
+            }
+            @if (record.Area.HasValue)
+            { <dt>Área</dt><dd>@record.Area.Value.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) m²</dd> }
+            @if (record.Occupants.HasValue) { <dt>Ocupação simultânea</dt><dd>@record.Occupants</dd> }
+            @if (record.Serial is not null) { <dt>Série ou patrimônio</dt><dd>@record.Serial</dd> }
+            @if (record.Capacity.HasValue || record.Equipment?.MinimumTemperature.HasValue == true)
+            { <dt>Capacidade ou faixa</dt><dd>@ClimateAssets.EquipmentSpecification(record.Capacity, record.Equipment?.MinimumTemperature, record.Equipment?.MaximumTemperature)</dd> }
+            @if (record.Refrigerant?.Length > 0) { <dt>Refrigerante</dt><dd>@record.Refrigerant</dd> }
+            @if (record.InstalledOn.HasValue) { <dt>Instalação</dt><dd>@record.InstalledOn.Value.ToString("dd/MM/yyyy")</dd> }
+            @if (Model.IsEquipment && record.Equipment is { } asset)
+            {
+                @if (record.Code is not null) { <dt>Identificação</dt><dd>@record.Code</dd> }
+                @if (record.ParentId is Guid environment)
+                { <dt>Ambiente</dt><dd><a href="@Request.PathBase/ambientes/@environment">@detail.RoomName</a></dd> }
+                @if (asset.WarrantyUntil.HasValue) { <dt>Garantia do equipamento até</dt><dd>@asset.WarrantyUntil.Value.ToString("dd/MM/yyyy")</dd> }
+                @if (asset.ReplacementEstimate is decimal replacement)
+                { <dt>Valor de reposição estimado</dt><dd>@replacement.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))</dd> }
+                @if (asset.OperatingMode is not null) { <dt>Modo de funcionamento</dt><dd>@asset.OperatingMode</dd> }
+                @if (asset.Criticality is not null) { <dt>Criticidade</dt><dd>@asset.Criticality</dd> }
+                @if (asset.RatedCapacity.HasValue)
+                { <dt>Capacidade da plaqueta</dt><dd>@ClimateMonitoringFields.Number(asset.RatedCapacity) @asset.RatedUnit</dd> }
+                @if (asset.AirFilter is not null) { <dt>Tipo de filtro de ar</dt><dd>@asset.AirFilter</dd> }
+                @if (asset.Voltage is not null) { <dt>Tensão</dt><dd>@asset.Voltage</dd> }
+                @if (asset.Current.HasValue) { <dt>Corrente elétrica</dt><dd>@ClimateMonitoringFields.Number(asset.Current) A</dd> }
+                @if (asset.Position is not null) { <dt>Detalhe da localização</dt><dd>@asset.Position</dd> }
+                @foreach (var field in asset.AdditionalFields ?? []) { <dt>@field.Name</dt><dd>@field.Value</dd> }
+            }
+            @if (!string.IsNullOrWhiteSpace(record.Notes))
+            { <dt>@(Model.Resource == "ambientes" ? "Dados do PMOC" : Model.Resource == "locais" ? "Dados de acesso" : "Observações")</dt><dd>@record.Notes</dd> }
+        </dl>
+        <div class="row-actions">
+            @if (Model.IsModel && (detail.Active || detail.Favorite))
+            { <partial name="_ClimateModelFavorite" model="(Model.FavoriteAction, detail)" /> }
+            @if (Model.IsReference)
+            {
+                <a class="button secondary" href="@Request.PathBase/modelos-equipamentos?pai=@detail.Id">Modelos vinculados</a>
+                @if (!detail.Active && Model.CanManageAssets) { <a class="button secondary" href="@Model.Link($"/{detail.Id:D}/editar")">Editar @Model.Name</a> }
+            }
+            @if (Model.Resource == "locais" && Model.CanReadLocationPmoc)
+            {
+                <a class="button secondary" href="@($"{Request.PathBase}/locais/{detail.Id:D}{ClimateSiteMaintenance.Suffix}")">Plano de manutenção do local</a>
+            }
+            @if (Model.IsLocation && !detail.Active && Model.CanManageAssets)
+            { <a class="button secondary" href="@Model.Link($"/{detail.Id:D}/editar")">Editar @Model.Name</a> }
+            @if (detail.Active)
+            {
+                @if (Model.CanManageAssets)
+                {
+                    <a class="button secondary" href="@Model.Link($"/{detail.Id:D}/editar")">@(Model.IsRoom && !record.ParentId.HasValue ? "Editar ou vincular local" : $"Editar {Model.Name}")</a>
+                }
+                @if (Model.Resource == "locais")
+                {
+                    @if (Model.CanManageAssets)
+                    {
+                        <a class="button primary" href="@($"{Request.PathBase}/ambientes/novo?pai={detail.Id:D}&origemLocal=true")">Cadastrar ambiente</a>
+                        <a class="button secondary" href="@($"{Request.PathBase}/equipamentos/novo?local={detail.Id:D}&origemLocal=true")">Cadastrar equipamento</a>
+                        <a class="button secondary" href="@($"{Request.PathBase}{ClimateAssetImports.Path}?local={detail.Id:D}")">Importar para este local</a>
+                    }
+                    <a class="button secondary" href="@($"{Request.PathBase}/ambientes?pai={detail.Id:D}")">Ambientes do local</a>
+                    @if (Model.CanPlan)
+                    {
+                        <a class="button secondary" href="@($"{Request.PathBase}{ClimateSitePmocs.Path}?local={detail.Id:D}")">PMOC deste local</a>
+                    }
+                }
+                @if (Model.IsRoom)
+                {
+                    @if (record.ParentId.HasValue)
+                    {
+                        @if (Model.CanManageAssets)
+                        {
+                            <a class="button primary" href="@($"{Request.PathBase}/equipamentos/novo?pai={detail.Id:D}&origemAmbiente=true")">Cadastrar equipamento</a>
+                            <a class="button secondary" href="@($"{Request.PathBase}{ClimateAssetImports.Path}?ambiente={detail.Id:D}")">Importar equipamentos para este ambiente</a>
+                        }
+                        <a class="button secondary" href="@($"{Request.PathBase}/equipamentos?pai={detail.Id:D}")">Equipamentos do ambiente</a>
+                        @if (Model.CanReadSensors)
+                        { <a class="button secondary" href="@($"{Request.PathBase}/sensores?ambiente={detail.Id:D}")">Sensores do ambiente</a> }
+                    }
+                    <a class="button secondary" href="@($"{Request.PathBase}/calculadoras?ambiente={detail.Id:D}")">Comparar capacidade térmica</a>
+                }
+                @if (Model.Resource == "equipamentos")
+                {
+                    <a class="button secondary" href="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.Link("/etiquetas"), "equipamento", detail.Id.ToString("D"))">Prévia da etiqueta QR</a>
+                    @if (Model.CanManageQr)
+                    { <a class="button secondary" href="@Request.PathBase/equipamentos/@detail.Id/qr-atendimento">QR de atendimento</a> }
+                    @if (Model.CanCreateClimateOrders)
+                    { <a class="button primary" href="@($"{Request.PathBase}/ordens/novo?equipamento={detail.Id:D}")">Nova ordem deste equipamento</a> }
+                    <a class="button secondary" href="@($"{Request.PathBase}/rotinas?equipamento={detail.Id:D}")">Rotinas do equipamento</a>
+                    @if (Model.CanReadSensors)
+                    { <a class="button secondary" href="@($"{Request.PathBase}/sensores?equipamento={detail.Id:D}")">Sensores do equipamento</a> }
+                    @if (Model.CanPlan)
+                    {
+                        <a class="button secondary" href="@($"{Request.PathBase}{ClimateMaintenancePlans.Path}?equipamento={detail.Id:D}")">Planos compatíveis</a>
+                        <a class="button secondary" href="@($"{Request.PathBase}/equipamentos/{detail.Id:D}/horimetro")">Horímetro</a>
+                        <a class="button secondary" href="@($"{Request.PathBase}/rotinas/novo?equipamento={detail.Id:D}&origem=equipamento")">Cadastrar rotina</a>
+                        @if (Model.CanScheduleClimateVisit)
+                        { <a class="button secondary" href="@($"{Request.PathBase}/agenda/novo?equipamento={detail.Id:D}")">Agendar visita para o equipamento</a> }
+                    }
+                }
+            }
+            @if (Model.CanManageAssets)
+            {
+            <form method="post" asp-page-handler="Situacao" asp-route-recurso="@Model.Resource" asp-route-id="@detail.Id">
+                <input type="hidden" name="version" value="@record.Version">
+                <input type="hidden" name="active" value="@(!detail.Active ? "true" : "false")">
+                <input type="hidden" name="pai" value="@Model.Parent"><input type="hidden" name="q" value="@Model.Search">
+                <input type="hidden" name="p" value="@Model.PageNumber"><input type="hidden" name="arquivados" value="@(Model.Archived ? "true" : "false")">
+                @if (Model.HasDirectoryFilters)
+                { <input type="hidden" name="situacao" value="@Model.Situation"><input type="hidden" name="tamanho" value="@Model.PageSize"> }
+                @if (Model.HasClientFilter) { <input type="hidden" name="cliente" value="@Model.RoomClient"> }
+                @if (Model.IsRoom) { <input type="hidden" name="tipo" value="@Model.RoomType"> }
+                @if (Model.IsModel) { <partial name="_ClimateModelFilters" model="Model" /> }
+                <button class="button secondary">@(detail.Active ? "Arquivar" : "Restaurar")</button>
+            </form>
+            }
+        </div>
+    </section>
+    @if (Model.Resource == "equipamentos" && Model.CanReadClimateOrders)
+    {
+        <section class="panel"><div class="section-title"><h2>Ordens recentes</h2>
+            <div class="row-actions">
+                <a class="button secondary" href="@($"{Request.PathBase}/historico?equipamento={detail.Id:D}")">Histórico de manutenção do equipamento</a>
+                @if (detail.Active && Model.CanCreateClimateOrders && Model.CanEditClimateOrders)
+                {
+                    <a class="button secondary" href="@($"{Request.PathBase}/visitas/nova?conserto=true&equipamento={detail.Id:D}&voltar={Uri.EscapeDataString($"{Request.PathBase}/visitas?equipamento={detail.Id:D}")}")">Registrar conserto</a>
+                }
+            </div>
+        </div>
+            @if (Model.Orders.Count == 0) { <p class="empty-state">Nenhuma ordem vinculada disponível.</p> }
+            @foreach (var order in Model.Orders)
+            {
+                <p><a asp-page="/Orders" asp-route-id="@order.Id">@order.Number · @order.Title</a> · @(order.Closed.HasValue ? "Concluída" : "Em andamento")</p>
+            }
+        </section>
+    }
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            @if (Model.HasAssetDirectory)
+            {
+                <label>Cliente<select name="@(Model.HasClientFilter ? "cliente" : "pai")">
+                    <option value="">Todos os clientes</option>
+                    @foreach (var client in Model.LocationClients)
+                    { <option value="@client.Id" selected="@((Model.HasClientFilter ? Model.RoomClient : Model.Parent) == client.Id)">@client.Label</option> }
+                </select></label>
+                @if (Model.HasClientFilter)
+                {
+                    <label>@(Model.IsRoom ? "Local" : "Ambiente")<select name="pai">
+                        <option value="">@(Model.IsRoom ? "Todos os locais" : "Todos os ambientes")</option>
+                        @foreach (var parent in Model.AssetParents)
+                        { <option value="@parent.Id" selected="@(Model.Parent == parent.Id)">@parent.Label</option> }
+                    </select></label>
+                }
+                @if (Model.IsRoom)
+                {
+                    <label>Tipo<select name="tipo">
+                        <option value="">Todos os tipos</option>
+                        @foreach (var type in ClimateAssets.RoomTypes.Append(ClimateAssets.UnclassifiedRoom))
+                        { <option value="@type" selected="@(Model.RoomType == type)">@type</option> }
+                    </select></label>
+                }
+            }
+            else { <input type="hidden" name="pai" value="@Model.Parent"> }
+            <label>@(Model.IsLocation ? "Buscar local" : Model.IsRoom ? "Buscar ambiente" : Model.IsEquipment ? "Buscar equipamento" : Model.IsReference ? "Nome" : "Nome, código, fabricante ou tipo")<input type="search" name="q" maxlength="150" value="@Model.Search"></label>
+            @if (Model.IsModel)
+            {
+                <label>Fabricante<select name="fabricante">
+                    <option value="">Todos os fabricantes</option>
+                    @foreach (var option in Model.ModelManufacturers)
+                    { <option value="@option.Id" selected="@(Model.ModelManufacturer == option.Id)">@option.Label</option> }
+                </select></label>
+                <label>Tipo<select name="tipoModelo">
+                    <option value="">Todos os tipos</option>
+                    @foreach (var option in Model.ModelTypes)
+                    { <option value="@option.Id" selected="@(Model.ModelType == option.Id)">@option.Label</option> }
+                </select></label>
+                <label class="check"><input type="checkbox" name="favoritos" value="true" checked="@Model.FavoriteModelsOnly"> Só favoritos</label>
+            }
+            @if (Model.AssetPage is { } locations)
+            {
+                <label>Situação<select name="situacao">
+                    @{ var currentStatus = Model.IsModel ? Model.ModelStatus : Model.AssetStatus; }
+                    <option value="Todos" selected="@(currentStatus == "Todos")">Todos (@(locations.Active + locations.Inactive))</option>
+                    <option value="Ativos" selected="@(currentStatus == "Ativos")">Ativos (@locations.Active)</option>
+                    <option value="@(Model.IsModel ? "Arquivados" : "Inativos")" selected="@(currentStatus is "Inativos" or "Arquivados")">
+                        @(Model.IsModel ? "Arquivados" : "Inativos") (@locations.Inactive)
+                    </option>
+                </select></label>
+                <label>Registros por página<select name="tamanho">
+                    @foreach (var size in ClimateAssets.ReferencePageSizes)
+                    { <option value="@size" selected="@((Model.PageSize ?? 25) == size)">@size</option> }
+                </select></label>
+            }
+            else if (Model.ReferenceCounts is { } counts)
+            {
+                <label>Situação<select name="situacao">
+                    <option value="Todos" selected="@(Model.ReferenceStatus == "Todos")">Todos (@counts.Total)</option>
+                    <option value="Ativos" selected="@(Model.ReferenceStatus == "Ativos")">Ativos (@counts.Active)</option>
+                    <option value="Arquivados" selected="@(Model.ReferenceStatus == "Arquivados")">Arquivados (@counts.Archived)</option>
+                </select></label>
+                <label>Registros por página<select name="tamanho">
+                    @foreach (var size in ClimateAssets.ReferencePageSizes)
+                    { <option value="@size" selected="@((Model.PageSize ?? 25) == size)">@size</option> }
+                </select></label>
+            }
+            else
+            {
+                <label>Situação<select name="arquivados">
+                    <option value="false" selected="@(!Model.Archived)">Ativos</option>
+                    <option value="true" selected="@Model.Archived">Arquivados</option>
+                </select></label>
+            }
+            <button class="button primary">Consultar</button>
+            @if (Model.IsModel && (Model.Parent.HasValue || Model.ModelManufacturer.HasValue || Model.ModelType.HasValue ||
+                Model.FavoriteModelsOnly || Model.Situation is not null || Model.Archived || Model.PageSize.HasValue || !string.IsNullOrWhiteSpace(Model.Search)))
+            { <a class="button secondary" href="@Request.PathBase/@Model.Resource">Limpar filtros</a> }
+            @if (Model.HasAssetDirectory)
+            {
+                @if (Model.IsLocation && Model.Parent.HasValue || Model.HasClientFilter && Model.RoomClient.HasValue)
+                { <a class="button secondary" href="@Model.Link(page: 1, clearParent: Model.IsLocation, clearRoomClient: Model.HasClientFilter)">Remover filtro de cliente</a> }
+                @if (Model.Parent.HasValue || Model.RoomClient.HasValue || Model.RoomType is not null || Model.Situation is not null
+                    || Model.Archived || Model.PageSize.HasValue || !string.IsNullOrWhiteSpace(Model.Search))
+                { <a class="button secondary" href="@Request.PathBase/@Model.Resource">Limpar filtros</a> }
+            }
+        </form>
+        @if (Model.Rows.Count > 0)
+        {
+            var maySelectRooms = Model.IsRoom && Model.CanManageAssets;
+            @if (maySelectRooms)
+            {
+                <form id="climate-room-selection" method="post" action="@Model.RoomBatchAction" asp-antiforgery="true"
+                      class="row-actions" data-climate-selection="ambiente(s)">
+                    <button class="button secondary" type="submit" name="active" value="false">Arquivar selecionados</button>
+                    <button class="button secondary" type="submit" name="active" value="true">Restaurar selecionados</button>
+                    <span role="status" data-selection-count></span>
+                </form>
+            }
+            <div class="table-scroll"><table class="@(Model.IsModel ? "climate-model-table" : null)"><thead><tr>
+                @if (maySelectRooms)
+                {
+                    <th scope="col"><input type="checkbox" form="climate-room-selection" data-climate-select-all
+                                           aria-label="Selecionar todos os ambientes da página"></th>
+                }
+                <th scope="col">@(Model.IsEquipment ? "Identificação" : Model.IsModel ? "Nome comercial" : "Nome")</th>
+                @if (Model.IsModel) { <th scope="col">Código do modelo</th><th scope="col">Fabricante</th><th scope="col">Tipo</th> }
+                else if (Model.IsLocation)
+                {
+                    <th scope="col">Cliente</th><th scope="col">Cidade/UF</th>
+                    @if (Model.CanReadLocationPmoc) { <th scope="col">PMOC</th> }
+                }
+                else if (Model.IsRoom) { <th scope="col">Tipo</th><th scope="col">Local</th><th scope="col">Faixa °C</th> }
+                else if (Model.IsEquipment) { <th scope="col">Modelo</th><th scope="col">Ambiente</th><th scope="col">Cliente</th><th scope="col">Instalação</th> }
+                else if (!Model.IsReference) { <th scope="col">Vínculo</th> }
+                <th scope="col">Situação</th>@if (Model.HasAssetDirectory || Model.IsModel) { <th scope="col">Ações</th> }</tr></thead><tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr>
+                        @if (maySelectRooms)
+                        {
+                            <td><input type="checkbox" form="climate-room-selection" name="selected" value="@($"{row.Id:D}:{row.Form.Version}")"
+                                       aria-label="Selecionar @row.Name" data-selection-active="@(row.Active ? "true" : "false")"></td>
+                        }
+                        <th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@(Model.IsEquipment ? row.Form.Code : row.Name)</a></th>
+                        @if (Model.IsModel) { <td class="climate-model-code">@(row.Form.ModelCode ?? "—")</td><td>@row.Context</td><td>@row.Form.Kind</td> }
+                        else if (Model.IsLocation)
+                        {
+                            <td>@row.Context</td><td>@ClimateDirectoryModel.CityAndState(row.Form)</td>
+                            @if (Model.CanReadLocationPmoc)
+                            {
+                                Model.LocationPmocs.TryGetValue(row.Id, out var pmoc);
+                                <td><a href="@Model.LocationPmocLink(row.Id)">@(pmoc?.Status ?? "Sem PMOC")</a></td>
+                            }
+                        }
+                        else if (Model.IsRoom)
+                        {
+                            <td>@(row.Form.Room?.Type ?? ClimateAssets.UnclassifiedRoom)</td>
+                            <td>@(row.PlaceName ?? "Sem local")</td><td>@ClimateDirectoryModel.TemperatureRange(row.Form.Room)</td>
+                        }
+                        else if (Model.IsEquipment)
+                        {
+                            <td>@row.Form.Manufacturer · @row.Form.Name
+                                @if (row.Form.ModelCode is not null) { <br><small>Código do modelo: @row.Form.ModelCode</small> }
+                            </td><td>@row.RoomName</td><td>@row.ClientName</td>
+                            <td>@(row.Form.InstalledOn?.ToString("dd/MM/yyyy") ?? "Não informada")</td>
+                        }
+                        else if (!Model.IsReference) { <td>@row.Context</td> }
+                        <td>@(row.Active ? "Ativo" : Model.HasAssetDirectory ? "Inativo" : "Arquivado")</td>
+                        @if (Model.IsModel)
+                        {
+                            <td>
+                                @if (row.Active || row.Favorite)
+                                { <partial name="_ClimateModelFavorite" model="(Model.FavoriteAction, row)" /> }
+                            </td>
+                        }
+                        else if (Model.HasAssetDirectory)
+                        {
+                            var edit = row.Active && Model.CanManageAssets;
+                            var action = edit ? "Editar" : "Ver ficha";
+                            var target = edit ? Model.Link($"/{row.Id:D}/editar") : Model.Link($"/{row.Id:D}");
+                            <td><a href="@target" aria-label="@($"{action} {row.Name}")">@action</a></td>
+                        }
+                    </tr>
+                }
+            </tbody></table></div>
+        }
+        else { <p class="empty-state">Nenhum registro neste recorte.</p> }
+        <div class="pagination">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (Model.AssetPage is { } pagination) { <span>Página @pagination.Index de @pagination.Pages</span> }
+            @if (Model.HasNext) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </div>
+    </section>
+}
+
+@section Scripts {
+    @if (Model.IsRoom && Model.Detail is null && Model.CanManageAssets && Model.Rows.Count > 0)
+    { <script type="module" src="~/js/climate-directory-selection.js" asp-append-version="true"></script> }
+}

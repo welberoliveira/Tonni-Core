@@ -1,0 +1,124 @@
+@page "/alarmes/{id:guid?}"
+@model ClimateAlarmDirectoryModel
+@{ ViewData["Title"] = "Alarmes e abertura automática de OS"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Consulte ocorrências de temperatura ou comunicação e acompanhe as ordens vinculadas.</p></div>
+    <div class="row-actions">
+        @if (Model.ManageSettings)
+        { <a class="button secondary" href="@Request.PathBase/configuracoes/os-automatica">Configurar OS automática</a> }
+        @if (Model.ReadDevices)
+        {
+            <a class="button secondary" href="@Request.PathBase/sensores">Sensores e conexões</a>
+            <a class="button secondary" href="@Request.PathBase/monitoramento">Monitoramento de temperatura</a>
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } detail)
+{
+    var alarm = detail.Alarm;
+    <section class="panel">
+        <div class="section-title"><div><h2>@alarm.RuleName</h2><p>@detail.Sensor · @detail.Room</p></div>
+            <a class="button secondary" href="@Model.Base?sensor=@detail.SensorId">Histórico deste sensor</a></div>
+        <dl class="info">
+            <dt>Situação</dt><dd>@(alarm.Ended.HasValue ? "Encerrado" : "Em aberto") @(alarm.Simulated ? "· Teste" : "")</dd>
+            <dt>Cenário</dt><dd>@ClimateAlarmScenarios.Label(alarm.Scenario)</dd>
+            @if (alarm.Temperature is decimal temperature)
+            {
+                <dt>Temperatura no disparo</dt><dd>@ClimateMonitoringFields.Number(temperature) @alarm.Unit
+                    @if (alarm.Scenario == ClimateAlarmScenarios.Outside) { <span>· @alarm.Direction da faixa</span> }
+                </dd>
+            }
+            @if (alarm.Scenario == ClimateAlarmScenarios.Outside)
+            { <dt>Faixa da regra</dt><dd>@ClimateMonitoringFields.Number(alarm.Minimum) a @ClimateMonitoringFields.Number(alarm.Maximum) @alarm.Unit</dd> }
+            @if (alarm.ScenarioEvidence is { } evidence)
+            { <dt>Evidência</dt><dd>@evidence</dd> }
+            @if (alarm.OrderDiagnosis is { } diagnosis)
+            { <dt>Diagnóstico automático</dt><dd>@diagnosis</dd> }
+            <dt>Revisão da regra</dt><dd>@alarm.RuleVersion</dd>
+            <dt>Início da condição</dt><dd>@Ui.Date(alarm.OutsideSince)</dd>
+            <dt>Disparado em</dt><dd>@Ui.Date(alarm.Triggered)</dd>
+            @if (alarm.Ended is DateTimeOffset ended)
+            { <dt>Encerrado em</dt><dd>@Ui.Date(ended) · @alarm.EndReason</dd> }
+            @if (alarm.Acknowledged is DateTimeOffset ack)
+            { <dt>Reconhecido em</dt><dd>@Ui.Date(ack) @alarm.Note</dd> }
+            @if (alarm.AutomaticOrderDecision is { } decision)
+            { <dt>Abertura automática</dt><dd>@decision</dd> }
+            <dt>Ordem vinculada</dt>
+            @if (detail.MayOpenOrder)
+            { <dd><a href="@Request.PathBase/ordens/@alarm.OrderId">Abrir ordem @detail.OrderNumber</a></dd> }
+            else { <dd>@(alarm.OrderId.HasValue ? "Consulta restrita" : "Sem ordem")</dd> }
+        </dl>
+        @if (alarm.OrderIssue is { } issue && Model.Manage) { <p class="record-form-error" role="alert">@issue</p> }
+        @if (Model.ReadDevices) { <p><a href="@Request.PathBase/monitoramento/@detail.SensorId#leituras">Ver histórico de leituras</a></p> }
+        @if (Model.Manage) { <p><a href="@Request.PathBase/sensores/@detail.SensorId/regras/@alarm.RuleId/editar">Editar regra de alarme</a></p> }
+    </section>
+    @if (Model.Manage && !alarm.Acknowledged.HasValue)
+    {
+        <section class="panel"><h2>Reconhecer alarme</h2>
+            <form method="post" action="@(Model.Address + "?handler=Reconhecer")" class="form-grid" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@alarm.Version">
+                <label class="wide">Observação<textarea name="note" maxlength="400" rows="2"></textarea></label>
+                <div class="wide"><button class="button secondary">Reconhecer alarme</button></div>
+            </form>
+        </section>
+    }
+    @if (Model.OpenOrder && !alarm.OrderId.HasValue)
+    {
+        <section class="panel"><h2>Abrir ordem de manutenção</h2>
+            <form method="post" action="@(Model.Address + "?handler=Ordem")" class="form-grid" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@alarm.Version">
+                <label>Responsável<select name="assignee" required><option value="">Selecione</option>
+                    @foreach (var person in Model.Assignees) { <option value="@person.Id">@person.Label</option> }
+                </select></label>
+                <div class="wide"><button class="button primary">Abrir ordem de manutenção</button></div>
+            </form>
+        </section>
+    }
+    @if (Model.ReplayTest && alarm.Simulated)
+    {
+        <section class="panel"><h2>Reenvio de teste</h2>
+            <form method="post" action="@(Model.Address + "?handler=Repetir")" asp-antiforgery="true">
+                <button class="button secondary">Simular alarme repetido</button>
+            </form>
+        </section>
+    }
+}
+else
+{
+    <section class="panel">
+        <form method="get" action="@Model.Base" class="filters">
+            @if (Model.Sensor is { } sensor) { <input type="hidden" name="sensor" value="@sensor.Sensor.Id"><p>@sensor.Sensor.Name</p> }
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                <option value="aberto" selected="@(Model.State == "aberto")">Em aberto</option>
+                <option value="encerrado" selected="@(Model.State == "encerrado")">Encerrado</option>
+            </select></label>
+            <label>Cenário<select name="cenario"><option value="">Todos</option>
+                @foreach (var scenario in ClimateAlarmScenarios.Available)
+                { <option value="@scenario" selected="@(Model.Scenario == scenario)">@ClimateAlarmScenarios.Label(scenario)</option> }
+            </select></label>
+            <label>Início<input type="date" name="inicio" value="@(Model.Start?.ToString("yyyy-MM-dd"))"></label>
+            <label>Fim<input type="date" name="fim" value="@(Model.End?.ToString("yyyy-MM-dd"))"></label>
+            <button class="button secondary">Consultar</button>
+            <a class="button secondary" href="@Model.Base">Limpar filtros</a>
+        </form>
+        @if (Model.Result.Rows.Count == 0) { <p>Nenhum alarme neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Alarme</th><th>Sensor e ambiente</th><th>Disparo</th><th>Ordem</th><th>Situação</th></tr></thead><tbody>
+                @foreach (var row in Model.Result.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Base/@row.Alarm.Id">@row.Alarm.RuleName</a><br><small>@ClimateAlarmScenarios.Label(row.Alarm.Scenario)</small></th><td>@row.Sensor · @row.Room</td>
+                        <td>@Ui.Date(row.Alarm.Triggered)
+                            @if (row.Alarm.Temperature is decimal measured) { <span>· @ClimateMonitoringFields.Number(measured) @row.Alarm.Unit</span> }
+                        </td>
+                        <td>@(row.OrderNumber ?? (row.Alarm.OrderId.HasValue ? "Consulta restrita" : "Sem ordem"))</td>
+                        <td>@(row.Alarm.Ended.HasValue ? "Encerrado" : "Em aberto") @(row.Alarm.Simulated ? "· Teste" : "")</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="row-actions">
+            @if (Model.Index > 1) { <a href="@Model.Link(Model.Index - 1)">Página anterior</a> }
+            @if (Model.Result.More) { <a href="@Model.Link(Model.Index + 1)">Próxima página</a> }
+        </div>
+    </section>
+}

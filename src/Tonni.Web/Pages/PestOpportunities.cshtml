@@ -1,0 +1,97 @@
+@page
+@model PestOpportunitiesModel
+@{ ViewData["Title"] = Model.Detail is { } detail ? $"Oportunidade {detail.Code}" : "Funil de oportunidades"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Acompanhe contatos até a contratação.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is { } selected)
+        {
+            <a class="button secondary" href="@Model.Link()">Voltar à lista</a>
+            @if (Model.IntakeRequest is Guid request)
+            { <a class="button secondary" href="@Request.PathBase/captacao/solicitacoes/@request">Solicitação de origem</a> }
+            <a class="button secondary" href="@(Model.BasePath + $"/{selected.Record.Id:D}/conversas")">Histórico de conversas</a>
+            @if (selected.Status != PestCommercial.Lost)
+            { <a class="button secondary" href="@Model.Link($"/{selected.Record.Id:D}/editar")">Editar</a> }
+            @if (Model.MayCreateQuote)
+            { <a class="button primary" href="@Model.NewQuoteLink(selected.Record.Id)">Novo orçamento</a> }
+        }
+        else
+        {
+            @if (Model.MayReadOrigins) { <a class="button secondary" href="@(Request.PathBase + PestReports.OriginPath)">@PestReports.OriginTitle</a> }
+            @if (Model.MayManageIntake) { <a class="button secondary" href="@(Request.PathBase + PestIntake.Path)">@PestIntake.Title</a> }
+            <a class="button primary" href="@Model.Link("/novo")">Nova oportunidade</a>
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } current)
+{
+    var row = current.Record;
+    <section class="panel">
+        <h2>@row.Client</h2><p><strong>@current.Status</strong> · @row.Origin</p>
+        <dl class="detail-grid">
+            <div><dt>Contato local</dt><dd>@(row.Contact.Length > 0 ? row.Contact : "—")</dd></div>
+            @if (row.Phone is not null) { <div><dt>Telefone de contato</dt><dd>@row.Phone</dd></div> }
+            <div><dt>Vendedor</dt><dd>@(row.SellerName ?? "Sem vendedor informado")</dd></div>
+            <div><dt>Local atendido</dt><dd>@row.Site</dd></div>
+            <div><dt>Praga-alvo</dt><dd>@(row.Target.Length > 0 ? row.Target : "—")</dd></div>
+            <div><dt>Próxima ação</dt><dd>@PestCommercialPageModel.Date(row.FollowUp)</dd></div>
+            <div><dt>Demanda</dt><dd class="preline">@(row.Demand.Length > 0 ? row.Demand : "—")</dd></div>
+            @if (row.LossReason is not null) { <div><dt>Motivo da perda</dt><dd>@row.LossReason</dd></div> }
+        </dl>
+    </section>
+    @if (Model.MayReadQuotes && Model.Quotes.Count > 0)
+    {
+        <section class="panel"><div class="section-title"><h2>Orçamentos relacionados</h2><a href="@Request.PathBase/orcamentos?oportunidade=@row.Id">Ver todos</a></div>
+            <ul>@foreach (var quote in Model.Quotes)
+            { <li><a href="@Request.PathBase/orcamentos/@quote.Record.Id">@quote.Code</a> · @quote.Record.Status · @PestCommercialPageModel.Currency(quote.Record.Amount)</li> }</ul>
+        </section>
+    }
+    @if (current.Status is PestCommercial.NewContact or PestCommercial.Lost)
+    {
+        var lost = current.Status == PestCommercial.Lost;
+        <section class="panel"><h2>@(lost ? "Reabrir oportunidade" : "Registrar perda")</h2>
+            <form method="post" action="@Model.Link($"/{row.Id:D}", handler: "Situacao")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="perdida" value="@(!lost ? "true" : "false")">
+                @if (!lost) { <label class="wide">Motivo da perda<input name="reason" maxlength="400" required></label> }
+                <div class="row-actions wide"><button class="button secondary">@(lost ? "Reabrir" : "Registrar perda")</button></div>
+            </form>
+        </section>
+    }
+}
+else
+{
+    <section class="panel">
+        <form method="get" action="@Model.BasePath" class="filters">
+            <label>Buscar<input name="q" type="search" value="@Model.Search" maxlength="150" placeholder="Protocolo, cliente ou local"></label>
+            <label>Origem<select name="origem"><option value="">Todas</option>
+                @foreach (var origin in PestCommercial.Origins) { <option selected="@(Model.Origin == origin)">@origin</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var state in PestCommercial.OpportunityStates) { <option selected="@(Model.Status == state)">@state</option> }
+            </select></label>
+            <button class="button secondary">Filtrar</button>
+        </form>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma oportunidade neste recorte.</p> }
+        else
+        {
+            @foreach (var state in PestCommercial.OpportunityStates)
+            {
+                var items = Model.Rows.Where(item => item.Status == state).ToArray();
+                if (items.Length == 0) { continue; }
+                <h2>@state</h2>
+                <div class="table-scroll"><table><thead><tr><th>Oportunidade</th><th>Cliente</th><th>Origem</th><th>Vendedor</th><th>Local</th><th>Próxima ação</th></tr></thead><tbody>
+                    @foreach (var item in items)
+                    {
+                        <tr><td><a href="@Model.Link($"/{item.Record.Id:D}")">@item.Code</a></td><td>@item.Record.Client</td>
+                            <td>@item.Record.Origin</td><td>@(item.Record.SellerName ?? "—")</td><td>@item.Record.Site</td><td>@PestCommercialPageModel.Date(item.Record.FollowUp)</td></tr>
+                    }
+                </tbody></table></div>
+            }
+        }
+        <div class="row-actions">
+            @if (Model.PageIndex > 1) { <a class="button secondary" href="@Model.Link(page: Model.PageIndex - 1)">Anterior</a> }
+            @if (Model.HasNext) { <a class="button secondary" href="@Model.Link(page: Model.PageIndex + 1)">Próxima</a> }
+        </div>
+    </section>
+}

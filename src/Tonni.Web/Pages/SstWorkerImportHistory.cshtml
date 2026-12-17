@@ -1,0 +1,45 @@
+@page "/trabalhadores/importacoes/{id:guid?}"
+@model SstWorkerImportHistoryModel
+@{ ViewData["Title"] = "Histórico de importações de trabalhadores"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Importações confirmadas para a filial em uso.</p></div>
+    <div class="row-actions">
+        <a asp-page="/SstWorkerImportForm" asp-route-pai="@Model.Parent" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber" class="button primary">Importar trabalhadores</a>
+        @if (Model.Detail is not null) { <a href="@Model.Link()" class="button secondary">Voltar ao histórico</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } detail)
+{
+    <section class="panel">
+        <h2>@detail.Code · @detail.Establishment</h2>
+        <dl class="info"><dt>Responsável</dt><dd>@detail.Author</dd><dt>Data e hora</dt><dd>@Ui.Date(detail.Created)</dd>
+            <dt>Cadastros novos</dt><dd>@detail.Inserted</dd><dt>Cadastros vinculados</dt><dd>@detail.Linked</dd><dt>Sem alteração</dt><dd>@detail.Unchanged</dd></dl>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Linha na planilha</th><th scope="col">Trabalhador</th><th scope="col">Resultado</th></tr></thead><tbody>
+            @foreach (var line in detail.Rows ?? [])
+            {
+                <tr><th scope="row">@line.Line</th><td><a href="@($"{Request.PathBase}/trabalhadores/{line.Worker:D}")">Abrir trabalhador da linha @line.Line</a></td><td>@line.Status</td></tr>
+            }
+        </tbody></table></div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        @if (Model.Records.Count == 0) { <p class="empty-state">Nenhuma importação confirmada neste contexto.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Importação</th><th scope="col">Estabelecimento</th><th scope="col">Responsável</th>
+                <th scope="col">Data e hora</th><th scope="col">Novos</th><th scope="col">Vinculados</th><th scope="col">Sem alteração</th></tr></thead><tbody>
+                @foreach (var record in Model.Records)
+                {
+                    <tr><th scope="row"><a href="@Model.Link(record.Id)">@record.Code</a></th><td>@record.Establishment</td><td>@record.Author</td>
+                        <td>@Ui.Date(record.Created)</td><td>@record.Inserted</td><td>@record.Linked</td><td>@record.Unchanged</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <nav class="pagination" aria-label="Paginação">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (Model.Records.Count == SstWorkerImports.PageSize) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </nav>
+    </section>
+}

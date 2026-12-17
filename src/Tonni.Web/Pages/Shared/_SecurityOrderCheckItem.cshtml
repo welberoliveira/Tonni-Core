@@ -1,0 +1,10 @@
+@model SecurityOrderCheckEditorRow
+@{
+    var item = Model.Item;
+}
+<fieldset class="form-grid stage-field-group" data-order-check-item>
+    <legend>@(Model.Index is int index ? $"Item {index + 1}" : "Item")</legend>
+    <label class="wide">Descrição do item<input name="@Model.Name("Question")" value="@item.Question" required maxlength="180" data-order-check-field="Question"></label>
+    <label class="check"><input type="checkbox" name="@Model.Name("Required")" value="true" checked="@item.Required" data-order-check-field="Required">Resposta obrigatória</label>
+    <button type="button" class="button secondary" data-order-check-remove>Remover item</button>
+</fieldset>

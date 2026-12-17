@@ -1,0 +1,40 @@
+@page "/instalacoes/{id:guid}/editar"
+@model SecuritySystemFormModel
+@{
+    var heading = Model.Detail is null ? "Cadastrar sistema instalado" : "Editar sistema instalado";
+    ViewData["Title"] = heading;
+    var back = Model.OriginSite is { } source ? Model.ContinueClient("equipamentos", source.Site.Id)
+        : Url.Page("/SecuritySystems", new { q = Model.Search, p = Model.PageNumber, arquivados = Model.Archived, unidade = Model.SiteFilter });
+}
+<div class="page-heading"><div><h1>@heading</h1><p>Instalação vinculada à unidade monitorada.</p></div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+<section class="panel"><form method="post" asp-antiforgery="true" class="form-grid">
+    <input type="hidden" asp-for="Input.Version">
+    @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+    @if (Model.Detail is { } row)
+    { <label>Unidade monitorada<input readonly value="@row.Site"></label><input type="hidden" asp-for="Input.SiteId"> }
+    else if (Model.OriginSite is { } unit)
+    {
+        <label>Unidade monitorada<input readonly value="@unit.Site.Name"></label>
+        <label>Endereço da instalação<input readonly value="@unit.Site.Address"></label>
+        <input type="hidden" asp-for="Input.SiteId">
+    }
+    else
+    {
+        <label>Unidade monitorada<select asp-for="Input.SiteId" required><option value="">Selecione</option>
+            @foreach (var site in Model.Sites) { <option value="@site.Id">@site.Name</option> }
+        </select></label>
+    }
+    <label>Identificação do sistema<input asp-for="Input.Name" maxlength="150" required></label>
+    <label>Tipo<select asp-for="Input.Kind" required><option value="">Selecione</option>
+        @foreach (var kind in SecurityOperations.Kinds) { <option>@kind</option> }
+    </select></label>
+    <label>Quantidade de pontos<input asp-for="Input.Points" min="1" max="100000"></label>
+    <label>Tecnologia<input asp-for="Input.Technology" maxlength="120"></label>
+    <label>Conexão<select asp-for="Input.Connection"><option value="">Selecione</option>
+        @foreach (var connection in SecurityOperations.Connections) { <option>@connection</option> }
+    </select></label>
+    <label>Garantia até<input asp-for="Input.WarrantyUntil" type="date"></label>
+    <label>Referência da central<input asp-for="Input.MonitoringReference" maxlength="100"></label>
+    <partial name="_FormActions" model="back" />
+</form></section>

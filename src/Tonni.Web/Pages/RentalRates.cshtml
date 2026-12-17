@@ -1,0 +1,66 @@
+@page "/tabela-precos/{id:guid?}"
+@model RentalRatesModel
+@using Microsoft.AspNetCore.WebUtilities
+@{ ViewData["Title"] = RentalPricing.Title; string Price(decimal? value) => value.HasValue ? Ui.Money(value) : "—"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div><div class="row-actions">
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Back">Voltar</a> }
+    else if (Model.Manage) { <a class="button primary" href="@Model.New()">Cadastrar tabela</a> }
+</div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<div class="stack">
+@if (Model.Detail is { Rate: var rate } detail)
+{
+    <section class="panel">
+        <div class="section-title"><div><h2>@detail.Code · @detail.AssetName</h2><p>@(rate.Active ? "Ativa" : "Arquivada") · revisão @rate.Version</p></div>
+            @if (Model.Manage && rate.Active && detail.AssetActive) { <a class="button secondary" href="@Model.Edit(rate.Id)">Editar tabela</a> }
+        </div>
+        <dl class="info">
+            <dt>Equipamento</dt><dd><a asp-page="/Catalog" asp-route-id="@rate.AssetId">@detail.AssetCode · @detail.AssetName</a></dd>
+            <dt>Início de vigência</dt><dd>@rate.StartsOn.ToString("dd/MM/yyyy")</dd>
+            <dt>Diária</dt><dd>@Price(rate.Daily)</dd><dt>Semana</dt><dd>@Price(rate.Weekly)</dd>
+            <dt>Quinzena</dt><dd>@Price(rate.Fortnightly)</dd><dt>Mês</dt><dd>@Price(rate.Monthly)</dd><dt>Frete</dt><dd>@Ui.Money(rate.Freight)</dd>
+        </dl>
+        <div class="row-actions">
+            @if (rate.Active && detail.AssetActive)
+            {
+                var quoteAddress = QueryHelpers.AddQueryString($"{Request.PathBase}/orcamentos/novo", new Dictionary<string, string?>
+                { ["equipamento"] = rate.AssetId.ToString("D"), ["voltar"] = Model.Open(rate.Id) });
+                <a class="button primary" href="@quoteAddress">Novo orçamento do equipamento</a>
+            }
+            @if (Model.Manage && (rate.Active || detail.AssetActive))
+            {
+                <form method="post" action="@QueryHelpers.AddQueryString(Model.Open(rate.Id), "handler", "Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@rate.Version"><input type="hidden" name="active" value="@((!rate.Active).ToString().ToLowerInvariant())">
+                    <button class="button secondary">@(rate.Active ? "Arquivar tabela" : "Restaurar tabela")</button>
+                </form>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel"><form class="filters" method="get" action="@Model.Base">
+        @if (Model.Asset is Guid asset) { <input type="hidden" name="equipamento" value="@asset"> }
+        <label>Buscar código ou equipamento<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+        <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativas</option><option value="true" selected="@Model.Archived">Arquivadas</option></select></label>
+        <button class="button secondary">Consultar</button><a class="button secondary" href="@Model.Base">Limpar filtros</a>
+    </form></section>
+    <section class="panel"><h2>Tarifas cadastradas</h2>
+        @if (Model.Rates.Rows.Count == 0) { <p>Nenhuma tarifa encontrada neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Equipamento</th><th scope="col">Vigência</th><th scope="col">Diária</th><th scope="col">Semana</th>
+                <th scope="col">Quinzena</th><th scope="col">Mês</th><th scope="col">Frete</th></tr></thead><tbody>
+                @foreach (var row in Model.Rates.Rows)
+                { <tr><th scope="row"><a href="@Model.Open(row.Rate.Id)">@row.Code · @row.AssetCode · @row.AssetName</a></th><td>@row.Rate.StartsOn.ToString("dd/MM/yyyy")</td>
+                    <td>@Price(row.Rate.Daily)</td><td>@Price(row.Rate.Weekly)</td><td>@Price(row.Rate.Fortnightly)</td><td>@Price(row.Rate.Monthly)</td><td>@Ui.Money(row.Rate.Freight)</td></tr> }
+            </tbody></table></div>
+        }
+        <div class="pagination">
+            @if (Model.Rates.Page > 1) { <a href="@Model.List(Model.Rates.Page - 1)">Página anterior</a> }
+            @if (Model.Rates.More) { <a href="@Model.List(Model.Rates.Page + 1)">Próxima página</a> }
+        </div>
+    </section>
+}
+</div>

@@ -1,0 +1,47 @@
+@page
+@model ClimateTechnicianFormModel
+@{
+    ViewData["Title"] = Model.Id.HasValue ? "Editar técnico" : "Novo técnico";
+    var current = Model.Current;
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Filial @Model.Branch</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormPath" asp-antiforgery="true" class="form-grid">
+        <input asp-for="Input.Operation" type="hidden">
+        <input asp-for="Input.Version" type="hidden">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Nome completo<input asp-for="Input.Name" maxlength="150" required></label>
+        <label>E-mail de contato<input asp-for="Input.Email" type="email" maxlength="254"></label>
+        <label>Celular com DDD<input asp-for="Input.Phone" type="tel" maxlength="30"></label>
+        <label>Registro profissional (CREA ou CRT)<input asp-for="Input.Registration" maxlength="60"></label>
+        <label>CPF<input asp-for="Input.Cpf" type="text" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="@(current?.CpfEnding is { } ending ? $"Final {ending}" : "")"></label>
+        @if (current?.CpfEnding is not null)
+        { <label class="check"><input asp-for="Input.RemoveCpf"> Remover CPF salvo</label> }
+        <label>Especialidade<select asp-for="Input.Specialty"><option value="">Sem especialidade cadastrada</option>
+            @foreach (var specialty in ClimateTechnicians.Specialties) { <option value="@specialty">@specialty</option> }
+        </select></label>
+        <label>Data de contratação<input asp-for="Input.HiredOn" asp-format="{0:yyyy-MM-dd}" type="date" min="1000-01-01"></label>
+        <label>Conta do técnico nesta filial<select asp-for="Input.AccountId">
+            <option value="">Sem conta vinculada</option>
+            @foreach (var account in Model.Accounts) { <option value="@account.Id">@account.Label</option> }
+        </select></label>
+        <label class="check"><input asp-for="Input.Active"> Técnico ativo na carteira</label>
+        <p class="wide">A situação da ficha é independente do acesso. Revise ou encerre o vínculo em Permissões.</p>
+        @if (current?.InvitationPending == true)
+        { <p class="record-form-notice wide" role="status">Há um convite pendente. Revogue-o em Equipe antes de alterar o e-mail, a conta ou a situação.</p> }
+        @if (Model.ManageCommission)
+        {
+            <fieldset class="form-grid wide">
+                <legend>Comissão</legend>
+                <input asp-for="Input.CommissionVersion" type="hidden">
+                <label>Percentual de comissão<input asp-for="Input.Rate" type="number" min="0" max="100" step="0.01"></label>
+                <label class="check"><input asp-for="Input.ApplyCommission"> Salvar alteração de comissão</label>
+                <p class="wide">Sem conta, o percentual fica como previsão. Com uma conta vinculada, ele pode virar regra financeira. Informe zero para limpar a previsão ou desativar a regra percentual.</p>
+            </fieldset>
+        }
+        <div class="wide record-form-actions">
+            <button class="button primary">Salvar ficha</button>
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+        </div>
+    </form>
+</section>

@@ -1,0 +1,12 @@
+@model Tonni.Infrastructure.ReportCover
+<figure class="sst-laudo-cover" aria-label="Prévia da capa do @Model.Title">
+    <figcaption><strong>@Model.Title</strong><small>@Model.Subtitle</small></figcaption>
+    @if (Model.Logo is { } logo)
+    {
+        <img class="sst-laudo-cover-logo" src="@("data:image/jpeg;base64," + Convert.ToBase64String(logo.Jpeg))" alt="Logotipo da empresa">
+    }
+    @if (Model.Artwork is { } artwork)
+    {
+        <img class="sst-laudo-cover-art" src="@("data:image/jpeg;base64," + Convert.ToBase64String(artwork.Jpeg))" alt="Capa personalizada">
+    }
+</figure>

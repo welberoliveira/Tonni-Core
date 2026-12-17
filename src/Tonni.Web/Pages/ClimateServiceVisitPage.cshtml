@@ -1,0 +1,125 @@
+@page
+@model ClimateServiceVisitPageModel
+@{
+    var visit = Model.Detail?.Visit;
+    ViewData["Title"] = visit is null ? "Visitas conjuntas" : $"Visita {visit.Code}";
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1>
+        @if (visit is null) { <p>Uma chegada, uma assinatura e um relatório para as ordens do mesmo local.</p> }
+    </div>
+    <div class="row-actions">
+        @if (visit is not null) { <a class="button secondary" href="@Model.Link()">Voltar às visitas</a> }
+        else if (Model.MayPlan) { <a class="button primary" href="@Model.Link("/nova")">Nova visita</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string message) { <p class="record-form-notice" role="status">@message</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (visit is not null && Model.Detail is { } detail)
+{
+    <section class="panel">
+        <h2>Atendimento</h2>
+        <dl class="info">
+            <dt>Situação</dt><dd>@visit.State</dd>
+            <dt>Cliente</dt><dd>@visit.Client</dd>
+            <dt>Local</dt><dd>@visit.Place</dd>
+            <dt>Técnico</dt><dd>@(visit.Technician ?? "A definir")</dd>
+            <dt>Data planejada</dt><dd>@visit.Day.ToString("dd/MM/yyyy") · @ClimateServiceVisitPageModel.Window(visit)</dd>
+            @if (visit.Arrived is { } arrival) { <dt>Chegada</dt><dd>@ClimateServiceVisitPageModel.Stamp(arrival)</dd> }
+            @if (visit.Closed is { } closed) { <dt>Conclusão</dt><dd>@ClimateServiceVisitPageModel.Stamp(closed)</dd><dt>Assinatura</dt><dd>@visit.Signer</dd> }
+            @if (visit.Note.Length > 0) { <dt>Observações</dt><dd>@visit.Note</dd> }
+        </dl>
+        <div class="row-actions">
+            @if (Model.MayEdit && visit.Arrived is null && visit.Cancelled is null)
+            {
+                <a class="button secondary" href="@Model.Link($"/{visit.Id:D}/editar")">Editar visita</a>
+                <form method="post" asp-page-handler="Cancelar"><input type="hidden" name="version" value="@visit.Version"><button class="button secondary">Cancelar visita</button></form>
+            }
+            @if (detail.MayArrive)
+            { <form method="post" asp-page-handler="Chegada"><input type="hidden" name="version" value="@visit.Version"><button class="button primary">Registrar chegada</button></form> }
+            @if (visit.Closed is not null && Model.MayReadOrder)
+            { <a class="button primary" asp-page-handler="Relatorio" asp-route-id="@visit.Id">Baixar relatório assinado</a> }
+        </div>
+    </section>
+    <section class="panel">
+        <h2>Ordens da visita</h2>
+        <div class="table-responsive"><table>
+            <thead><tr><th scope="col">Ordem</th><th scope="col">Equipamento</th><th scope="col">Vencimento</th><th scope="col">Execução</th></tr></thead>
+            <tbody>
+                @foreach (var item in detail.Members)
+                {
+                    <tr><td>
+                            @if (item.CanOpenOrder) { <a href="@($"{Request.PathBase}/ordens/{item.OrderId:D}")">@item.Code · @item.Title</a> }
+                            else { <span>@item.Code · @item.Title</span> }
+                        </td>
+                        <td>@item.Equipment</td><td>@item.Due.ToString("dd/MM/yyyy")</td><td>@(item.Executed ? "Registrada" : item.Archived ? "Arquivada" : "Pendente")</td></tr>
+                }
+            </tbody>
+        </table></div>
+    </section>
+    @if (detail.MayClose)
+    {
+        <form method="post" asp-page-handler="Concluir" class="panel record-form stack" data-group-visit-signature>
+            <h2>Concluir visita</h2>
+            <input asp-for="Closing.Version" type="hidden" value="@visit.Version">
+            <input asp-for="Closing.Signature" type="hidden">
+            <label>Nome de quem assinou<input asp-for="Closing.Signer" maxlength="150" required></label>
+            <label>Resumo do atendimento<textarea asp-for="Closing.Conclusion" rows="4" maxlength="1200" required></textarea></label>
+            <fieldset><legend>Assinatura do responsável pelo local</legend>
+                <div data-group-signature-pad></div>
+                <div class="row-actions" data-group-signature-actions>
+                    <button class="button secondary" type="button" data-confirm-group-signature disabled>Confirmar assinatura</button>
+                </div>
+                <p data-group-signature-status role="status">Desenhe e confirme a assinatura.</p>
+            </fieldset>
+            <button class="button primary" type="submit">Concluir e gerar relatório</button>
+        </form>
+    }
+    else if (visit.Arrived.HasValue && !visit.Closed.HasValue)
+    { <p>Registre a execução das ordens para liberar a assinatura e o relatório.</p> }
+    @if (visit.Conclusion is { } conclusion) { <section class="panel"><h2>Resumo do atendimento</h2><p>@conclusion</p></section> }
+}
+else if (Model.Listing is { } listing)
+{
+    <section class="panel">
+        <nav class="row-actions" aria-label="Situação das visitas">
+            @foreach (var filter in listing.Counters)
+            {
+                <a class="button @(filter.Key == (Model.State ?? "") ? "primary" : "secondary")" href="@Model.Filter(filter.Key)" aria-current="@(filter.Key == (Model.State ?? "") ? "page" : null)">@filter.Label (@filter.Count)</a>
+            }
+        </nav>
+        <form method="get" class="row-actions">
+            <input type="hidden" name="situacao" value="@Model.State">
+            <label>Cliente, local ou código<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Por página<select name="tamanho">
+                @foreach (var size in ClimateServiceVisits.Sizes) { <option value="@size" selected="@(size == listing.Size)">@size</option> }
+            </select></label>
+            <button class="button secondary">Filtrar</button>
+        </form>
+        @if (listing.Rows.Count == 0)
+        { <p>Nenhuma visita neste filtro. A automação pode reunir as preventivas do mesmo local e técnico com vencimentos em até sete dias.</p> }
+        else
+        {
+            <div class="table-responsive"><table>
+                <thead><tr><th scope="col">Data</th><th scope="col">Local e cliente</th><th scope="col">Técnico</th><th scope="col">Equipamentos</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
+                <tbody>
+                    @foreach (var row in listing.Rows)
+                    {
+                        <tr><td>@row.Day.ToString("dd/MM/yyyy") · @ClimateServiceVisitPageModel.Window(row)</td><td>@row.Place · @row.Client</td>
+                            <td>@(row.Technician ?? "A definir")</td><td>@row.EquipmentCount</td><td>@row.State</td><td><a href="@Model.Link($"/{row.Id:D}")">Consultar @row.Code</a></td></tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+        <div class="row-actions">
+            @if (listing.Page > 1) { <a class="button secondary" href="@Model.Filter(Model.State ?? "", listing.Page - 1)">Anterior</a> }
+            <span>Página @listing.Page de @Math.Max(1, (listing.Total + listing.Size - 1) / listing.Size)</span>
+            @if (listing.Page * listing.Size < listing.Total) { <a class="button secondary" href="@Model.Filter(Model.State ?? "", listing.Page + 1)">Próxima</a> }
+        </div>
+    </section>
+}
+@section Scripts
+{
+    @if (Model.Detail?.MayClose == true)
+    { <script type="module" src="~/js/climate-service-visit.js" asp-append-version="true"></script> }
+}

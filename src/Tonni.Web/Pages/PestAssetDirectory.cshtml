@@ -1,0 +1,53 @@
+@page
+@model PestAssetDirectoryModel
+@{ ViewData["Title"] = Model.Detail is null ? "Áreas, pragas e pontos" : "Cadastro de manejo"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Organize o monitoramento por cliente e local atendido.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null && Model.MayManage) { <a class="button primary" href="@Model.Link("/novo")">Novo cadastro de manejo</a> }
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+        <a class="button secondary" href="@Request.PathBase/mip">Inspeções de manejo</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is not null) { <partial name="_PestAssetDetail" model="Model" /> }
+else if (Model.Results is { } result)
+{
+    <section class="panel">
+        <form method="get" action="@Model.BasePath" class="filters">
+            <label>Busca<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Identificação, nome ou cliente"></label>
+            <label>Cliente<select name="cliente"><option value="">Todos</option>
+                @foreach (var client in Model.Clients) { <option value="@client.Id" selected="@(Model.Client == client.Id)">@client.Name</option> }
+            </select></label>
+            <label>Área de origem<select name="area"><option value="">Todas</option>
+                @foreach (var area in Model.Areas) { <option value="@area.Id" selected="@(Model.Area == area.Id)">@area.Name</option> }
+            </select></label>
+            <label>Categoria<select name="categoria"><option value="">Todas</option>
+                @foreach (var category in PestMonitoring.Categories) { <option selected="@(Model.Category == category)">@category</option> }
+            </select></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option>
+                <option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+    </section>
+    <section class="panel">
+        @if (result.Rows.Count == 0) { <p class="empty-state">Nenhum cadastro neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Cadastro</th><th scope="col">Cliente e local</th><th scope="col">Área</th><th scope="col">Categoria</th></tr></thead>
+                <tbody>@foreach (var item in result.Rows)
+                { <tr><th scope="row"><a href="@Model.Link($"/{item.Record.Id:D}")">@item.Code · @item.Record.Reference · @item.Record.Name</a></th>
+                    <td>@item.Client · @(item.Address ?? "Local do cliente")</td><td>@(item.Area ?? "—")</td><td>@item.Record.Category</td></tr> }
+                </tbody>
+            </table></div>
+        }
+        @if (Model.Index > 1 || result.HasNext)
+        {
+            <nav class="row-actions" aria-label="Páginas do cadastro">
+                @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+                @if (result.HasNext) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

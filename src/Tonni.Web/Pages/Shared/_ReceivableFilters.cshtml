@@ -1,0 +1,12 @@
+@model WorkshopReceivablePage
+<input type="hidden" name="q" value="@Model.Search">
+<input type="hidden" name="p" value="@Model.PageNumber">
+<input type="hidden" name="situacao" value="@Model.Status">
+<input type="hidden" name="inicio" value="@WorkshopReceivablePage.Iso(Model.From)">
+<input type="hidden" name="fim" value="@WorkshopReceivablePage.Iso(Model.To)">
+<input type="hidden" name="visao" value="@Model.ViewMode">
+<input type="hidden" name="categoria" value="@Model.Category">
+@if (!string.IsNullOrEmpty(Model.RentalSort)) { <input type="hidden" name="ordem" value="@Model.RentalSort"> }
+@if (Model.ClientFilter.HasValue) { <input type="hidden" name="cliente" value="@Model.ClientFilter"> }
+@if (!string.IsNullOrEmpty(Model.ChargeOrigin)) { <input type="hidden" name="origem" value="@Model.ChargeOrigin"> }
+@if (Model.ByIssueDate) { <input type="hidden" name="emissao" value="true"> }

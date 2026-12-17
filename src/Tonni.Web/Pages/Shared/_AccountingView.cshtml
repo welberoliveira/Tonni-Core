@@ -1,0 +1,156 @@
+@model AccountingView
+@{
+    var root = Context.Request.PathBase + "/gestao";
+    var f = Model.Filter;
+    var key = Model.Key;
+    var links = new[] {
+        ("balancete","Balancete","Débitos, créditos e subtotais por competência"),
+        ("dre","DRE","Receitas, despesas, custos e resultado"),
+        ("balanco","Balanço patrimonial","Saldos inicial e final por grupo e conta"),
+        ("diario","Livro diário","Lançamentos em ordem cronológica"),
+        ("razao","Livro razão","Histórico e saldos por conta"),
+        ("encerramento","Encerramento do exercício","Resultado anual e competências fechadas"),
+        ("relatorio-impostos","Impostos","Apurações por vencimento e obrigação"),
+        ("obrigacoes","Obrigações","Calendário e comprovantes de entrega")
+    };
+    var hasLinks = Model.Lines.Any(row => row.Id.HasValue);
+}
+@if (key == "relatorios-contabeis")
+{
+    <div class="acc-reports">
+        @foreach (var (route,name,description) in links)
+        {
+            <a class="panel expansion-panel" href="@root/@route"><strong>@name</strong><span>@description</span></a>
+        }
+    </div>
+}
+else
+{
+    <section class="acc-work">
+        <div class="acc-links">
+        @if (key == "painel-contabil")
+        {
+            <a class="button primary" href="@root/lancamentos/novo">Novo lançamento</a>
+            <a class="button secondary" href="@root/empresas/novo">Cadastrar empresa</a>
+            <a class="button secondary" href="@root/obrigacoes">Obrigações</a>
+            <a class="button secondary" href="@root/relatorios-contabeis">Relatórios</a>
+        }
+        else if (key is "contas-bancarias" or "conciliacao" or "financeiro")
+        {
+            <a class="button secondary" href="@root/importacoes/novo">Importar extrato</a>
+            @if (key != "conciliacao") { <a class="button secondary" href="@root/conciliacao">Conciliação</a> }
+            @if (key != "financeiro") { <a class="button secondary" href="@root/financeiro">Títulos</a> }
+            @if (key != "contas-bancarias") { <a class="button secondary" href="@root/contas-bancarias">Contas bancárias</a> }
+        }
+        else if (key != "terceiros")
+        {
+            <a class="button secondary" href="@root/relatorios-contabeis">Todos os relatórios</a>
+            @if (key == "encerramento") { <a class="button secondary" href="@root/fechamentos">Fechar competência</a> }
+        }
+        </div>
+        <form class="panel expansion-panel acc-filter" method="get">
+            @if (key is "terceiros" or "contas-bancarias" or "financeiro" or "conciliacao" or "relatorio-impostos" or "lancamentos" or "diario")
+            { <label>Buscar<input type="search" name="q" maxlength="120" value="@f.Search"></label> }
+            <label>Empresa<select name="empresa">
+                <option value="">Todas</option>
+                @foreach (var op in Model.Companies)
+                { <option value="@op.Value" selected="@(f.Company == op.Value)">@op.Label</option> }
+            </select></label>
+            @if (key is "conciliacao" or "razao")
+            {
+                var bank = key == "conciliacao";
+                <label>@(bank ? "Conta bancária" : "Conta contábil")<select name="@(bank ? "banco" : "conta")">
+                    <option value="">Todas</option>
+                    @foreach (var op in bank ? Model.Banks : Model.Accounts)
+                    { <option value="@op.Value" selected="@((bank ? f.Bank : f.Account) == op.Value)">@op.Label</option> }
+                </select></label>
+            }
+            @if (key == "painel-contabil")
+            {
+                <label>Mês final<input type="month" name="mes" value="@f.Month" required></label>
+                <label>Período<select name="meses">
+                    @foreach (var count in new[] {"1","3","6","12"})
+                    { <option value="@count" selected="@(f.Months == count)">@count @(count == "1" ? "mês" : "meses")</option> }
+                </select></label>
+            }
+            else if (key == "encerramento")
+            { <label>Exercício<input type="number" name="ano" min="1000" max="9999" value="@f.Year" required></label> }
+            else if (key is not ("contas-bancarias" or "terceiros"))
+            {
+                <label>Data inicial<input type="date" name="inicio" value="@f.Start"></label>
+                <label>Data final<input type="date" name="fim" value="@f.End"></label>
+            }
+            @if (Model.Types.Length != 0)
+            {
+                <label>Tipo<select name="tipo"><option value="">Todos</option>
+                    @foreach (var op in Model.Types)
+                    { <option value="@op" selected="@(op == f.Type)">@op</option> }
+                </select></label>
+            }
+            @if (Model.Statuses.Length != 0)
+            {
+                <label>Situação<select name="situacao"><option value="">Todas</option>
+                    @foreach (var op in Model.Statuses)
+                    { <option value="@op" selected="@(op == f.Status)">@op</option> }
+                </select></label>
+            }
+            <div class="acc-links">
+                <button type="submit" class="button primary">Consultar</button>
+                <a class="button secondary" href="@root/@key">Limpar</a>
+                <button class="button secondary" type="submit" name="exportar" value="csv">CSV</button>
+                <button class="button secondary" type="submit" name="exportar" value="xlsx">Excel</button>
+                <button class="button secondary" type="button" data-acc-print>Imprimir / PDF</button>
+            </div>
+        </form>
+        @if (Model.Totals.Count != 0)
+        {
+            <div class="acc-metrics">
+                @foreach (var total in Model.Totals)
+                { <div class="panel"><span>@total.Label</span><strong data-acc-amount>@ExpansionAccountingViews.Money(total.Value)</strong></div> }
+            </div>
+        }
+        @if (Model.Panel is not null)
+        { <partial name="_AccountingPanel" model="Model" /> }
+        <section class="panel expansion-panel">
+            <h2>@Model.Lines.Count @(Model.Lines.Count == 1 ? "registro" : "registros")</h2>
+            @if (Model.Help.Length != 0) { <p>@Model.Help</p> }
+            <div class="table-scroll">
+                <table class="acc-table" data-accounting="@key">
+                    <thead><tr>
+                        @foreach (var title in Model.Columns) { <th>@title</th> }
+                        @if (hasLinks) { <th class="acc-controls">Ações</th> }
+                    </tr></thead>
+                    <tbody>
+                    @foreach (var row in Model.Lines)
+                    {
+                        <tr>
+                        @for (var i = 0; i < row.Cells.Length; i++)
+                        { <td data-label="@Model.Columns[i]">@(row.Cells[i].Length == 0 ? "—" : row.Cells[i])</td> }
+                        @if (hasLinks)
+                        {
+                            <td class="acc-controls" data-label="Ações">
+                                @if (row.Id is Guid id)
+                                {
+                                    var path = root + "/" + row.Kind + "/" + id;
+                                    <div class="acc-links">
+                                        <a href="@path">Abrir</a>
+                                        @if (row.Editable)
+                                        {
+                                            <a href="@path/editar">Editar</a>
+                                            <a href="@path#excluir">Excluir</a>
+                                        }
+                                        @if (key == "contas-bancarias")
+                                        { <a href="@root/conciliacao?banco=@id">Extrato</a> }
+                                    </div>
+                                }
+                            </td>
+                        }
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+                @if (Model.Lines.Count == 0) { <p>Nenhum registro para os filtros selecionados.</p> }
+            </div>
+        </section>
+    </section>
+}

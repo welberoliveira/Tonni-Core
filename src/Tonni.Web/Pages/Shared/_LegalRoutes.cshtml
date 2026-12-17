@@ -1,0 +1,140 @@
+@model ExpansionModel
+@using System.Globalization
+@{
+    var v=Model.Itinerary!;
+    var plan=Model.Resource!.Key==LegalRoutes.Plan;
+    var root=Context.Request.PathBase+"/gestao";
+    var current=root+"/"+Model.Resource.Key;
+    var args=QueryString.Create(new Dictionary<string,string?>{{"q",v.Query},{"data",v.Day},{"origem",v.Origin?.Id.ToString()},{"veiculos",v.Vehicles.ToString()}});
+    var points=v.Visits.Where(s=>s.Latitude!=null && s.Longitude!=null).ToArray();
+    var missing=v.Visits.Length-points.Length;
+    var br=CultureInfo.GetCultureInfo("pt-BR");
+    var colors=new[]{"#285090","#a14f16","#077963","#7447a1","#ae3655","#167086","#486029","#6a4f47","#294380","#89500b"};
+    var badges=new Dictionary<Guid,string>();
+    string Day(string value)=>DateOnly.ParseExact(value,"yyyy-MM-dd",CultureInfo.InvariantCulture).ToString("dd/MM/yyyy",br);
+}
+<link rel="stylesheet" href="@Url.Content("~/css/legal-routes.css")" asp-append-version="true">
+<div class="lr-board" data-legal-routes>
+    <div class="lr-tools">
+        <a class="button secondary" href="@root/ordens-atendimento">Ordens de serviço</a>
+        <a class="button secondary" data-route-next href="@(root+"/"+(plan?LegalRoutes.Map:LegalRoutes.Plan)+args)">@(plan?"Mapa dos atendimentos":"Planejar rota")</a>
+        <a class="button secondary" href="@root/bases-roteiro">@(Model.MayConfigureRoutes?"Configurar bases":"Consultar bases")</a>
+    </div>
+    <form class="panel lr-filters" method="get" action="@current" data-route-filter>
+        <label>Data<input type="date" name="data" value="@v.Day"></label>
+        <label>Pesquisar<input type="search" name="q" value="@v.Query" maxlength="120" placeholder="Título, cliente ou endereço"></label>
+        <label>Origem<select name="origem">
+            @if(v.Bases.Length==0){<option value="">Sem base cadastrada</option>}
+            @foreach(var h in v.Bases){<option value="@h.Id" selected="@(v.Origin==h)">@h.Name · @h.Address</option>}
+        </select></label>
+        <label>Veículos<input type="number" min="1" max="10" name="veiculos" value="@Context.Request.Query["veiculos"]" placeholder="Padrão da base"></label>
+        <button class="button primary" type="submit">@(plan?"Calcular prévia":"Atualizar mapa")</button>
+        <a href="@current">Limpar</a>
+    </form>
+    <p class="lr-note">Sem data, a consulta inclui todas as ordens agendadas ou em execução. Preencha as duas coordenadas na ordem para incluí-la no percurso.</p>
+    <div class="lr-numbers">
+        <div><span>Ordens abertas</span><strong data-visits>@v.Visits.Length</strong></div>
+        <div><span>Com localização</span><strong>@points.Length</strong></div>
+        <div><span>Sem coordenadas</span><strong data-no-point>@missing</strong></div>
+        @if(plan){<div><span>Veículos usados</span><strong>@v.Routes.Length de @v.Vehicles</strong></div>}
+    </div>
+    @if(v.Notice!=null){<p class="expansion-notice" role="status">@v.Notice</p>}
+    @if(v.Origin!=null)
+    {
+        <p class="lr-note"><strong>@v.Origin.Name</strong> · @v.Origin.Address · @v.Vehicles veículo(s) · @v.Origin.Provider · @v.Origin.Optimizer</p>
+    }
+    @if(plan)
+    {
+        <p class="lr-note">Saída e retorno à mesma base. O cálculo distribui as paradas por setor e equilibra a quantidade por veículo. Confira os horários antes de usar a sequência. A simulação não altera os agendamentos.</p>
+        @if(v.CanSubmit && !v.External)
+        {
+            <form method="post" action="@(current+"?handler=Percurso")" asp-antiforgery="false" class="panel lr-approval" data-provider-form>
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="origem" value="@v.Origin?.Id">
+                <input type="hidden" name="data" value="@v.Day"><input type="hidden" name="q" value="@v.Query">
+                <input type="hidden" name="veiculos" value="@v.Vehicles"><input type="hidden" name="prova" value="@v.Proof">
+                <label><input type="checkbox" name="autorizo" value="sim" required>
+                    Autorizo o envio ao Google Maps das coordenadas da base e das @points.Length paradas desta prévia. A consulta pode gerar custos.</label>
+                <button type="submit" class="button secondary">Calcular percurso pelo Google Maps</button>
+            </form>
+        }
+    }
+    @if(points.Length>0 && !v.External && points.Length<=250)
+    {
+        var north=points.Max(x=>x.Latitude!.Value);
+        var south=points.Min(x=>x.Latitude!.Value);
+        var east=points.Max(x=>x.Longitude!.Value);
+        var west=points.Min(x=>x.Longitude!.Value);
+        if(v.Origin!=null)
+        {
+            north=Math.Max(north,v.Origin.Latitude);south=Math.Min(south,v.Origin.Latitude);
+            east=Math.Max(east,v.Origin.Longitude);west=Math.Min(west,v.Origin.Longitude);
+        }
+        var cos=Math.Cos((north+south)*Math.PI/360);
+        var scale=Math.Min(640/Math.Max(.001,(east-west)*cos),300/Math.Max(.001,north-south));
+        string X(double x)=>(360+(x-(east+west)/2)*cos*scale).ToString("F1",CultureInfo.InvariantCulture);
+        string Y(double y)=>(190-(y-(north+south)/2)*scale).ToString("F1",CultureInfo.InvariantCulture);
+        var hub=v.Origin==null?"":X(v.Origin.Longitude)+","+Y(v.Origin.Latitude);
+        var number=0;
+        <figure class="panel lr-map">
+            <figcaption><strong>@(plan?"Prévia dos percursos":"Atendimentos no mapa")</strong> · Projeção local por coordenadas, com o norte para cima.</figcaption>
+            <svg viewBox="0 0 720 380" role="img" aria-label="Posição das ordens numeradas e da base. Dados completos na lista de paradas.">
+                @foreach(var route in v.Routes)
+                {
+                    var path=hub+" "+string.Join(" ",route.Visits.Select(x=>X(x.Longitude!.Value)+","+Y(x.Latitude!.Value)))+" "+hub;
+                    <polyline points="@path" fill="none" stroke="@colors[route.Number-1]" stroke-width="2.8" stroke-linejoin="round" />
+                }
+                @foreach(var stop in points)
+                {
+                    number++;
+                    badges[stop.Id]=number.ToString();
+                    var vehicle=v.Routes.FirstOrDefault(r=>r.Visits.Contains(stop))?.Number??1;
+                    <g transform="translate(@X(stop.Longitude!.Value) @Y(stop.Latitude!.Value))">
+                        <title>@number · @stop.Name</title>
+                        <circle r="14" fill="@colors[vehicle-1]" stroke="white" stroke-width="2"/><text text-anchor="middle" y="5">@number</text>
+                    </g>
+                }
+                @if(v.Origin!=null)
+                {
+                    <g transform="translate(@X(v.Origin.Longitude) @Y(v.Origin.Latitude))">
+                        <title>Base · @v.Origin.Name</title>
+                        <rect x="-22" y="-12" width="44" height="24" rx="6" fill="#152845"/><text text-anchor="middle" y="5">Base</text>
+                    </g>
+                }
+            </svg>
+        </figure>
+    }
+    @if(v.Routes.Length>0)
+    {
+        <h2>@v.Routes.Sum(r=>r.Km).ToString("N2",br) km · @(v.External?"Google Maps":"Estimativa em linha reta")</h2>
+        <div class="lr-routes">
+        @foreach(var route in v.Routes)
+        {
+            <article class="panel lr-card" data-vehicle="@route.Number">
+                <h3>Veículo @route.Number · @route.Km.ToString("N2",br) km @if(route.Minutes!=null){<span> · @route.Minutes min</span>}</h3>
+                <ol>
+                    @foreach(var stop in route.Visits)
+                    {
+                        <li><a href="@root/ordens-atendimento/@stop.Id">@if(badges.TryGetValue(stop.Id,out var n)){<b>#@n </b>}@stop.Name</a>
+                        <small>@Day(stop.Day) · @stop.Time · @stop.Address</small></li>
+                    }
+                </ol>
+            </article>
+        }
+        </div>
+    }
+    <section class="panel lr-list">
+        <h2>Ordens de atendimento</h2>
+        @if(v.Visits.Length==0){<p>Nenhuma ordem aberta para os filtros.</p>}
+        @foreach(var stop in v.Visits)
+        {
+            <article data-route-stop="@stop.Id">
+                <div><span>Título</span><a href="@root/ordens-atendimento/@stop.Id">@if(badges.TryGetValue(stop.Id,out var n)){<b>#@n </b>}@stop.Name</a></div>
+                <div><span>Cliente</span>@stop.Customer</div>
+                <div><span>Data e hora</span>@Day(stop.Day) · @stop.Time</div>
+                <div><span>Endereço</span>@stop.Address
+                @if(stop.Latitude==null||stop.Longitude==null){<small>Sem coordenadas · fora da rota</small>}</div>
+            </article>
+        }
+    </section>
+</div>

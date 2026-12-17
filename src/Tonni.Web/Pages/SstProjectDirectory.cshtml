@@ -1,0 +1,94 @@
+@page
+@model SstProjectDirectoryModel
+@{ ViewData["Title"] = Model.Results is not null && Model.NegotiationsView ? "Negociações de SST" : "Contratos e projetos de SST"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@(Model.NegotiationsView ? "Propostas, retornos e aceites comerciais da filial." : "Propostas, contratos em vigor e encerramentos da filial.")</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a href="@Model.Link()" class="button secondary">Voltar à lista</a> }
+        else
+        {
+            @if (Model.NegotiationsView) { <a href="@Model.BasePath" class="button secondary">Carteira de contratos</a> }
+            else
+            {
+                @if (Model.MayNegotiate) { <a href="@Model.BasePath/negociacoes" class="button secondary">Acompanhar negociações</a> }
+                @if (Model.Administrator && Model.Reports) { <a href="@Model.BasePath/producao" class="button secondary">Produção do mês</a> }
+                @if (Model.Finance) { <a href="@Model.BasePath/fechamento" class="button secondary">Fechamento</a> }
+            }
+            @if (Model.Administrator) { <a href="@Model.Link("/novo")" class="button primary">@(Model.NegotiationsView ? "Nova proposta" : "Novo contrato")</a> }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is not null)
+{
+    <partial name="_SstProjectDetail" model="Model" />
+}
+else if (Model.Results is { } result)
+{
+    @if (!Model.NegotiationsView)
+    {
+    <section class="panel">
+        <h2>Carteira para a busca e o empregador selecionados</h2>
+        <dl class="info"><dt>Propostas</dt><dd>@result.Totals.Proposals</dd><dt>Vigentes</dt><dd>@result.Totals.Active</dd>
+            <dt>Vencem em até 60 dias</dt><dd>@result.Totals.Expiring</dd><dt>Vencidos</dt><dd>@result.Totals.Expired</dd>
+            <dt>Encerrados</dt><dd>@result.Totals.Closed</dd>
+            @if (Model.Finance) { <dt>Mensalidades vigentes</dt><dd>@result.Totals.ActiveMonthlyValue?.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))</dd> }
+        </dl>
+    </section>
+    }
+    <section class="panel">
+        <form class="filters" method="get" action="@Model.BasePath">
+            @if (Model.NegotiationsView) { <input type="hidden" name="visao" value="negociacoes"> }
+            <label>Busca<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Projeto, responsável ou código"></label>
+            <label>Empregador<select name="empregador"><option value="">Todos</option>
+                @foreach (var item in Model.Employers) { <option value="@item.Id" selected="@(item.Id == Model.Employer)">@item.Name</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var item in SstProjectDirectoryModel.Statuses) { <option value="@item.Key" selected="@(item.Key == Model.State)">@item.Label</option> }
+            </select></label>
+            @if (Model.NegotiationsView)
+            {
+                <label>Etapa comercial<select name="negociacao"><option value="">Todas</option>
+                    @foreach (var stage in SstRelationships.NegotiationStages) { <option selected="@(stage == Model.NegotiationStage)">@stage</option> }
+                </select></label>
+            }
+            <label>Registros por página<select name="tamanho">
+                @foreach (var size in SstRelationships.ProjectPageSizes) { <option selected="@(size == (Model.PageSize ?? SstRelationships.PageSize))">@size</option> }
+            </select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+    </section>
+    <section class="panel">
+        @if (result.Rows.Count == 0) { <p class="empty-state">@(Model.NegotiationsView ? "Nenhuma negociação neste recorte." : "Nenhum contrato neste recorte.")</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr>
+                    @if (Model.Reports) { <th scope="col">Foto</th> }
+                    <th scope="col">Contrato e projeto</th><th scope="col">Empregador</th><th scope="col">Responsável</th>
+                    <th scope="col">Vigência</th><th scope="col">Situação</th>
+                    @if (Model.NegotiationsView) { <th scope="col">Etapa comercial</th><th scope="col">Próximo contato</th> }
+                </tr></thead>
+                <tbody>
+                @foreach (var row in result.Rows)
+                {
+                    <tr>
+                        @if (Model.Reports)
+                        {
+                            <td>@if (row.PhotoId is Guid photo) { <img class="sst-project-thumbnail" loading="lazy" width="64" height="44" src="@Model.Link($"/{row.Id:D}", handler: "Foto", file: photo)" alt=""> } else { <span>—</span> }</td>
+                        }
+                        <th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@row.Code · @row.Name</a></th><td>@row.Employer</td>
+                        <td>@row.Responsible</td><td>@SstAgendaPage.Display(row.StartsOn) a @SstAgendaPage.Display(row.EndsOn)</td><td>@row.Validity</td>
+                        @if (Model.NegotiationsView)
+                        { <td>@(row.NegotiationStage ?? SstRelationships.NegotiationPreparing)</td><td>@SstAgendaPage.Display(row.FollowUpOn)</td> }
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <nav class="row-actions" aria-label="Páginas de contratos">
+            @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (Model.HasNext) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </nav>
+    </section>
+}

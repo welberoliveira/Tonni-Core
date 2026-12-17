@@ -1,0 +1,19 @@
+@page "/fluxo"
+@model WorkflowGuideModel
+@{ ViewData["Title"] = "Fluxo guiado"; }
+<div class="page-heading"><div><h1>Fluxo guiado</h1><p>@Model.Product.CaseName · Filial em uso</p></div>
+    <div class="row-actions">
+        @if (Model.RentalHelp is not null) { <a class="button secondary" href="#orientacoes">Orientações de locação</a> }
+        <a class="button primary" href="@(Request.PathBase + Model.StartPath)">Iniciar operação</a>
+    </div>
+</div>
+<div class="detail-grid">
+    <section class="panel"><h2>Etapas</h2><ol class="steps">@foreach (var stage in Model.Stages)
+        { <li><a asp-page="/OperationStage" asp-route-etapa="@stage.Key">@stage.Title</a></li> }</ol></section>
+    <section class="panel"><h2>Operações recentes</h2>
+        @if (Model.Recent.Count == 0) { <p class="empty-state">Nenhuma operação ativa na filial.</p> }
+        <ul class="stack">@foreach (var order in Model.Recent)
+        { <li><a asp-page="/Orders" asp-route-id="@order.Id">@order.Number · @order.Title</a> <span class="pill">@order.Step de @order.Total etapas</span></li> }</ul>
+    </section>
+</div>
+@if (Model.RentalHelp is { } help) { <partial name="_RentalWorkflowHelp" model="help" /> }

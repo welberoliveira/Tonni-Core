@@ -1,0 +1,38 @@
+@page
+@model SolarTaskFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar tarefa de instalação" : "Agendar tarefa de instalação"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    @if (Model.Project is { } project)
+    {
+        <section class="compact-card"><h2>@project.Code · @project.Title</h2><p>@project.Location · Responsável: @project.Responsible</p></section>
+        <form method="post" action="@Model.FormAddress" enctype="multipart/form-data" asp-antiforgery="true" class="form-grid">
+            <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Project" type="hidden"><input asp-for="Input.Version" type="hidden">
+            <label class="wide">Tarefa<input asp-for="Input.Title" list="tarefas-previstas" maxlength="150" required></label>
+            <datalist id="tarefas-previstas">@foreach (var task in project.PlannedTasks) { <option value="@task"></option> }</datalist>
+            <label class="wide">Equipe<input asp-for="Input.Team" maxlength="150" required></label>
+            <label>Data<input asp-for="Input.Day" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+            <label>Horário<input asp-for="Input.Time" type="time" asp-format="{0:HH:mm}" required></label>
+            <label>Duração em minutos<input asp-for="Input.Minutes" type="number" min="15" max="480" required></label>
+            <label class="wide">Checklist técnico<textarea asp-for="Input.Checklist" maxlength="1000" rows="3"></textarea></label>
+            <label class="wide">Relato técnico<textarea asp-for="Input.Report" maxlength="1500" rows="4"></textarea></label>
+            <label class="wide">Fotos da tarefa<input asp-for="Photos" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+                <small>Até cinco fotos por tarefa e 3 MB por envio.</small></label>
+            @if (Model.Existing is { Photos.Count: > 0 } existing)
+            { <p class="wide">Fotos já anexadas: @string.Join(", ", existing.Photos.Select(photo => photo.Name))</p> }
+            <div class="record-form-actions wide"><button class="button primary">Salvar</button><a class="button secondary" href="@Model.Back">Cancelar</a></div>
+        </form>
+    }
+    else if (Model.Choices.Count > 0)
+    {
+        <form method="get" action="@Model.Base/novo" class="form-grid">
+            <input type="hidden" name="voltar" value="@Model.Back">
+            <label class="wide">Projeto<select name="projeto" required><option value="">Selecione</option>
+                @foreach (var item in Model.Choices) { <option value="@item.Id">@item.Label</option> }
+            </select></label>
+            <div class="record-form-actions wide"><button class="button primary">Carregar projeto</button><a class="button secondary" href="@Model.Back">Cancelar</a></div>
+        </form>
+    }
+    else { <p>Nenhum projeto disponível para agendamento. <a href="@Request.PathBase/projetos">Consultar projetos fotovoltaicos</a></p> }
+</section>

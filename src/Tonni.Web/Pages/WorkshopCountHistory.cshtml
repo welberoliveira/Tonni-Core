@@ -1,0 +1,46 @@
+@page "/inventario/contagens/{id:guid?}"
+@model WorkshopCountHistoryModel
+@{ ViewData["Title"] = "Histórico de contagens"; }
+<div class="page-heading">
+    <div><h1>Histórico de contagens</h1><p>Conferências registradas no estoque da filial.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" asp-page="/WorkshopMovements">Ver movimentos</a>
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar às contagens</a> }
+        else if (Model.MayManage) { <a class="button primary" asp-page="/WorkshopCountForm" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber">Nova contagem</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string message) { <p class="record-form-notice" role="status">@message</p> }
+@if (Model.Detail is { } detail)
+{
+    <section class="panel">
+        <div class="section-title"><h2>Contagem @detail.Header.Number</h2><span class="pill">Confirmada</span></div>
+        <dl class="info">
+            <dt>Data e hora</dt><dd>@Ui.Date(detail.Header.Created)</dd><dt>Responsável</dt><dd>@detail.Header.Actor</dd>
+            <dt>Motivo</dt><dd>@detail.Header.Reason</dd><dt>Lotes conferidos</dt><dd>@detail.Header.Items</dd>
+            <dt>Lotes ajustados</dt><dd>@detail.Header.Adjusted</dd>
+            @if (detail.Header.Category is { } category) { <dt>Categoria da contagem</dt><dd>@category</dd> }
+            @if (detail.Header.Brand is { } brand) { <dt>Marca da contagem</dt><dd>@brand</dd> }
+        </dl>
+        <partial name="_WorkshopCountLines" model="detail.Lines" />
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters"><label>Protocolo ou motivo<input type="search" name="q" value="@Model.Search" maxlength="150"></label><button class="button primary">Consultar</button></form>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Contagem</th><th scope="col">Data e hora</th><th scope="col">Motivo</th>
+                <th scope="col">Lotes conferidos</th><th scope="col">Lotes ajustados</th><th scope="col">Responsável</th></tr></thead>
+            <tbody>@foreach (var row in Model.Rows)
+            {
+                <tr><th scope="row"><a href="@Model.Link(row.Id)">@row.Number</a></th><td>@Ui.Date(row.Created)</td><td>@row.Reason</td>
+                    <td>@row.Items</td><td>@row.Adjusted</td><td>@row.Actor</td></tr>
+            }</tbody>
+        </table></div>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma contagem neste recorte.</p> }
+        <div class="pagination">
+            @if (Model.PageNumber > 1) { <a href="@Model.Link(page: Model.PageNumber - 1)">Anterior</a> }
+            @if (Model.Rows.Count == WorkshopCountHistoryModel.PageSize) { <a href="@Model.Link(page: Model.PageNumber + 1)">Próxima</a> }
+        </div>
+    </section>
+}

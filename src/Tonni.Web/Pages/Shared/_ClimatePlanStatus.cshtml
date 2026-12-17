@@ -1,0 +1,6 @@
+@model ClimatePlanStatus
+<form method="post" action="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.Page.Link($"/{Model.Id:D}"), "handler", "Situacao")">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="version" value="@Model.Version"><input type="hidden" name="active" value="@(!Model.Active ? "true" : "false")">
+    <button class="button secondary">@(Model.Active ? "Arquivar" : "Restaurar")</button>
+</form>

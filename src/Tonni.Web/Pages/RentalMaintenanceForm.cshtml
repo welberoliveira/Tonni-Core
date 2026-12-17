@@ -1,0 +1,33 @@
+@page
+@model RentalMaintenanceFormModel
+@{
+    ViewData["Title"] = Model.Id.HasValue ? "Editar manutenção" : "Cadastrar manutenção";
+    var fixedAsset = Model.Id.HasValue || Model.AssetSource.HasValue;
+    var fixedInspection = Model.Id.HasValue || Model.InspectionSource.HasValue;
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel">
+    @if (Model.Assets.Count == 0) { <p><a href="@Request.PathBase/cadastros/novo">Cadastrar equipamento</a> para abrir uma manutenção.</p> }
+    <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (fixedAsset) { <input type="hidden" asp-for="Input.Asset" id="asset-hidden"> }
+        <label>Equipamento<select asp-for="Input.Asset" disabled="@fixedAsset" required><option value="">Selecione</option>
+            @foreach (var item in Model.Assets) { <option value="@item.Id">@item.Label</option> }
+        </select></label>
+        @if (fixedInspection) { <input type="hidden" asp-for="Input.Inspection" id="inspection-hidden"> }
+        <label>Vistoria de origem<select asp-for="Input.Inspection" disabled="@fixedInspection"><option value="">Sem vistoria vinculada</option>
+            @foreach (var item in Model.Inspections) { <option value="@item.Id">@item.Label</option> }
+        </select></label>
+        <label class="wide">Motivo<input asp-for="Input.Reason" maxlength="200" required></label>
+        <label>Entrada<input type="date" asp-for="Input.Starts" asp-format="{0:yyyy-MM-dd}" min="2000-01-01" max="2100-12-31" required
+            readonly="@(Model.Existing is { Record.Starts: var started } && started <= RentalAvailability.Today)"></label>
+        <label>Previsão de liberação<input type="date" asp-for="Input.Expected" asp-format="{0:yyyy-MM-dd}" min="2000-01-01" max="2100-12-31"></label>
+        <label>Responsável<select asp-for="Input.Responsible" required><option value="">Selecione</option>
+            @foreach (var person in Model.People) { <option value="@person.Id">@person.Label</option> }
+        </select></label>
+        <label class="wide">Observações<textarea asp-for="Input.Notes" maxlength="2000" rows="4"></textarea></label>
+        <p class="wide">O equipamento fica bloqueado desde a entrada até a liberação registrada.</p>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

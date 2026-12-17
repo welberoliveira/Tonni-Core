@@ -1,0 +1,58 @@
+@page
+@model ClimateImportHistoryModel
+@{ ViewData["Title"] = "Histórico de importações"; var root = Request.PathBase.Value; }
+<div class="page-heading">
+    <div><h1>Histórico de importações</h1><p>Consulte as conferências confirmadas e abra os cadastros vinculados.</p></div>
+    <div class="row-actions">
+        @if (Model.CanManageAssets) { <a class="button primary" href="@Model.Root">Nova importação</a> }
+        @if (Model.Detail is not null) { <a class="button secondary" href="@(Model.Root + "/historico")">Voltar ao histórico</a> }
+    </div>
+</div>
+@if (Model.Detail is { } item)
+{
+    <section class="panel">
+        <div class="section-title"><h2>@item.Code · Importação confirmada</h2><span class="pill">@item.Kind</span></div>
+        <dl class="info">
+            <dt>Origem</dt><dd>@(item.Origin.Length == 0 ? "Não informada" : item.Origin)</dd>
+            <dt>Confirmada por</dt><dd>@item.Author</dd>
+            <dt>Data e hora</dt><dd>@item.Created.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy HH:mm") (Brasília)</dd>
+            <dt>Registros conferidos</dt><dd>@item.Lines</dd>
+            <dt>Cadastros criados</dt><dd>@item.CreatedRecords</dd>
+            <dt>Cadastros vinculados</dt><dd>@item.LinkedRecords</dd>
+        </dl>
+        <div class="table-scroll"><table><thead><tr><th>Linha</th><th>Resultado</th><th>Cadastros</th></tr></thead><tbody>
+            @foreach (var row in item.Results ?? [])
+            {
+                <tr><th scope="row">@row.Line</th><td>@row.Action</td><td>
+                    <div class="row-actions">
+                        <a href="@root/clientes?id=@row.Client">Cliente</a>
+                        @if (row.Place is Guid place) { <a href="@root/locais/@place">Local</a> }
+                        @if (row.Room is Guid room) { <a href="@root/ambientes/@room">Ambiente</a> }
+                        @if (row.Model is Guid modelId) { <a href="@root/modelos-equipamentos/@modelId">Modelo</a> }
+                        @if (row.Equipment is Guid equipment) { <a href="@root/equipamentos/@equipment">Equipamento</a> }
+                    </div>
+                </td></tr>
+            }
+        </tbody></table></div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        @if (Model.Rows.Length == 0) { <p class="empty-state">Nenhuma importação confirmada neste contexto.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Protocolo</th><th>Material</th><th>Origem</th><th>Autor</th><th>Data</th><th>Linha(s)</th></tr></thead><tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr><th scope="row"><a href="@($"{Model.Root}/historico/{row.Id:D}")">@row.Code</a></th><td>@row.Kind</td><td>@row.Origin</td>
+                        <td>@row.Author</td><td>@row.Created.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy HH:mm")</td><td>@row.Lines</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <nav class="row-actions" aria-label="Páginas de importações">
+            @if (Model.CurrentPage > 1) { <a class="button secondary" href="@($"{Model.Root}/historico?p={Model.CurrentPage - 1}")">Anterior</a> }
+            @if (Model.HasNext) { <a class="button secondary" href="@($"{Model.Root}/historico?p={Model.CurrentPage + 1}")">Próxima</a> }
+        </nav>
+    </section>
+}

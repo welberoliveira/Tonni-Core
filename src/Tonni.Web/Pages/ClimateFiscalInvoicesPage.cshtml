@@ -1,0 +1,67 @@
+@page "/fiscal/notas"
+@model ClimateFiscalInvoicesPageModel
+@{
+    ViewData["Title"] = FiscalDocuments.ClimateInvoicesTitle;
+    var results = Model.Results;
+    var filtered = !string.IsNullOrWhiteSpace(Model.Search) || Model.From.HasValue || Model.Through.HasValue;
+}
+<div class="page-heading">
+    <div><h1>Notas fiscais</h1><p>Notas de serviço autorizadas pela SEFIN em Produção Restrita.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Model.FiscalRoot">Preparação e envios</a>
+        <a class="button secondary" href="@(Request.PathBase + FiscalDocuments.ClimateFiscalPath)">Configuração da NFS-e</a>
+    </div>
+</div>
+<section class="panel stack" aria-label="Notas fiscais emitidas">
+    <form method="get" action="@Model.Root" class="filters">
+        <label>Buscar nota<input type="search" name="q" maxlength="100" value="@Model.Search" placeholder="Número, chave, cliente ou documento"></label>
+        <label>Emitida a partir de<input type="date" name="inicio" value="@ClimateFiscalInvoicesPageModel.DateInput(Model.From)"></label>
+        <label>Emitida até<input type="date" name="fim" value="@ClimateFiscalInvoicesPageModel.DateInput(Model.Through)"></label>
+        <div class="row-actions">
+            <button class="button primary" type="submit">Consultar</button>
+            @if (filtered) { <a href="@Model.Root">Limpar filtros</a> }
+        </div>
+    </form>
+    <p>@results.Total @(results.Total == 1 ? "nota emitida" : "notas emitidas")@(filtered ? " no recorte." : ".")</p>
+    <div class="table-scroll">
+        <table>
+            <thead><tr><th scope="col">Tipo</th><th scope="col">Número</th><th scope="col">Cliente</th><th scope="col">Valor líquido</th>
+                <th scope="col">Situação</th><th scope="col">Emitida em</th><th scope="col">Ações</th></tr></thead>
+            <tbody>
+            @if (results.Items.Count == 0)
+            {
+                <tr><td colspan="7" class="empty-state">@(filtered ? "Nenhuma nota encontrada com esses filtros." : "Nenhuma nota fiscal emitida.")</td></tr>
+            }
+            @foreach (var note in results.Items)
+            {
+                <tr>
+                    <td>@note.Kind</td>
+                    <th scope="row">
+                        @if (note.Number is string number) { <a href="@Model.Document(note)">@number</a> }
+                        else { <span>Indisponível</span> }
+                    </th>
+                    <td>@note.Client</td>
+                    <td>@(note.NetTotal is decimal value ? Ui.Money(value) : "Indisponível")</td>
+                    <td><span class="pill">@note.Status</span></td>
+                    <td>
+                        @if (note.IssuedAt is DateTimeOffset issued) { <time datetime="@issued.ToString("O")">@Ui.Date(issued)</time> }
+                        else { <span>Indisponível</span> }
+                    </td>
+                    <td><div class="row-actions">
+                        <a href="@Model.Document(note)" aria-label="Abrir documento @note.DocumentCode">Abrir ficha</a>
+                        @if (NfseXml.ValidKey(note.AccessKey)) { <a href="@Model.Xml(note)" aria-label="Baixar XML de @note.DocumentCode">Baixar XML</a> }
+                    </div></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @if (results.Pages > 1)
+    {
+        <nav class="row-actions" aria-label="Páginas de notas fiscais">
+            @if (results.Page > 1) { <a href="@Model.Link(results.Page - 1)">Página anterior</a> }
+            <span>Página @results.Page de @results.Pages</span>
+            @if (results.Page < results.Pages) { <a href="@Model.Link(results.Page + 1)">Próxima página</a> }
+        </nav>
+    }
+</section>

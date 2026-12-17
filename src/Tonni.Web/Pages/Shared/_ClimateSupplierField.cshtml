@@ -1,0 +1,8 @@
+@model (Guid? Selected, IReadOnlyList<ClimateSupplierOption> Choices)
+<label data-climate-expense-supplier>Fornecedor da despesa
+    <select name="Input.SupplierId">
+        <option value="@Guid.Empty">Sem fornecedor</option>
+        @foreach (var supplier in Model.Choices)
+        { <option value="@supplier.Id" selected="@(supplier.Id == Model.Selected)">@supplier.Label</option> }
+    </select>
+</label>

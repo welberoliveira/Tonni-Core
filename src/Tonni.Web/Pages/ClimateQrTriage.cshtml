@@ -1,0 +1,45 @@
+@page "/atendimento-qr/{id:guid}"
+@model ClimateQrTriageModel
+@{
+    var item = Model.RequestDetail;
+    ViewData["Title"] = item.Row.Code;
+}
+<div class="page-heading"><div><h1>Solicitação @item.Row.Code</h1><p>@item.Row.Status</p></div>
+    <a class="button secondary" href="@Model.Root">Voltar à triagem</a>
+</div>
+@if (TempData["RegistroSalvo"] is string message) { <p class="record-form-notice" role="status">@message</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <h2>Dados do pedido</h2>
+    <dl class="info">
+        <dt>Equipamento</dt><dd><a href="@Request.PathBase/equipamentos/@item.EquipmentId">@item.Row.Equipment</a></dd>
+        <dt>Recebida em</dt><dd>@Ui.Date(item.Row.Created)</dd>
+        <dt>Contato</dt><dd>@item.Contact</dd>
+        @if (item.Phone is not null) { <dt>Telefone</dt><dd>@item.Phone</dd> }
+        @if (item.Email is not null) { <dt>E-mail</dt><dd>@item.Email</dd> }
+        <dt>Descrição</dt><dd style="white-space:pre-wrap;overflow-wrap:anywhere">@item.Description</dd>
+        @if (item.Decided.HasValue) { <dt>Decidida em</dt><dd>@Ui.Date(item.Decided.Value)</dd> }
+        @if (item.Reason is not null) { <dt>Motivo da recusa</dt><dd>@item.Reason</dd> }
+    </dl>
+    @if (item.Order is Guid order)
+    { <a class="button secondary" href="@Request.PathBase/ordens/@order">Abrir ordem vinculada</a> }
+</section>
+@if (item.Decided is null)
+{
+    <section class="panel">
+        <h2>Converter em ordem de serviço</h2>
+        <form method="post" action="@(Model.FormPath + "?handler=Converter")" asp-antiforgery="true" class="stack">
+            <input type="hidden" name="Version" value="@item.Version">
+            <label>Prazo de atendimento<input asp-for="Due" type="date" required></label>
+            <button type="submit" class="button primary">Criar ordem de serviço</button>
+        </form>
+    </section>
+    <section class="panel">
+        <h2>Recusar solicitação</h2>
+        <form method="post" action="@(Model.FormPath + "?handler=Recusar")" asp-antiforgery="true" class="stack">
+            <input type="hidden" name="Version" value="@item.Version">
+            <label>Motivo da recusa<textarea asp-for="Reason" rows="3" maxlength="300" required></textarea></label>
+            <button type="submit" class="button secondary">Registrar recusa</button>
+        </form>
+    </section>
+}

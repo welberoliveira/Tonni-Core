@@ -1,0 +1,38 @@
+@page "/configuracao/aparencia"
+@model AppearanceModel
+@{
+    ViewData["Title"] = "Configuração do segmento";
+    var back = Url.Page("/Index");
+}
+<div class="page-heading"><div><h1>Configuração do segmento</h1><p>Apresentação e terminologia de @Model.Company.</p></div>
+    <a class="button secondary" asp-page="/Configuration">Configuração de etapas</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+<section class="panel">
+@if (!Model.MayEdit)
+{
+    <dl class="info">
+        <dt>Nome em exibição</dt><dd>@Model.Current.DisplayName</dd>
+        <dt>Operação de campo</dt><dd>@Model.Current.FieldName</dd>
+        <dt>Cor do segmento</dt><dd>@Model.Current.Color</dd>
+        <dt>Logotipo</dt><dd><img src="@Model.LogoPath" alt="Logotipo atual" width="72" height="72"></dd>
+        <dt>Descrição para a equipe</dt><dd class="appearance-description">@Model.Current.Description</dd>
+    </dl>
+}
+else
+{
+    <form method="post" enctype="multipart/form-data" class="form-grid">
+        <input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Nome em exibição<input asp-for="Input.DisplayName" maxlength="80" required></label>
+        <label>Nome da operação de campo<input asp-for="Input.FieldName" maxlength="60" placeholder="Modo de campo"></label>
+        <label>Cor do segmento<input asp-for="Input.Color" type="color"></label>
+        <label>Logotipo<input asp-for="Logo" type="file" accept="image/png"><small>PNG de até 256 KB e 1024 × 1024 pixels.</small></label>
+        <div class="appearance-logo"> <img src="@Model.LogoPath" alt="Logotipo atual" width="72" height="72">
+            @if (Model.Current.LogoPath is not null) { <label class="check"><input asp-for="RemoveLogo">Usar logotipo do segmento</label> }
+        </div>
+        <label class="wide">Descrição para a equipe<textarea asp-for="Input.Description" rows="4" maxlength="800"></textarea></label>
+        <partial name="_FormActions" model="back" />
+    </form>
+}
+</section>

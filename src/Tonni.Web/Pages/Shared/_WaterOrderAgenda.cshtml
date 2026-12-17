@@ -1,0 +1,71 @@
+@model OrdersModel
+@{
+    var agenda = Model.WaterAgenda;
+    var query = Context.Request.Query;
+    var prefix = Context.Request.PathBase;
+}
+<div class="page-heading">
+    <div><div class="eyebrow">@Model.Product.Name</div><h1>@WaterOrderAgenda.Title</h1><p>Consulte os compromissos e acompanhe as ordens da filial.</p></div>
+    @if (Model.MayCreate && !Model.Archived)
+    { <div class="row-actions"><a class="button primary" href="@Model.WaterLink("/novo")">Nova ordem</a></div> }
+</div>
+<section class="panel">
+    <form class="filters" method="get">
+        <label>Código, assunto ou cliente<input name="q" type="search" maxlength="180" value="@Model.Search"></label>
+        <label>Agendamento de<input name="inicio" type="date" value="@query["inicio"]"></label>
+        <label>Até<input name="fim" type="date" value="@query["fim"]"></label>
+        <label>Situação<select name="situacao">
+            <option value="">Todas</option>
+            @foreach (var state in WaterOrderAgenda.States.Where(state => state.Key != WaterOrderAgenda.Archived))
+            { <option value="@state.Key" selected="@(query["situacao"] == state.Key)">@state.Value</option> }
+        </select></label>
+        <label>Entrega<select name="entregaPendente">
+            <option value="false" selected="@(agenda?.Filter.AwaitingDelivery != true)">Todas</option>
+            <option value="true" selected="@(agenda?.Filter.AwaitingDelivery == true)">Pendentes</option>
+        </select></label>
+        <label>Exibir<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativas</option><option value="true" selected="@Model.Archived">Arquivadas</option></select></label>
+        <button class="button secondary" type="submit">Buscar</button>
+        <a class="button secondary" asp-page="/Orders">Limpar filtros</a>
+    </form>
+    @if (Model.WaterAgendaError is { } error)
+    {
+        <p class="record-form-notice" role="alert">@error</p>
+    }
+    @if (agenda is not null)
+    {
+        <p class="muted" role="status">@agenda.Total @(agenda.Total == 1 ? "ordem encontrada" : "ordens encontradas")</p>
+        <div class="table-scroll">
+            <table>
+                <thead><tr><th>Registro</th><th>Assunto</th><th>Cliente</th><th>Agendamento</th><th>Prazo</th><th>Situação</th><th>Ações</th></tr></thead>
+                <tbody>
+                @foreach (var row in agenda.Rows)
+                {
+                    <tr>
+                        <th scope="row"><a href="@Model.WaterLink($"/{row.Id:D}")">@row.Code</a></th>
+                        <td>@row.Title</td><td>@row.Client</td>
+                        <td>@(row.ScheduledAt is { } scheduled ? Ui.Date(scheduled) : "—")</td>
+                        <td>@row.Due.ToString("dd/MM/yyyy")</td><td><span class="pill">@WaterOrderAgenda.States[row.State]</span></td>
+                        <td>
+                            <div class="row-actions">
+                                @if (row.Editable && Model.MayEdit) { <a href="@Model.WaterLink($"/{row.Id:D}/editar")">Editar</a> }
+                                @if (Model.MayCreate) { <a href="@($"{prefix}{OrderAttachments.Path}?ordem={row.Id:D}")">Anexos</a> }
+                                <a href="@Model.WaterLink($"/{row.Id:D}", handler: "FichaOs")">PDF da OS</a>
+                                @if (Model.MaySendWaterOrder && !Model.Archived)
+                                { <a asp-page="/WaterDocumentDispatch" asp-route-tipo="@WaterDocumentDeliveries.Order" asp-route-id="@row.Id">Enviar OS</a> }
+                                @if (row.FiscalAvailable)
+                                { <a href="@($"{prefix}/fiscal/novo?origem=pedido:{row.Id:D}")">Preparar documento fiscal</a> }
+                            </div>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        @if (agenda.Rows.Count == 0) { <p class="empty-state">Nenhuma ordem corresponde aos filtros.</p> }
+        <div class="pagination">
+            @if (agenda.Filter.Page > 1) { <a class="button secondary" href="@Model.WaterLink(page: agenda.Filter.Page - 1)">Anterior</a> }
+            @if (agenda.Filter.Page * WaterOrderAgenda.PageSize < agenda.Total)
+            { <a class="button secondary" href="@Model.WaterLink(page: agenda.Filter.Page + 1)">Próxima</a> }
+        </div>
+    }
+</section>

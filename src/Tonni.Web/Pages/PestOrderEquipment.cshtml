@@ -1,0 +1,66 @@
+@page
+@model PestOrderEquipmentModel
+@{ ViewData["Title"] = "Equipamentos e EPIs da ordem"; var order = Model.Detail; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@order.Number · @order.Title</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Request.PathBase/ordens/@order.Id">Voltar à ordem</a>
+        @if (Model.MayManage && order.MayIssue)
+        { <a class="button primary" href="@Model.Link("/novo", order: order.Id)">Cadastrar e retirar item</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (order.MayIssue)
+{
+    <section class="panel"><h2>Retirar item para a ordem</h2>
+        <form method="get" action="@Model.Root@Model.OrderPath" class="filters">
+            <label>Buscar item disponível<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <button class="button secondary">Buscar</button>
+        </form>
+        @if (order.Choices.Count > 0)
+        {
+            <form method="post" action="@Model.Link(Model.OrderPath, handler: "Retirar")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" name="operation" value="@Guid.NewGuid()">
+                <label class="wide">Equipamento ou EPI<select name="equipment" required><option value="">Selecione</option>
+                    @foreach (var entry in order.Choices)
+                    { <option value="@entry.Record.Id">@entry.Code · @entry.Record.Identification · @entry.Record.Kind</option> }
+                </select></label>
+                <div class="row-actions wide"><button class="button primary">Registrar retirada</button></div>
+            </form>
+        }
+        else { <p class="empty-state">Nenhum item disponível neste recorte.</p> }
+    </section>
+}
+else { <p class="empty-state">A retirada exige uma ordem aberta e atribuída. Itens em uso ainda podem ser devolvidos.</p> }
+<section class="panel"><h2>Itens retirados e devolvidos</h2>
+    @if (order.Uses.Count == 0) { <p class="empty-state">Nenhum item vinculado a esta ordem.</p> }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr><th>Item</th><th>Tipo</th><th>Técnico</th><th>Retirada</th><th>Devolução</th></tr></thead><tbody>
+            @foreach (var use in order.Uses)
+            {
+                <tr><td><a href="@Model.Link($"/{use.EquipmentId:D}")">@RecordCode.Format(use.EquipmentNumber, PestEquipmentService.Prefix) · @use.Equipment</a></td>
+                    <td>@use.Kind</td><td>@use.Technician</td><td>@Ui.Date(use.IssuedAt) · @use.Issuer</td><td>
+                    @if (use.ReturnedAt.HasValue)
+                    {
+                        <span>@Ui.Date(use.ReturnedAt.Value) · @use.ReturnedBy</span>
+                        @if (use.ReturnBlocked) { <p><strong>Bloqueado para revisão</strong></p> }
+                        @if (use.ReturnNotes.Length > 0) { <p>@use.ReturnNotes</p> }
+                    }
+                    else { <span class="pill">Em uso</span> }
+                </td></tr>
+            }
+        </tbody></table></div>
+    }
+</section>
+@foreach (var use in order.Uses.Where(use => use.ReturnedAt is null))
+{
+    <section class="panel"><h2>Devolver @use.Equipment</h2>
+        <form method="post" action="@Model.Link(Model.OrderPath, handler: "Devolver")" asp-antiforgery="true" class="form-grid">
+            <input type="hidden" name="use" value="@use.Id"><input type="hidden" name="operation" value="@Guid.NewGuid()">
+            <label class="wide check"><input name="block" type="checkbox" value="true">Bloquear para revisão após a devolução</label>
+            <label class="wide">Observações da devolução<textarea name="notes" maxlength="800" rows="2"></textarea><small>Informe o motivo se bloquear o item.</small></label>
+            <div class="row-actions wide"><button class="button secondary">Registrar devolução</button></div>
+        </form>
+    </section>
+}

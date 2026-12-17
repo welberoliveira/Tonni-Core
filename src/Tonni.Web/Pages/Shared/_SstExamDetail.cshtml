@@ -1,0 +1,151 @@
+@model SstExamDirectoryModel
+@{
+    var detail = Model.Detail!;
+    var row = detail.Record;
+    var path = $"/{row.Id:D}";
+    var root = Context.Request.PathBase;
+    var action = Model.Link(path, handler: "Situacao");
+    var active = row.Status is SstExams.Scheduled or SstExams.Invited;
+    var editable = SstExams.Editable(row.Status);
+    var today = SstTrainings.Today;
+    var culture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+}
+<section class="panel">
+    <div class="section-title"><h2>@detail.Code · @row.Kind</h2><span class="pill">@row.Status</span></div>
+    <dl class="info">
+        <dt>Trabalhador</dt><dd><a href="@root/trabalhadores/@row.WorkerId">@row.Worker · @row.Registration</a></dd>
+        <dt>Empregador e estabelecimento</dt><dd>@row.Employer · @row.Establishment</dd>
+        <dt>Função</dt><dd>@row.Role</dd>
+        <dt>Data agendada</dt><dd>@SstAgendaPage.Display(row.Day)</dd>
+        <dt>Profissional responsável</dt><dd>@row.Professional</dd>
+        @if (detail.Program is { } program)
+        { <dt>Programa de origem</dt><dd><a href="@root/pcmso/@program.Program">@program.Code · @program.Title</a> · Revisão @program.Edition · Protocolo @program.Protocol</dd> }
+        @if (row.Origin.Length > 0) { <dt>Origem da convocação</dt><dd>@row.Origin</dd> }
+        @if (row.Procedure.Length > 0) { <dt>Procedimento previsto</dt><dd>@row.Procedure</dd> }
+        @if (row.ConvokedAt is { } convoked) { <dt>Convocação registrada em</dt><dd>@Ui.Date(convoked)</dd> }
+        @if (row.PerformedOn.HasValue) { <dt>Data de realização</dt><dd>@SstAgendaPage.Display(row.PerformedOn)</dd> }
+    </dl>
+    <div class="row-actions">
+        @if (editable) { <a class="button secondary" href="@Model.Link(path + "/editar")">Editar exame</a> }
+        @if (row.Status == SstExams.Performed && row.PerformedOn.HasValue && Model.MayFinance)
+        { <a class="button secondary" href="@Model.Link(path + "/valor")">Valor do exame</a> }
+        @if (active && Model.MayPrint)
+        { <a class="button secondary" href="@Model.Link(path, handler: "Convocacao")">@(row.Status == SstExams.Invited ? "Convocação em PDF" : "Prévia de convocação")</a> }
+        @if (row.OrderId.HasValue)
+        { <a class="button secondary" href="@root/operacao/exames/@row.OrderId">Etapa de exames da ordem</a> }
+        <a class="button secondary" href="@root/agenda?tipo=Exame%20ocupacional">Agenda de exames</a>
+    </div>
+</section>
+@if (Model.Notices is { } notices && (Model.MayManageNotices || notices.History.Count > 0))
+{
+    <section class="panel">
+        <h2>Convocações por e-mail</h2>
+        @if (notices.MayQueue)
+        {
+            <form method="post" action="@Model.Link(path, handler: "EnviarConvocacao")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="operation" value="@Model.NoticeOperation">
+                <label>Horário de comparecimento<input name="horario" type="time" value="@Model.NoticeTime?.ToString("HH:mm", culture)" required></label>
+                <label>Local de comparecimento<input name="local" maxlength="250" value="@Model.NoticePlace" required></label>
+                <div class="row-actions wide"><button class="button secondary">Enviar convocação por e-mail</button></div>
+            </form>
+        }
+        @if (Model.MayManageNotices)
+        {
+            <a href="@root/trabalhadores/@row.WorkerId/contato-convocacao?exame=@row.Id">@(notices.HasContact ? "Conferir e-mail do trabalhador" : "Cadastrar e-mail do trabalhador")</a>
+        }
+        @if (notices.History.Count > 0)
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Comparecimento</th><th scope="col">Local</th><th scope="col">Solicitação</th><th scope="col">Situação</th></tr></thead>
+                <tbody>@foreach (var item in notices.History)
+                {
+                    <tr><th scope="row">@SstAgendaPage.Display(item.Day) · @item.Time.ToString("HH:mm", culture)</th><td>@item.Place</td>
+                        <td>@Ui.Date(item.Created)</td><td>@item.Status@if (item.Sent is { } sent) { <span> · @Ui.Date(sent)</span> }</td></tr>
+                }</tbody>
+            </table></div>
+        }
+    </section>
+}
+@if (editable)
+{
+    <section class="panel">
+        <h2>Situação do exame</h2>
+        @if (row.Status == SstExams.Scheduled)
+        {
+            <form method="post" action="@action" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@row.Version">
+                <p>Registre a convocação entregue por sua equipe.</p>
+                <button class="button secondary" name="destino" value="@SstExams.Invited">Registrar convocação</button>
+            </form>
+        }
+        @if (active && Model.MayRecord)
+        {
+            <form method="post" action="@action" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" name="version" value="@row.Version">
+                <label>Data de realização<input name="dia" type="date" value="@SstAgendaPage.Iso(Model.PerformedOn)" max="@SstAgendaPage.Iso(today)" required></label>
+                @if (row.Kind == SstExams.Audiometry)
+                {
+                    <label class="wide">Medições de audiometria
+                        <textarea name="medicoes" rows="5" maxlength="1800" required aria-describedby="formato-audiometria">@Model.Readings</textarea>
+                        <small id="formato-audiometria">Uma linha por frequência. Use <code>Hz | direita em dB | esquerda em dB</code> e vírgula para casas decimais.</small>
+                    </label>
+                    <label class="wide">Anotações reservadas<textarea name="anotacoes" rows="4" maxlength="4000">@Model.ClinicalNote</textarea></label>
+                }
+                <div class="row-actions wide"><button class="button primary" name="destino" value="@SstExams.Performed">Registrar realização</button></div>
+            </form>
+        }
+        <form method="post" action="@action" asp-antiforgery="true" class="form-grid">
+            <input type="hidden" name="version" value="@row.Version">
+            <label class="wide">Motivo administrativo<input name="motivo" maxlength="300" value="@Model.Reason" required></label>
+            <div class="row-actions wide">
+                @if (active && row.Day <= today) { <button class="button secondary" name="destino" value="@SstExams.Absent">Registrar ausência</button> }
+                <button class="button secondary" name="destino" value="@SstExams.Canceled">Cancelar exame</button>
+            </div>
+        </form>
+    </section>
+}
+@if (Model.Classification is { } classification)
+{
+    <section class="panel">
+        <h2>Classificação do exame</h2>
+        @if (classification.Updated is { } updated) { <p>@classification.Author · @Ui.Date(updated)</p> }
+        <form method="post" action="@Model.Link(path, handler: "Classificar")" asp-antiforgery="true" class="form-grid">
+            <input type="hidden" name="version" value="@classification.Version">
+            <label>Natureza do exame<select name="natureza" required>
+                <option value="@SstExams.UnknownNature" selected="@(classification.Nature == SstExams.UnknownNature)">Não informada</option>
+                @if (row.Kind != SstExams.Audiometry)
+                { <option value="@SstExams.ClinicalExam" selected="@(classification.Nature == SstExams.ClinicalExam)">Clínico</option> }
+                <option value="@SstExams.ComplementaryExam" selected="@(classification.Nature == SstExams.ComplementaryExam)">Complementar</option>
+            </select></label>
+            <label>Tipo de exame complementar<input name="procedimento" maxlength="150" value="@classification.Procedure"></label>
+            <label>Resultado do exame complementar<select name="resultado">
+                <option value="">Sem classificação</option>
+                <option value="@SstExams.NormalOutcome" selected="@(classification.Outcome == SstExams.NormalOutcome)">Normal</option>
+                <option value="@SstExams.AbnormalOutcome" selected="@(classification.Outcome == SstExams.AbnormalOutcome)">Alterado</option>
+            </select></label>
+            <div class="row-actions wide"><button class="button primary" type="submit">Salvar classificação</button></div>
+        </form>
+    </section>
+}
+@if (Model.Hearing is { } hearing)
+{
+    <section class="panel">
+        <h2>Audiometria</h2>
+        <p>@hearing.Author · @Ui.Date(hearing.Created)</p>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Frequência (Hz)</th><th scope="col">Orelha direita (dB)</th><th scope="col">Orelha esquerda (dB)</th></tr></thead>
+            <tbody>@foreach (var reading in hearing.Readings)
+            { <tr><th scope="row">@reading.Frequency</th><td>@(reading.Right?.ToString("0.##", culture) ?? "—")</td>
+                <td>@(reading.Left?.ToString("0.##", culture) ?? "—")</td></tr> }</tbody>
+        </table></div>
+        @if (hearing.Note.Length > 0) { <h3>Anotações reservadas</h3><p>@hearing.Note</p> }
+    </section>
+}
+<section class="panel">
+    <h2>Histórico do exame</h2>
+    <ul>@foreach (var item in detail.History)
+    {
+        var label = item.Action switch { "sst.exame_agendar" => "Agendamento", "sst.exame_editar" => "Alteração do agendamento", _ => "Mudança de situação" };
+        <li><strong>@label</strong> · @item.Actor · @Ui.Date(item.At) @if (item.Detail is not null) { <span>· @item.Detail</span> }</li>
+    }</ul>
+</section>

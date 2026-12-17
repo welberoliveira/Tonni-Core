@@ -1,0 +1,109 @@
+@page "/prorrogacoes/{id:guid?}"
+@model RentalAmendmentListModel
+@using Microsoft.AspNetCore.WebUtilities
+@{ ViewData["Title"] = RentalAmendments.Title; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Alterações dos contratos da filial em uso.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Back">Voltar</a> }
+        else
+        {
+            <a class="button secondary" href="@Request.PathBase/disponibilidade">Consultar calendário</a>
+            @if (Model.CanCreate) { <a class="button primary" href="@Model.NewLink">Nova alteração</a> }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<div class="stack">
+@if (Model.Detail is { Row: var row } detail)
+{
+    var address = Model.Open(row.Id);
+    var action = QueryHelpers.AddQueryString(address, "handler", "Situacao");
+    <section class="panel">
+        <div class="section-title"><div><h2>@row.Code · @RentalAmendments.Label(row.Kind)</h2><p>@row.Status</p></div>
+            @if (Model.CanChange && row.Status == RentalAmendments.Draft)
+            { <a class="button secondary" href="@Model.Edit(row.Id)">Editar alteração</a> }
+        </div>
+        <dl class="info">
+            <dt>Contrato</dt><dd><a href="@Request.PathBase/operacao/contratos/@row.Contract.Order">@row.Contract.Code</a> · @row.Contract.Client</dd>
+            <dt>Data anterior</dt><dd>@row.PreviousEnd.ToString("dd/MM/yyyy")</dd>
+            <dt>Nova data</dt><dd>@(row.NewEnd?.ToString("dd/MM/yyyy") ?? "—")</dd>
+            <dt>Motivo</dt><dd>@detail.Reason</dd>
+            @if (detail.Extra.HasValue) { <dt>Valor acordado da prorrogação</dt><dd>@Ui.Money(detail.Extra)</dd> }
+            <dt>Criação</dt><dd>@Ui.Date(detail.Created)</dd>
+            @if (detail.Applied.HasValue)
+            {
+                <dt>Confirmação</dt><dd>@detail.Author · @Ui.Date(detail.Applied.Value)</dd>
+                <dt>Unidades afetadas</dt><dd>@detail.Units</dd>
+            }
+        </dl>
+        <div class="row-actions">
+            @if (Model.CanChange && row.Status == RentalAmendments.Draft)
+            {
+                <a class="button secondary" href="@QueryHelpers.AddQueryString(address, "previa", "true")#previa-alteracao">Prévia de alteração</a>
+                <form method="post" action="@action" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@detail.Version">
+                    <button class="button secondary" name="acao" value="arquivar">Arquivar rascunho</button>
+                </form>
+            }
+            @if (Model.CanChange && row.Status == RentalAmendments.Archived)
+            {
+                <form method="post" action="@action" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@detail.Version">
+                    <button class="button secondary" name="acao" value="restaurar">Restaurar rascunho</button>
+                </form>
+            }
+            <a class="button secondary" href="@Request.PathBase/prorrogacoes?contrato=@row.Contract.Order">Histórico do contrato</a>
+        </div>
+    </section>
+    @if (Model.Preview is { } preview)
+    {
+        <partial name="_RentalAmendmentPreview" model="preview" />
+        @if (preview.Ready)
+        {
+            <form method="post" action="@action" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@detail.Version">
+                <button class="button primary" name="acao" value="confirmar">@(row.Kind == RentalAmendments.Extension ? "Confirmar prorrogação" : "Confirmar cancelamento")</button>
+            </form>
+        }
+    }
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            @if (Model.Order.HasValue) { <input type="hidden" name="contrato" value="@Model.Order"> }
+            <label>Buscar código ou cliente<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var status in RentalAmendments.Statuses) { <option selected="@(status == Model.State)">@status</option> }
+            </select></label>
+            <button class="button secondary">Consultar</button>
+            <a class="button secondary" href="@Model.Base">Limpar filtros</a>
+        </form>
+    </section>
+    <section class="panel"><h2>Histórico de alterações</h2>
+        @if (Model.Order is Guid contract)
+        { <p><a href="@Request.PathBase/operacao/contratos/@contract">Abrir contrato selecionado</a></p> }
+        @if (Model.Results.Rows.Count == 0) { <p>Nenhuma alteração encontrada neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr>
+                <th scope="col">Alteração</th><th scope="col">Contrato</th><th scope="col">Tipo</th>
+                <th scope="col">Data anterior</th><th scope="col">Nova data</th><th scope="col">Situação</th>
+            </tr></thead><tbody>
+                @foreach (var item in Model.Results.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Open(item.Id)">@item.Code</a></th>
+                        <td><a href="@Request.PathBase/operacao/contratos/@item.Contract.Order">@item.Contract.Code</a> · @item.Contract.Client</td>
+                        <td>@RentalAmendments.Label(item.Kind)</td><td>@item.PreviousEnd.ToString("dd/MM/yyyy")</td>
+                        <td>@(item.NewEnd?.ToString("dd/MM/yyyy") ?? "—")</td><td>@item.Status</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="pagination">
+            @if (Model.Results.Page > 1) { <a href="@Model.List(Model.Results.Page - 1)">Página anterior</a> }
+            @if (Model.Results.More) { <a href="@Model.List(Model.Results.Page + 1)">Próxima página</a> }
+        </div>
+    </section>
+}
+</div>

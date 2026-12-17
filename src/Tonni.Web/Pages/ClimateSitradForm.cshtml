@@ -1,0 +1,45 @@
+@page
+@model ClimateSitradFormModel
+@{
+    ViewData["Title"] = Model.Id.HasValue ? "Editar conexão Sitrad" : "Nova conexão Sitrad";
+    var back = Model.Back;
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Configure o acesso de leitura ao servidor Sitrad usado pelo coletor local.</p></div></div>
+<section class="panel stack">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    <form method="get" class="filters">
+        @if (Model.Search is not null) { <input type="hidden" name="q" value="@Model.Search"> }
+        @if (Model.PageNumber is > 1) { <input type="hidden" name="p" value="@Model.PageNumber"> }
+        @if (Model.Inactive) { <input type="hidden" name="inativas" value="true"> }
+        <label>Buscar cliente<input type="search" name="clienteBusca" maxlength="120" value="@Model.ClientSearch"></label>
+        <button class="button secondary" type="submit">Buscar</button>
+    </form>
+    <form method="post" action="@Model.Action" asp-antiforgery="true" class="stack">
+        <input type="hidden" asp-for="Input.Version">
+        <input type="hidden" name="clienteBusca" value="@Model.ClientSearch">
+        <fieldset class="form-grid">
+            <legend>Identificação</legend>
+            <label>Nome da conexão<input asp-for="Input.Name" required maxlength="120"></label>
+            <label>Cliente<select asp-for="Input.Client">
+                <option value="">Todos os clientes da filial</option>
+                @foreach (var client in Model.Clients) { <option value="@client.Id">@client.Name</option> }
+            </select></label>
+            @if (!Model.Id.HasValue || Model.MayRetire)
+            { <label class="check"><input asp-for="Input.Active">Conexão ativa</label> }
+            else { <input type="hidden" asp-for="Input.Active"> }
+        </fieldset>
+        <fieldset class="form-grid">
+            <legend>Credenciais e certificado</legend>
+            <label class="wide">Servidor Sitrad<input asp-for="Input.Server" type="url" maxlength="300" required placeholder="https://sitrad.exemplo:8002/api/v1"></label>
+            <label>Usuário da API<input asp-for="Input.Username" maxlength="120" autocomplete="off" required></label>
+            <label>Senha da API<input asp-for="Input.Password" type="password" maxlength="768" autocomplete="new-password" required="@(!Model.Id.HasValue)">
+                @if (Model.Id.HasValue) { <small>Deixe em branco para manter a senha cadastrada.</small> }
+            </label>
+            <label class="wide">Impressão SHA-256 do certificado privado
+                <input asp-for="Input.CertificateSha256" maxlength="64" pattern="[A-Fa-f0-9]{64}" spellcheck="false">
+                <small>Preencha para validar um certificado privado específico. Em branco, o coletor usa as autoridades confiáveis do sistema.</small>
+            </label>
+        </fieldset>
+        <partial name="_FormActions" model="back" />
+    </form>
+</section>

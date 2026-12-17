@@ -1,0 +1,17 @@
+@model Tonni.Web.Pages.ClimateFinancialCategoryField
+<label>Categoria<select name="Input.CategorySelection" data-climate-financial-category>
+    <option value="@ClimateFinancialCategoryField.Clear" selected="@(Model.Selection is null or ClimateFinancialCategoryField.Clear)">Sem categoria</option>
+    @foreach (var (kind, title) in new[] { (ClimateBilling.Income, "Receitas"), (ClimateBilling.Expense, "Despesas") })
+    {
+        <optgroup label="@title" data-kind="@kind">
+            @if (Model.PreviousKind == kind && Model.PreviousValue is string previous)
+            {
+                <option value="@previous" selected="@(previous == Model.Selection)">@Model.PreviousLabel (categoria anterior)</option>
+            }
+            @foreach (var row in Model.Choices.Where(item => item.Kind == kind))
+            {
+                <option value="@row.Id" selected="@(row.Id.ToString("D") == Model.Selection)">@row.Name</option>
+            }
+        </optgroup>
+    }
+</select></label>

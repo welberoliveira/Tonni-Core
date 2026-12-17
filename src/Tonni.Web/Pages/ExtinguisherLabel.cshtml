@@ -1,0 +1,21 @@
+@page "/equipamentos/{id:guid}/etiqueta"
+@model ExtinguisherLabelModel
+@{ ViewData["Title"] = "Etiqueta QR do extintor"; }
+<div class="page-heading label-screen-controls">
+    <div><h1>Etiqueta QR do extintor</h1><p>O QR abre a ficha do extintor para usuários autorizados.</p></div>
+    <a class="button secondary" asp-page="/Catalog" asp-route-id="@Model.Asset.Id">Voltar à ficha</a>
+</div>
+<section class="panel equipment-label-preview" aria-labelledby="etiqueta-extintor">
+    <div class="section-title label-screen-controls">
+        <h2 id="etiqueta-extintor">Prévia da etiqueta</h2>
+        <button type="button" class="button primary" data-print-equipment-labels>Imprimir etiqueta</button>
+    </div>
+    <ul class="equipment-labels">
+        <li class="equipment-label">
+            <img src="@Model.Image" width="112" height="112" alt="QR do extintor @Model.Asset.Serial">
+            <strong>@Model.Asset.Serial</strong>
+            @if (Model.Asset.QrReference is not null) { <small>@Model.Asset.QrReference</small> }
+        </li>
+    </ul>
+</section>
+@section Scripts { <script defer src="@Request.PathBase/js/climate-labels.js"></script> }

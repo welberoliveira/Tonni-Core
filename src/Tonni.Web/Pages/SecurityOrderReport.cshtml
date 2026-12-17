@@ -1,0 +1,104 @@
+@page "/relatorios/ordens"
+@model SecurityOrderReportModel
+@{
+    ViewData["Title"] = SecurityOrderReportOutput.Title;
+    var filter = Model.Filter;
+    var report = Model.Report;
+}
+<div class="page-heading"><div><h1>@SecurityOrderReportOutput.Title</h1><p>@report.Branch · @filter.From.ToString("dd/MM/yyyy") a @filter.To.ToString("dd/MM/yyyy")</p></div>
+    <a class="button secondary" asp-page="/SecurityPerformance">Atendimento por unidade e técnico</a>
+</div>
+<section class="panel" aria-label="Filtros do relatório">
+    <form method="get" class="filters">
+        <label>Filial<select name="filial" data-branch>
+            @foreach (var branch in Model.Branches) { <option value="@branch.BranchId" selected="@(branch.BranchId == filter.Branch)">@branch.Branch</option> }
+        </select></label>
+        <label>Data de referência<select name="data">
+            @foreach (var (key, label) in SecurityOrderReports.DateBases) { <option value="@key" selected="@(filter.DateBasis == key)">@label</option> }
+        </select></label>
+        <label>De<input type="date" name="inicio" value="@filter.From.ToString("yyyy-MM-dd")" required></label>
+        <label>Até<input type="date" name="fim" value="@filter.To.ToString("yyyy-MM-dd")" required></label>
+        <label>Situação<select name="situacao"><option value="">Todas</option>
+            @foreach (var (key, value) in SecurityOrderReports.Statuses) { <option value="@key" selected="@(key == filter.Status)">@value</option> }
+        </select></label>
+        <label>Tipo de ordem<select name="tipo"><option value="">Todos</option>
+            @foreach (var kind in SecurityOrderReports.Kinds.Append(SecurityOrderReports.Unclassified)) { <option selected="@(kind == filter.Kind)">@kind</option> }
+        </select></label>
+        <label>Técnico<select name="tecnico" data-selected-branch="@filter.Branch"><option value="">Todos no recorte</option>
+            @foreach (var technician in Model.Technicians) { <option value="@technician.Id" selected="@(technician.Id == filter.Technician)">@technician.Name</option> }
+        </select></label>
+        <div class="row-actions">
+            <button class="button primary">Consultar</button>
+            <button class="button secondary" name="formato" value="xlsx">Exportar Excel</button>
+            <button class="button secondary" name="formato" value="pdf">Exportar PDF</button>
+        </div>
+    </form>
+</section>
+<div class="metrics obligation-metrics" aria-label="Ordens por situação">
+    <article><span>Total de ordens</span><strong>@report.Rows.Count</strong></article>
+    @foreach (var (status, count) in report.StatusCounts)
+    { <article><span>@SecurityOrderReports.Statuses[status]</span><strong>@count</strong></article> }
+</div>
+@if (report.Timing.MeasuredExecution > 0 || report.Timing.MeasuredTravel > 0)
+{
+    <section class="panel" aria-labelledby="tempos-relatorio">
+        <h2 id="tempos-relatorio">Tempos registrados</h2>
+        <dl class="info">
+            <dt>Execução</dt><dd>@report.Timing.ExecutionMinutes min em @SecurityOrderReportOutput.OrderCount(report.Timing.MeasuredExecution)</dd>
+            <dt>Deslocamento</dt><dd>@report.Timing.TravelMinutes min em @SecurityOrderReportOutput.OrderCount(report.Timing.MeasuredTravel)</dd>
+        </dl>
+    </section>
+}
+@if (report.Rows.Count > 0)
+{
+    <div class="security-order-breakdown" aria-label="Distribuição das ordens">
+        @foreach (var breakdown in report.Breakdown)
+        {
+            <section class="panel">
+                <h2>@breakdown.Name</h2>
+                <ul>
+                    @foreach (var group in breakdown.Groups.Take(10))
+                    {
+                        <li><div><span>@group.Name</span><strong>@group.Total</strong></div>
+                            <progress aria-label="@group.Name" value="@group.Total" max="@report.Rows.Count"></progress></li>
+                    }
+                </ul>
+                @if (breakdown.Groups.Count > 10) { <p>Os 10 maiores grupos aparecem aqui. A exportação inclui os @breakdown.Groups.Count grupos.</p> }
+            </section>
+        }
+    </div>
+}
+<section class="panel">
+    <h2>Ordens do período</h2>
+    @if (report.Rows.Count == 0) { <p class="empty-state">Nenhuma ordem neste recorte.</p> }
+    else
+    {
+        @if (!Model.IsCurrentBranch) { <p>Use a filial da ordem para abrir a ficha.</p> }
+        <div class="table-scroll"><table>
+            <thead><tr><th>Ordem</th><th>Cliente</th><th>Técnico</th><th>Tipo de ordem</th><th>Equipamento</th><th>Situação</th><th>Abertura</th><th>Solicitação</th><th>Agendado</th><th>Primeiro checklist</th><th>Previsto (min)</th><th>Execução (min)</th><th>Deslocamento (min)</th><th>Início registrado</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr><th scope="row">
+                    @if (Model.CanOpenOrders) { <a asp-page="/Orders" asp-route-id="@row.Id">@row.Number</a> }
+                    else { @row.Number }
+                    <div>@row.Title</div></th><td>@row.Client</td><td>@(row.Technician ?? "Sem técnico atribuído")</td>
+                    <td>@row.Kind</td><td>@row.Equipment</td><td>@SecurityOrderReports.Statuses[row.Status]</td>
+                    <td>@Ui.Date(row.Opened)</td><td>@(row.Requested is { } requested ? Ui.Date(requested) : "—")</td>
+                    <td>@(row.Scheduled is { } scheduled ? Ui.Date(scheduled) : "—")</td><td>@(row.Started is { } started ? Ui.Date(started) : "—")</td>
+                    <td>@(row.PlannedMinutes?.ToString() ?? "—")</td><td>@(row.ExecutionMinutes?.ToString() ?? "—")</td>
+                    <td>@(row.TravelMinutes?.ToString() ?? "—")</td>
+                    <td>@(row.ExecutionStartedAt is { } executionStarted ? Ui.Date(executionStarted) : "—")</td></tr>
+            }
+            </tbody>
+        </table></div>
+        @if (Model.PageCount > 1)
+        {
+            <nav class="pagination" aria-label="Páginas do relatório">
+                @if (Model.CurrentPage > 1) { <a class="button secondary" href="@Model.PageAddress(Model.CurrentPage - 1)">Anterior</a> }
+                <span>Página @Model.CurrentPage de @Model.PageCount</span>
+                @if (Model.CurrentPage < Model.PageCount) { <a class="button secondary" href="@Model.PageAddress(Model.CurrentPage + 1)">Próxima</a> }
+            </nav>
+        }
+    }
+</section>

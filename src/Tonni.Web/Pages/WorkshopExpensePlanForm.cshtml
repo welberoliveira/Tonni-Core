@@ -1,0 +1,35 @@
+@page
+@model WorkshopExpensePlanFormModel
+@{
+    var heading = Model.Detail is null ? "Nova recorrência de despesa" : "Editar recorrência de despesa";
+    ViewData["Title"] = heading;
+    var fixedSchedule = Model.Detail?.Last.HasValue == true;
+}
+<div class="page-heading"><div><h1>@heading</h1></div></div>
+<section class="panel">
+    <form method="post" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Operation"><input type="hidden" asp-for="Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Fornecedor<select asp-for="SupplierId" required>
+            <option value="">Selecione</option>
+            @foreach (var supplier in Model.Suppliers) { <option value="@supplier.Id">@supplier.Name</option> }
+        </select></label>
+        @if (Model.Suppliers.Count == 0)
+        { <p><a href="@Request.PathBase/fornecedores/novo">Cadastrar fornecedor</a></p> }
+        <label>Categoria<input asp-for="Category" maxlength="80" list="categorias-de-despesa" required></label>
+        <datalist id="categorias-de-despesa">
+            @foreach (var category in Model.Categories) { <option value="@category"></option> }
+        </datalist>
+        <label class="wide">Descrição<input asp-for="Description" maxlength="250" required></label>
+        <label>Documento ou referência<input asp-for="Reference" maxlength="150"></label>
+        <label>Valor por vencimento (R$)<input asp-for="Amount" inputmode="decimal" maxlength="16" required></label>
+        <label>Frequência<select asp-for="IntervalMonths" disabled="@fixedSchedule">
+            @foreach (var item in WorkshopExpenses.Frequencies) { <option value="@item.Key">@item.Value</option> }
+        </select></label>
+        @if (fixedSchedule) { <input type="hidden" asp-for="IntervalMonths"> }
+        <label>Primeiro vencimento<input asp-for="FirstDue" type="date" asp-format="{0:yyyy-MM-dd}" readonly="@fixedSchedule" required></label>
+        <label>Fim da vigência<input asp-for="EndsOn" type="date" asp-format="{0:yyyy-MM-dd}"></label>
+        <label class="wide"><input asp-for="Automatic"> Gerar a conta a pagar no vencimento</label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

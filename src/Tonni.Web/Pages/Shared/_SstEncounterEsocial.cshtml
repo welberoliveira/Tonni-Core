@@ -1,0 +1,22 @@
+@model SstEncounterEsocial
+@{
+    var root = Context.Request.PathBase + "/eventos-esocial";
+}
+@if (Model.Events.Count > 0)
+{
+    <ul class="stack plain-list">
+        @foreach (var entry in Model.Events)
+        {
+            <li><a href="@(root + $"/{entry.Id:D}")">@entry.Environment · @entry.Status</a>
+                @if (!entry.CurrentAso) { <small> · ASO anterior</small> }</li>
+        }
+    </ul>
+}
+@if (Model.Aso is Guid aso && (Model.Events.Count == 0 || Model.Events.Any(entry => !entry.CurrentAso)))
+{
+    <a href="@(root + $"/novo?tipo=S-2220&origem={aso:D}")">Preparar S-2220 do ASO atual</a>
+}
+else if (Model.Aso is null && Model.Events.Count == 0)
+{
+    <span>Aguardando ASO</span>
+}

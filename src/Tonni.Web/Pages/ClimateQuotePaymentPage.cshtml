@@ -1,0 +1,61 @@
+@page
+@model ClimateQuotePaymentPageModel
+@{ ViewData["Title"] = ClimateQuotePayments.Title; var back = $"{Request.PathBase}/orcamentos"; }
+<div class="page-heading">
+    <div><h1>Pix e maquininha</h1><p>Configure as condições de pagamento dos orçamentos desta filial.</p></div>
+    <a class="button secondary" href="@back">Voltar aos orçamentos</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<form method="post" class="panel record-form stack" data-climate-payment-config>
+    <input asp-for="Input.Version" type="hidden">
+    <fieldset>
+        <legend>Chave Pix</legend>
+        <p>Os novos orçamentos com pagamento por Pix recebem o QR quando forem apresentados. Trocar ou retirar a chave revoga os links do portal que exibiam o QR anterior.</p>
+        <div class="form-grid">
+            <label>Tipo da chave<select asp-for="Input.KeyType" data-climate-pix-kind>
+                <option value="">Sem chave Pix</option>
+                @foreach (var kind in ReceivablePix.KeyTypes) { <option value="@kind.Key">@kind.Value</option> }
+            </select></label>
+            @if (Model.Settings.MaskedKey is { } key) { <p>Chave atual @key</p> }
+        </div>
+        <div class="form-grid" data-climate-pix-details>
+            <label>Chave Pix<input asp-for="Input.Key" type="password" maxlength="77" autocomplete="new-password" spellcheck="false"></label>
+            @if (Model.Settings.MaskedKey is not null) { <small>Deixe a chave em branco para manter a atual ao editar os dados do recebedor.</small> }
+            <label>Nome do recebedor<input asp-for="Input.Receiver" maxlength="25" autocomplete="off"></label>
+            <label>Cidade do recebedor<input asp-for="Input.City" maxlength="15" autocomplete="off"></label>
+        </div>
+    </fieldset>
+    <fieldset>
+        <legend>Parcelamento no cartão</legend>
+        <label class="check"><input asp-for="Input.ShowCard" data-climate-card-toggle> Mostrar as parcelas nos orçamentos com pagamento por cartão</label>
+        <div class="form-grid" data-climate-card-details>
+            <label>Até quantas parcelas<input asp-for="Input.Installments" type="number" min="1" max="@ClimateQuotePayments.MaxParts" data-climate-card-count></label>
+            <p>Informe o acréscimo total de cada opção. Uma taxa de 0% mantém o valor do orçamento.</p>
+            @for (var index = 0; index < ClimateQuotePayments.MaxParts; index++)
+            {
+                <label data-climate-card-part="@(index + 1)">@(index + 1) × · Acréscimo (%)
+                    <input name="Input.Rates[@index]" value="@(Model.Input.Rates.ElementAtOrDefault(index) ?? "0")" inputmode="decimal" maxlength="6">
+                </label>
+            }
+        </div>
+    </fieldset>
+    <div class="record-form-actions"><a class="button secondary" href="@back">Cancelar</a><button class="button primary" type="submit">Salvar</button></div>
+</form>
+<section class="panel">
+    <h2>Histórico da chave Pix</h2>
+    @if (Model.Settings.History.Count == 0) { <p class="empty-state">Nenhuma alteração de chave registrada.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Data e hora</th><th scope="col">Responsável</th><th scope="col">Alteração</th><th scope="col">Anterior</th><th scope="col">Atual</th></tr></thead>
+            <tbody>
+            @foreach (var entry in Model.Settings.History)
+            {
+                <tr><td>@Ui.Date(entry.Created)</td><td>@entry.Actor</td><td>@entry.Action</td><td>@(entry.PreviousKey ?? "—")</td><td>@(entry.CurrentKey ?? "—")</td></tr>
+            }
+            </tbody>
+        </table></div>
+    }
+</section>
+@section Scripts { <script type="module" src="~/js/climate-payment-config.js" asp-append-version="true"></script> }

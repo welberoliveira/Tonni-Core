@@ -1,0 +1,32 @@
+@page "/equipamentos/{id:guid}/horimetro"
+@model ClimateEquipmentMeterModel
+@{ ViewData["Title"] = "Horímetro do equipamento"; }
+<div class="page-heading">
+    <div><h1>Horímetro do equipamento</h1><p>@Model.Equipment.Name</p></div>
+    <a class="button secondary" href="@Model.Link()">Voltar ao equipamento</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<form method="post" class="panel record-form form-grid" asp-antiforgery="true">
+    <input asp-for="Operation" type="hidden">
+    <label>Leitura acumulada em horas<input asp-for="Hours" inputmode="decimal" maxlength="14" required></label>
+    <p>Informe o valor atual do visor. A leitura libera as rotinas que atingiram a meta de horas configurada.</p>
+    <div class="record-form-actions wide"><button class="button primary" type="submit">Registrar leitura</button></div>
+</form>
+<section class="panel">
+    <h2>Histórico de leituras</h2>
+    @if (Model.History.Count == 0) { <p class="empty-state">Nenhuma leitura registrada.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th>Horas acumuladas</th><th>Data e hora</th><th>Responsável</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.History) { <tr><td>@row.Hours.ToString("N2") h</td><td>@Ui.Date(row.Created)</td><td>@row.Author</td></tr> }
+            </tbody>
+        </table></div>
+    }
+    <div class="row-actions">
+        <a class="button secondary" href="@($"{Request.PathBase}/rotinas?equipamento={Model.Equipment.Id:D}")">Rotinas do equipamento</a>
+        <a class="button secondary" href="@($"{Request.PathBase}{ClimateMaintenancePlans.Path}?equipamento={Model.Equipment.Id:D}")">Planos compatíveis</a>
+    </div>
+</section>

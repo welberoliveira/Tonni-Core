@@ -1,0 +1,80 @@
+@page
+@model SstEsocialDashboardModel
+@{ ViewData["Title"] = SstEsocialEvents.DashboardTitle; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Confira a situação atual dos eventos preparados na filial.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Model.EventsPath">Carteira de eventos</a>
+        <a class="button secondary" href="@(Request.PathBase + "/agenda/obrigacoes?tipo=" + Uri.EscapeDataString(SstAgenda.EsocialDeadlineKind))">Prazos de preparação</a>
+    </div>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel stack">
+    <form method="get" action="@Model.Root" class="filters" aria-label="Filtros do painel">
+        <label>Buscar<input name="q" type="search" value="@Model.Search" maxlength="150" placeholder="Código, empregador ou protocolo"></label>
+        <label>Projeto<select name="projeto">
+            <option value="">Todos</option>
+            @foreach (var option in Model.Choices.Projects) { <option value="@option.Id" selected="@(Model.Project == option.Id)">@option.Label</option> }
+        </select></label>
+        <label>Estabelecimento<select name="estabelecimento">
+            <option value="">Todos</option>
+            @foreach (var option in Model.Choices.Establishments) { <option value="@option.Id" selected="@(Model.Establishment == option.Id)">@option.Label</option> }
+        </select></label>
+        <label>Tipo<select name="tipo"><option value="">Todos</option>
+            @foreach (var kind in Model.Kinds) { <option value="@kind" selected="@(Model.Kind == kind)">@kind</option> }
+        </select></label>
+        <label>Situação<select name="situacao"><option value="">Todas</option>
+            @foreach (var status in SstEsocialEvents.Statuses) { <option value="@status" selected="@(Model.Status == status)">@status</option> }
+        </select></label>
+        <label>Ambiente<select name="ambiente"><option value="">Todos</option>
+            @foreach (var environment in SstEsocialProfiles.Environments) { <option value="@environment" selected="@(Model.Environment == environment)">@environment</option> }
+        </select></label>
+        <label>Preparados a partir de<input name="de" type="date" value="@SstEsocialDashboardModel.DateValue(Model.From)"></label>
+        <label>Até<input name="ate" type="date" value="@SstEsocialDashboardModel.DateValue(Model.Through)"></label>
+        <button class="button primary">Filtrar</button>
+        @if (Model.CanExport) { <button class="button secondary" name="handler" value="Exportar">Baixar resumo em CSV</button> }
+    </form>
+    <p>O projeto delimita o empregador, o estabelecimento e a vigência cadastrados.</p>
+</section>
+@if (Model.Result is { } result)
+{
+    <section class="metrics" aria-label="Totais por tipo de evento">
+        @foreach (var kind in Model.Kinds.Where(kind => string.IsNullOrEmpty(Model.Kind) || Model.Kind == kind))
+        {
+            var counts = result.Counts.Where(row => row.Kind == kind).ToArray();
+            <article class="metric">
+                <h2>@kind</h2>
+                <strong>@counts.Sum(row => row.Count)</strong>
+                @if (counts.Length == 0) { <small>Nenhum evento no recorte</small> }
+                else
+                {
+                    <dl class="info">@foreach (var state in counts) { <dt>@state.Status</dt><dd>@state.Count</dd> }</dl>
+                }
+            </article>
+        }
+    </section>
+    <section class="panel stack">
+        <h2>Eventos do recorte</h2>
+        @if (result.Rows.Count == 0) { <p class="empty-state">Nenhum evento encontrado.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Evento</th><th scope="col">Empregador</th><th scope="col">Tipo</th><th scope="col">Ambiente</th><th scope="col">Situação</th><th scope="col">Preparado em</th></tr></thead>
+                <tbody>
+                    @foreach (var row in result.Rows)
+                    {
+                        <tr><th scope="row"><a href="@Model.EventLink(row.Id)">@row.Code</a></th><td>@row.Employer</td>
+                        <td>@row.Kind</td><td>@row.Environment</td><td>@row.Status</td><td>@SstEsocialDashboardModel.Display(row.Created)</td></tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+        @if (Model.CurrentPage > 1 || result.More)
+        {
+            <nav class="pagination" aria-label="Páginas de eventos">
+                @if (Model.CurrentPage > 1) { <a href="@Model.Link(Model.CurrentPage - 1)">Anterior</a> }
+                @if (result.More) { <a href="@Model.Link(Model.CurrentPage + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

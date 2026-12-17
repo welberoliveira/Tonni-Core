@@ -1,0 +1,39 @@
+@page "/configuracao/rastreamento"
+@model SolarProposalTrackingSettingsModel
+@{ ViewData["Title"] = SolarEngineering.TrackingTitle; }
+<div class="page-heading">
+    <div><h1>@SolarEngineering.TrackingTitle</h1><p>Configure a medição das propostas públicas desta filial.</p></div>
+    <a class="button secondary" href="@Request.PathBase/marketing">Voltar ao marketing</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<form class="panel stack" method="post" action="@Model.FormAddress" asp-antiforgery="true">
+    <input asp-for="Input.Version" type="hidden">
+    <fieldset class="form-grid">
+        <legend>Ativação</legend>
+        <label class="field-check wide"><input asp-for="Input.Enabled"> Oferecer medição nas propostas públicas</label>
+        <p class="wide">O visitante pode baixar a proposta a qualquer momento. Os serviços configurados são acionados quando ele permite a medição.</p>
+    </fieldset>
+    <fieldset class="form-grid">
+        <legend>Cabeçalho</legend>
+        <label>Identificador do Google Analytics 4<input asp-for="Input.GoogleAnalytics" maxlength="30" placeholder="G-XXXXXXXXXX" spellcheck="false"></label>
+        <label>Identificador do Google Tag Manager<input asp-for="Input.TagManager" maxlength="30" placeholder="GTM-XXXXXXX" spellcheck="false"></label>
+    </fieldset>
+    <fieldset class="form-grid">
+        <legend>Início da página</legend>
+        <label class="field-check wide"><input asp-for="Input.TagManagerWithoutScripts"> Usar a opção do Google Tag Manager sem JavaScript</label>
+    </fieldset>
+    <fieldset class="form-grid">
+        <legend>Rodapé</legend>
+        <label>Identificador do Pixel da Meta<input asp-for="Input.MetaPixel" maxlength="25" placeholder="Somente números" inputmode="numeric" spellcheck="false"></label>
+    </fieldset>
+    <div class="record-form-actions"><button class="button primary" type="submit">Salvar</button></div>
+</form>
+<section class="panel">
+    <h2>Medição dos últimos 30 dias</h2>
+    <dl class="info">
+        <dt>Visualizações registradas</dt><dd>@Model.Overview.Views</dd>
+        <dt>Solicitações de PDF registradas</dt><dd>@Model.Overview.PdfRequests</dd>
+    </dl>
+    <p>Os números mostram os eventos registrados pelo Tonni para as consultas com medição permitida.</p>
+</section>

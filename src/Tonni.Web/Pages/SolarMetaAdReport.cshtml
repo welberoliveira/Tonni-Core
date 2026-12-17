@@ -1,0 +1,39 @@
+@page "/marketing/anuncios"
+@model SolarMetaAdReportModel
+@using System.Globalization
+@{ ViewData["Title"] = SolarMetaConnections.ReportTitle; var culture = CultureInfo.GetCultureInfo("pt-BR"); }
+<div class="page-heading"><div><h1>@SolarMetaConnections.ReportTitle</h1><p>Indicadores da Meta para as contas de anúncios vinculadas a esta filial.</p></div>
+    <div class="row-actions">
+        @if (Model.MayConfigure) { <a class="button secondary" href="@(Request.PathBase + SolarMetaConnections.Path)">Conexão Meta</a> }
+        <a class="button secondary" href="@Request.PathBase/marketing">Voltar ao marketing</a>
+    </div>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<form class="panel filters" method="get" action="@Model.FormAddress">
+    <input type="hidden" name="consultar" value="true">
+    <label>Início<input type="date" name="inicio" value="@Model.From?.ToString("yyyy-MM-dd")" required></label>
+    <label>Fim<input type="date" name="fim" value="@Model.To?.ToString("yyyy-MM-dd")" required></label>
+    <button type="submit" class="button primary">Consultar resultados</button>
+</form>
+@if (Model.Report is { } report)
+{
+    <section class="panel">
+        <h2>Resultados por conta</h2>
+        <p>Período de @report.From.ToString("dd/MM/yyyy") a @report.To.ToString("dd/MM/yyyy").</p>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Conta</th><th scope="col">Impressões</th><th scope="col">Cliques</th>
+                @if (Model.ShowSpend) { <th scope="col">Valor gasto</th> }
+            </tr></thead>
+            <tbody>
+                @foreach (var row in report.Accounts)
+                {
+                    <tr><th scope="row">@row.Account.Name</th><td>@(row.Impressions?.ToString("N0", culture) ?? "Indisponível")</td>
+                        <td>@(row.Clicks?.ToString("N0", culture) ?? "Indisponível")</td>
+                        @if (Model.ShowSpend)
+                        { <td>@(row.Spend is { } spend && row.Currency is { } currency ? $"{spend.ToString("N2", culture)} {currency}" : "Indisponível")</td> }
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+    </section>
+}

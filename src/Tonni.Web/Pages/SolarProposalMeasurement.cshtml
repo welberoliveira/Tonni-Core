@@ -1,0 +1,81 @@
+@page "/medicao-proposta"
+@model SolarProposalMeasurementModel
+@{ Layout = null; var plan = Model.Plan!; }
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <title>Medição de proposta</title>
+</head>
+<body>
+@if (Model.Fallback)
+{
+    @if (Model.Simulation) { <p data-evento-medicao="@plan.Event">Medição em desenvolvimento</p> }
+    else
+    {
+        <iframe title="Medição pelo Google Tag Manager" referrerpolicy="no-referrer" width="0" height="0"
+            src="https://www.googletagmanager.com/ns.html?id=@plan.Configuration.TagManager" hidden></iframe>
+    }
+}
+else
+{
+    <script nonce="@Model.Nonce" data-analytics="@plan.Configuration.GoogleAnalytics" data-manager="@plan.Configuration.TagManager"
+            data-pixel="@plan.Configuration.MetaPixel" data-evento="@plan.Event" data-local="@Model.PublicLocation"
+            data-simulacao="@(Model.Simulation ? "sim" : "nao")">
+        (() => {
+            const settings = document.currentScript.dataset;
+            document.documentElement.dataset.eventoMedicao = settings.evento;
+            if (settings.simulacao === "sim") return;
+
+            const addScript = (address, destination = document.head) => {
+                const script = document.createElement("script");
+                script.src = address;
+                script.async = true;
+                script.referrerPolicy = "no-referrer";
+                destination.appendChild(script);
+            };
+            const viewed = settings.evento === "proposta_visualizada";
+            const layer = window.dataLayer = window.dataLayer || [];
+            if (settings.manager) layer.push({ "gtm.start": Date.now(), event: "gtm.js" });
+
+            if (settings.analytics) {
+                const gtag = function () { layer.push(arguments); };
+                window.gtag = gtag;
+                gtag("js", new Date());
+                gtag("config", settings.analytics, {
+                    send_page_view: false,
+                    allow_google_signals: false,
+                    allow_ad_personalization_signals: false,
+                    page_location: settings.local,
+                    page_referrer: ""
+                });
+                gtag("event", viewed ? "page_view" : settings.evento, { page_location: settings.local, page_referrer: "" });
+                addScript("https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(settings.analytics));
+            }
+
+            if (settings.manager) {
+                layer.push({ event: "tonni_" + settings.evento });
+                addScript("https://www.googletagmanager.com/gtm.js?id=" + encodeURIComponent(settings.manager));
+            }
+
+            if (settings.pixel) {
+                const pixel = function () {
+                    if (pixel.callMethod) pixel.callMethod.apply(pixel, arguments);
+                    else pixel.queue.push(arguments);
+                };
+                pixel.queue = [];
+                pixel.push = pixel;
+                pixel.loaded = true;
+                pixel.version = "2.0";
+                window.fbq = window._fbq = pixel;
+                pixel("set", "autoConfig", false, settings.pixel);
+                pixel("init", settings.pixel);
+                if (viewed) pixel("track", "PageView");
+                else pixel("trackCustom", "PropostaPdfSolicitado");
+                addScript("https://connect.facebook.net/en_US/fbevents.js", document.body);
+            }
+        })();
+    </script>
+}
+</body>
+</html>

@@ -1,0 +1,24 @@
+@model IReadOnlyList<Tonni.Application.WaveOrderLine>
+@using System.Text.Json
+<fieldset class="expansion-operation" data-wave-picker data-candidates="@Context.Request.PathBase/gestao/ondas/novo"
+          data-selected="@JsonSerializer.Serialize(Model, JsonSerializerOptions.Web)">
+    <legend>Pedidos da onda</legend>
+    <div class="expansion-search">
+        <label>Referência do pedido <input type="search" maxlength="120" data-wave-search></label>
+        <button class="button secondary" type="button" data-wave-find>Pesquisar</button>
+    </div>
+    <p data-wave-status role="status"></p>
+    <div class="table-scroll"><table>
+        <thead><tr><th><input type="checkbox" data-wave-all aria-label="Selecionar todos os pedidos exibidos"></th>
+            <th>Pedido</th><th>Depositante</th><th>Data</th><th>Produto e lote</th><th>Endereço</th><th>Quantidade</th></tr></thead>
+        <tbody data-wave-candidates></tbody>
+    </table></div>
+    <button class="button secondary" type="button" data-wave-more hidden>Carregar mais pedidos</button>
+    <h3>Pedidos selecionados</h3>
+    <ul data-wave-selected></ul>
+    <div data-wave-values>
+        @for (var index = 0; index < Model.Count; index++)
+        { <input type="hidden" name="@($"g.pedidosOnda.{index}.pedido")" value="@Model[index].Id"> }
+    </div>
+    <noscript><p>Ative o JavaScript para selecionar pedidos.</p></noscript>
+</fieldset>

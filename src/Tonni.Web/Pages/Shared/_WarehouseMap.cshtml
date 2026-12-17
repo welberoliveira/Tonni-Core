@@ -1,0 +1,72 @@
+@model WarehouseMap
+@{
+    var root=Context.Request.PathBase+"/gestao/";
+    var physical=Model.Addresses.SelectMany(a=>a.Lots).ToArray();
+}
+<section class="warehouse" data-warehouse-map>
+    <form method="get" class="panel expansion-panel wh-filters">
+        <label>Armazém
+            <select name="armazem"><option value="">Todos</option>
+            @foreach (var store in Model.Stores)
+            { <option value="@store.Id" selected="@(store.Id==Model.Depot)">@store.Label</option> }
+            </select>
+        </label>
+        <label>Situação
+            <select name="situacao"><option value="">Todas</option>
+            @foreach(var state in new[]{"Ocupado","Livre","Inativo"})
+            { <option selected="@(Model.Status==state)">@state</option> }
+            </select>
+        </label>
+        <label>Endereço, zona, SKU ou lote<input name="q" type="search" value="@Model.Search" maxlength="120" /></label>
+        <div class="wh-nav">
+            <button type="submit" class="button primary">Filtrar</button>
+            <a class="button secondary" href="@(root+"mapa-armazem")">Limpar</a>
+            <button type="submit" class="button secondary" name="csv" value="1">Exportar CSV</button>
+        </div>
+    </form>
+    <div class="wh-stats">
+        <div>Endereços ocupados<strong>@Model.Occupied de @Model.Total</strong></div>
+        <div>Endereços livres<strong>@(Model.Total-Model.Occupied)</strong></div>
+        <div>Lotes com saldo<strong>@physical.Length</strong></div>
+        <div>Lotes com reserva<strong>@physical.Count(l=>l.Reserved>0)</strong></div>
+    </div>
+    <p>Os indicadores consideram os filtros acima. Cada endereço ativo com saldo físico conta uma vez. Os locais avulsos ficam fora da taxa de ocupação.</p>
+    <nav class="wh-nav" aria-label="Armazenagem">
+        <a href="@(root+"armazens")">Armazéns</a><a href="@(root+"enderecos")">Endereços</a>
+        <a href="@(root+"recebimento/novo")">Receber lote</a><a href="@(root+"transferencias/novo")">Transferir</a>
+    </nav>
+    @foreach (var depot in Model.Addresses.GroupBy(a=>a.Depot))
+    {
+        <section>
+            <h2>@depot.Key</h2>
+            <div class="wh-slots">
+            @foreach(var item in depot)
+            {
+                <article class="panel expansion-panel" data-state="@item.State">
+                    <div class="wh-title">
+                        @if (item.Id.HasValue)
+                        { <a href="@(root+"enderecos/"+item.Id)">@item.Code</a> }
+                        else { <strong>@item.Code</strong> }
+                        <span>@item.State</span>
+                    </div>
+                    @if (item.Id.HasValue)
+                    { <small>Zona @item.Zone · Capacidade @(item.Capacity>0?item.Capacity+" paletes":"não informada")</small> }
+                    @foreach (var lot in item.Lots)
+                    {
+                        <div class="wh-lot">
+                            <a href="@(root+"estoque/"+lot.Id)">@lot.Sku · @lot.Product</a>
+                            <span>Lote @lot.Lot
+                            @if (DateOnly.TryParseExact(lot.Validity,"yyyy-MM-dd",out var expiry))
+                            { <span> · Validade @expiry.ToString("dd/MM/yyyy")</span> }
+                            </span>
+                            <div>Físico <strong>@lot.Physical</strong> · Reservado <strong>@lot.Reserved</strong> · Livre <strong>@lot.Available</strong></div>
+                        </div>
+                    }
+                </article>
+            }
+            </div>
+        </section>
+    }
+    @if(Model.Addresses.Length==0)
+    { <p class="wh-info">Nenhum endereço encontrado. Confira os filtros ou cadastre os endereços do armazém.</p> }
+</section>

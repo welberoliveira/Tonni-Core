@@ -1,0 +1,49 @@
+@page "/ghe/importacoes/{id:guid?}"
+@model SstGroupImportHistoryModel
+@{ ViewData["Title"] = "Importações de GHE"; var root = Request.PathBase.Value ?? ""; }
+<div class="page-heading">
+    <div><h1>Importações de GHE</h1><p>Consulte os lotes confirmados na filial atual.</p></div>
+    <div class="row-actions">
+        <a asp-page="/SstGroupImportForm" asp-route-pai="@Model.Parent" class="button primary">Importar GHE</a>
+        @if (Model.Receipt is not null)
+        { <a asp-page="/SstGroupImportHistory" asp-route-pai="@Model.Parent" class="button secondary">Voltar ao histórico</a> }
+        <a href="@($"{root}/ghe")" class="button secondary">Voltar aos grupos</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+<section class="panel">
+    @if (Model.Receipt is { } receipt)
+    {
+        <h2>Lote @receipt.Code</h2>
+        <p>@receipt.Author · @receipt.Created.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy HH:mm")</p>
+        <div class="table-scroll"><table><thead><tr><th scope="col">GHE</th><th scope="col">Estabelecimento</th><th scope="col">Ambientes</th>
+            <th scope="col">Funções</th><th scope="col">Riscos</th></tr></thead><tbody>
+            @foreach (var row in receipt.Items)
+            {
+                <tr><th scope="row"><a href="@($"{root}/ghe/{row.Id:D}")">@row.Name</a></th><td>@row.Site</td>
+                    <td>@row.Environments</td><td>@row.Functions</td><td>@row.Risks</td></tr>
+            }
+        </tbody></table></div>
+    }
+    else if (Model.Entries.Count == 0)
+    { <p>Nenhuma importação de GHE nesta página.</p> }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr><th scope="col">Lote</th><th scope="col">Responsável</th><th scope="col">Data e hora</th></tr></thead><tbody>
+            @foreach (var row in Model.Entries)
+            {
+                <tr><th scope="row"><a asp-page="/SstGroupImportHistory" asp-route-id="@row.Id" asp-route-pai="@Model.Parent">@row.Code</a></th>
+                    <td>@row.Author</td><td>@row.Created.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy HH:mm")</td></tr>
+            }
+        </tbody></table></div>
+    }
+    @if (Model.Receipt is null)
+    {
+        <nav class="row-actions" aria-label="Páginas do histórico de importações">
+            @if (Model.Index > 1)
+            { <a asp-page="/SstGroupImportHistory" asp-route-p="@(Model.Index - 1)" asp-route-pai="@Model.Parent">Anterior</a> }
+            @if (Model.Entries.Count == SstGroupImports.PageSize && Model.Index < 10000)
+            { <a asp-page="/SstGroupImportHistory" asp-route-p="@(Model.Index + 1)" asp-route-pai="@Model.Parent">Próxima</a> }
+        </nav>
+    }
+</section>

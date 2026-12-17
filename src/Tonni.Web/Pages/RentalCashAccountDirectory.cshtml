@@ -1,0 +1,58 @@
+@page
+@model RentalCashAccountDirectoryModel
+@{ ViewData["Title"] = Model.Detail?.Name ?? "Contas de caixa"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Saldos e extratos das contas da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null)
+        {
+            @if (Model.MayManage) { <a class="button primary" href="@Model.DirectoryPath/nova">Nova conta</a> }
+            <a class="button secondary" href="@Request.PathBase/financeiro">Voltar ao financeiro</a>
+        }
+        else { <a class="button secondary" href="@Model.DirectoryPath">Voltar às contas</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Detail is { } detail)
+{
+    <section class="panel">
+        <dl class="info">
+            <dt>Tipo</dt><dd>@detail.Kind</dd>
+            <dt>Saldo até hoje</dt><dd>@Ui.Money(detail.Balance)</dd>
+            <dt>Situação</dt><dd>@(detail.Active ? "Ativa" : "Arquivada")</dd>
+        </dl>
+        @if (detail.Id == Guid.Empty) { <p>Os movimentos sem conta indicada aparecem nesta conta.</p> }
+        <div class="row-actions">
+            <a class="button primary" href="@Model.Journal(detail.Id)">Ver extrato</a>
+            @if (Model.MayManage && detail.Id != Guid.Empty)
+            {
+                <a class="button secondary" href="@Model.DirectoryPath/@detail.Id/editar">Editar conta</a>
+                <form method="post" asp-antiforgery="true" action="@($"{Model.DirectoryPath}/{detail.Id:D}?handler=Situacao")">
+                    <input type="hidden" name="version" value="@detail.Version">
+                    <input type="hidden" name="active" value="@(detail.Active ? "false" : "true")">
+                    <button class="button secondary">@(detail.Active ? "Arquivar conta" : "Restaurar conta")</button>
+                </form>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        <dl class="metrics" aria-label="Totais das contas">
+            <div><dt>Saldo total até hoje</dt><dd>@Ui.Money(Model.Rows.Sum(row => row.Balance))</dd></div>
+            <div><dt>Contas ativas</dt><dd>@Model.Rows.Count(row => row.Active)</dd></div>
+        </dl>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Nome</th><th scope="col">Tipo</th><th scope="col">Saldo atual</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
+            <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.DirectoryPath/@row.Id">@row.Name</a></th><td>@row.Kind</td><td>@Ui.Money(row.Balance)</td>
+                        <td>@(row.Active ? "Ativa" : "Arquivada")</td><td><a href="@Model.Journal(row.Id)">Ver extrato</a></td></tr>
+                }
+            </tbody>
+        </table></div>
+    </section>
+}

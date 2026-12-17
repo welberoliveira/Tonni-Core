@@ -1,0 +1,19 @@
+@page
+@model SstCriticalActivityFormModel
+@{ ViewData["Title"] = Model.Editing ? "Editar atividade crítica" : "Nova atividade crítica"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Cadastre o procedimento e os controles de referência para as permissões da filial.</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar</a>
+</div>
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel">
+    <form class="form-grid" method="post" action="@Model.FormAddress" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        <label>Título<input asp-for="Input.Title" maxlength="150" required></label>
+        <label>Tipo<select asp-for="Input.Kind" required><option value="">Selecione</option>
+            @foreach (var kind in SstWorkPermits.ActivityKinds) { <option>@kind</option> }
+        </select></label>
+        <label class="wide">Procedimento de referência<input asp-for="Input.Procedure" maxlength="180"></label>
+        <label class="wide">Controles recomendados<textarea asp-for="Input.Controls" rows="5" maxlength="2000" required></textarea></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

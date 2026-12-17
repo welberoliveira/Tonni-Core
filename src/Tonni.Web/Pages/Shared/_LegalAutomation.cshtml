@@ -1,0 +1,106 @@
+@model ExpansionModel
+@{
+    var resource=Model.Resource!;
+    var key=resource.Key;
+    var root=Context.Request.PathBase+"/gestao";
+    var item=Model.Detail;
+    var links=new (string Key,string Text)[]{
+        (LegalAutomation.Apps,"Aplicativos"),(LegalAutomation.Flows,"Fluxos"),
+        (LegalAutomation.Routines,"Rotinas"),(LegalAutomation.Queue,"Revisões"),(LegalAutomation.Runs,"Execuções")
+    };
+}
+<section class="la-desk" data-legal-desk="@key">
+    <nav class="la-nav" aria-label="Automação do escritório">
+        @foreach(var link in links)
+        {
+            <a href="@root/@link.Key" aria-current="@(key==link.Key?"page":null)">@link.Text</a>
+        }
+    </nav>
+    @if(item==null)
+    {
+        <div class="la-guide">
+            <strong>Automação do escritório</strong>
+            <p>@LegalAutomation.Guide(key)</p>
+            @if(key==LegalAutomation.Apps)
+            {
+                <div class="la-nav"><a href="@root/processos">Consultar processos</a><a href="@root/clientes">Consultar clientes</a>
+                    <a href="@root/projetos">Projetos</a><a href="@root/tarefas">Tarefas</a></div>
+            }
+            <details><summary>Como configurar um fluxo</summary>
+                <ol>
+                    <li>Registre <a href="@root/bases-escritorio">referências</a> e <a href="@root/contextos-escritorio">contextos</a> se o modelo precisar deles.</li>
+                    <li>Cadastre o <a href="@root/agentes-escritorio">agente</a> que define o responsável e uma <a href="@root/habilidades-escritorio">habilidade</a> para preparar o texto.</li>
+                    <li>Vincule o <a href="@root/conjuntos-escritorio">conjunto de dados</a> e a <a href="@root/tabelas-escritorio">tabela de tarefas</a> ao <a href="@root/fluxos-escritorio">fluxo</a> conforme os marcadores usados.</li>
+                    <li>Abra o fluxo ou um aplicativo, escolha o projeto e envie a proposta para revisão.</li>
+                </ol>
+            </details>
+        </div>
+    }
+    else if(resource.Kind==LegalAutomation.Runs)
+    {
+        var data=item.Fields;
+        var current=item.Record.State;
+        <div class="la-split" data-review-desk>
+            <article class="la-paper">
+                <span class="la-tag">@data["tipo"] · @current</span>
+                <h2>@data["projetoNome"]</h2>
+                <p class="la-by">@data["agenteNome"] · @data["responsavel"]</p>
+                <div class="la-draft" data-proposal>@data["proposta"]</div>
+                @if(current==LegalAutomation.Pending)
+                {
+                    <div class="la-nav">
+                        @foreach(var operation in Model.Actions)
+                        { <a href="#acao-@operation.Key" data-open-review="@operation.Key">@operation.Label</a> }
+                    </div>
+                    <script src="@Url.Content("~/js/legal-automation.js")" asp-append-version="true" defer></script>
+                }
+                else if(current=="Aprovada" && data.TryGetValue("tarefa",out var task))
+                { <a class="button primary" data-related="tarefas" href="@root/tarefas/@task">Abrir tarefa criada</a> }
+                else if(current=="Aprovada" && data["tipo"]=="Minuta")
+                { <a class="button primary" data-approved-text href="@root/@key/@item.Record.Id?minuta=1">Baixar minuta em TXT</a> }
+                <details class="la-sources">
+                    <summary>Fontes usadas na preparação</summary>
+                    <ul>
+                        @foreach(var source in LegalAutomation.Sources(data))
+                        { <li><a href="@root/@source.Kind/@source.Id">@source.Name</a> · v@source.Version</li> }
+                    </ul>
+                </details>
+            </article>
+            <aside class="la-discussion">
+                <h2>Revisão humana</h2>
+                <p>@data["orientacoes"]</p>
+                <ol data-review-log>
+                    @foreach(var message in LegalAutomation.Messages(data))
+                    {
+                        <li>
+                            <strong>@message.Event · @message.Author</strong>
+                            <time datetime="@message.Created.ToString("O")">@message.Created.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</time>
+                            <p>@message.Body</p>
+                            @if(message.Previous!=null)
+                            { <details><summary>Texto anterior</summary><p>@message.Previous</p></details> }
+                        </li>
+                    }
+                </ol>
+            </aside>
+        </div>
+    }
+    else
+    {
+        @if(item.Fields.TryGetValue("ultimaExecucao",out var last))
+        { <a data-last-run href="@root/execucoes-escritorio/@last">Abrir última execução</a> }
+        @if(key is LegalAutomation.Data or LegalAutomation.Tables)
+        {
+            var isRule=key==LegalAutomation.Tables;
+            <div class="la-grid">
+                @foreach(var line in LegalAutomation.Rows(item.Fields,isRule?"regrasTarefa":"itensConjunto"))
+                {
+                    <div><strong>@line["chave"]</strong>
+                    @if(isRule){ <span>@line["prazo"] dias · @line["prioridade"]</span> }
+                    else { <span>@line["valor"]</span> }</div>
+                }
+            </div>
+        }
+        @if(key is LegalAutomation.Apps or LegalAutomation.Flows or LegalAutomation.Routines)
+        { <p>@LegalAutomation.Guide(key)</p> }
+    }
+</section>

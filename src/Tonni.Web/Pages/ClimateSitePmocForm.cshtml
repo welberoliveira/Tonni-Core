@@ -1,0 +1,103 @@
+@page "/pmoc/{id:guid}/editar"
+@model ClimateSitePmocFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar PMOC" : "Novo PMOC"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Selecione o cliente, o local e os equipamentos. Complete os dados para preparar a emissão.</p></div>
+    <div class="row-actions">
+        @if (Model.Id is null) { <a class="button secondary" href="@(Request.PathBase + ClimateQuickPmoc.Path)">Cadastro rápido</a> }
+        <a class="button secondary" href="@Model.Back">Voltar</a>
+    </div>
+</div>
+@if ((Model.Error ?? Model.SelectionError) is string error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Id is null && Model.Site is null)
+{
+    <section class="panel stack" aria-label="Escolha do cliente e local">
+        <h2>Cliente e local</h2>
+        <form method="get" class="filter-form">
+            <label>Buscar cliente<input type="search" name="q" maxlength="150" value="@Model.Search"></label>
+            <button class="button secondary" type="submit">Buscar</button>
+            @if (Model.CanCreateClient) { <a class="button secondary" href="@($"{Request.PathBase}/clientes/novo?origemPmoc=true")">Cadastrar cliente</a> }
+        </form>
+        <form method="get" class="form-grid">
+            <input type="hidden" name="q" value="@Model.Search">
+            <label>Cliente<select name="cliente" required><option value="">Selecione</option>
+                @foreach (var client in Model.Clients) { <option value="@client.Id" selected="@(client.Id == Model.Input.Client)">@client.Label</option> }
+            </select></label>
+            <div><button class="button secondary" type="submit">Ver locais do cliente</button></div>
+        </form>
+        @if (Model.Input.Client != Guid.Empty)
+        {
+            <form method="get" class="form-grid">
+                <input type="hidden" name="cliente" value="@Model.Input.Client">
+                <label>Local<select name="local" required><option value="">Selecione</option>
+                    @foreach (var place in Model.Places) { <option value="@place.Id">@place.Label</option> }
+                </select></label>
+                <div class="row-actions">
+                    <button class="button primary" type="submit">Continuar</button>
+                    <a class="button secondary" href="@($"{Request.PathBase}/locais/novo?pai={Model.Input.Client:D}&origemPmoc=true")">Cadastrar local</a>
+                </div>
+            </form>
+        }
+    </section>
+}
+@if (Model.Site is { } site)
+{
+    <form method="post" asp-antiforgery="true" class="panel record-form stack">
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+        <input asp-for="Input.Client" type="hidden"><input asp-for="Input.Place" type="hidden">
+        <fieldset class="form-grid">
+            <legend>Cliente e local</legend>
+            <p><strong>@site.Client · @site.Place</strong><br>@site.Address</p>
+            @if (Model.Id is null) { <a href="@(Model.Base + "/novo")">Alterar cliente ou local</a> }
+            <label>Atividade do local<select asp-for="Input.Category" required>
+                <option value="">Selecione</option>
+                @foreach (var category in ClimateSitePmocs.Categories) { <option value="@category">@category</option> }
+            </select></label>
+            <label>Início da vigência<input asp-for="Input.StartsOn" type="date" required></label>
+            <label>Válido até<input asp-for="Input.ValidUntil" type="date" required></label>
+        </fieldset>
+        <fieldset>
+            <legend>Equipamentos de climatização</legend>
+            <p>Selecione de 1 a @ClimateSitePmocs.MaxEquipment equipamentos ativos deste local cujo tipo participa do PMOC.</p>
+            @if (Model.Equipment.Count == 0) { <p class="empty-state">Este local ainda não tem equipamentos ativos classificados para o PMOC.</p> }
+            @foreach (var room in Model.Equipment.GroupBy(item => item.RoomId))
+            {
+                <h3>@room.First().Room</h3>
+                <div class="form-grid">
+                    @foreach (var equipment in room)
+                    {
+                        <label class="check">
+                            <input type="checkbox" name="Input.Equipment" value="@equipment.Id" checked="@Model.Input.Equipment.Contains(equipment.Id)">
+                            @equipment.Code · @equipment.Model @(equipment.ModelCode is null ? "" : $"· {equipment.ModelCode}") · @ClimateAssets.EquipmentSpecification(equipment.Capacity, equipment.MinimumTemperature, equipment.MaximumTemperature)
+                        </label>
+                    }
+                </div>
+            }
+            <div class="row-actions">
+                <a class="button secondary" href="@($"{Request.PathBase}/ambientes?pai={site.PlaceId:D}")">Consultar ambientes e cadastrar equipamentos</a>
+                <a class="button secondary" href="@($"{Model.Base}?local={site.PlaceId:D}")">Consultar PMOC existente</a>
+            </div>
+        </fieldset>
+        <fieldset class="form-grid">
+            <legend>Responsáveis</legend>
+            <label>Responsável pelo imóvel<input asp-for="Input.PropertyResponsible" maxlength="150" required></label>
+            <label>Vínculo com o imóvel<select asp-for="Input.PropertyRole" required>
+                <option value="">Selecione</option>
+                @foreach (var role in ClimateSitePmocs.PropertyRoles) { <option value="@role">@role</option> }
+            </select></label>
+            <label>Contato do responsável pelo imóvel<input asp-for="Input.PropertyContact" maxlength="160"></label>
+            <label>Responsável técnico<input asp-for="Input.TechnicalResponsible" maxlength="150"></label>
+            <label>Registro profissional<input asp-for="Input.ProfessionalRegistration" maxlength="100" placeholder="Conselho, UF e número"></label>
+            <label>Documento de responsabilidade técnica<input asp-for="Input.TechnicalReference" maxlength="100" placeholder="Tipo e número do documento"></label>
+        </fieldset>
+        <fieldset class="form-grid">
+            <legend>Orientações do plano</legend>
+            <label class="wide">Procedimentos em falhas e emergências<textarea asp-for="Input.EmergencyPlan" rows="4" maxlength="1800"></textarea></label>
+            <label class="wide">Observações<textarea asp-for="Input.Notes" rows="3" maxlength="1100"></textarea></label>
+        </fieldset>
+        <div class="record-form-actions">
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+            <button class="button primary" type="submit">Salvar rascunho</button>
+        </div>
+    </form>
+}

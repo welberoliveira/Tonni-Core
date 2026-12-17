@@ -1,0 +1,51 @@
+@model Tonni.Modules.Field
+@{
+    var name = "field_" + Model.Key;
+    var required = Model.Required ? "required" : null;
+    var value = ViewData["FieldValue"] as string;
+}
+@if (Model.Kind is "check" or "flag")
+{
+    var locked = ViewData["ReadOnly"] is true;
+    <label class="check wide"><input name="@name" type="checkbox" value="true" disabled="@locked" required="@(!locked && Model.Kind == "check" ? required : null)" checked="@(value is "true" or "on")">@Model.Label</label>
+    if (locked && value is "true" or "on") { <input type="hidden" name="@name" value="true"> }
+}
+else if (Model.Kind == "textarea")
+{
+    <label class="wide">@Model.Label<textarea name="@name" maxlength="3000" rows="3" required="@required" readonly="@(ViewData["ReadOnly"] is true)">@value</textarea></label>
+}
+else if (Model.Kind == "event")
+{
+    <label>@Model.Label<select name="@name" required="@required">@foreach (var code in new[] { "S-2210", "S-2220", "S-2240" })
+        { <option selected="@(value == code)">@code</option> }</select></label>
+}
+else if (Model.Kind == "answer")
+{
+    <label>@Model.Label<select name="@name" required="@required"><option value="">Selecione</option>
+        @foreach (var answer in new[] { "Sim", "Não", "Não se aplica" }) { <option selected="@(value == answer)">@answer</option> }
+    </select></label>
+}
+else if (Model.Kind == "select")
+{
+    var locked = ViewData["ReadOnly"] is true;
+    <label>@Model.Label<select name="@name" disabled="@locked" required="@(!locked ? required : null)"><option value="">Selecione</option>
+        @foreach (var option in Model.Options ?? []) { <option selected="@(value == option)">@option</option> }
+    </select></label>
+    if (locked) { <input type="hidden" name="@name" value="@value"> }
+}
+else if (Model.Kind == "file")
+{
+    <label>@Model.Label<input name="@name" type="file" accept="@(Model.ImageOnly ? "image/png,image/jpeg,image/webp" : ".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv")" required="@required">
+        <small>Até 3 MB no total por etapa.</small></label>
+}
+else
+{
+    var type = Model.Kind is "integer" or "decimal" or "money" ? "number" : Model.Kind == "date" ? "date" : "text";
+    var step = Model.Kind == "integer" ? "1" : Model.Kind == "money" ? "0.01" : Model.Kind == "decimal" ? "any" : null;
+    <label>@Model.Label<input name="@name" type="@type" step="@step" maxlength="300" required="@required" value="@value"
+        readonly="@(ViewData["ReadOnly"] is true)" list="@(ViewData["CatalogList"])"></label>
+}
+@if (Model.Requirement is { } requirement)
+{
+    <p class="wide"><small>@Model.Label · @(requirement.Value is null ? $"Obrigatório quando {requirement.Label} estiver preenchido." : $"Obrigatório quando {requirement.Label} for {requirement.Value}.")</small></p>
+}

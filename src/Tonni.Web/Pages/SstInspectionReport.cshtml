@@ -1,0 +1,88 @@
+@page
+@model SstInspectionReportModel
+@{
+    ViewData["Title"] = SstInspectionReportFiles.Title;
+    var root = Request.PathBase.Value ?? "";
+}
+<div class="page-heading">
+    <div><h1>@SstInspectionReportFiles.Title</h1><p>Consulte as inspeções do setor com as respostas registradas e as ações vinculadas.</p></div>
+    <a class="button secondary" asp-page="/SstInspectionList" asp-route-pai="@Model.Establishment" asp-route-tipo="@Model.Kind"
+       asp-route-situacao="@Model.State" asp-route-de="@Model.From?.ToString("yyyy-MM-dd")" asp-route-ate="@Model.To?.ToString("yyyy-MM-dd")">Voltar às inspeções</a>
+</div>
+<section class="panel">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    <form method="get" class="form-grid" data-inspection-report>
+        <label>Estabelecimento<select name="pai" data-report-site required>
+            <option value="">Selecione</option>
+            @foreach (var site in Model.Options.Establishments)
+            { <option value="@site.Id" selected="@(Model.Establishment == site.Id)">@site.Label</option> }
+        </select></label>
+        <label>Setor<select name="setor" data-report-sector required>
+            <option value="">Selecione</option>
+            @foreach (var site in Model.Options.Establishments)
+            {
+                var sectors = Model.Options.Sectors.Where(sector => sector.Establishment == site.Id).ToArray();
+                if (sectors.Length == 0) continue;
+                <optgroup label="@site.Label" data-site="@site.Id">
+                    @foreach (var sector in sectors)
+                    { <option value="@sector.Name" selected="@(Model.Establishment == site.Id && Model.Sector == sector.Name)">@sector.Name</option> }
+                </optgroup>
+            }
+        </select></label>
+        <label>Checklist<select name="checklist">
+            <option value="">Todos</option>
+            @foreach (var template in Model.Options.Checklists)
+            { <option value="@template.Id" selected="@(Model.Checklist == template.Id)">@template.Label</option> }
+        </select></label>
+        <label>Tipo de inspeção<select name="tipo">
+            <option value="">Todos</option>
+            @foreach (var kind in SstInspections.Kinds)
+            { <option value="@kind" selected="@(Model.Kind == kind)">@kind</option> }
+        </select></label>
+        <label>Situação das inspeções<select name="situacao">
+            <option value="">Todas</option>
+            @foreach (var state in SstInspections.ReportStates)
+            { <option value="@state.Key" selected="@(Model.State == state.Key)">@state.Value</option> }
+        </select></label>
+        <label>Período de<input type="date" name="de" value="@Model.From?.ToString("yyyy-MM-dd")" required></label>
+        <label>Até<input type="date" name="ate" value="@Model.To?.ToString("yyyy-MM-dd")" required></label>
+        <label class="check"><input type="checkbox" name="acoes" value="true" checked="@Model.IncludeActions"> Incluir plano de ação</label>
+        <label>Situação das ações<select name="situacaoAcao">
+            <option value="">Todas</option>
+            @foreach (var state in SstPrevention.States)
+            { <option value="@state" selected="@(Model.ActionState == state)">@state</option> }
+        </select></label>
+        <label>Formato do documento<select name="formato">
+            @foreach (var format in SstInspectionReportFiles.Formats)
+            { <option value="@format.Key" selected="@(Model.Format == format.Key)">@format.Label</option> }
+        </select></label>
+        <div class="wide row-actions">
+            <button class="button secondary" name="acao" value="consultar">Consultar</button>
+            <button class="button primary" name="acao" value="emitir">Emitir relatório</button>
+        </div>
+    </form>
+</section>
+@if (Model.Report is { } report)
+{
+    <section class="panel">
+        <h2>Inspeções do setor</h2>
+        <dl class="info">
+            @foreach (var field in SstInspectionReportFiles.Summary(report))
+            { <dt>@field.Label</dt><dd>@field.Value</dd> }
+        </dl>
+        @if (report.Inspections.Count == 0) { <p>Nenhuma inspeção encontrada para os filtros selecionados.</p> }
+        @foreach (var item in report.Inspections)
+        {
+            var inspection = item.Inspection;
+            <details>
+                <summary>@inspection.Code · @inspection.Record.Location</summary>
+                <p><a href="@($"{root}/inspecoes/{inspection.Record.Id:D}")">Abrir inspeção @inspection.Code</a></p>
+                <dl class="info">
+                    @foreach (var field in SstInspectionReportFiles.Entries(item, report.IncludeActions))
+                    { <dt>@field.Label</dt><dd>@field.Value</dd> }
+                </dl>
+            </details>
+        }
+    </section>
+}
+<script src="@($"{root}/js/sst-inspection-report.js")" asp-append-version="true" defer></script>

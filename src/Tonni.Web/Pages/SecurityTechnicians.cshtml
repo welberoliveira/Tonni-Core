@@ -1,0 +1,47 @@
+@page "/equipe/tecnicos"
+@model SecurityTechniciansModel
+@{ ViewData["Title"] = "Técnicos"; }
+<div class="page-heading"><div><h1>Técnicos</h1><p>Dados e vínculos das unidades que você administra.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" asp-page="/Team" asp-route-unidade="@Model.Unit">Equipe e convites</a>
+        <a class="button secondary" asp-page="/Team" asp-route-aba="convites" asp-route-unidade="@Model.Unit">Convites</a>
+        <a class="button primary" asp-page="/TeamInviteForm" asp-route-unidade="@Model.Unit" asp-route-voltarTecnicos="@Model.ListUrl()">Novo técnico</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+<section class="panel stack">
+    <form method="get" class="filters">
+        <label>Nome ou login<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+        <label>Unidade<select name="unidade"><option value="">Todas autorizadas</option>
+            @foreach (var unit in Model.Units) { <option value="@unit.Id" selected="@(unit.Id == Model.Unit)">@unit.Name</option> }
+        </select></label>
+        <label>Situação<select name="situacao"><option value="">Todas</option>
+            @foreach (var status in new[] { "Ativo", "Inativo" }) { <option selected="@(status == Model.Situation)">@status</option> }
+        </select></label>
+        <button class="button secondary">Pesquisar</button>
+        <a class="button secondary" asp-page="/SecurityTechnicians">Limpar filtros</a>
+    </form>
+    @if (Model.Technicians.Count == 0) { <p class="empty-state">Nenhum técnico neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr>
+            <th>Nome</th><th>CPF</th><th>Celular</th><th>Login</th><th>Unidade</th><th>Situação</th><th>Ações</th>
+        </tr></thead><tbody>
+            @foreach (var row in Model.Technicians)
+            {
+                <tr>
+                    <th scope="row">@row.Name</th><td>@(row.Cpf ?? "Não informado")</td><td>@(row.Mobile ?? "Não informado")</td>
+                    <td>@(row.Login ?? "Não definido")</td><td>@row.Unit</td><td>@(row.Active ? "Ativo" : "Inativo")</td>
+                    <td><div class="row-actions">
+                        <a class="button secondary" asp-page="/SecurityTechnicianForm" asp-route-id="@row.Id" asp-route-voltarTecnicos="@Model.ListUrl()">Editar dados</a>
+                        <a class="button secondary" asp-page="/Grants" asp-route-pessoa="@row.Id" asp-route-unidade="@row.Branch" asp-route-voltarTecnicos="@Model.ListUrl()">Gerenciar acesso</a>
+                    </div></td>
+                </tr>
+            }
+        </tbody></table></div>
+    }
+    <div class="pagination">
+        @if (Model.Number > 1) { <a href="@Model.ListUrl(Model.Number - 1)">Anterior</a> }
+        @if (Model.HasNext) { <a href="@Model.ListUrl(Model.Number + 1)">Próxima</a> }
+    </div>
+</section>

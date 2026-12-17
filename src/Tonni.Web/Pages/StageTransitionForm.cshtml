@@ -1,0 +1,58 @@
+@page "/configuracao/etapas/{etapa}/editar"
+@model StageTransitionFormModel
+@{
+    var title = Model.Creating ? "Cadastrar etapa" : "Configurar etapa";
+    ViewData["Title"] = title;
+    var formAction = Request.PathBase.Add(Request.Path).ToUriComponent();
+    var previewAction = formAction + "?handler=Previa";
+}
+<div class="page-heading"><div><h1>@title</h1><p>@(Model.Creating ? "Insira uma etapa nas novas ordens do segmento." : Model.Stage.Title)</p></div></div>
+<section class="panel">
+    <form method="post" action="@formAction" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Nome exibido<input asp-for="Input.Title" maxlength="100" required></label>
+        @if (Model.Custom)
+        {
+            <label>Inserir depois de<select asp-for="Input.After" required><option value="">Selecione uma etapa</option>
+                @foreach (var anchor in Model.Anchors) { <option value="@anchor.Key">@anchor.Title</option> }
+            </select></label>
+            <label>Classificação de acesso<select asp-for="Input.Classification" disabled="@(!Model.Creating)" required>
+                @foreach (var option in Model.Classifications) { <option>@option</option> }
+            </select></label>
+            <fieldset class="wide"><legend>Modo de campo</legend>
+                <label class="check"><input asp-for="Input.FieldWork">Disponível sem conexão</label>
+                <label class="check"><input asp-for="Input.PhotoRequired">Exigir foto</label>
+                <label class="check"><input asp-for="Input.SignatureRequired">Exigir assinatura</label>
+                <small>Disponível para etapas operacionais atribuídas.</small>
+            </fieldset>
+        }
+        <label>Responsável<select asp-for="Input.Executor" required>
+            @foreach (var option in StageTransitions.Executors) { <option>@option</option> }
+        </select></label>
+        <label>Próximo destino<select asp-for="Input.Destination"><option value="">Sequência padrão do segmento</option>
+            @foreach (var option in Model.Destinations) { <option value="@option.Key">@option.Label</option> }
+        </select></label>
+        <label>Condição<select asp-for="Input.Condition" required>
+            @foreach (var option in StageTransitions.Conditions) { <option>@option</option> }
+        </select><small>Quando a condição não se aplica, a ordem segue a sequência padrão.</small></label>
+        <label>Campo da condição<select asp-for="Input.Field"><option value="">Selecione quando a condição usar um campo</option>
+            @foreach (var field in Model.Stage.Fields) { <option value="@field.Key">@field.Label</option> }
+        </select></label>
+        <label>Valor esperado<input asp-for="Input.Value" maxlength="180"><small>Usado na condição Valor igual.</small></label>
+        @if (Model.Stage.Fields.Any(field => !field.Required))
+        {
+            <fieldset class="wide"><legend>Campos obrigatórios adicionais</legend>
+                @foreach (var field in Model.Stage.Fields.Where(field => !field.Required))
+                { <label class="check"><input type="checkbox" name="Input.Required" value="@field.Key" checked="@(Model.Input.Required?.Contains(field.Key) == true ? "checked" : null)">Exigir @field.Label</label> }
+            </fieldset>
+        }
+        <fieldset class="wide form-grid"><legend>Simulação da transição</legend>
+            <label>Valor de exemplo<input asp-for="Sample" maxlength="180"></label>
+            <button class="button secondary" type="submit" formaction="@previewAction">Simular destino</button>
+            @if (Model.Preview is not null) { <p class="record-form-notice wide" role="status">Destino previsto · @Model.Preview</p> }
+        </fieldset>
+        <div class="record-form-actions wide"><button class="button primary">Salvar e publicar</button>
+            <a class="button secondary" asp-page="/StageTransitions">Cancelar</a></div>
+    </form>
+</section>

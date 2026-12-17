@@ -1,0 +1,135 @@
+@page
+@model ClimateRecordedVisitFormModel
+@{
+    ViewData["Title"] = Model.IsRepair ? (Model.Id.HasValue ? "Editar conserto" : "Registrar conserto feito")
+        : Model.Id.HasValue ? "Editar visita realizada" : Model.SheetMode ? "Lançar folha preenchida" : "Registrar visita realizada";
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel">
+    <form method="post" enctype="multipart/form-data" asp-antiforgery="true" class="form-grid" data-recorded-visit>
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+        <input asp-for="ReturnTo" type="hidden" name="voltar">
+        @if (Model.OrderOrigin) { <input type="hidden" name="origemOrdem" value="true"> }
+        <input asp-for="SheetMode" type="hidden" name="folha">
+        <input asp-for="RepairMode" type="hidden" name="conserto">
+        @if (Model.ShowMaterial)
+        {
+            <input asp-for="MaterialMode" type="hidden" name="material">
+            <partial name="_ClimateRecordedVisitMaterial" model="Model" />
+        }
+        @if (Model.IsRepair)
+        {
+            <input asp-for="Input.Kind" type="hidden">
+            @if (Model.Id.HasValue) { <input asp-for="Input.Place" type="hidden"> }
+        }
+        @if (Model.IsRepair && !Model.Id.HasValue && Model.Assets.Count == 0)
+        {
+            <p class="wide empty-state">Cadastre o cliente, o local e um equipamento ativo para registrar o conserto.
+                <a href="@($"{Request.PathBase}/clientes")">Abrir clientes</a>
+            </p>
+        }
+        @if (Model.Existing is { } existing)
+        {
+            <input asp-for="Input.Client" type="hidden"><input asp-for="Input.Equipment" type="hidden">
+            <input asp-for="Input.Technician" type="hidden"><input asp-for="Input.ExternalPerformer" type="hidden">
+            <label>Cliente<input value="@existing.Client" readonly></label>
+            @if (existing.Equipment is { } equipment)
+            { <label>Equipamento e local<input value="@equipment.Code · @equipment.Place · @equipment.Room" readonly></label> }
+            else if (existing.Location is { } location)
+            { <label>Local<input value="@location.Place @(location.Room is null ? "" : "· " + location.Room)" readonly></label> }
+            <label class="wide">Quem realizou a visita<input value="@existing.Visit.Performer" readonly></label>
+        }
+        else
+        {
+            <label>Cliente<select asp-for="Input.Client" required><option value="">Selecione</option>
+                @foreach (var client in Model.Assets.DistinctBy(asset => asset.ClientId)) { <option value="@client.ClientId">@client.Client</option> }
+            </select></label>
+            <label>Local<select asp-for="Input.Place" required="@Model.IsRepair">
+                <option value="">@(Model.IsRepair ? "Selecione" : "Todos os locais do cliente")</option>
+                @foreach (var place in Model.Assets.DistinctBy(asset => asset.PlaceId))
+                { <option value="@place.PlaceId" data-client="@place.ClientId">@place.Place</option> }
+            </select></label>
+            <label>@(Model.IsRepair ? "Equipamento consertado" : "Equipamento e local")
+                <select asp-for="Input.Equipment" required><option value="">Selecione</option>
+                    @foreach (var asset in Model.Assets) { <option value="@asset.Id" data-client="@asset.ClientId" data-place="@asset.PlaceId">@asset.Equipment</option> }
+                </select>
+            </label>
+            @if (Model.Manage)
+            {
+                <label>@(Model.IsRepair ? "Consertado por" : "Técnico da equipe")<select asp-for="Input.Technician"><option value="">@(Model.IsRepair ? "Eu, que estou registrando" : "Eu ou profissional externo")</option>
+                    @foreach (var person in Model.Technicians) { <option value="@person.Id">@person.Label</option> }
+                </select></label>
+                @if (!Model.IsRepair)
+                {
+                    <label>Profissional ou empresa externa <small>Preencha quando a visita foi feita por outra equipe.</small>
+                        <input asp-for="Input.ExternalPerformer" maxlength="150">
+                    </label>
+                }
+            }
+        }
+        @if (!Model.IsRepair && Model.Existing?.Location is not null)
+        { <label>Tipo da visita<input value="@Model.Input.Kind" readonly></label><input asp-for="Input.Kind" type="hidden"> }
+        else if (!Model.IsRepair)
+        { <label>Tipo da visita<select asp-for="Input.Kind" required>@foreach (var kind in ClimateAgenda.Kinds) { <option>@kind</option> }</select></label> }
+        <label>@(Model.IsRepair ? "Data do conserto" : "Data em que a visita ocorreu")<input asp-for="Input.Day" type="date" asp-format="{0:yyyy-MM-dd}" max="@Model.Today.ToString("yyyy-MM-dd")" required></label>
+        <label>@(Model.IsRepair ? "Hora do conserto" : "Hora da visita")<input asp-for="Input.Time" type="time" asp-format="{0:HH:mm}"></label>
+        <label>Temperatura registrada (°C)<input asp-for="Input.Temperature" maxlength="12" inputmode="decimal"></label>
+        @if (Model.IsRepair)
+        {
+            <label class="wide">Causa do defeito<input asp-for="Input.Cause" maxlength="300" required></label>
+            <label class="wide">O que foi feito<textarea asp-for="Input.Service" maxlength="300" rows="3" required></textarea></label>
+            <fieldset class="wide stack" data-repair-parts data-limit="@ClimateRecordedRepair.PartLimit">
+                <legend>Peças do conserto</legend>
+                @if (Model.MayConsumeStock)
+                { <p>Informe o código quando a peça saiu do estoque. O nome e a unidade vêm do cadastro.</p> }
+                <div data-repair-part-list class="stack">
+                    @for (var index = 0; index < Model.RepairPartRows.Count; index++)
+                    { <partial name="_ClimateRepairPart" model="@((index, Model.RepairPartRows[index], Model.MayConsumeStock))" /> }
+                </div>
+                <template data-repair-part-template><partial name="_ClimateRepairPart" model="@((-1, new ClimateRecordedVisitFormModel.PartFields(), Model.MayConsumeStock))" /></template>
+                <div><button class="button secondary" type="button" data-add-repair-part>Adicionar peça</button></div>
+            </fieldset>
+        }
+        else
+        {
+            <label class="wide">Serviço executado<input asp-for="Input.Service" maxlength="300" required></label>
+            <label class="wide">Produto de limpeza<input asp-for="Input.CleaningProduct" maxlength="120"></label>
+            <label class="wide">Peças utilizadas<textarea asp-for="Input.Parts" rows="2" maxlength="3000"></textarea></label>
+        }
+        <label class="wide">Observações<textarea asp-for="Input.Note" rows="3" maxlength="3000"></textarea></label>
+        @if (Model.Existing?.Files.Count > 0)
+        {
+            <p class="wide">Arquivos já registrados · @string.Join(", ", Model.Existing.Files.Select(file => file.Name))</p>
+        }
+        <label>Fotos da visita<input asp-for="Photos" type="file" accept="image/png,image/jpeg,image/webp" multiple><small>Até oito arquivos e 3 MB no total por envio.</small></label>
+        @if (Model.Existing?.Files.Any(file => file.Sheet) != true)
+        {
+            <label>Folha preenchida<input asp-for="Sheet" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" required="@Model.SheetMode"><small>PDF, PNG, JPEG ou WebP.</small></label>
+        }
+        @if (Model.Existing?.Files.Any(file => file.Signature) != true)
+        {
+            <fieldset class="wide" data-visit-signature>
+                <legend>Assinatura da visita</legend>
+                <div data-signature-interface hidden>
+                    <div class="stack">
+                        <p>Desenhe a assinatura e confirme antes de salvar a visita.</p>
+                        <div data-signature-pad></div>
+                        <div class="row-actions" data-signature-actions>
+                            <button type="button" class="button secondary" data-confirm-signature disabled>Confirmar assinatura</button>
+                        </div>
+                        <p role="status" data-signature-status></p>
+                    </div>
+                </div>
+                <input asp-for="SignatureDrawing" type="hidden">
+                <label>Imagem da assinatura<input asp-for="Signature" type="file" accept="image/png,image/jpeg,image/webp"></label>
+            </fieldset>
+        }
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@section Scripts {
+    <script src="~/js/recorded-visit.js" asp-append-version="true" type="module"></script>
+    @if (Model.ShowMaterial)
+    { <script src="~/js/climate-visit-material.js" asp-append-version="true" defer></script> }
+}

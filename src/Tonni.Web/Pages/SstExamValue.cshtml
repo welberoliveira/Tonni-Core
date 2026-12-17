@@ -1,0 +1,25 @@
+@page "/exames/{id:guid}/valor"
+@model SstExamValueModel
+@{ ViewData["Title"] = "Valor do exame realizado"; }
+<div class="page-heading"><div><h1>Valor do exame realizado</h1><p>@Model.Detail.Code · @Model.Detail.Worker · @Model.Detail.Procedure</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+        <input asp-for="Operation" type="hidden"><input asp-for="Version" type="hidden">
+        @if (Model.Error is { } message) { <p class="record-form-error wide" role="alert">@message</p> }
+        <label>Valor do exame em reais<input asp-for="Amount" type="text" inputmode="decimal" maxlength="12" placeholder="0,00" aria-describedby="valor-ajuda"></label>
+        <label>Motivo<textarea asp-for="Reason" maxlength="300" rows="2"></textarea></label>
+        <p id="valor-ajuda" class="wide">Deixe o valor em branco para retirá-lo da conferência. Informe o motivo ao alterar ou retirar um valor registrado.</p>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@if (Model.Detail.History.Count > 0)
+{
+    <section class="panel"><h2>Histórico de valores</h2>
+        <div class="table-scroll"><table><thead><tr><th>Revisão</th><th>Valor</th><th>Motivo</th><th>Autor</th><th>Data</th></tr></thead>
+            <tbody>@foreach (var row in Model.Detail.History)
+            {
+                <tr><th scope="row">@row.Number</th><td>@(row.Amount is decimal number ? SstExamValueModel.Display(number) : "Sem valor")</td>
+                    <td>@row.Reason</td><td>@row.Author</td><td>@Ui.Date(row.Created)</td></tr>
+            }</tbody></table></div>
+    </section>
+}

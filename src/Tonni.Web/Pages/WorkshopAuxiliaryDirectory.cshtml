@@ -1,0 +1,63 @@
+@page
+@model WorkshopAuxiliaryDirectoryModel
+@{ ViewData["Title"] = WorkshopAuxiliaries.Title; }
+<div class="page-heading">
+    <h1>@WorkshopAuxiliaries.Title</h1>
+    @if (!Model.Directory.Archived) { <a class="button primary" href="@Model.Link("/novo")">Novo cadastro</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is string error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel stack" aria-labelledby="auxiliar-grupo">
+    <nav class="row-actions extinguisher-order-tabs" aria-label="Grupos de cadastros auxiliares">
+        @foreach (var group in Model.Groups)
+        {
+            <a class="button @(group == Model.Group ? "primary" : "secondary")" href="@Model.Link(kind: group.Key)"
+               aria-current="@(group == Model.Group ? "page" : null)">@group.Label</a>
+        }
+    </nav>
+    <h2 id="auxiliar-grupo">@Model.Group.Label</h2>
+    <form method="get" action="@(Request.PathBase + WorkshopAuxiliaries.Path + "/" + Model.Group.Key)" class="filters">
+        <label>Código ou nome<input type="search" name="q" maxlength="100" value="@Model.Directory.Search"></label>
+        <label>Situação<select name="arquivados">
+            <option value="false" selected="@(!Model.Directory.Archived)">Ativos</option>
+            <option value="true" selected="@Model.Directory.Archived">Arquivados</option>
+        </select></label>
+        <button class="button secondary">Buscar</button>
+    </form>
+    @if (Model.Directory.Rows.Count == 0)
+    {
+        <p class="empty-state">Nenhum cadastro neste recorte.</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table aria-label="@Model.Group.Label">
+                <thead><tr><th scope="col">Código</th><th scope="col">Nome</th><th scope="col">Ações</th></tr></thead>
+                <tbody>
+                @foreach (var row in Model.Directory.Rows)
+                {
+                    <tr><td>@row.Code</td><th scope="row">@row.Name</th><td>
+                        <div class="row-actions">
+                            @if (row.Active) { <a class="button secondary" href="@Model.Link($"/{row.Id:D}/editar")">Editar</a> }
+                            <form method="post" action="@Model.StateAction" asp-antiforgery="true">
+                                <input type="hidden" name="id" value="@row.Id">
+                                <input type="hidden" name="version" value="@row.Version">
+                                <input type="hidden" name="active" value="@(row.Active ? "false" : "true")">
+                                <button class="button secondary">@(row.Active ? "Arquivar" : "Restaurar")</button>
+                            </form>
+                        </div>
+                    </td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    @if (Model.Directory.Page > 1 || Model.Directory.More)
+    {
+        <nav class="pagination" aria-label="Páginas dos cadastros auxiliares">
+            @if (Model.Directory.Page > 1) { <a class="button secondary" href="@Model.Link(page: Model.Directory.Page - 1)">Anterior</a> }
+            <span>Página @Model.Directory.Page</span>
+            @if (Model.Directory.More) { <a class="button secondary" href="@Model.Link(page: Model.Directory.Page + 1)">Próxima</a> }
+        </nav>
+    }
+</section>

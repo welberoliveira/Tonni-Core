@@ -1,0 +1,127 @@
+@page "/certificados-cliente/{id:guid?}"
+@model WorkshopCertificatesModel
+@{ ViewData["Title"] = WorkshopCertificateLinks.Title; }
+<div class="page-heading"><div><h1>@WorkshopCertificateLinks.Title</h1><p>Compartilhe com o cliente os PDFs emitidos na ordem de serviço.</p></div>
+    <div class="row-actions">
+        @if (Model.Link is null) { <a class="button primary" href="@Model.Root/novo">Novo acesso</a> }
+        else { <a class="button secondary" href="@Model.List(Model.CurrentPage)">Voltar à carteira</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice certificate-controls" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error certificate-controls" role="alert">@Model.Error</p> }
+@if (Model.Items is { } items)
+{
+    <section class="panel">
+        <form method="get" action="@Model.Root" class="filters">
+            <label>Cliente, documento, ordem ou código<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var status in new[] { WorkshopCertificateLinks.Active, WorkshopCertificateLinks.Revoked, WorkshopCertificateLinks.Expired, WorkshopCertificateLinks.Unavailable })
+                { <option selected="@(Model.Status == status)">@status</option> }
+            </select></label>
+            <button class="button secondary" type="submit">Filtrar</button>
+        </form>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Código</th><th scope="col">Referência</th><th scope="col">Cliente</th>
+            <th scope="col">Validade do acesso</th><th scope="col">Acessos</th><th scope="col">Situação</th></tr></thead>
+            <tbody>@foreach (var row in items.Rows)
+            {
+                <tr><th scope="row"><a asp-route-id="@row.Id" asp-route-q="@Model.Search" asp-route-situacao="@Model.Status" asp-route-p="@Model.PageNumber">@row.Code</a></th>
+                    <td>@row.Source.OrderCode · @row.Source.Label</td><td>@row.Source.Client</td><td>@row.ExpiresOn.ToString("dd/MM/yyyy")</td>
+                    <td>@row.AccessCount</td><td>@row.Status</td></tr>
+            }</tbody>
+        </table></div>
+        @if (items.Rows.Count == 0) { <p class="empty-state">Nenhum acesso encontrado.</p> }
+        <div class="pagination">
+            @if (Model.CurrentPage > 1) { <a href="@Model.List(Model.CurrentPage - 1)">Anterior</a> }
+            @if (items.HasNext) { <a href="@Model.List(Model.CurrentPage + 1)">Próxima</a> }
+        </div>
+    </section>
+}
+@if (Model.Link is { } link)
+{
+    <section class="panel certificate-controls">
+        <h2>@link.Code · @link.Source.Label</h2>
+        <dl class="info"><dt>Cliente</dt><dd>@link.Source.Client</dd>
+            <dt>Ordem</dt><dd><a asp-page="/StageDocuments" asp-route-id="@link.Source.Order">@link.Source.OrderCode</a></dd>
+            <dt>Emissão</dt><dd>@Ui.Date(link.Source.Issued)</dd><dt>Validade do acesso</dt><dd>@link.ExpiresOn.ToString("dd/MM/yyyy")</dd>
+            <dt>Acessos</dt><dd>@link.AccessCount</dd><dt>Situação</dt><dd>@link.Status</dd>
+            @if (link.Observation.Length > 0) { <dt>Observações internas</dt><dd>@link.Observation</dd> }
+        </dl>
+        <div class="row-actions">
+            @if (link.Source.Available) { <a class="button secondary" href="@Model.Root/@link.Id/editar">Editar acesso</a> }
+            @if (link.Status == WorkshopCertificateLinks.Active)
+            {
+                <form method="post" asp-page-handler="NovoCodigo" asp-route-id="@link.Id" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@link.Version"><button class="button secondary">Gerar novo código</button>
+                </form>
+            }
+            @if (link.RevokedAt is null)
+            {
+                <form method="post" asp-page-handler="Revogar" asp-route-id="@link.Id" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@link.Version"><button class="button secondary">Revogar acesso</button>
+                </form>
+            }
+        </div>
+    </section>
+    @if (Model.PublicAddress is { } url)
+    {
+        <section class="panel certificate-print" aria-label="QR e link do documento">
+            <h2>Link para o cliente</h2>
+            <p>@link.Code · @link.Source.Label · @link.Source.OrderCode</p>
+            <img src="@QrLabel.Render(url)" width="192" height="192" alt="Código QR para acessar o documento @link.Code">
+            <p class="certificate-controls">Quem tiver o link ou o QR pode baixar o PDF até @link.ExpiresOn.ToString("dd/MM/yyyy").</p>
+            <label class="certificate-controls">Endereço de acesso<input type="url" readonly value="@url" autocomplete="off"></label>
+            <div class="row-actions certificate-controls">
+                <a class="button secondary" href="@url" target="_blank" rel="noopener noreferrer">Abrir visão do cliente</a>
+                <button class="button secondary" type="button" data-document-print>Imprimir QR</button>
+            </div>
+        </section>
+        <script src="@Url.Content("~/js/document-access.js")" defer></script>
+    }
+    @if (Model.Deliveries is { } deliveries)
+    {
+        <section class="panel stack certificate-controls" aria-label="Envio ao cliente">
+            <h2>Envio ao cliente</h2>
+            @if (deliveries.Recipients.Count > 0)
+            {
+                <form method="post" asp-page-handler="Enviar" asp-route-id="@link.Id" asp-antiforgery="true" class="form-grid">
+                    <input type="hidden" name="version" value="@link.Version"><input type="hidden" name="operation" value="@Model.DeliveryOperation">
+                    <label class="wide">Destinatário<select name="recipient" required><option value="">Selecione um e-mail do cliente</option>
+                        @foreach (var recipient in deliveries.Recipients)
+                        {
+                            <option value="@($"{recipient.Id:D}:{recipient.Version}")" selected="@(Model.DeliveryChannel == WorkshopCertificateLinks.Email && Model.Recipient == recipient.Id && Model.RecipientVersion == recipient.Version)">@recipient.Name · @recipient.Email</option>
+                        }
+                    </select></label>
+                    <div class="row-actions wide"><button class="button primary" type="submit">Enviar link por e-mail</button></div>
+                </form>
+            }
+            else if (link.Status == WorkshopCertificateLinks.Active)
+            { <p class="empty-state">Cadastre um e-mail ativo na ficha do cliente para enviar o link.</p> }
+            @if (deliveries.WhatsAppRecipients.Count > 0)
+            {
+                <form method="post" asp-page-handler="Enviar" asp-route-id="@link.Id" asp-antiforgery="true" class="form-grid">
+                    <input type="hidden" name="channel" value="@WorkshopCertificateLinks.WhatsApp">
+                    <input type="hidden" name="version" value="@link.Version"><input type="hidden" name="operation" value="@Model.WhatsAppOperation">
+                    <label class="wide">Contato para WhatsApp<select name="recipient" required><option value="">Selecione um telefone do cliente</option>
+                        @foreach (var recipient in deliveries.WhatsAppRecipients)
+                        {
+                            <option value="@($"{recipient.Id:D}:{recipient.Version}")" selected="@(Model.DeliveryChannel == WorkshopCertificateLinks.WhatsApp && Model.Recipient == recipient.Id && Model.RecipientVersion == recipient.Version)">@recipient.Name · +@recipient.Phone</option>
+                        }
+                    </select></label>
+                    <div class="row-actions wide"><button class="button primary" type="submit">Enviar link por WhatsApp</button></div>
+                </form>
+            }
+            else if (deliveries.WhatsAppEnabled && link.Status == WorkshopCertificateLinks.Active)
+            { <p class="empty-state">Cadastre um contato ativo com telefone e DDD para enviar pelo WhatsApp.</p> }
+            @if (deliveries.History.Count > 0)
+            {
+                <div class="table-scroll"><table><thead><tr><th scope="col">Canal</th><th scope="col">Destinatário</th><th scope="col">Solicitação</th><th scope="col">Situação</th></tr></thead>
+                    <tbody>@foreach (var delivery in deliveries.History)
+                    {
+                        <tr><td>@delivery.Channel</td><td>@delivery.Recipient</td><td>@Ui.Date(delivery.Requested)</td>
+                            <td>@delivery.Status@if (delivery.Sent is DateTimeOffset sent) { <text> · @Ui.Date(sent)</text> }</td></tr>
+                    }</tbody>
+                </table></div>
+            }
+        </section>
+    }
+}

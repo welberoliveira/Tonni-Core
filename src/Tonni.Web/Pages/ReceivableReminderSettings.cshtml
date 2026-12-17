@@ -1,0 +1,41 @@
+@page "/contas-a-receber/regua"
+@model ReceivableReminderSettingsModel
+@{ ViewData["Title"] = ReceivableReminders.Title; }
+<div class="page-heading">
+    <div><h1>@ReceivableReminders.Title</h1><p>Programe avisos das parcelas em aberto na filial.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Model.Root/historico">Histórico de avisos</a>
+        <a class="button secondary" href="@Request.PathBase/contas-a-receber">Voltar às cobranças</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+<section class="panel">
+    <form class="form-grid" method="post" asp-antiforgery="true" action="@Model.Root">
+        <input type="hidden" asp-for="Version">
+        @if (Model.Error is string error) { <p class="record-form-error wide" role="alert">@error</p> }
+        <label class="check wide"><input asp-for="Enabled"> Ativar cobrança automática nesta filial</label>
+        <label>Canal de envio<select asp-for="Channel" required>
+            @foreach (var item in Model.Channels)
+            { <option value="@item.Name">@(item.Available ? item.Name : $"{item.Name} (indisponível)")</option> }
+        </select></label>
+        <label>Horário de Brasília<input asp-for="Time" type="time" required></label>
+        <label class="wide">Dias em relação ao vencimento<input asp-for="Offsets" maxlength="35" required aria-describedby="regua-dias-ajuda"></label>
+        <p class="wide" id="regua-dias-ajuda">Separe até cinco prazos por vírgula. Use −3 para três dias antes, 0 no vencimento e 3 para três dias depois.</p>
+        <div class="record-form-actions wide">
+            <button class="button secondary" formaction="@Model.Root?handler=Prever">Conferir prévia</button>
+            <button class="button primary">Salvar configuração</button>
+        </div>
+    </form>
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel" aria-labelledby="regua-previa">
+        <h2 id="regua-previa">Prévia dos avisos</h2>
+        <dl class="info">
+            <dt>Execução prevista</dt><dd>@preview.Next.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy 'às' HH:mm")</dd>
+            <dt>Parcelas elegíveis</dt><dd>@preview.Eligible</dd>
+            <dt>Sem contato válido</dt><dd>@preview.WithoutContact</dd>
+            <dt>Avisos já registrados no dia</dt><dd>@preview.AlreadyPlanned</dd>
+        </dl>
+    </section>
+}

@@ -1,0 +1,142 @@
+@page
+@model SstComplaintDirectoryModel
+@{ ViewData["Title"] = SstComplaints.Title; }
+<div class="page-heading"><div><h1>@SstComplaints.Title</h1><p>Consulta e apuração reservadas à equipe designada nesta filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null) { <a class="button primary" href="@(Model.Root + "/novo")">Novo registro reservado</a> }
+        else { <a class="button secondary" href="@Model.Link(Model.CurrentPage)">Voltar aos registros</a> }
+        @if (Model.Admin) { <a class="button secondary" href="@(Model.Root + "/configuracao")">Configuração do canal</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string saved) { <p class="record-form-notice" role="status">@saved</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Detail is not { } item)
+{
+    <section class="panel">
+        <form class="filters" action="@Model.Root" method="get">
+            <label>Protocolo<input type="search" name="q" value="@Model.Search" maxlength="5" placeholder="DN001"></label>
+            <label>Categoria<select name="categoria"><option value="">Todas</option>
+                @foreach (var value in SstComplaints.Categories) { <option selected="@(value == Model.Category)">@value</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var value in SstComplaints.States) { <option selected="@(value == Model.Status)">@value</option> }
+            </select></label>
+            <label>Estabelecimento<select name="estabelecimento"><option value="">Todos</option>
+                @foreach (var value in Model.Sites) { <option value="@value.Id" selected="@(value.Id == Model.Site)">@value.Name</option> }
+            </select></label>
+            <button class="button secondary" type="submit">Buscar</button>
+        </form>
+    </section>
+    <section class="panel">
+        <h2>Registros no recorte</h2>
+        @if (Model.Rows.Length == 0) { <p class="empty-state">Nenhum registro no recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Protocolo</th><th>Categoria</th><th>Recebimento</th><th>Situação</th></tr></thead><tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Link(row.Id)">@row.Code</a></th><td>@row.Category</td>
+                        <td>@SstWorkPermits.DisplayTime(row.Received) (Brasília)</td><td><span class="pill">@row.Status</span></td></tr>
+                }
+            </tbody></table></div>
+        }
+        <nav class="row-actions" aria-label="Páginas do canal de denúncias">
+            @if (Model.CurrentPage > 1) { <a class="button secondary" href="@Model.Link(Model.CurrentPage - 1)">Anterior</a> }
+            @if (Model.HasNext) { <a class="button secondary" href="@Model.Link(Model.CurrentPage + 1)">Próxima</a> }
+        </nav>
+    </section>
+    <section class="panel">
+        <h2>Acompanhamento por categoria e situação</h2>
+        @if (Model.Counts.Length == 0) { <p class="empty-state">Sem ocorrências no recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Categoria</th><th>Situação</th><th>Total</th></tr></thead><tbody>
+                @foreach (var count in Model.Counts.OrderBy(row => row.Category).ThenBy(row => row.Status))
+                { <tr><th scope="row">@count.Category</th><td>@count.Status</td><td>@count.Count</td></tr> }
+            </tbody></table></div>
+        }
+        <div class="row-actions"><a class="button secondary" href="@Request.PathBase/ergonomia">Acessar avaliações psicossociais</a></div>
+    </section>
+}
+else
+{
+    var row = item.Summary;
+    var target = Model.Link(row.Id, "Etapa");
+    <section class="panel">
+        <div class="section-title"><h2>@row.Code · @row.Category</h2><span class="pill">@row.Status</span></div>
+        <dl class="info">
+            <dt>Recebimento</dt><dd>@SstWorkPermits.DisplayTime(row.Received) (Brasília)</dd>
+            <dt>Origem</dt><dd>@(item.HasPublicTracking ? "Canal anônimo" : "Registro interno reservado")</dd>
+            <dt>Estabelecimento</dt><dd>@(item.Establishment ?? "Não informado")</dd>
+            @if (item.Closed is DateTimeOffset finished) { <dt>Encerramento</dt><dd>@SstWorkPermits.DisplayTime(finished) (Brasília)</dd> }
+        </dl>
+        <h3>Relato original</h3><p class="preserve-lines">@item.Statement</p>
+        @if (row.Status == SstComplaints.Received) { <a class="button secondary" href="@(Model.Address(row.Id) + "/editar")">Editar classificação</a> }
+    </section>
+    @if (row.Status == SstComplaints.Received)
+    {
+        <section class="panel"><h2>Iniciar apuração</h2>
+            @await Html.PartialAsync("_SstComplaintAction", (target, item.Version, SstComplaints.Start, "Iniciar avaliação", (string?)null, "Confirmo o início da avaliação."))
+        </section>
+    }
+    @if (row.Status == SstComplaints.Reviewing)
+    {
+        <section class="panel">
+            <h2>Apuração</h2>
+            <details><summary>Registrar nota interna</summary>
+                @await Html.PartialAsync("_SstComplaintAction", (target, item.Version, SstComplaints.Note, "Salvar nota reservada", (string?)"Nota da apuração", "Confirmo a inclusão da nota reservada."))
+            </details>
+            @if (item.HasPublicTracking)
+            {
+                <details><summary>Responder à pessoa denunciante</summary>
+                    @await Html.PartialAsync("_SstComplaintAction", (target, item.Version, SstComplaints.Reply, "Publicar resposta", (string?)"Mensagem de acompanhamento",
+                        "Confirmei o conteúdo e autorizo a exibição desta mensagem no acompanhamento por chave."))
+                </details>
+            }
+            <details><summary>Encerrar a apuração</summary>
+                @await Html.PartialAsync("_SstComplaintAction", (target, item.Version, SstComplaints.Close, "Encerrar apuração", (string?)"Conclusão reservada",
+                    "Confirmo o encerramento."))
+            </details>
+        </section>
+    }
+    @if (row.Status == SstComplaints.Closed)
+    {
+        <section class="panel"><details><summary>Reabrir apuração</summary>
+            @await Html.PartialAsync("_SstComplaintAction", (target, item.Version, SstComplaints.Reopen, "Reabrir apuração", (string?)"Motivo da reabertura",
+                "Confirmo a reabertura da apuração."))
+        </details></section>
+    }
+    <section class="panel">
+        <h2>Evidências reservadas</h2>
+        @if (item.Files.Length == 0) { <p>Nenhuma evidência anexada.</p> }
+        else
+        {
+            <ul>
+                @for (var i = 0; i < item.Files.Length; i++)
+                {
+                    var file = item.Files[i];
+                    <li><a href="@(Model.Address(row.Id) + "?handler=Evidencia&arquivo=" + file.Id.ToString("D"))">Baixar evidência @(i + 1) (@file.Extension.TrimStart('.').ToUpperInvariant())</a>
+                        · @SstWorkPermits.DisplayTime(file.Created)</li>
+                }
+            </ul>
+        }
+        @if (row.Status != SstComplaints.Closed)
+        {
+            <details><summary>Anexar evidência</summary>
+                @await Html.PartialAsync("_SstComplaintAction", (target, item.Version, SstComplaints.AddEvidence, "Guardar evidência", (string?)null, "Confirmo a inclusão da evidência."))
+            </details>
+        }
+    </section>
+    <section class="panel">
+        <h2>Histórico da apuração</h2>
+        <ul class="timeline">
+            @foreach (var entry in item.History)
+            {
+                <li><strong>@entry.Action</strong> · @entry.Actor · @SstWorkPermits.DisplayTime(entry.At)
+                    @if (entry.Shared) { <span class="pill">Visível no acompanhamento</span> }
+                    @if (entry.Note.Length > 0) { <p class="preserve-lines">@entry.Note</p> }
+                </li>
+            }
+        </ul>
+    </section>
+}

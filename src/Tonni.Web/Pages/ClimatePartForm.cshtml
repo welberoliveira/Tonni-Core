@@ -1,0 +1,60 @@
+@page
+@model ClimatePartFormModel
+@{ ViewData["Title"] = Model.OrderDraft.HasValue ? "Cadastrar produto" : Model.Existing is null ? "Cadastrar peça" : "Editar peça"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel">
+    <form method="post" asp-antiforgery="true" class="form-grid" data-stock-registration="@(Model.Registration is not null ? "true" : null)">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+        @if (Model.OrderDraft is Guid draft)
+        {
+            <input name="rascunhoItem" value="@draft" type="hidden">
+            <input asp-for="DraftVersion" type="hidden">
+            <p class="wide">O produto cadastrado será incluído no rascunho da ordem.</p>
+        }
+        @if (Model.Registration is { } registration)
+        {
+            <label class="wide">Produto<select asp-for="Input.Product" aria-describedby="stock-product-help">
+                <option value="">Cadastrar produto novo</option>
+                @foreach (var item in registration.Products)
+                { <option value="@($"{item.Id:D}:{item.Version}")" data-unit="@item.Unit">@item.Name · @item.Code · @item.Location</option> }
+            </select></label>
+            <p class="wide" id="stock-product-help">Escolha um produto existente ou preencha os dados para cadastrar um novo.</p>
+            <datalist id="stock-locations">
+                @foreach (var location in registration.Locations) { <option value="@location"></option> }
+            </datalist>
+        }
+        <label>Nome da peça<input asp-for="Input.Name" maxlength="150" required="@(Model.Registration is null)" data-stock-manual></label>
+        <label>Local de armazenamento<input asp-for="Input.Location" list="@(Model.Registration is null ? null : "stock-locations")" maxlength="150" required></label>
+        <label>Fornecedor<input asp-for="Input.Supplier" maxlength="150" data-stock-manual></label>
+        @if (Model.Finance) { <label>Custo unitário (R$)<input asp-for="Input.UnitCost" inputmode="decimal" maxlength="18"></label> }
+        @if (Model.Existing is { } part)
+        {
+            <input asp-for="Input.Client" type="hidden"><input asp-for="Input.Model" type="hidden"><input asp-for="Input.Unit" type="hidden">
+            <label>Estoque do cliente<input value="@(part.Client ?? "Estoque geral da filial")" readonly></label>
+            <label>Modelo compatível<input value="@(part.Model ?? "Uso geral")" readonly></label>
+            <label>Unidade de medida<input value="@part.Unit" readonly></label>
+            <label>Saldo disponível<input value="@ClimateStockModel.Quantity(part.Balance)" readonly></label>
+        }
+        else
+        {
+            @if (Model.Client.HasValue) { <input asp-for="Input.Client" type="hidden" /> }
+            <label>Estoque do cliente<select asp-for="Input.Client" disabled="@Model.Client.HasValue"><option value="">Estoque geral da filial</option>
+                @foreach (var client in Model.Clients) { <option value="@client.Id">@client.Label</option> }
+            </select></label>
+            <label>Modelo compatível<select asp-for="Input.Model" data-stock-manual><option value="">Uso geral</option>
+                @foreach (var option in Model.Models) { <option value="@option.Id">@option.Label</option> }
+            </select></label>
+            <label>Unidade de medida<select asp-for="Input.Unit" data-stock-manual>@foreach (var unit in ClimateInventory.Units) { <option>@unit</option> }</select></label>
+            <label>@(Model.Registration is null ? "Saldo inicial" : "Quantidade de entrada")<input asp-for="Input.Opening" inputmode="decimal" maxlength="18" required="@(Model.Registration is not null)"></label>
+            <label class="wide">Observação da entrada<textarea asp-for="Input.OpeningNote" maxlength="350" rows="3"></textarea></label>
+            @if (Model.Order.HasValue) { <p class="wide">O saldo inicial será vinculado à ordem de origem.</p> }
+        }
+        <partial name="_FormActions" model="Model.Back"/>
+    </form>
+</section>
+@section Scripts
+{
+    @if (Model.Registration is not null)
+    { <script type="module" src="~/js/climate-stock-registration.js" asp-append-version="true"></script> }
+}

@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import { verifyLegalRoutes } from "./local-browser-legal-routes.mjs";
+
+export async function verifyLegalAutomation(browser,c,code,client,lawCase) {
+    const {js,until,screenshot}=browser;
+    const {root,session,size,navigate,q,id,status,inspect,click,send,create,action,fits,link}=c;
+    const mark="Juris "+code;
+    const form="[data-expansion-form]";
+    const make=async (name,title,data)=>create(name+"-escritorio",{nome:title+" "+code,status:"Ativo",...data});
+    async function grid(key,title,grid,line) {
+        await navigate(root+"/"+key+"-escritorio/novo");
+        await click("[data-add-row]");
+        const values={nome:title+" "+code,status:"Ativo",descricao:mark};
+        for (const [k,v] of Object.entries(line)) values["g."+grid+".0."+k]=v;
+        await js("(()=>{const form=document.querySelector('[data-expansion-form]');for(const [key,value] of Object.entries("+q(values)+"))"+
+            "{const el=form.elements.namedItem(key.startsWith('g.')?key:'f.'+key);el.value=value;}document.documentElement.dataset.leaving='yes';form.requestSubmit();})()");
+        await until("!document.documentElement.dataset.leaving && "+status("Ativo")+" && !!document.querySelector('.la-grid')",title);
+        return js("location.pathname");
+    }
+    await size(1370,990);
+    const project=await create("projetos",{nome:mark,cliente:id(client),processo:id(lawCase),responsavel:"Ana Martins",data:"2026-12-15",status:"Em andamento"},"Em andamento");
+    const book=await make("bases","Manual do escritório",{conteudo:"Validar o cadastro com a equipe.",fonte:"Manual 1.4"});
+    const context=await make("contextos","Revisão de contratos",{conteudo:"Trabalho interno em duas etapas.",versaoTexto:"V2"});
+    const data=await grid("conjuntos","Municípios","itensConjunto",{chave:"cidade",valor:"Contagem"});
+    const table=await grid("tabelas","Prioridades","regrasTarefa",{chave:"contratos",prazo:"2",prioridade:"Alta"});
+    assert.ok(await js("document.querySelector('.la-grid').textContent.includes('Alta')"));
+    const agent=await make("agentes","Triagem de contratos",{base:id(book),contexto:id(context),responsavel:"Ana Martins",
+        orientacoes:"Compare o pedido com a versão vigente e registre as correções."});
+    await navigate(root+"/habilidades-escritorio/novo");
+    await click("[data-token=pedido]");
+    assert.equal(await js("document.querySelector('[name=\"f.modelo\"]').value"),"{{pedido}}");
+    await screenshot("juridico-modelo");
+    const skill=await send(form,{nome:"Preparar tarefa "+code,status:"Ativo",tipo:"Tarefa",
+        modelo:"{{pedido}} em {{dados:cidade}}.\n{{base}}\n{{contexto}}"},"Ativo");
+    const flow=await make("fluxos","Revisão contratual",{agente:id(agent),habilidade:id(skill),conjunto:id(data),tabela:id(table),regra:"contratos"});
+    const app=await make("apps","Entrada de contratos",{categoria:"Triagem",descricao:"Informe o documento a conferir.",fluxo:id(flow)});
+    const pending="Em revisão";
+    const run=await action("preparar-revisao",{projeto:id(project),pedido:"Revisar contrato"},pending);
+    assert.ok(run.startsWith(root+"/execucoes-escritorio/"));
+    assert.equal((await inspect(run)).fields.proposta.replaceAll("\r\n","\n"),"Revisar contrato em Contagem.\nValidar o cadastro com a equipe.\nTrabalho interno em duas etapas.");
+    await action("comentar-execucao",{mensagem:"Incluir a conferência da segunda via."},pending);
+    await click("[data-open-review=ajustar-execucao]");
+    assert.ok(await js("document.querySelector('#acao-ajustar-execucao').open"));
+    const revised="Revisar as duas vias do contrato em Contagem.\nConfirmar a versão com a equipe.";
+    await action("ajustar-execucao",{mensagem:"Incluída a segunda via.",revisao:revised},pending);
+    assert.equal(await js("document.querySelector('[data-review-log] details p').textContent.includes('duas etapas')"),true);
+    await js("document.querySelector('[data-review-desk]').scrollIntoView({block:'center'})");
+    await screenshot("juridico-revisao");
+    await navigate(root+"/revisoes-escritorio?q="+encodeURIComponent(code));
+    await click('a[href*="/revisoes-escritorio/'+id(run)+'"]');
+    await until(status(pending)+" && !!document.querySelector('[data-review-log]')","Abrir conversa de revisão");
+    await size(390,930);
+    assert.ok(await fits(),"Revisão no celular");
+    await js("document.querySelector('[data-review-desk]').scrollIntoView()");
+    await screenshot("juridico-revisao-celular");
+    await click("[data-open-review=aprovar-execucao]");
+    await click('#acao-aprovar-execucao [name="f.confirmar"]');
+    await action("aprovar-execucao",{},"Aprovada");
+    assert.equal(await js("location.pathname"),run);
+    assert.equal(await js("document.querySelector('[data-review-log]').children.length"),4);
+    const task=await link("tarefas");
+    const stored=await inspect(task);
+    assert.equal(stored.fields.projeto,id(project));
+    assert.equal(stored.fields.obs.replaceAll("\r\n","\n"),revised);
+    assert.equal(stored.fields.prioridade,"Alta");
+    await action("concluir-tarefa",{},"Concluído");
+    assert.ok(await fits(),"Tarefa no celular");
+    await screenshot("juridico-tarefa-celular");
+    console.log("Automação no Chrome · dados e tabela, fontes, aplicativo, conversa, ajuste, aprovação no celular e conclusão da tarefa.");
+    await size(1370,990);
+    const second=await make("habilidades","Minuta da equipe",{tipo:"Minuta",modelo:"{{pedido}} · {{projeto}} · {{contexto}}"});
+    const draftFlow=await make("fluxos","Minuta padrão",{agente:id(agent),habilidade:id(second)});
+    const schedule=await make("rotinas","Revisão semanal",{fluxo:id(draftFlow),projeto:id(project),pedido:"Atualizar minuta",proxima:"2026-01-01",intervalo:"7"});
+    const draft=await action("executar-rotina",{},pending);
+    const saved=await inspect(schedule);
+    assert.ok(saved.fields.proxima>saved.fields.ultima && saved.fields.ultima>="2026-01-01");
+    assert.equal((await session.request(draft+"?minuta=1")).status,404,"Recusar download antecipado");
+    await click('#acao-aprovar-execucao [name="f.confirmar"]');
+    await action("aprovar-execucao",{},"Aprovada");
+    const href=await js("document.querySelector('[data-approved-text]').getAttribute('href')");
+    const exported=await session.request(href);
+    assert.equal(exported.status,200);
+    assert.equal(exported.html,"Atualizar minuta · "+mark+" · Trabalho interno em duas etapas.");
+    await screenshot("juridico-minuta");
+    await navigate(app);
+    const rejected=await action("preparar-revisao",{projeto:id(project),pedido:"Contrato incompleto"},pending);
+    await action("recusar-execucao",{mensagem:"Faltou a segunda via."},"Recusada");
+    assert.equal((await inspect(rejected)).fields.tarefa,undefined);
+    await navigate(root+"/execucoes-escritorio");
+    await js("document.querySelector('[name=situacao]').value='Recusada';document.querySelector('[name=q]').value="+q(code));
+    await click(".expansion-search button[type=submit]");
+    await until("location.search.includes('Recusada') && !!document.querySelector('a[href*=\""+id(rejected)+"\"]')","Filtrar recusas");
+    assert.equal(await js("!!document.querySelector('a[href*=\""+id(draft)+"\"]')"),false);
+    await screenshot("juridico-execucoes");
+    console.log("Rotina no Chrome · próximo ciclo, minuta protegida antes da aprovação, TXT conferido, recusa sem tarefa e histórico filtrado.");
+    await verifyLegalRoutes(browser,c,code,client);
+}

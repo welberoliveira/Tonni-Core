@@ -1,0 +1,108 @@
+@page "/contas-a-receber/{id:guid}/editar"
+@model WorkshopReceivableFormModel
+@{ var heading = Model.Record is null ? "Cadastrar cobrança" : "Editar cobrança"; ViewData["Title"] = heading; }
+<div class="page-heading"><div><h1>@heading</h1><p>@(Model.IsPest ? "Registre a cobrança de uma visita recorrente concluída." : "Informe o cliente, o valor e o vencimento da cobrança.")</p></div></div>
+<section class="panel"><form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid" data-security-charge="@(Model.IsSecurity ? "" : null)">
+    <partial name="_ReceivableFilters" model="Model" />
+    <input type="hidden" asp-for="Version">
+    @if (Model.IsWater || Model.IsSecurity) { <input type="hidden" asp-for="Operation"> }
+    @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+    @if (Model.IsSecurity)
+    {
+        var fixedSource = Model.Record is not null || Model.SecurityEntry is not null;
+        if (fixedSource)
+        {
+            <input type="hidden" asp-for="SecurityKey">
+            <label>Ordem ou contrato<input value="@(Model.Record?.SecurityOrigin?.Code ?? Model.SecuritySource?.Code)" readonly></label>
+        }
+        else
+        {
+            <label>Ordem ou contrato<select asp-for="SecurityKey" data-charge-source required><option value="">Selecione</option>
+                @foreach (var source in Model.SecuritySources)
+                {
+                    <option value="@source.Key" data-client="@source.Client" data-client-id="@source.ClientUnitId" data-site="@source.SiteId"
+                        data-description="@source.Description" data-code="@source.Code"
+                        data-amount="@(source.SuggestedAmount is decimal amount ? WorkshopPayableFormModel.UiAmount(amount) : null)">
+                        @(source.IsContract ? "Contrato" : "Ordem") @source.Code · @source.Client
+                    </option>
+                }
+            </select></label>
+            @if (Model.SecuritySources.Count == 0)
+            {
+                <p class="wide">Para criar uma cobrança nesta filial, conclua uma <a href="@Request.PathBase/ordens">ordem de serviço</a> ou ative um <a href="@Request.PathBase/contratos">contrato de manutenção</a>.</p>
+            }
+        }
+        <label>Cliente<input value="@(Model.Record?.Client ?? Model.SecuritySource?.Client)" data-charge-client readonly></label>
+        @if (fixedSource && (Model.Record?.SecurityOrigin?.SiteId ?? Model.SecuritySource?.SiteId) is not null)
+        {
+            <input type="hidden" asp-for="SecuritySite">
+            <label>Unidade monitorada<input value="@(Model.Record?.SecurityOrigin?.Site ?? Model.SecuritySource?.Site)" readonly></label>
+        }
+        else
+        {
+            <label>Unidade monitorada<select asp-for="SecuritySite" data-charge-site><option value="">Selecione se a ordem não tiver unidade</option>
+                @foreach (var site in Model.SecuritySites.Where(site => !fixedSource || site.ClientUnitId == Model.SecuritySource?.ClientUnitId))
+                { <option value="@site.Id" data-client-id="@site.ClientUnitId">@site.Name</option> }
+            </select></label>
+        }
+    }
+    else if (Model.IsPest && (Model.Record is not null || Model.VisitSource is not null))
+    { <input type="hidden" asp-for="ClientUnitId"><label>Cliente<input value="@(Model.Record?.Client ?? Model.VisitSource?.Client)" readonly></label> }
+    else
+    {
+        <label>Cliente<select asp-for="ClientUnitId" required><option value="">Selecione</option>
+            @foreach (var client in Model.Clients) { <option value="@client.LocalId">@client.Name</option> }
+        </select></label>
+    }
+    @if (Model.IsPest)
+    {
+        <input type="hidden" asp-for="Operation">
+        @if (Model.Record?.Origin is not null || Model.VisitSource is not null)
+        {
+            <input type="hidden" asp-for="ContractOrder"><label>Contrato<input value="@(Model.Record?.Origin?.Contract ?? Model.VisitSource?.Contract)" readonly></label>
+        }
+        else
+        {
+            <label>Contrato<select asp-for="ContractOrder" required><option value="">Selecione</option>
+                @foreach (var contract in Model.Contracts)
+                {
+                    <option value="@contract.Id">@contract.Contract · @contract.Number · @contract.Client@(contract.Through is DateOnly day
+                        ? $" · encerrado em {day:dd/MM/yyyy}" : "")</option>
+                }
+            </select></label>
+        }
+        <label>Competência da visita<input asp-for="Period" type="month" readonly="@(Model.Record is not null || Model.VisitSource is not null)" required></label>
+        @if (Model.Record is null && Model.VisitSource is null && Model.Contracts.Count == 0)
+        { <p class="wide">O cadastro por competência fica disponível após a conclusão de uma visita recorrente.</p> }
+    }
+    <label>Descrição<input asp-for="Description" maxlength="250" required></label>
+    <label>Emissão<input asp-for="IssuedOn" type="date" asp-format="{0:yyyy-MM-dd}" readonly="@(Model.IsSecurity && Model.Record is not null)" required></label>
+    <label>Primeiro vencimento<input asp-for="DueOn" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+    <label>Valor da cobrança em reais<input asp-for="Amount" inputmode="decimal" maxlength="20" required></label>
+    @if (Model.IsWater)
+    {
+        <label>Forma de pagamento prevista<select asp-for="ExpectedMethod"><option value="">Selecione</option>
+            @foreach (var method in WaterOrderFields.Payments) { <option>@method</option> }
+        </select></label>
+    }
+    else { <label>Forma de pagamento prevista<input asp-for="ExpectedMethod" maxlength="100"></label> }
+    <label>Documento ou referência<input asp-for="Reference" maxlength="150"></label>
+    <label class="wide">Parcelas (opcional, uma por linha no formato AAAA-MM-DD: valor)
+        <textarea asp-for="Schedule" maxlength="1800" rows="3"></textarea>
+        <small>A primeira data deve coincidir com o primeiro vencimento e a soma deve corresponder ao valor da cobrança.</small>
+    </label>
+    @if (Model.IsSecurity)
+    {
+        <div class="wide"><button class="button secondary" formaction="@Model.PreviewAddress">Revisar cobrança</button></div>
+        @if (Model.Preview is { } preview)
+        {
+            <div class="wide" role="status">
+                <h2>Prévia da cobrança</h2>
+                <p>@preview.Origin.Code · @preview.Client · @preview.Origin.Site</p>
+                <p>Total de @Ui.Money(preview.Amount)</p>
+                <ul>@foreach (var part in preview.Parts) { <li>@part.DueOn.ToString("dd/MM/yyyy") · @Ui.Money(part.Amount)</li> }</ul>
+            </div>
+        }
+    }
+    <partial name="_FormActions" model="Model.Back" />
+</form></section>

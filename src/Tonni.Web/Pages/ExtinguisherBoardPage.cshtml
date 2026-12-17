@@ -1,0 +1,95 @@
+@page
+@model ExtinguisherBoardPageModel
+@{
+    ViewData["Title"] = ExtinguisherBoard.Title;
+    var root = Request.PathBase;
+    var view = Model.Result?.Filter.View ?? ExtinguisherBoard.Workshop;
+}
+<div class="page-heading">
+    <div><h1>@ExtinguisherBoard.Title</h1><p>Acompanhe o atendimento e o andamento da oficina.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@(root + "/ordens")">Ver lista de ordens</a>
+        @if (Model.MayManage)
+        { <a class="button secondary" asp-page="/ExtinguisherRoutePlanner" asp-route-data="@ExtinguisherBoard.Today.ToString("yyyy-MM-dd")">Planejar dia</a> }
+        <a class="button primary" href="@(root + "/ordens/novo")">Nova ordem</a>
+    </div>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel stack">
+    <nav class="row-actions" aria-label="Visões do quadro">
+        <a class="button secondary" href="@Model.Link(ExtinguisherBoard.Workshop)" aria-current="@(view == ExtinguisherBoard.Workshop ? "page" : null)">Oficina</a>
+        <a class="button secondary" href="@Model.Link(ExtinguisherBoard.Booking)" aria-current="@(view == ExtinguisherBoard.Booking ? "page" : null)">Agendamento</a>
+    </nav>
+    <form method="get" class="filters">
+        <input type="hidden" name="visao" value="@view">
+        <label>Código, assunto ou cliente<input type="search" name="q" maxlength="150" value="@Model.Result?.Filter.Search"></label>
+        @if (Model.MayManage)
+        {
+            <label>Técnico<select name="tecnico">
+                <option value="">Todos</option>
+                @foreach (var person in Model.Technicians)
+                { <option value="@person.Account" selected="@(person.Account == Model.Result?.Filter.Technician)">@person.Name</option> }
+            </select></label>
+        }
+        <label>Prazo a partir de<input type="date" name="inicio" value="@Model.Result?.Filter.From?.ToString("yyyy-MM-dd")"></label>
+        <label>Prazo até<input type="date" name="fim" value="@Model.Result?.Filter.To?.ToString("yyyy-MM-dd")"></label>
+        <button type="submit" class="button secondary">Filtrar</button>
+    </form>
+</section>
+@if (Model.Result is { } board)
+{
+    @if (board.OpenPrincipal is decimal principal)
+    { <p class="panel">Principal em aberto nas ordens filtradas <strong>@Ui.Money(principal)</strong></p> }
+    <div class="climate-board workshop-board" aria-label="Ordens por situação">
+    @foreach (var column in board.Columns)
+    {
+        <section class="climate-board-column" id="@column.State.Key" aria-labelledby="titulo-@column.State.Key">
+            <header class="climate-board-header">
+                <h2 id="titulo-@column.State.Key">@column.State.Label</h2>
+                <span class="pill" aria-label="@column.Count ordens">@column.Count</span>
+            </header>
+            @if (column.Cards.Count == 0) { <p class="empty-state">Nenhuma ordem nesta situação.</p> }
+            <ul class="climate-board-list">
+            @foreach (var card in column.Cards)
+            {
+                <li class="climate-board-card">
+                    <a class="climate-board-order" href="@(root + $"/ordens/{card.Id:D}")"><span>@card.Code</span><strong>@card.Title</strong></a>
+                    <p>@card.Client · @(card.Technician ?? "Sem responsável")</p>
+                    <p>Prazo @WorkService.DueDay(card.Due).ToString("dd/MM/yyyy")
+                        @if (card.PromisedMinute is int promised)
+                        { <span>às @(new TimeOnly(promised / 60, promised % 60).ToString("HH:mm"))</span> }
+                    </p>
+                    @if (card.EstimatedAmount is decimal estimate) { <p>Valor previsto @Ui.Money(estimate)</p> }
+                    @if (card.State == ExtinguisherBoard.Intake)
+                    { <p>@(card.Received ? "Recebido" : "Aguardando recebimento")</p> }
+                    @if (card.Amount is > 0m and decimal amount) { <p>Valor da ordem @Ui.Money(amount)</p> }
+                    @if (card.Appointment is Guid appointment)
+                    {
+                        <a href="@(root + $"/agenda/{appointment:D}")">@card.AppointmentKind · @card.AppointmentDay?.ToString("dd/MM")
+                            @if (card.StartMinute is int minute)
+                            { <span>@(new TimeOnly(minute / 60, minute % 60).ToString("HH:mm"))</span> }
+                        </a>
+                    }
+                    @if (card.State == ExtinguisherBoard.Ready && Model.MayReviewReadyNotice)
+                    { <a href="@(root + $"/ordens/{card.Id:D}" + ExtinguisherReadyNotices.Suffix)">Avisar pelo WhatsApp</a> }
+                    @if (view == ExtinguisherBoard.Booking)
+                    {
+                        <a href="@(root + $"/ordens/{card.Id:D}/tentativas-agenda")">Tentativas de agendamento</a>
+                        @if (Model.MayManage && card.Closed is null && card.Appointment is null)
+                        { <a href="@(root + $"/ordens/{card.Id:D}#compromissos-oficina")">Agendar pela ordem</a> }
+                    }
+                </li>
+            }
+            </ul>
+            @if (column.Pages > 1)
+            {
+                <nav class="row-actions" aria-label="Páginas de @column.State.Label">
+                    @if (column.Page > 1) { <a href="@(Model.Link(view, column.State.Key, column.Page - 1) + "#" + column.State.Key)">Anterior</a> }
+                    <span>@column.Page de @column.Pages</span>
+                    @if (column.Page < column.Pages) { <a href="@(Model.Link(view, column.State.Key, column.Page + 1) + "#" + column.State.Key)">Próxima</a> }
+                </nav>
+            }
+        </section>
+    }
+    </div>
+}

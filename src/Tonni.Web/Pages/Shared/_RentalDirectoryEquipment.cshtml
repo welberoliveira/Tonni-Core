@@ -1,0 +1,12 @@
+@model IReadOnlyList<RentalEquipmentReference>
+@if (Model.Count == 0) { <span>—</span> }
+else if (Model.Count == 1) { <span>@Label(Model[0])</span> }
+else
+{
+    <details><summary>@Model.Count equipamentos</summary><ul>
+    @foreach (var asset in Model) { <li>@Label(asset)</li> }
+    </ul></details>
+}
+@functions {
+    private static string Label(RentalEquipmentReference asset) => string.IsNullOrEmpty(asset.Name) ? asset.Code : $"{asset.Code} · {asset.Name}";
+}

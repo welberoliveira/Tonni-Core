@@ -1,0 +1,38 @@
+@page
+@model ClimateCommissionRuleFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar regra de comissão" : "Nova regra de comissão"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div>
+    <a class="button secondary" href="@Model.Back">Voltar às regras</a>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    @if (Model.People.Count == 0)
+    {
+        <p class="empty-state">Nenhum técnico com acesso à operação está disponível para uma regra nova. As regras existentes podem ser editadas na lista.</p>
+    }
+    else
+    {
+    <form class="form-grid" method="post" action="@Model.FormPath" asp-antiforgery="true" data-commission-rule data-fixed-mode="@ClimateCosts.CommissionFixed">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.Id.HasValue)
+        {
+            <input type="hidden" asp-for="Input.Technician">
+            <label>Técnico<input value="@Model.People[0].Label" readonly></label>
+        }
+        else
+        {
+            <label>Técnico<select asp-for="Input.Technician" required><option value="">Selecione</option>
+                @foreach (var person in Model.People) { <option value="@person.Id">@person.Label</option> }
+            </select></label>
+        }
+        <label>Tipo<select asp-for="Input.Mode" required>
+            @foreach (var mode in ClimateCosts.CommissionModes) { <option value="@mode">@mode</option> }
+        </select></label>
+        <label><span data-rate-label>@(Model.Input.Mode == ClimateCosts.CommissionFixed ? "Valor fixo (R$)" : "Percentual (%)")</span><input asp-for="Input.Rate" maxlength="15" inputmode="decimal" required aria-describedby="unidade-regra"></label>
+        <p class="wide" id="unidade-regra">Informe a taxa de até 100 para percentual ou o valor em reais para valor fixo.</p>
+        <label class="wide"><input asp-for="Input.Active" type="checkbox"> Regra ativa</label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+    }
+</section>
+@section Scripts { <script type="module" src="~/js/climate-commission-rule.js" asp-append-version="true"></script> }

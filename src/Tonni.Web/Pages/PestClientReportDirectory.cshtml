@@ -1,0 +1,97 @@
+@page
+@model PestClientReportDirectoryModel
+@{
+    ViewData["Title"] = PestReports.ClientTitle;
+    var report = Model.Data;
+    var filter = report.Filter;
+}
+<div class="page-heading">
+    <div><h1>@PestReports.ClientTitle</h1><p>@report.Company · @report.Branch</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Request.PathBase/clientes">Cadastro de clientes</a>
+        <a class="button secondary" href="@Request.PathBase/relatorios/atendimento">@PestReportOutput.Title</a>
+    </div>
+</div>
+<section class="panel">
+    <form method="get" action="@Model.Root" class="filters">
+        <label>Período<select name="todos">
+            <option value="false" selected="@(!filter.All)">Entre as datas</option>
+            <option value="true" selected="@filter.All">Todos os períodos</option>
+        </select></label>
+        <label>Período inicial<input type="date" name="inicio" value="@PestReportOutput.Iso(filter.From)"></label>
+        <label>Período final<input type="date" name="fim" value="@PestReportOutput.Iso(filter.To)"></label>
+        <label>Nome<input type="search" name="nome" value="@filter.Name" maxlength="150"></label>
+        <label>Tipo de cliente<select name="tipo"><option value="">Todos os tipos</option>
+            @foreach (var type in PestReports.ClientTypes) { <option selected="@(type == filter.Type)">@type</option> }
+        </select></label>
+        <label>Cidade<input type="search" name="cidade" value="@filter.City" maxlength="100"></label>
+        <label>UF<select name="uf"><option value="">Todas as UFs</option>
+            @foreach (var state in ClientDirectory.States) { <option selected="@(state == filter.State)">@state</option> }
+        </select></label>
+        <button class="button primary">Consultar</button>
+        <button class="button secondary" name="formato" value="previa">Prévia de exportação</button>
+        <a class="button secondary" href="@Model.Root">Limpar filtros</a>
+    </form>
+    <p>O período usa a data do primeiro vínculo com esta filial. A opção Todos os períodos inclui fichas sem data registrada.</p>
+</section>
+<section class="metrics" aria-label="Indicadores de clientes">
+    @foreach (var metric in report.Metrics)
+    { <article><span>@metric.Label</span><strong>@PestReportOutput.Metric(metric)</strong></article> }
+</section>
+<section class="panel">
+    <h2>Clientes por cidade</h2>
+    @if (report.Cities.Count == 0) { <p class="empty-state">Nenhum cliente no recorte.</p> }
+    else
+    {
+        <p>Cada cliente conta uma vez por cidade e UF de seus endereços ativos.</p>
+        <dl class="info">
+            @foreach (var city in report.Cities) { <dt>@city.Name</dt><dd>@city.Count</dd> }
+        </dl>
+    }
+</section>
+<section class="panel">
+    <h2>Resumo por tipo</h2>
+    <dl class="info">
+        @foreach (var type in report.Types) { <dt>@type.Name</dt><dd>@type.Count</dd> }
+    </dl>
+</section>
+<section class="panel">
+    <div class="section-title">
+        <div><h2>@(Model.Preview ? "Prévia de exportação" : filter.All ? "Clientes no recorte" : "Novos clientes no período")</h2>
+            <p>@report.Count @(report.Count == 1 ? "cliente" : "clientes")</p></div>
+        <div class="row-actions">
+            <a class="button secondary" href="@Model.Link(format: "csv")">Exportar CSV</a>
+            <a class="button secondary" href="@Model.Link(format: "pdf")">Exportar PDF</a>
+        </div>
+    </div>
+    @if (report.Rows.Count == 0) { <p class="empty-state">Nenhum cliente nesta página.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <caption>Vínculos de clientes da filial</caption>
+            <thead><tr>
+                @foreach (var column in PestClientReportOutput.Columns) { <th scope="col">@column</th> }
+            </tr></thead>
+            <tbody>
+                @foreach (var row in report.Rows)
+                {
+                    <tr>
+                        <td>@(row.RegisteredOn.HasValue ? PestReportOutput.Day(row.RegisteredOn) : "Sem data de vínculo")</td>
+                        <th scope="row"><a asp-page="/Clients" asp-route-id="@row.Id" asp-route-arquivados="@(!row.Active)">@row.Name</a></th>
+                        <td>@row.Type</td><td>@PestClientReportOutput.Locations(row)</td><td>@row.Contact</td>
+                        <td>@PestClientReportOutput.Situation(row)</td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+    }
+    @if (report.Page > 1 || report.HasNext)
+    {
+        var mode = Model.Preview ? "previa" : null;
+        <nav class="pagination" aria-label="Páginas de clientes">
+            @if (report.Page > 1) { <a href="@Model.Link(page: report.Page - 1, format: mode)">Anterior</a> }
+            <span>Página @report.Page</span>
+            @if (report.HasNext) { <a href="@Model.Link(page: report.Page + 1, format: mode)">Próxima</a> }
+        </nav>
+    }
+</section>

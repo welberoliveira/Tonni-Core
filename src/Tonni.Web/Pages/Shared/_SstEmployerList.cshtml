@@ -1,0 +1,73 @@
+@model ClientsModel
+@{
+    var filter = Model.EmployerFilter;
+    var columns = new[] { (Key: "nome", Label: "Nome"), (Key: "email", Label: "E-mail"), (Key: "inscricao", Label: "Inscrição"), (Key: "situacao", Label: "Situação") };
+}
+<section class="panel">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    <form method="get" action="@($"{Context.Request.PathBase}/clientes")" class="filters">
+        <label>Busca geral<input type="search" name="q" value="@filter.Search" maxlength="50"></label>
+        <label>Nome<input type="search" name="nome" value="@filter.Name" maxlength="150"></label>
+        <label>E-mail<input type="search" name="email" value="@filter.Email" maxlength="254"></label>
+        <label>Inscrição<input type="search" name="inscricao" value="@filter.Registration" maxlength="18"></label>
+        <label>Situação<select name="situacao">
+            <option value="ativos" selected="@(filter.State == "ativos")">Ativos</option>
+            <option value="arquivados" selected="@(filter.State == "arquivados")">Arquivados</option>
+            <option value="todos" selected="@(filter.State == "todos")">Todos</option>
+        </select></label>
+        <label>Linhas por página<select name="linhas">
+            @foreach (var size in SstDirectoryPagination.Sizes)
+            { <option value="@size" selected="@(size == (filter.Size ?? ClientsModel.PageSize))">@size</option> }
+        </select></label>
+        @if (filter.Order is { } order) { <input type="hidden" name="ordem" value="@order"> }
+        <button class="button secondary">Filtrar</button>
+    </form>
+    @if (Model.Employers is { } employers)
+    {
+        @if (employers.Total == 0) { <p class="empty-state">Nenhum empregador neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll">
+                <table>
+                    <thead><tr>
+                    @foreach (var column in columns)
+                    {
+                        var sort = Model.EmployerSort(column.Key);
+                        <th scope="col" aria-sort="@sort">
+                            <a href="@Model.EmployerOrder(column.Key)">@column.Label@if (sort != "none") { <span aria-hidden="true"> @(sort == "ascending" ? "↑" : "↓")</span> }</a>
+                        </th>
+                    }
+                    <th scope="col">Ações</th></tr></thead>
+                    <tbody>
+                    @foreach (var item in employers.Items)
+                    {
+                        <tr>
+                            <th scope="row"><a href="@Model.EmployerAddress(item.LocalId)">@item.Name</a></th>
+                            <td>@(item.Email.Length > 0 ? item.Email : "—")</td>
+                            <td>@(item.Document ?? "—")</td>
+                            <td><span class="pill">@(item.Active ? "Ativo" : "Arquivado")</span></td>
+                            <td>
+                                <div class="row-actions">
+                                    @if (item.Active) { <a class="button secondary" href="@Model.FormAddress(item.LocalId)">Editar</a> }
+                                    <form method="post" asp-page="/Clients" asp-page-handler="Situacao">
+                                        <input type="hidden" name="id" value="@item.LocalId">
+                                        <input type="hidden" name="version" value="@item.Version">
+                                        <input type="hidden" name="active" value="@(!item.Active ? "true" : "false")">
+                                        <input type="hidden" name="voltarEmpregadores" value="@Model.EmployerAddress()">
+                                        <button class="button secondary">@(item.Active ? "Arquivar" : "Restaurar")</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            <nav class="pagination" aria-label="Paginação dos empregadores">
+                <span>@employers.First–@employers.Last de @employers.Total @(employers.Total == 1 ? "registro" : "registros")</span>
+                @if (employers.Page > 1) { <a class="button secondary" href="@Model.EmployerAddress(page: employers.Page - 1)">Anterior</a> }
+                @if (employers.Page < employers.Pages) { <a class="button secondary" href="@Model.EmployerAddress(page: employers.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    }
+</section>

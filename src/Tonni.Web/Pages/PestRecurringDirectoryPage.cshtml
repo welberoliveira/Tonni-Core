@@ -1,0 +1,67 @@
+@page
+@model PestRecurringDirectoryPageModel
+@{ ViewData["Title"] = Model.Detail is { } record ? $"Recorrência · {record.Label}" : PestRecurringContracts.Title; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1>@if (Model.Detail is null) { <p>Acompanhe a vigência dos contratos da filial.</p> }</div>
+    @if (Model.Detail is not null) { <div class="row-actions"><a class="button secondary" href="@Model.Link()">Voltar à lista</a></div> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } detail)
+{
+    <section class="panel">
+        <div class="section-title"><h2>@detail.Client</h2><span class="pill">@(detail.Closure is null ? "Ativo" : "Encerrado")</span></div>
+        <dl class="info">
+            <dt>Ordem do contrato</dt><dd><a href="@Request.PathBase/ordens/@detail.Order">@detail.Code · @detail.Title</a></dd>
+            <dt>Periodicidade</dt><dd>A cada @detail.IntervalDays @(detail.IntervalDays == 1 ? "dia" : "dias")</dd>
+            <dt>Início da recorrência</dt><dd>@detail.StartedOn.ToString("dd/MM/yyyy")</dd>
+            @if (detail.Closure is { } closure)
+            {
+                <dt>Último dia de vigência</dt><dd>@closure.Through.ToString("dd/MM/yyyy")</dd>
+                <dt>Motivo do encerramento</dt><dd class="preline">@closure.Reason</dd>
+                <dt>Registrado por</dt><dd>@closure.Actor · @Ui.Date(closure.Created)</dd>
+                <dt>Visitas futuras canceladas</dt><dd>@closure.CancelledVisits</dd>
+            }
+        </dl>
+        <div class="row-actions">
+            <a class="button secondary" href="@Request.PathBase/visitas?ordem=@detail.Order">Histórico de visitas</a>
+            @if (detail.Closure is null && Model.MayEnd)
+            { <a class="button primary" href="@Model.Link($"/{detail.Order:D}/encerrar")">Encerrar recorrência</a> }
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" action="@Model.Root" class="filters">
+            <label>Ordem, contrato ou cliente<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Situação<select name="situacao">
+                <option value="@PestRecurringContracts.Active" selected="@(Model.State != PestRecurringContracts.Ended)">Ativos</option>
+                <option value="@PestRecurringContracts.Ended" selected="@(Model.State == PestRecurringContracts.Ended)">Encerrados</option>
+            </select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        @if (Model.Rows.Rows.Count == 0) { <p class="empty-state">Nenhum contrato recorrente neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th>Contrato</th><th>Cliente</th><th>Início</th><th>Periodicidade</th>
+                    @if (Model.State == PestRecurringContracts.Ended) { <th>Último dia de vigência</th> }</tr></thead>
+                <tbody>
+                    @foreach (var row in Model.Rows.Rows)
+                    {
+                        <tr><th scope="row"><a href="@Model.Link($"/{row.Order:D}")">@row.Label</a></th><td>@row.Client</td>
+                            <td>@row.StartedOn.ToString("dd/MM/yyyy")</td><td>@row.IntervalDays @(row.IntervalDays == 1 ? "dia" : "dias")</td>
+                            @if (Model.State == PestRecurringContracts.Ended) { <td>@row.Closure?.Through.ToString("dd/MM/yyyy")</td> }</tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+        @if (Model.Index > 1 || Model.Rows.More)
+        {
+            <nav class="pagination" aria-label="Páginas de contratos recorrentes">
+                @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+                @if (Model.Rows.More) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

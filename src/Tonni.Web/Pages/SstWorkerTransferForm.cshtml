@@ -1,0 +1,136 @@
+@page "/trabalhadores/transferir"
+@model SstWorkerTransferFormModel
+@{ ViewData["Title"] = "Transferir trabalhadores"; }
+<div class="page-heading">
+    <div><h1>Transferir trabalhadores</h1><p>Encerre o vínculo de origem e abra o novo vínculo no estabelecimento de destino.</p></div>
+    <div class="row-actions">
+        <a asp-page="/SstWorkerTransferHistory" asp-route-voltar="@Model.Back" class="button secondary">Histórico de transferências</a>
+        <a href="@Model.Back" class="button secondary">Voltar aos trabalhadores</a>
+    </div>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Preview is { } preview)
+{
+    <section class="panel stack">
+        <h2>Prévia da transferência</h2>
+        <dl class="info">
+            <dt>Origem</dt><dd>@preview.Source</dd>
+            <dt>Destino</dt><dd>@preview.Destination</dd>
+            <dt>Motivo</dt><dd>@preview.Reason</dd>
+        </dl>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Trabalhador</th><th scope="col">Matrícula de origem</th><th scope="col">Matrícula de destino</th><th scope="col">Função de destino</th><th scope="col">Vínculo</th><th scope="col">Admissão</th></tr></thead>
+            <tbody>
+                @foreach (var row in preview.Workers)
+                {
+                    <tr><th scope="row">@row.Name</th><td>@row.SourceRegistration</td><td>@row.DestinationRegistration</td>
+                        <td>@row.DestinationRole</td><td>@row.Employment @if (row.ThirdPartyName is not null) { <small>· @row.ThirdPartyName</small> }</td>
+                        <td>@(row.Admission?.ToString("dd/MM/yyyy") ?? "—")</td></tr>
+                }
+            </tbody>
+        </table></div>
+        <p>O histórico de exames, ordens, EPIs e GHEs fica na ficha de origem. A nova ficha estará disponível para as rotinas do destino.</p>
+        <form method="post" asp-page-handler="Confirmar" asp-route-voltar="@Model.Back" class="row-actions">
+            <input type="hidden" name="previa" value="@preview.Token">
+            <button class="button primary">Confirmar transferência</button>
+            <a class="button secondary" href="@Model.FilterLink(1)">Voltar à seleção</a>
+        </form>
+    </section>
+}
+else if (Model.Selected.Count > 0)
+{
+    <section class="panel stack">
+        <h2>Dados dos vínculos de destino</h2>
+        <p>@(Model.Sites.Single(row => row.Id == Model.Source).Label) → @(Model.Sites.Single(row => row.Id == Model.Destination).Label)</p>
+        @if (Model.Roles.Count == 0)
+        {
+            <p class="empty-state">Cadastre uma função ativa no estabelecimento de destino antes de transferir.</p>
+            <a href="@($"{Request.PathBase}/setores/novo?pai={Model.Destination:D}")" class="button secondary">Cadastrar função no destino</a>
+        }
+        else
+        {
+            var workers = Model.Selected.ToDictionary(row => row.Id);
+            <form method="post" asp-page-handler="Prever" asp-route-origem="@Model.Source" asp-route-destino="@Model.Destination"
+                  asp-route-voltar="@Model.Back" asp-route-q="@Model.Search" class="stack">
+                @for (var i = 0; i < Model.Lines.Count; i++)
+                {
+                    var worker = workers[Model.Lines[i].Worker];
+                    <fieldset class="form-grid">
+                        <legend>@worker.Registration · @worker.Name</legend>
+                        <input type="hidden" asp-for="Lines[i].Worker">
+                        <input type="hidden" asp-for="Lines[i].Version">
+                        <label>Matrícula de destino<input asp-for="Lines[i].Registration" maxlength="50" required></label>
+                        <label>Função de destino<select asp-for="Lines[i].Role" required>
+                            <option value="">Selecione</option>
+                            @foreach (var role in Model.Roles) { <option value="@role.Id">@role.Label</option> }
+                        </select></label>
+                        <label>Tipo de vínculo<select asp-for="Lines[i].Employment" data-sst-worker-employment required>
+                            @foreach (var kind in SstStructure.EmploymentKinds) { <option value="@kind">@kind</option> }
+                        </select></label>
+                        <label>Prestador no destino<select asp-for="Lines[i].ThirdPartyId" data-sst-worker-third-party>
+                            <option value="">@(Model.EmployerChanged ? "Selecione se houver vínculo de origem" : "Manter o vínculo atual")</option>
+                            <option value="@Guid.Empty">Sem prestador identificado</option>
+                            @foreach (var party in Model.ThirdParties) { <option value="@party.Id">@party.Label</option> }
+                        </select></label>
+                        @if (Model.EmployerChanged)
+                        { <label>Admissão no novo empregador<input asp-for="Lines[i].Admission" type="date" required></label> }
+                    </fieldset>
+                }
+                <label>Motivo da transferência<textarea asp-for="Reason" maxlength="300" rows="3" required></textarea></label>
+                <div class="record-form-actions">
+                    <button class="button primary">Ver prévia</button>
+                    <a class="button secondary" href="@Model.FilterLink(Model.PageNumber ?? 1)">Voltar à seleção</a>
+                </div>
+            </form>
+        }
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            @if (Model.ReturnTo is not null) { <input type="hidden" name="voltar" value="@Model.Back"> }
+            @if (Model.SingleWorker is Guid single) { <input type="hidden" name="trabalhador" value="@single"> }
+            <label>Estabelecimento de origem<select name="origem" required>
+                <option value="">Selecione</option>
+                @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(site.Id == Model.Source)">@site.Label</option> }
+            </select></label>
+            <label>Estabelecimento de destino<select name="destino" required>
+                <option value="">Selecione</option>
+                @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(site.Id == Model.Destination)">@site.Label</option> }
+            </select></label>
+            @if (Model.SingleWorker is null) { <label>Nome ou matrícula<input name="q" type="search" value="@Model.Search" maxlength="150"></label> }
+            <button class="button primary">Consultar trabalhadores</button>
+        </form>
+    </section>
+    @if (Model.Candidates is { } list)
+    {
+        <section class="panel stack">
+            <h2>Trabalhadores da origem</h2>
+            @if (list.Total == 0) { <p class="empty-state">Nenhum trabalhador ativo neste recorte.</p> }
+            else
+            {
+                <form method="post" asp-page-handler="Selecionar" asp-route-origem="@Model.Source" asp-route-destino="@Model.Destination"
+                      asp-route-q="@Model.Search" asp-route-p="@list.Page" asp-route-voltar="@Model.Back" class="stack">
+                    <div class="table-scroll"><table>
+                        <thead><tr><th scope="col">Selecionar</th><th scope="col">Nome</th><th scope="col">Matrícula</th><th scope="col">Vínculo</th></tr></thead>
+                        <tbody>
+                            @foreach (var worker in list.Items)
+                            {
+                                <tr><td><input type="checkbox" name="selecionados" value="@worker.Id" aria-label="Selecionar @worker.Name"></td>
+                                    <th scope="row">@worker.Name</th><td>@worker.Registration</td><td>@worker.Employment</td></tr>
+                            }
+                        </tbody>
+                    </table></div>
+                    <div class="record-form-actions"><button class="button primary">Preparar transferência</button></div>
+                </form>
+                <nav class="pagination" aria-label="Paginação da origem">
+                    <span>@list.First–@list.Last de @list.Total</span>
+                    @if (list.Page > 1) { <a class="button secondary" href="@Model.FilterLink(list.Page - 1)">Anterior</a> }
+                    @if (list.Page < list.Pages) { <a class="button secondary" href="@Model.FilterLink(list.Page + 1)">Próxima</a> }
+                </nav>
+            }
+        </section>
+    }
+}
+@section Scripts { <script defer src="@Request.PathBase/js/sst-structure.js" asp-append-version="true"></script> }

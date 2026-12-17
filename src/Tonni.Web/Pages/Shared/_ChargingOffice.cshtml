@@ -1,0 +1,136 @@
+@model ExpansionModel
+@using System.Globalization
+@{
+    var root=Context.Request.PathBase+"/gestao";
+    var net=Model.Network!;
+    var pageKey=Model.Resource!.Key;
+    var br=CultureInfo.GetCultureInfo("pt-BR");
+}
+<div class="ev-console" data-network="@pageKey">
+    @if(pageKey=="configuracoes-rede")
+    {
+        <header class="ev-band">
+            <div><small>@Model.Store</small><h2>@(net.Operator??"Parâmetros padrão da filial")</h2>
+                <span>@(net.Minutes is {} minutes?$"Alerta após {minutes} min sem atualização de estado":"Nenhum intervalo de alerta personalizado")</span></div>
+            <a class="button secondary" href="@root/parametros-rede/@(net.Policy?.ToString()??"novo")">Parâmetros de operação</a>
+        </header>
+        <div class="ev-modules">
+            <section class="panel">
+                <h2>Iniciar carga manual</h2>
+                <p>O dispositivo confirma o início e a leitura final. O recebimento em dinheiro fica fora da carteira. Por e-mail, a cobrança usa o saldo do motorista.</p>
+                @if(net.Finance)
+                {
+                    <div class="expansion-actions">
+                        <a class="button primary" href="@root/sessoes/novo?modo=email" data-network-wallet>Por e-mail</a>
+                        <a class="button secondary" href="@root/sessoes/novo?modo=dinheiro" data-network-cash>Em dinheiro</a>
+                    </div>
+                }
+                else { <p>O início manual exige acesso ao financeiro.</p> }
+            </section>
+            <section class="panel">
+                <h2>Tarifa por kWh</h2>
+                <p>Defina o preço, associe a tarifa a um conector e confira o valor efetivo no mapa antes de solicitar a carga.</p>
+                <div class="expansion-actions">
+                    <a class="button secondary" href="@root/tarifas">Tarifas</a>
+                    <a class="button secondary" href="@root/mapa-rede">Mapa da rede</a>
+                </div>
+            </section>
+            <section class="panel">
+                <h2>Controle dos conectores</h2>
+                <p>Abra a ficha e altere a manutenção. Uma solicitação em aberto ou uma carga ativa impede a mudança.</p>
+                <div class="expansion-actions">
+                    <a class="button secondary" href="@root/conectores">Conectores</a>
+                    <a class="button secondary" href="@root/operacao">Monitorar</a>
+                </div>
+            </section>
+            @if(net.Finance)
+            {
+                <section class="panel" data-prepay>
+                    <h2>Opções de pagamento</h2>
+                    <p>Após o recebimento externo, escolha o valor para preparar um crédito. A confirmação ocorre na ficha da carteira.</p>
+                    @foreach(var channel in net.Channels)
+                    {
+                        <h3>@channel.Type · @channel.Name</h3>
+                        <div class="expansion-actions">
+                            @foreach(var amount in channel.Amounts)
+                            {
+                                <a class="button secondary" data-amount="@amount"
+                                   href="@root/carteira/novo?canalRede=@channel.Id&valor=@amount">@decimal.Parse(amount,CultureInfo.InvariantCulture).ToString("C2",br)</a>
+                            }
+                        </div>
+                    }
+                    <a class="ev-text" href="@root/meios-rede">Gerenciar meios e valores</a>
+                </section>
+            }
+        </div>
+        <nav class="expansion-actions" aria-label="Administração da recarga">
+            <a class="button secondary" href="@root/menu-rede">Personalizar menu</a>
+            <a class="button secondary" href="@root/dicionarios-rede">Dicionários</a>
+            <a class="button secondary" href="@root/guia-rede">Guia de operação</a>
+        </nav>
+    }
+    else if(pageKey=="guia-rede")
+    {
+        <header class="ev-band"><div><small>@Model.Store</small><h2>Da primeira estação ao recebimento</h2>
+            <span>Passo a passo para a equipe da unidade</span></div>
+            <a class="button secondary" href="@root/guia-ocpp">Guia do dispositivo</a></header>
+        <div class="ev-modules">
+            <section class="panel"><h2>1. Preparar a operação</h2>
+                <p>Cadastre a <a href="@root/tarifas">tarifa</a> por kWh e os <a href="@root/modelos-recarga">modelos</a>. A administração define se há adicional na tarifa e a partir de quando sinalizar a falta de atualização.</p>
+                @if(net.Admin){<a class="ev-text" href="@root/configuracoes-rede">Abrir configurações</a>}
+            </section>
+            <section class="panel"><h2>2. Cadastrar a rede</h2>
+                <p>Cadastre a <a href="@root/estacoes">estação</a> com endereço. Para exibir a posição, preencha latitude e longitude juntas. Vincule cada <a href="@root/conectores">conector</a> à estação, tarifa e modelo. Confira o plugue, a potência e a disponibilidade.</p>
+            </section>
+            <section class="panel"><h2>3. Identificar o motorista</h2>
+                <p>Use um e-mail único no <a href="@root/motoristas">cadastro</a>. Um <a href="@root/cartoes-recarga">cartão da rede</a> identifica o titular e não guarda dados bancários. A carteira é a mesma para os cartões do motorista.</p>
+            </section>
+            <section class="panel"><h2>4. Solicitar e acompanhar</h2>
+                <p>No <a href="@root/mapa-rede">mapa</a>, localize uma tomada disponível. Salve a solicitação, apresente o identificador no dispositivo e confira a <a href="@root/sessoes">sessão</a>. Para desistir antes de iniciar, cancele a solicitação. Após o início, o equipamento comunica o encerramento.</p>
+            </section>
+            <section class="panel"><h2>5. Conferir a cobrança</h2>
+                <p>Compare leitura inicial e final, consumo e preço contratado. Verifique se a carga já foi paga antes de dar baixa. Um estorno registra uma contrapartida e devolve o valor debitado da carteira.</p>
+                @if(net.Finance){<a class="ev-text" href="@root/transacoes">Transações e pagamentos</a>}
+            </section>
+            <section class="panel"><h2>Dúvidas da equipe</h2>
+                <details><summary>Como verificar uma estação sem atualização?</summary><p>Confira o último aviso de estado em <a href="@root/operacao">Operação</a>. O alerta mostra a idade da notificação, não uma falha confirmada de conexão. Verifique o código, o conector e a porta no guia OCPP.</p></details>
+                <details><summary>Como tratar saldo e saque?</summary><p>O financeiro confere o comprovante e confirma o crédito. Uma solicitação de saque reserva o valor antes da análise. Rejeitar libera a reserva. A transferência bancária é externa.</p>
+                    @if(net.Finance){<a href="@root/movimentos-carteira">Extrato</a><span> · </span><a href="@root/saques">Saques</a>}
+                </details>
+                <details><summary>Como publicar uma versão?</summary><p>A administração informa plataforma, versão e notas em <a href="@root/versoes-rede">Versões</a>. Retire a vigente antes de ativar outra. A publicação registra a versão de referência sem instalar o aplicativo.</p></details>
+                <details><summary>Uma página sumiu do menu?</summary><p>Confira a filial e peça à administração que revise o perfil e a ordem dos atalhos. Para comunicar um problema use <a href="@root/retornos-rede">Atendimento</a>.</p></details>
+            </section>
+        </div>
+    }
+    else
+    {
+        <header class="ev-band"><div><small>Integração de dispositivos</small><h2>OCPP 1.6 JSON</h2>
+            <span>Verificação de uma estação na filial atual</span></div>
+            <a class="button secondary" href="@root/guia-rede">Guia de operação</a></header>
+        <section class="panel">
+            <h2>Conexão e primeira sessão</h2>
+            <ol>
+                <li>Confirme o cadastro de <a href="@root/conectores">conector</a> e o vínculo da estação com empresa, filial, conector e porta no ambiente de implantação.</li>
+                <li>Use o caminho <code>/recarga/ocpp/{estacao}</code>, a identificação configurada e o subprotocolo <code>ocpp1.6</code>. O endereço e a autorização pertencem ao ambiente. Não coloque dados de autenticação nos chamados.</li>
+                <li>Envie a inicialização e confirme a aceitação. Atualize a condição do plugue em <a href="@root/operacao">Operação</a>. O intervalo de manutenção da conexão informado na inicialização é de 60 segundos.</li>
+                <li>Solicite a sessão pelo mapa. Use o identificador da ficha para autorizar a recarga em até duas horas. Confirme a transação devolvida pelo Core antes de registrar o consumo.</li>
+            </ol>
+        </section>
+        <section class="panel"><h2>Mensagens aceitas</h2>
+            <p>Exemplo de uma chamada sem dados de cliente</p>
+            <pre><code>[2, "teste-01", "Heartbeat", {}]</code></pre>
+            <dl class="ev-guide-list">
+                <dt>BootNotification · Heartbeat</dt><dd>Inicialização e horário do servidor. A resposta bem-sucedida usa o tipo 3 e o mesmo identificador da chamada.</dd>
+                <dt>StatusNotification</dt><dd>Informa porta, estado e horário. Uma notificação anterior à última registrada não atualiza a ficha.</dd>
+                <dt>Authorize · StartTransaction</dt><dd>Validam o identificador da solicitação. O início usa a porta configurada e a leitura inicial em Wh e retorna o número da transação.</dd>
+                <dt>MeterValues · StopTransaction</dt><dd>As leituras usam a mesma transação. O término precisa respeitar o horário inicial e a maior leitura. O valor depende do consumo em kWh e do preço contratado.</dd>
+            </dl>
+            <p>OCPP 2.0.1 e comandos remotos de partida e parada estão fora da integração atual.</p>
+        </section>
+        <section class="panel"><h2>Quando o teste falhar</h2>
+            <details><summary>A conexão não abre</summary><p>Confira a rota, o identificador cadastrado, a filial, a autenticação e o subprotocolo. A conexão expira após três minutos sem mensagens.</p></details>
+            <details><summary>O início foi recusado</summary><p>Confirme se a reserva ainda está válida para a porta, sem manutenção e sem outra carga em uso. Se a solicitação expirou, cancele-a antes de criar outra.</p></details>
+            <details><summary>O valor não confere</summary><p>Compare os medidores em Wh, divida a diferença por mil e consulte a tarifa da sessão. O reenvio do encerramento da mesma transação não gera outra cobrança.</p></details>
+        </section>
+    }
+</div>

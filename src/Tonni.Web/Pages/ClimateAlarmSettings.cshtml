@@ -1,0 +1,37 @@
+@page "/configuracoes/os-automatica"
+@model ClimateAlarmSettingsModel
+@{ ViewData["Title"] = "OS automática"; }
+<div class="page-heading">
+    <div><h1>OS automática</h1><p>Defina quais regras podem abrir ordens para os clientes que seguem a configuração geral.</p></div>
+    <a class="button secondary" href="@Request.PathBase/alarmes">Ver alarmes</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+<section class="panel">
+    <form method="post" action="@Model.Address" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <fieldset class="wide stage-field-group" disabled="@(!Model.MayEdit)">
+            <legend>Estado</legend>
+            <label class="check"><input asp-for="Enabled"> Ativar abertura automática de OS</label>
+            <p>A regra do sensor também precisa estar ativa, permitir a abertura e ter responsável na filial. As preferências da ficha do cliente têm prioridade.</p>
+        </fieldset>
+        <fieldset class="wide stage-field-group" disabled="@(!Model.MayEdit)">
+            <legend>Cenários</legend>
+            <label class="check"><input asp-for="Outside"> Fora da faixa</label>
+            <label class="check"><input asp-for="Target"> Não atingiu a temperatura</label>
+            <label class="check"><input asp-for="Restart"> Religou sem atingir a temperatura</label>
+            <label class="check"><input asp-for="Warming"> Tendência de aquecimento</label>
+            <label class="check"><input asp-for="ControllerLost"> Controlador sem sinal</label>
+            <label class="check"><input asp-for="BoardLost"> Placa sem comunicação</label>
+        </fieldset>
+        <fieldset class="wide stage-field-group" disabled="@(!Model.MayEdit)">
+            <legend>Diagnóstico automático</legend>
+            <label class="check"><input asp-for="Diagnosis"> Incluir diagnóstico automático na OS</label>
+            <p>Exibe o que disparou o alarme e orienta as primeiras verificações do técnico.</p>
+        </fieldset>
+        <div class="record-form-actions wide">
+            @if (Model.MayEdit) { <button class="button primary">Salvar</button> }
+            <a class="button secondary" href="@Request.PathBase/configuracoes/empresa?aba=atendimento">Voltar para Minha empresa</a>
+        </div>
+    </form>
+</section>

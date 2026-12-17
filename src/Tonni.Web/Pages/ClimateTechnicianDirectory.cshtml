@@ -1,0 +1,98 @@
+@page
+@model ClimateTechnicianDirectoryModel
+@{ ViewData["Title"] = Model.Detail?.Name ?? ClimateTechnicians.Title; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Filial @Model.Branch</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is { } selected)
+        {
+            <a class="button secondary" href="@Model.Link()">Voltar à carteira</a>
+            @if (Model.MayManage)
+            { <a class="button primary" href="@Model.Link($"/{selected.Id:D}/editar")">Editar técnico</a> }
+        }
+        else if (Model.MayManage)
+        { <a class="button primary" href="@Model.Link("/novo")">Novo técnico</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } detail)
+{
+    <section class="panel">
+        <h2>Ficha do técnico</h2>
+        <dl class="info">
+            <dt>Situação</dt><dd>@(detail.Active ? "Ativo" : "Inativo")</dd>
+            <dt>Especialidade</dt><dd>@(detail.Specialty ?? "—")</dd>
+            <dt>E-mail de contato</dt><dd>@(detail.Email ?? "—")</dd>
+            <dt>Celular</dt><dd>@(detail.Phone ?? "—")</dd>
+            <dt>Registro profissional (CREA ou CRT)</dt><dd>@(detail.Registration ?? "—")</dd>
+            <dt>CPF</dt><dd>@(detail.CpfEnding is { } ending ? $"Final {ending}" : "—")</dd>
+            <dt>Data de contratação</dt><dd>@(detail.HiredOn?.ToString("dd/MM/yyyy") ?? "—")</dd>
+            <dt>Acesso ao Tonni</dt><dd>@detail.AccessStatus</dd>
+            <dt>Usuário</dt><dd>@(detail.Login ?? "—")</dd>
+            @if (Model.MayReadFinance)
+            { <dt>Comissão</dt><dd>@ClimateTechnicianPage.Amount(detail) @detail.CommissionMode</dd> }
+        </dl>
+        <div class="row-actions">
+            @if (Model.MayManage && detail.Version > 0 && detail.Active && detail.AccountId is null && !detail.InvitationPending && detail.Email is not null)
+            { <a class="button secondary" asp-page="/TeamInviteForm" asp-route-tecnico="@detail.Id">Convidar para acessar</a> }
+            @if (Model.MembershipLink is { } membership)
+            { <a class="button secondary" href="@membership">Gerenciar permissões</a> }
+            @if (detail.InvitationPending)
+            { <a class="button secondary" asp-page="/Team" asp-route-aba="convites" asp-route-q="@detail.Email">Acompanhar convite</a> }
+        </div>
+    </section>
+}
+else if (Model.Directory is { } directory)
+{
+    <section class="panel">
+        <nav class="row-actions" aria-label="Situação dos técnicos">
+            <a class="button @(directory.State == "todos" ? "primary" : "secondary")" href="@Model.Link(state: "todos", page: 1)">Todos (@(directory.Active + directory.Inactive))</a>
+            <a class="button @(directory.State == "ativos" ? "primary" : "secondary")" href="@Model.Link(state: "ativos", page: 1)">Ativos (@directory.Active)</a>
+            <a class="button @(directory.State == "inativos" ? "primary" : "secondary")" href="@Model.Link(state: "inativos", page: 1)">Inativos (@directory.Inactive)</a>
+        </nav>
+        <form method="get" action="@Model.Root" class="filters">
+            <input type="hidden" name="situacao" value="@directory.State">
+            <label>Buscar técnicos<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Nome, e-mail, especialidade, celular ou usuário"></label>
+            <label>Por página<select name="tamanho">
+                @foreach (var size in new[] { 10, 30, 50, 100 })
+                { <option value="@size" selected="@(size == directory.Size)">@size</option> }
+            </select></label>
+            <button class="button secondary">Buscar</button>
+            @if (Model.Search is not null) { <a class="button secondary" href="@Model.Root">Limpar filtros</a> }
+        </form>
+        <p>@directory.Matched técnico(s)</p>
+        @if (directory.Rows.Count == 0) { <p>Nenhum técnico encontrado.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Nome</th><th scope="col">Especialidade</th><th scope="col">Celular</th>
+                    @if (Model.MayReadFinance) { <th scope="col">Comissão</th> }
+                    <th scope="col">Acesso ao Tonni</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
+                <tbody>
+                    @foreach (var row in directory.Rows)
+                    {
+                        <tr><td><a href="@Model.Link($"/{row.Id:D}")">@row.Name</a></td><td>@(row.Specialty ?? "—")</td><td>@(row.Phone ?? "—")</td>
+                            @if (Model.MayReadFinance) { <td>@ClimateTechnicianPage.Amount(row) @row.CommissionMode</td> }
+                            <td>@row.AccessStatus @if (row.Login is not null) { <small>· @row.Login</small> }</td>
+                            <td>@(row.Active ? "Ativo" : "Inativo")</td>
+                            <td>
+                                @if (Model.MayManage)
+                                { <a href="@Model.Link($"/{row.Id:D}/editar")" aria-label="Editar @row.Name">Editar</a> }
+                                else { <a href="@Model.Link($"/{row.Id:D}")" aria-label="Ver @row.Name">Ver ficha</a> }
+                            </td></tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+        @if (directory.Matched > directory.Size)
+        {
+            <nav class="row-actions" aria-label="Páginas da carteira">
+                @if (directory.Page > 1)
+                { <a class="button secondary" href="@Model.Link(page: directory.Page - 1)">Anterior</a> }
+                <span>Página @directory.Page</span>
+                @if (directory.Page * directory.Size < directory.Matched)
+                { <a class="button secondary" href="@Model.Link(page: directory.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

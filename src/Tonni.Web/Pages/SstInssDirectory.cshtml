@@ -1,0 +1,105 @@
+@page "/beneficios-inss/{id:guid?}"
+@model SstInssDirectoryModel
+@{ ViewData["Title"] = SstInssBenefits.Title; var root = Request.PathBase; }
+<div class="page-heading">
+    <div><h1>@SstInssBenefits.Title</h1><p>@Model.Scope.CompanyName · @Model.Scope.BranchName</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+        @if (Model.PanelReturn is { } returnTo) { <a class="button secondary" href="@returnTo">Voltar ao painel</a> }
+        @if (Model.WorkerLink is { } workerLink) { <a class="button secondary" href="@workerLink">Ficha do trabalhador</a> }
+        @if (Model.Detail is null) { <a class="button primary" href="@Model.Link("/novo", page: 1)">Registrar benefício</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var row = detail.Current;
+    var revision = detail.History[0];
+    <section class="panel">
+        <div class="section-title"><h2>@row.Code · @row.Kind</h2><span class="pill">@(row.Archived ? "Arquivado" : "Registrado")</span></div>
+        <dl class="info">
+            <dt>Trabalhador</dt><dd><a href="@root/trabalhadores/@row.Worker">@row.Registration · @row.WorkerName</a></dd>
+            <dt>Estabelecimento de origem</dt><dd>@row.Employer · @row.Site</dd>
+            <dt>Espécie</dt><dd>@SstInssBenefits.Kinds[row.Kind]</dd>
+            <dt>Início do benefício</dt><dd>@SstAgendaPage.Display(row.StartsOn)</dd>
+            <dt>Término registrado</dt><dd>@(row.EndsOn is DateOnly day ? SstAgendaPage.Display(day) : "Não informado")</dd>
+            <dt>Número do benefício</dt><dd>@(revision.MaskedNumber ?? "Não informado")</dd>
+        </dl>
+        <div class="row-actions">
+            @if (!row.Archived) { <a class="button primary" href="@Model.Link($"/{row.Id:D}/editar")">Editar benefício</a> }
+            <form method="post" action="@Model.Link($"/{row.Id:D}", handler: "Situacao")" asp-antiforgery="true">
+                <input type="hidden" name="input.Operation" value="@Model.Operation">
+                <input type="hidden" name="input.Company" value="@Model.Scope.Company">
+                <input type="hidden" name="input.Branch" value="@Model.Scope.Branch">
+                <input type="hidden" name="input.Version" value="@row.Version">
+                <input type="hidden" name="input.Archived" value="@(!row.Archived ? "true" : "false")">
+                <button class="button secondary">@(row.Archived ? "Restaurar benefício" : "Arquivar benefício")</button>
+            </form>
+        </div>
+    </section>
+    <section class="panel">
+        <h2>Histórico de revisões</h2>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Revisão</th><th scope="col">Ação</th><th scope="col">Espécie</th><th scope="col">Início</th>
+                <th scope="col">Término</th><th scope="col">Número do benefício</th><th scope="col">Autor</th><th scope="col">Registro</th></tr></thead>
+            <tbody>
+            @foreach (var item in detail.History)
+            {
+                <tr><th scope="row">@item.Version</th><td>@item.Change</td><td>@item.Kind</td><td>@SstAgendaPage.Display(item.StartsOn)</td>
+                    <td>@(item.EndsOn is DateOnly last ? SstAgendaPage.Display(last) : "Não informado")</td>
+                    <td>@(item.MaskedNumber ?? "Não informado")</td><td>@item.Author</td><td>@Ui.Date(item.Created)</td></tr>
+            }
+            </tbody>
+        </table></div>
+    </section>
+}
+else if (Model.Results is { } list)
+{
+    <section class="panel">
+        <form method="get" class="filters" data-sst-employer-scope>
+            @if (Model.PanelReturn is { } origin) { <input type="hidden" name="voltar" value="@origin"> }
+            @if (Model.Worker is Guid worker) { <input type="hidden" name="trabalhador" value="@worker"> }
+            <label>Busca<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Protocolo, nome ou matrícula"></label>
+            <partial name="_SstEmployerScopeFilters" model="Model.ScopeFields" />
+            <label>Espécie<select name="especie">
+                <option value="">Todas</option>
+                @foreach (var entry in SstInssBenefits.Kinds)
+                {
+                    <option value="@entry.Key" selected="@(Model.Kind == entry.Key)">@entry.Key · @entry.Value</option>
+                }
+            </select></label>
+            <label>Vigentes de<input type="date" name="de" value="@SstAgendaPage.Iso(Model.From)"></label>
+            <label>Até<input type="date" name="ate" value="@SstAgendaPage.Iso(Model.To)"></label>
+            <label>Situação<select name="arquivados">
+                <option value="false" selected="@(!Model.Archived)">Registrados</option>
+                <option value="true" selected="@Model.Archived">Arquivados</option>
+            </select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        @if (list.Rows.Count == 0) { <p class="empty-state">Nenhum benefício neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Benefício</th><th scope="col">Trabalhador</th><th scope="col">Estabelecimento</th>
+                    <th scope="col">Início</th><th scope="col">Término</th></tr></thead>
+                <tbody>
+                @foreach (var row in list.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@row.Code · @row.Kind</a></th>
+                        <td>@row.WorkerName</td><td>@row.Site</td><td>@SstAgendaPage.Display(row.StartsOn)</td>
+                        <td>@(row.EndsOn is DateOnly day ? SstAgendaPage.Display(day) : "Não informado")</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        @if (Model.Index > 1 || list.HasNext)
+        {
+            <nav class="pagination" aria-label="Paginação de benefícios do INSS">
+                @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+                @if (list.HasNext) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}
+@section Scripts { <script src="@root/js/sst-employer-scope.js" defer></script> }

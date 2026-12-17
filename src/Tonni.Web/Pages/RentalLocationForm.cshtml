@@ -1,0 +1,18 @@
+@page "/ajustes/locais-e-galpoes/{id:guid}/editar"
+@model RentalLocationFormModel
+@{ ViewData["Title"] = Model.Title; }
+<div class="page-heading"><div><h1>@Model.Title</h1><p>Locais e galpões da filial</p></div></div>
+<section class="panel">
+    <form method="post" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Version"><input type="hidden" asp-for="Operation">
+        @if (Model.Error is { } error) { <p class="record-form-error wide" role="alert">@error</p> }
+        <label class="wide">Nome do local<input asp-for="Name" maxlength="120" required></label>
+        <label class="wide">Endereço operacional<textarea asp-for="AddressText" maxlength="300" rows="3" required></textarea></label>
+        <fieldset class="wide stack">
+            <legend>Usar o local para</legend>
+            <label class="check"><input asp-for="Pickup"> Retirada de equipamentos</label>
+            <label class="check"><input asp-for="Returns"> Devolução de equipamentos</label>
+        </fieldset>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

@@ -1,0 +1,134 @@
+@page
+@model WorkshopEmployeeDirectoryModel
+@{
+    ViewData["Title"] = Model.Selected is not null ? Model.Selected.Name : Model.Sellers ? "Vendedores" : Model.Technicians ? "Técnicos" : WorkshopEmployees.Title;
+    var percentageCulture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Registros de @Model.BranchName</p></div>
+    <div class="row-actions">
+    @if (Model.Selected is { } record)
+    {
+        <a class="button primary" href="@Model.Edit(record.Id)">Editar ficha</a>
+        <a class="button secondary" href="@Model.PageLink(Model.Index)">Voltar à lista</a>
+    }
+    else
+    {
+        <a class="button primary" href="@Model.Create">@(Model.Sellers ? "Novo vendedor" : Model.Technicians ? "Novo técnico" : "Novo funcionário")</a>
+        <a class="button secondary" asp-page="/Team" asp-route-unidade="@Model.Branch">Equipe e convites</a>
+    }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Selected is { } row)
+{
+    <section class="panel stack" aria-label="Ficha do funcionário">
+        <div class="row-actions"><strong>@row.Code</strong><span>@(row.Active ? "Ativo" : "Inativo")</span></div>
+        <dl class="detail-list">
+            <div><dt>Função</dt><dd>@row.Job</dd></div>
+            @if (Model.HasWorkshopFields)
+            {
+                <div><dt>Equipe técnica</dt><dd>@(row.Technician ? "Sim" : "Não")</dd></div>
+                <div><dt>Carteira de vendedores</dt><dd>@(row.Seller ? "Sim" : "Não")</dd></div>
+            }
+            <div><dt>CPF</dt><dd>@(row.CpfEnding is null ? "—" : "Final " + row.CpfEnding)</dd></div>
+            <div><dt>E-mail</dt><dd>@(row.Email ?? "—")</dd></div>
+            <div><dt>Telefone</dt><dd>@(string.IsNullOrEmpty(row.Phone) ? "—" : row.Phone)</dd></div>
+            @if (Model.HasWorkshopFields)
+            {
+                <div><dt>Outro telefone</dt><dd>@(string.IsNullOrEmpty(row.AlternatePhone) ? "—" : row.AlternatePhone)</dd></div>
+                <div><dt>Cidade</dt><dd>@(string.IsNullOrEmpty(row.City) ? "—" : row.City)</dd></div>
+                <div><dt>Endereço</dt><dd>@(string.IsNullOrEmpty(row.Address) ? "—" : row.Address)</dd></div>
+            }
+            @if (Model.MayReadCommission) { <div><dt>Comissão</dt><dd>@(row.Commission is decimal rate ? rate.ToString("0.##", percentageCulture) + "%" : "—")</dd></div> }
+            <div><dt>Acesso</dt><dd>@row.AccessStatus</dd></div>
+            <div><dt>Usuário</dt><dd>@(row.User ?? "—")</dd></div>
+        </dl>
+        <div class="row-actions">
+        @if (row.Membership is Guid membership)
+        {
+            <a class="button secondary" asp-page="/Grants" asp-route-pessoa="@membership" asp-route-unidade="@Model.Branch">Consultar permissões</a>
+        }
+        else if (row.InvitationPending)
+        {
+            <a class="button secondary" asp-page="/Team" asp-route-aba="convites" asp-route-q="@row.Email" asp-route-unidade="@Model.Branch">Ver convite</a>
+        }
+        else if (row.Active && row.Email is not null)
+        {
+            <a class="button secondary" href="@Model.Invite(row.Id)">Convidar para acessar</a>
+        }
+        </div>
+    </section>
+}
+else if (Model.Directory is { } directory)
+{
+    @if (!Model.HasWorkshopFields)
+    {
+        const string help = "Busque funcionários pelo código, nome, função, telefone ou e-mail. Abra a ficha para editar os dados, vincular um usuário ou registrar a situação. Use Equipe e convites para administrar o acesso ao sistema.";
+        <partial name="_WorkshopSupportHelp" model="help" />
+        <script src="@Url.Content("~/js/workshop-support-help.js")" asp-append-version="true" defer></script>
+    }
+    <section class="panel stack">
+        @if (Model.HasWorkshopFields)
+        {
+            <nav class="row-actions" aria-label="Equipe da oficina">
+                <a class="button secondary" href="@Model.Browse(false)" aria-current="@(!Model.Technicians && !Model.Sellers ? "page" : null)">Funcionários</a>
+                <a class="button secondary" href="@Model.Browse(true)" aria-current="@(Model.Technicians ? "page" : null)">Técnicos</a>
+                <a class="button secondary" href="@Model.Browse(false, true)" aria-current="@(Model.Sellers ? "page" : null)">Vendedores</a>
+            </nav>
+        }
+        <form method="get" class="filters" action="@(Model.Sellers ? Request.PathBase + WorkshopEmployees.SellerPath : null)">
+            <label>@(Model.Sellers ? "Nome ou razão social" : "Busca")<input name="q" type="search" value="@Model.Search" maxlength="150"></label>
+            @if (Model.HasWorkshopFields)
+            {
+                <label>Cidade<input name="cidade" type="search" value="@Model.City" maxlength="100"></label>
+            }
+            <label>Situação<select name="situacao">
+                <option value="">Todas</option>
+                <option value="ativos" selected="@(Model.Situation == "ativos")">Ativos</option>
+                <option value="inativos" selected="@(Model.Situation == "inativos")">Inativos</option>
+            </select></label>
+            @if (Model.Sellers)
+            {
+                <label>Ordenar por<select name="ordenar">
+                    <option value="nome" selected="@(Model.Sort is null or "nome")">Nome de A a Z</option>
+                    <option value="nome-desc" selected="@(Model.Sort == "nome-desc")">Nome de Z a A</option>
+                    <option value="cidade" selected="@(Model.Sort == "cidade")">Cidade de A a Z</option>
+                    <option value="cidade-desc" selected="@(Model.Sort == "cidade-desc")">Cidade de Z a A</option>
+                </select></label>
+            }
+            <button class="button secondary">Buscar</button>
+        </form>
+        @if (!Model.HasWorkshopFields)
+        { <p class="muted" data-employee-total="@directory.Total">@(directory.Total == 1 ? "1 funcionário encontrado" : $"{directory.Total} funcionários encontrados")</p> }
+        @if (directory.Rows.Count == 0) { <p class="empty-state">Nenhuma ficha encontrada.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th>Código</th><th>@(Model.Sellers ? "Nome ou razão social" : "Nome")</th><th>Função</th>
+                    @if (Model.ShowAddress) { <th>Cidade</th><th>Endereço</th> } else { <th>CPF</th> }
+                    <th>Telefone</th>
+                    @if (Model.MayReadCommission && !Model.ShowAddress) { <th>Comissão</th> }
+                    <th>Situação</th><th>Acesso</th><th>Ações</th></tr></thead>
+                <tbody>
+                @foreach (var employee in directory.Rows)
+                {
+                    <tr><td>@employee.Code</td><th scope="row"><a href="@Model.Detail(employee.Id)">@employee.Name</a></th><td>@employee.Job</td>
+                        @if (Model.ShowAddress) { <td>@employee.City</td><td>@employee.Address</td> }
+                        else { <td>@(employee.CpfEnding is null ? "—" : "Final " + employee.CpfEnding)</td> }
+                        <td>@employee.Phone@if (employee.AlternatePhone.Length > 0) { <small class="block">@employee.AlternatePhone</small> }</td>
+                        @if (Model.MayReadCommission && !Model.ShowAddress)
+                        { <td>@(employee.Commission is decimal rate ? rate.ToString("0.##", percentageCulture) + "%" : "—")</td> }
+                        <td>@(employee.Active ? "Ativo" : "Inativo")</td><td>@employee.AccessStatus</td>
+                        <td><a class="button secondary" href="@Model.Edit(employee.Id)">Editar</a></td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <div class="pagination">
+            @if (Model.Index > 1) { <a href="@Model.PageLink(Model.Index - 1)">Anterior</a> }
+            @if (directory.More) { <a href="@Model.PageLink(Model.Index + 1)">Próxima</a> }
+        </div>
+    </section>
+}

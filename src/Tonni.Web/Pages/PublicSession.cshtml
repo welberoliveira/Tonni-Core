@@ -1,0 +1,43 @@
+@page "/consulta/ata-sessao"
+@model PublicSessionModel
+@using Tonni.Application
+@{
+    ViewData["Title"]="Ata de sessão pública";
+    var path=Request.PathBase + "/consulta/ata-sessao";
+}
+<link rel="stylesheet" href="@Url.Content("~/css/expansion.css")" asp-append-version="true">
+<link rel="stylesheet" href="@Url.Content("~/css/public-procurement.css")" asp-append-version="true">
+<div class="page-heading">
+    <div><h1>Ata de sessão pública</h1><p>Consulte o documento pelo identificador do SIASGnet.</p></div>
+    <a class="button secondary" href="@PublicProcurement.SessionForm" target="_blank" rel="noopener noreferrer">Abrir SIASGnet</a>
+</div>
+<partial name="_TenderNavigation" model="@("sessao")" />
+<form class="panel expansion-panel pcb-form" method="get" action="@path" data-session-form>
+    <h2>Identificador da ata</h2>
+    <p id="ata-ajuda">O código está no canto superior direito da ata. Cole o identificador completo no primeiro campo ou digite oito caracteres em cada parte.</p>
+    <div class="pcb-hash">
+        @for(var i=0;i<Model.Parts.Length;i++)
+        {
+            <label>Parte @(i+1)
+                <input type="text" name="@("parte"+(i+1))" pattern="[a-fA-F0-9]{8}" title="Oito caracteres de 0 a 9 e de A a F" value="@Model.Parts[i]"
+                       maxlength="8" minlength="8" spellcheck="false" autocomplete="off" autocapitalize="characters" aria-describedby="ata-ajuda" required>
+            </label>
+        }
+    </div>
+    <div class="expansion-actions">
+        <button class="button primary" name="buscar" value="true" type="submit">Consultar ata</button>
+        <a class="button secondary" href="@path" data-clear>Limpar</a>
+    </div>
+</form>
+@if(Model.Notice is not null) { <p role="alert" class="record-form-error">@Model.Notice</p> }
+@if(Model.Record is { } record)
+{
+    <section class="panel expansion-panel pcb-result" data-minutes>
+        <span class="pcb-label">Identificador confirmado pelo SIASGnet</span>
+        <h2>@record.Title</h2>
+        <p>@record.Organization</p>
+        <p class="pcb-code">@record.Identifier</p>
+        <a class="button primary" href="@record.Link" rel="noopener noreferrer" target="_blank">Ver ata na fonte oficial</a>
+    </section>
+}
+<script src="@Url.Content("~/js/public-procurement.js")" asp-append-version="true" defer></script>

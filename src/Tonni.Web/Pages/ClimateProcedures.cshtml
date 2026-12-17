@@ -1,0 +1,78 @@
+@page "/procedimentos/{id:guid?}"
+@model ClimateProceduresModel
+@{
+    ViewData["Title"] = Model.Spec?.Name ?? "Serviços, procedimentos e checklists";
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1>
+        <p>@(Model.Spec is { } info ? $"{info.Kind} · {info.Service} · revisão {info.Revision}" : "Procedimentos de manutenção da filial em uso.")</p>
+    </div>
+    @if (Model.Detail is null && Model.CanManage)
+    { <a class="button primary" href="@Request.PathBase/procedimentos/novo">Novo procedimento</a> }
+    else if (Model.Detail is not null)
+    { <a class="button secondary" href="@Model.ListAddress">Voltar aos procedimentos</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-success" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail && Model.Spec is { } spec)
+{
+    <section class="panel">
+        <h2>Procedimento</h2>
+        <p>@(detail.Template.Active ? "Ativo" : "Arquivado") · @(spec.RequirePhoto ? "Foto obrigatória" : "Foto opcional")</p>
+        @if (spec.Source.Length > 0) { <p>Fonte · @spec.Source</p> }
+        @if (spec.Instructions.Length > 0) { <p style="white-space: pre-wrap">@spec.Instructions</p> }
+        <div class="row-actions">
+            @if (Model.CanManage && detail.Template.CurrentRevision == spec.Revision)
+            {
+                @if (detail.Template.Active) { <a class="button secondary" href="@Request.PathBase/procedimentos/@detail.Template.Id/editar">Editar procedimento</a> }
+                <form method="post" asp-page-handler="Situacao" asp-route-id="@detail.Template.Id">
+                    <input type="hidden" name="version" value="@detail.Template.Version">
+                    <input type="hidden" name="active" value="@((!detail.Template.Active).ToString().ToLowerInvariant())">
+                    <button class="button secondary">@(detail.Template.Active ? "Arquivar" : "Restaurar")</button>
+                </form>
+            }
+        </div>
+    </section>
+    <section class="panel"><h2>Seções e passos</h2>
+        @foreach (var group in spec.Sections)
+        {
+            <h3>@group.Title</h3>
+            <ol>@foreach (var step in group.Steps) { <li>@step</li> }</ol>
+        }
+    </section>
+    <section class="panel"><h2>Revisões publicadas</h2>
+        <ul>@foreach (var revision in Model.Revisions)
+        {
+            <li><a asp-page="/ClimateProcedures" asp-route-id="@detail.Template.Id" asp-route-revisao="@revision" aria-current="@(revision == spec.Revision ? "page" : null)">Revisão @revision</a>
+                @(revision == detail.Template.CurrentRevision ? "· vigente" : "")</li>
+        }</ul>
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="form-grid">
+            <label>Buscar por nome ou serviço<input name="q" value="@Model.Search" maxlength="120"></label>
+            <label>Tipo<select name="tipo"><option value="">Todos</option>
+                @foreach (var kind in ClimateProcedures.Kinds) { <option value="@kind" selected="@(Model.Kind == kind)">@kind</option> }
+            </select></label>
+            <label class="check"><input type="checkbox" name="arquivados" value="true" checked="@Model.Archived">Exibir arquivados</label>
+            <button class="button secondary" type="submit">Filtrar</button>
+        </form>
+        @if (Model.Rows.Count == 0) { <p>Nenhum procedimento encontrado.</p> }
+        else
+        {
+            <div class="table-wrap"><table><thead><tr><th>Procedimento</th><th>Serviço</th><th>Tipo</th><th>Revisão</th><th>Foto</th></tr></thead>
+                <tbody>@foreach (var row in Model.Rows)
+                {
+                    <tr><td><a asp-page="/ClimateProcedures" asp-route-id="@row.Template.Id" asp-route-q="@Model.Search" asp-route-tipo="@Model.Kind" asp-route-arquivados="@Model.Archived">@row.Revision.Name</a></td>
+                        <td>@row.Revision.Service</td><td>@row.Revision.Kind</td><td>@row.Revision.Revision</td><td>@(row.Revision.RequirePhoto ? "Obrigatória" : "Opcional")</td></tr>
+                }</tbody>
+            </table></div>
+        }
+        <nav class="row-actions" aria-label="Páginas de procedimentos">
+            @if (Model.CurrentPage > 1) { <a asp-page="/ClimateProcedures" asp-route-p="@(Model.CurrentPage - 1)" asp-route-q="@Model.Search" asp-route-tipo="@Model.Kind" asp-route-arquivados="@Model.Archived">Anterior</a> }
+            @if (Model.Rows.Count == 30 && Model.CurrentPage < 10000) { <a asp-page="/ClimateProcedures" asp-route-p="@(Model.CurrentPage + 1)" asp-route-q="@Model.Search" asp-route-tipo="@Model.Kind" asp-route-arquivados="@Model.Archived">Próxima</a> }
+        </nav>
+    </section>
+}

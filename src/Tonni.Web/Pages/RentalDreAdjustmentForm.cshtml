@@ -1,0 +1,20 @@
+@page "/relatorios/locacao/ajustes-dre/{id:guid}/editar"
+@model RentalDreAdjustmentFormModel
+@{ ViewData["Title"] = Model.Title; }
+<div class="page-heading"><div><h1>@Model.Title</h1><p>Depreciação e amortização por competência</p></div></div>
+<section class="panel">
+    <form method="post" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Version"><input type="hidden" asp-for="Operation">
+        @if (Model.Error is { } error) { <p class="record-form-error wide" role="alert">@error</p> }
+        <label>Data de competência<input asp-for="Day" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+        <label>Tipo<select asp-for="Kind" required><option value="">Selecione</option>
+            @foreach (var kind in RentalManagementReports.DreAdjustmentKinds) { <option>@kind</option> }
+        </select></label>
+        <label>Classificação<select asp-for="Direct" required>
+            <option value="true">Custo direto</option><option value="false">Despesa operacional</option>
+        </select></label>
+        <label>Valor (R$)<input asp-for="Amount" inputmode="decimal" maxlength="20" required></label>
+        <label class="wide">Descrição<textarea asp-for="Description" rows="2" maxlength="200" required></textarea></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

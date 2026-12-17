@@ -1,0 +1,25 @@
+@page "/consultar-certificado"
+@model WorkshopCertificatePublicModel
+@{ Layout = "_IdentityLayout"; ViewData["Title"] = "Consultar documento de manutenção"; var address = $"{Request.PathBase}{WorkshopCertificateLinks.PublicPath}"; }
+<h1>Documento de manutenção</h1>
+@if (Model.Unavailable) { <p class="record-form-error" role="alert">Este acesso está indisponível. Solicite um novo link à empresa que emitiu o documento.</p> }
+@if (Model.Document is { } document)
+{
+    <section class="stack" aria-label="Documento compartilhado">
+        <h2>@document.Label</h2>
+        <dl class="info"><dt>Referência</dt><dd>@document.Code · @document.OrderCode</dd><dt>Cliente</dt><dd>@document.Client</dd>
+            <dt>Emissão</dt><dd>@Ui.Date(document.Issued)</dd><dt>Acesso válido até</dt><dd>@document.ExpiresOn.ToString("dd/MM/yyyy")</dd>
+        </dl>
+        <form method="post" action="@(address + "?handler=Baixar")" asp-antiforgery="true">
+            <input type="hidden" asp-for="Code"><button type="submit" class="button primary">Baixar PDF</button>
+        </form>
+    </section>
+}
+else
+{
+    <form method="post" action="@address" asp-antiforgery="true" class="stack" data-document-access>
+        <label>Código de acesso<input asp-for="Code" maxlength="64" autocomplete="off" spellcheck="false" required></label>
+        <button type="submit" class="button primary">Consultar documento</button>
+    </form>
+    <script src="@Url.Content("~/js/document-access.js")" defer></script>
+}

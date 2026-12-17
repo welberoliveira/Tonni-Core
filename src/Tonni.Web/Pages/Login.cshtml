@@ -1,0 +1,20 @@
+@page "/login"
+@model LoginModel
+@{ Layout = "_IdentityLayout"; ViewData["Title"] = "Entrar"; }
+<h1>Entrar</h1>
+@if (TempData["EmailAlterado"] is string emailNotice) { <p class="identity-message" role="status">@emailNotice</p> }
+@if (Request.Query["senhaAlterada"] == "true") { <p role="status">Senha atualizada. Entre com a nova senha.</p> }
+@if (Model.Message is not null) { <p class="identity-message" role="alert">@Model.Message</p> }
+<form method="post" class="stack">
+    <input type="hidden" name="voltar" value="@Model.Destination">
+    <label>Nome de usuário ou e-mail<input name="usuario" maxlength="254" autocomplete="username" required autofocus></label>
+    <label>Senha<input type="password" name="senha" maxlength="128" autocomplete="current-password" required></label>
+    <button class="button primary">Entrar</button>
+</form>
+<p><a asp-page="/PasswordRecovery">Esqueci minha senha</a></p>
+@if (ExpansionProducts.Includes(Model.Product.Slug))
+{
+    <a href="@Model.Product.Prefix/conhecer" data-explore-link>Conhecer o sistema e ver demonstração</a>
+    @if (Request.HttpContext.RequestServices.GetService(typeof(TrialConfiguration)) is TrialConfiguration {Enabled:true})
+    { <p><a href="@Model.Product.Prefix/experimentar" data-trial-link>Criar conta de avaliação</a></p> }
+}

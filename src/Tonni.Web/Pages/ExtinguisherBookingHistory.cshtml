@@ -1,0 +1,47 @@
+@page
+@model ExtinguisherBookingHistoryModel
+@{
+    ViewData["Title"] = "Tentativas de agendamento";
+    var item = Model.History;
+    var root = Request.PathBase;
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>@item.Number · @item.Title</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@(root + $"/ordens/{item.Order:D}")">Ver ordem</a>
+        <a class="button secondary" href="@(root + ExtinguisherBoard.Path + "?visao=agenda")">Voltar ao quadro</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (item.MayAdd)
+{
+    <section class="panel stack">
+        <h2>Registrar tentativa</h2>
+        <form method="post" class="form-grid">
+            <input asp-for="Input.Operation" type="hidden">
+            <label>Canal<select asp-for="Input.Channel" required><option value="">Selecione</option>
+                @foreach (var channel in ExtinguisherBoard.Channels) { <option>@channel</option> }
+            </select></label>
+            <label>Resultado<select asp-for="Input.Outcome" required><option value="">Selecione</option>
+                @foreach (var outcome in ExtinguisherBoard.Outcomes) { <option>@outcome</option> }
+            </select></label>
+            <label class="wide">Observações<textarea asp-for="Input.Note" maxlength="500" rows="3"></textarea></label>
+            <div class="wide"><button type="submit" class="button primary">Registrar</button></div>
+        </form>
+    </section>
+}
+<section class="panel stack">
+    <h2>Últimas tentativas</h2>
+    @if (item.Rows.Count == 0) { <p class="empty-state">Nenhuma tentativa registrada.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th>Data e hora</th><th>Responsável</th><th>Canal</th><th>Resultado</th><th>Observações</th></tr></thead>
+            <tbody>
+            @foreach (var attempt in item.Rows)
+            { <tr><td>@Ui.Date(attempt.Created)</td><td>@attempt.Actor</td><td>@attempt.Channel</td><td>@attempt.Outcome</td><td>@attempt.Note</td></tr> }
+            </tbody>
+        </table></div>
+    }
+</section>

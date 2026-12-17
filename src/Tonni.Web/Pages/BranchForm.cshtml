@@ -1,0 +1,18 @@
+@page "/filiais/{id:guid}/editar"
+@model BranchFormModel
+@{
+    var heading = Model.Branch is null ? "Cadastrar filial" : "Editar unidade";
+    ViewData["Title"] = heading;
+    var back = Url.Page("/Branches");
+}
+<div class="page-heading"><div><h1>@heading</h1><p>Unidades da empresa neste segmento.</p></div></div>
+<section class="panel">
+    <form method="post" asp-antiforgery="true" class="form-grid">
+        <partial name="_RecordFormContext" />
+        <input type="hidden" name="version" value="@Model.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Nome<input name="name" value="@Model.Name" maxlength="150" required></label>
+        <label>Cidade<input name="city" value="@Model.City" maxlength="100" required></label>
+        <partial name="_FormActions" model="back" />
+    </form>
+</section>

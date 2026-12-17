@@ -1,0 +1,24 @@
+@model SolarCommercialPreview
+@{
+    var heading = Model.Name;
+    var body = Model.Body;
+    if (Model.Kind == SolarEngineering.ProposalModel)
+    {
+        var sample = DocumentTemplates.Render(new(Model.Name, Model.Name, Model.Body), new Dictionary<string, string>
+        {
+            ["segmento"] = "Energia Solar", ["empresa"] = "Energia Exemplo", ["filial"] = "Filial Centro", ["cliente"] = "Comércio Exemplo",
+            ["ordem"] = "Projeto comercial", ["protocolo"] = "OP001", ["etapa"] = "Proposta", ["conclusao"] = "10/01/2027", ["emissao"] = "10/01/2027",
+            [SolarEngineering.SellerNameField] = "Marina Exemplo", [SolarEngineering.SellerTitleField] = "Consultora comercial"
+        });
+        heading = sample.Heading;
+        body = sample.Body;
+    }
+}
+<section class="panel" aria-label="Prévia do material comercial">
+    <p>@(Model.Kind == SolarEngineering.CommercialPage ? "Prévia da página comercial" : $"Prévia de {Model.Kind.ToLowerInvariant()}")</p>
+    <article class="compact-card">
+        <h2>@heading</h2>
+        @if (Model.Channel.Length > 0) { <p>@Model.Channel</p> }
+        <p style="white-space:pre-wrap;overflow-wrap:anywhere">@(body.Length > 0 ? body : "Adicione o conteúdo para conferir a prévia.")</p>
+    </article>
+</section>

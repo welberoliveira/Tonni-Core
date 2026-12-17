@@ -1,0 +1,98 @@
+@page "/fap/{site:guid?}/{year:int?}"
+@model SstFapDirectoryModel
+@{ ViewData["Title"] = SstFapRecords.Title; }
+<div class="page-heading">
+    <div><h1>@SstFapRecords.Title</h1><p>@Model.Scope.CompanyName · @Model.Scope.BranchName</p></div>
+    <div class="row-actions">
+        @if (Model.Entry is not null) { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+        @if (Model.PanelReturn is { } returnTo) { <a class="button secondary" href="@returnTo">Voltar ao painel</a> }
+        @if (Model.Entry is null && Model.MayManage) { <a class="button primary" href="@Model.Link("/novo", page: 1)">Registrar FAP</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Entry is { } detail)
+{
+    var row = detail.Current;
+    <section class="panel">
+        <div class="section-title"><h2>Vigência @row.Year · @row.Site</h2><span class="pill">@(row.Archived ? "Arquivado" : "Ativo")</span></div>
+        <dl class="info">
+            <dt>Empregador</dt><dd>@row.Employer</dd>
+            <dt>FAP do extrato</dt><dd>@SstFapPage.Format(row.Factor)</dd>
+            <dt>Data da consulta</dt><dd>@SstAgendaPage.Display(row.ConsultedOn)</dd>
+            <dt>Indicações do extrato</dt><dd>@SstFapPage.Indications(row)</dd>
+            @if (row.Reference.Length > 0) { <dt>Referência do extrato</dt><dd>@row.Reference</dd> }
+        </dl>
+        @if (Model.MayManage)
+        {
+            <div class="row-actions">
+                @if (!row.Archived) { <a class="button primary" href="@Model.EntryLink(row.Establishment, row.Year, "/editar")">Editar FAP</a> }
+                <form method="post" action="@Model.EntryLink(row.Establishment, row.Year, handler: "Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="input.Operation" value="@Model.Operation">
+                    <input type="hidden" name="input.Company" value="@Model.Scope.Company">
+                    <input type="hidden" name="input.Branch" value="@Model.Scope.Branch">
+                    <input type="hidden" name="input.Version" value="@row.Version">
+                    <input type="hidden" name="input.Archived" value="@(!row.Archived ? "true" : "false")">
+                    <button class="button secondary">@(row.Archived ? "Restaurar FAP" : "Arquivar FAP")</button>
+                </form>
+            </div>
+        }
+    </section>
+    <section class="panel">
+        <h2>Histórico de revisões</h2>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Revisão</th><th scope="col">Ação</th><th scope="col">FAP</th><th scope="col">Consultado em</th>
+                <th scope="col">Referência</th><th scope="col">Indicações</th><th scope="col">Autor</th><th scope="col">Registro</th></tr></thead>
+            <tbody>
+            @foreach (var revision in detail.History)
+            {
+                <tr><th scope="row">@revision.Version</th><td>@revision.Change</td><td>@SstFapPage.Format(revision.Factor)</td>
+                    <td>@SstAgendaPage.Display(revision.ConsultedOn)</td><td>@revision.Reference</td><td>@SstFapPage.Indications(revision)</td>
+                    <td>@revision.Author</td><td>@Ui.Date(revision.Created)</td></tr>
+            }
+            </tbody>
+        </table></div>
+    </section>
+}
+else if (Model.Results is { } list)
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            @if (Model.PanelReturn is { } fromPanel) { <input type="hidden" name="voltar" value="@fromPanel"> }
+            <label>Estabelecimento<select name="pai">
+                <option value="">Todos</option>
+                @foreach (var site in Model.Sites)
+                {
+                    <option value="@site.Id" selected="@(Model.Parent == site.Id)">@site.Employer · @site.Name</option>
+                }
+            </select></label>
+            <label>Ano de vigência<input type="number" name="ano" min="2010" max="@SstFapRecords.MaximumYear" value="@Model.YearFilter"></label>
+            <label>Situação<select name="arquivados">
+                <option value="false" selected="@(!Model.Archived)">Ativos</option>
+                <option value="true" selected="@Model.Archived">Arquivados</option>
+            </select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        @if (list.Rows.Count == 0) { <p class="empty-state">Nenhum registro de FAP neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Vigência</th><th scope="col">Empregador e estabelecimento</th><th scope="col">FAP</th><th scope="col">Consulta</th></tr></thead>
+                <tbody>
+                @foreach (var row in list.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.EntryLink(row.Establishment, row.Year)">@row.Year</a></th>
+                        <td>@row.Employer · @row.Site</td><td>@SstFapPage.Format(row.Factor)</td><td>@SstAgendaPage.Display(row.ConsultedOn)</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        @if (Model.Index > 1 || list.HasNext)
+        {
+            <nav class="pagination" aria-label="Paginação de FAP">
+                @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+                @if (list.HasNext) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

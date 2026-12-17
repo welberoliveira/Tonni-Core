@@ -1,0 +1,34 @@
+@model WorkshopReceipt
+<h3>Equipamentos recebidos</h3>
+<dl class="info">
+    <dt>Recebimento</dt><dd>@Model.Number · @Model.ReceivedOn.ToString("dd/MM/yyyy")</dd>
+    <dt>Origem</dt><dd>@Model.Origin · @Model.Site</dd>
+    <dt>Recebido por</dt><dd>@Model.Receiver</dd>
+    <dt>Lote de oficina</dt><dd>@Model.BatchNumber · @(Model.BatchedOn?.ToString("dd/MM/yyyy") ?? "Aguardando registro")</dd>
+    @if (Model.BatchKeeper is not null) { <dt>Responsável na oficina</dt><dd>@Model.BatchKeeper</dd> }
+    <dt>Guarda</dt><dd>@(Model.ReleasedOn is { } date ? $"Entregue em {date:dd/MM/yyyy}" : "Na oficina")</dd>
+    @if (Model.Notes is not null) { <dt>Observações</dt><dd>@Model.Notes</dd> }
+</dl>
+<div class="table-scroll"><table>
+    <caption>@Model.Items.Count @(Model.Items.Count == 1 ? "extintor" : "extintores") no recebimento</caption>
+    <thead><tr><th scope="col">Número de série</th><th scope="col">Descrição</th><th scope="col">Resultado da inspeção</th><th scope="col">Próxima revisão</th><th scope="col">Serviço registrado</th><th scope="col">Selo</th></tr></thead>
+    <tbody>@foreach (var item in Model.Items)
+    {
+        <tr><th scope="row"><a asp-page="/Catalog" asp-route-id="@item.AssetId">@item.Serial</a></th><td>@item.Description</td>
+            <td>@(item.Inspection?.Result ?? "Aguardando registro individual")</td><td>@(item.Inspection?.NextReview?.ToString("dd/MM/yyyy") ?? "—")</td>
+            <td>@if (item.Service is { } service)
+                {
+                    <div>@service.Kind · @service.PerformedOn.ToString("dd/MM/yyyy") · @service.Actor</div>
+                    @if (service.Work is not null) { <div>@service.Work</div> }
+                    @foreach (var material in service.Materials)
+                    { <div>@material.Code · lote @material.Batch · @WorkshopStockModel.Quantity(material.Quantity) @material.Unit</div> }
+                }
+                else { <span>—</span> }</td>
+            <td>@if (item.Seal is { } seal)
+                {
+                    <a asp-page="/WorkshopSeals" asp-route-q="@seal.Number">@seal.Number</a>
+                    <div>@seal.Status · lote @seal.Batch · @seal.Date.ToString("dd/MM/yyyy")</div>
+                }
+                else { <span>—</span> }</td></tr>
+    }</tbody>
+</table></div>

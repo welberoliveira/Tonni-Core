@@ -1,0 +1,27 @@
+@model SstEmployerScopeFields
+@{
+    var groups = Model.Sites.Select(site => site.EmployerGroup).OfType<string>()
+        .Where(name => !string.IsNullOrWhiteSpace(name)).Distinct(StringComparer.OrdinalIgnoreCase).Order();
+    var employers = Model.Sites.DistinctBy(site => site.EmployerId);
+}
+<label>Grupo do empregador<select name="grupo">
+    <option value="">Todos</option>
+    @foreach (var group in groups)
+    {
+        <option value="@group" selected="@string.Equals(Model.EmployerGroup, group, StringComparison.OrdinalIgnoreCase)">@group</option>
+    }
+</select></label>
+<label>Empregador<select name="empregador">
+    <option value="">Todos</option>
+    @foreach (var employer in employers)
+    {
+        <option value="@employer.EmployerId" data-group="@employer.EmployerGroup" selected="@(Model.Employer == employer.EmployerId)">@employer.Employer</option>
+    }
+</select></label>
+<label>Estabelecimento<select name="pai">
+    <option value="">Todos</option>
+    @foreach (var site in Model.Sites)
+    {
+        <option value="@site.Id" data-group="@site.EmployerGroup" data-employer="@site.EmployerId" selected="@(Model.Establishment == site.Id)">@site.Employer · @site.Name</option>
+    }
+</select></label>

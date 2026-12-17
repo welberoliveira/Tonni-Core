@@ -1,0 +1,143 @@
+@page "/oportunidades/{id:guid?}"
+@model SolarOpportunitiesModel
+@{ ViewData["Title"] = "CRM e funil de vendas"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Acompanhe oportunidades da qualificação ao aceite da proposta.</p></div>
+    @if (Model.Detail is null)
+    { <div class="row-actions">@if (Model.ShowRadar) { <a class="button secondary" href="@Request.PathBase/relatorios/comercial">@SolarSales.RadarTitle</a> }
+        <a class="button primary" href="@Model.NewLink">Cadastrar oportunidade</a></div> }
+    else { <a class="button secondary" href="@Model.List()">Voltar ao funil</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } row)
+{
+    var address = $"{Model.Base}/{row.Id:D}";
+    <div class="detail-grid">
+        <div class="stack">
+            <section class="panel">
+                <div class="section-title"><div><h2>@row.Title</h2><p>@row.Code · @row.State</p></div>
+                    @if (Model.IsOpen) { <a class="button secondary" href="@address/editar">Editar oportunidade</a> }
+                </div>
+                <dl class="info"><dt>Cliente</dt><dd>@row.Client</dd>
+                    <dt>Unidade consumidora</dt><dd><a href="@Request.PathBase/unidades/@row.Unit">@row.UnitCode · @row.UnitName</a></dd>
+                    <dt>Origem</dt><dd>@(row.Origin.Length == 0 ? "Sem origem informada" : row.Origin)</dd>
+                    @if (row.CampaignRevision is Guid campaign)
+                    { <dt>Campanha</dt><dd><a href="@Request.PathBase/marketing/@campaign">@row.CampaignName · revisão @row.CampaignNumber</a></dd> }
+                    <dt>Contato local</dt><dd>@row.Contact</dd><dt>Responsável</dt><dd>@row.ResponsibleName</dd>
+                    <dt>Próxima atividade</dt><dd>@(row.FollowUp?.ToString("dd/MM/yyyy") ?? "Sem data")</dd>
+                    @if (Model.Finance) { <dt>Valor estimado</dt><dd>@(row.Estimate.HasValue ? Ui.Money(row.Estimate) : "Sem estimativa")</dd> }
+                    @if (row.Need.Length > 0) { <dt>Necessidade</dt><dd style="white-space:pre-wrap">@row.Need</dd> }
+                </dl>
+                @if (row.Order is Guid order)
+                { <p><a class="button primary" href="@Request.PathBase/ordens/@order">Abrir operação fotovoltaica</a></p> }
+                else if (row.HasOrder) { <p>A operação está atribuída a outro responsável.</p> }
+            </section>
+            <section class="panel"><h2>Histórico da oportunidade</h2>
+                <ol class="messages">
+                    @foreach (var entry in Model.History)
+                    { <li class="message"><header><strong>@entry.State · @entry.Actor</strong><time datetime="@entry.Created.ToString("O")">@Ui.Date(entry.Created)</time></header><p>@entry.Note</p></li> }
+                </ol>
+            </section>
+        </div>
+        <aside class="stack">
+            @if (Model.IsOpen && !row.HasOrder)
+            {
+                <section class="panel"><h2>Preparar operação fotovoltaica</h2>
+                    <form method="post" action="@(address + "?handler=Operacao")" asp-antiforgery="true" class="form-grid">
+                        <input type="hidden" name="version" value="@row.Version">
+                        <label class="wide">Prazo de atendimento<input name="due" type="date" value="@(row.FollowUp?.ToString("yyyy-MM-dd"))"></label>
+                        @if (Model.Premises.Count > 0)
+                        {
+                            <label class="wide">Cenário conferido<select name="premise"><option value="">Selecionar depois</option>
+                                @foreach (var premise in Model.Premises) { <option value="@premise.Record.Id">@premise.Code · @premise.Record.Name · Rev. @premise.Record.Version</option> }
+                            </select></label>
+                        }
+                        <button class="button primary wide">Criar operação fotovoltaica</button>
+                    </form>
+                </section>
+            }
+            @if (Model.IsOpen && Model.Finance)
+            {
+                <section class="panel">
+                    <h2>Consumo e tarifa</h2>
+                    <p><a href="@Request.PathBase/consumo?unidade=@row.Unit">Consultar cenários da unidade</a></p>
+                    @if (Model.CanAttachPremise && Model.Premises.Count > 0)
+                    {
+                        <form method="post" action="@(address + "?handler=Premissas")" asp-antiforgery="true" class="form-grid">
+                            <input type="hidden" name="version" value="@row.Version">
+                            <label class="wide">Cenário conferido<select name="premise" required><option value="">Selecione</option>
+                                @foreach (var premise in Model.Premises) { <option value="@premise.Record.Id">@premise.Code · @premise.Record.Name · Rev. @premise.Record.Version</option> }
+                            </select></label>
+                            <button class="button secondary wide">Vincular premissas à operação</button>
+                        </form>
+                    }
+                </section>
+            }
+            @if (row.State != SolarSales.Won)
+            {
+                <section class="panel"><h2>Situação comercial</h2>
+                    @if (row.State == SolarSales.Proposal)
+                    {
+                        <form method="post" action="@(address + "?handler=Mover")" asp-antiforgery="true">
+                            <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="action" value="negociar">
+                            <button class="button secondary">Iniciar negociação</button>
+                        </form>
+                    }
+                    <form method="post" action="@(address + "?handler=Mover")" asp-antiforgery="true" class="form-grid">
+                        <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="action" value="@(row.State == SolarSales.Lost ? "reabrir" : "perder")">
+                        @if (row.State != SolarSales.Lost)
+                        { <label class="wide">Motivo da perda<textarea name="note" required maxlength="400" rows="2"></textarea></label> }
+                        <button class="button secondary wide">@(row.State == SolarSales.Lost ? "Reabrir oportunidade" : "Registrar perda")</button>
+                    </form>
+                </section>
+            }
+        </aside>
+    </div>
+}
+else
+{
+    <section class="panel">
+        <form method="get" action="@Model.Base" class="filters">
+            @if (Model.Unit.HasValue) { <input type="hidden" name="unidade" value="@Model.Unit"> }
+            @if (Model.Campaign is Guid campaign)
+            { <input type="hidden" name="campanha" value="@campaign"><a href="@Request.PathBase/marketing/@campaign">Voltar à revisão da campanha</a> }
+            <label>Buscar código, assunto ou cliente<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Etapa<select name="situacao"><option value="">Todas</option>
+                @foreach (var state in SolarSales.States) { <option selected="@(Model.State == state)">@state</option> }
+            </select></label>
+            <label>Origem<select name="origem"><option value="">Todas</option>
+                @foreach (var origin in SolarSales.Origins) { <option selected="@(Model.Origin == origin)">@origin</option> }
+            </select></label>
+            <label>Responsável<select name="responsavel"><option value="">Todos</option>
+                @foreach (var person in Model.People) { <option value="@person.Id" selected="@(Model.Responsible == person.Id)">@person.Name</option> }
+            </select></label>
+            <label>Atividade a partir de<input type="date" name="inicio" value="@(Model.From?.ToString("yyyy-MM-dd"))"></label>
+            <label>Atividade até<input type="date" name="fim" value="@(Model.Until?.ToString("yyyy-MM-dd"))"></label>
+            <button class="button secondary">Consultar</button>
+            <a class="button secondary" href="@Model.Base">Limpar filtros</a>
+        </form>
+    </section>
+    <div class="solar-pipeline">
+        @foreach (var total in Model.Totals.Where(item => string.IsNullOrEmpty(Model.State) || Model.State == item.State))
+        {
+            var cards = Model.Opportunities.Rows.Where(item => item.State == total.State).ToList();
+            <section class="panel">
+                <h2>@total.State <span class="pill">@total.Count</span></h2>
+                @if (Model.Finance && total.Estimate.HasValue && total.Count > 0)
+                { <p>Valor estimado · @Ui.Money(total.Estimate)</p> }
+                @foreach (var item in cards)
+                {
+                    <article class="compact-card"><h3><a href="@Model.Base/@item.Id">@item.Code · @item.Title</a></h3>
+                        <p>@item.Client · @item.UnitCode</p>
+                        <p>@item.ResponsibleName @(item.FollowUp is DateOnly follow ? $"· {follow:dd/MM/yyyy}" : "")</p>
+                    </article>
+                }
+                @if (cards.Count == 0) { <p>@(total.Count == 0 ? "Sem oportunidades." : "Oportunidades em outras páginas.")</p> }
+            </section>
+        }
+    </div>
+    <div class="row-actions">
+        @if (Model.Index > 1) { <a href="@Model.List(Model.Index - 1)">Página anterior</a> }
+        @if (Model.Opportunities.More) { <a href="@Model.List(Model.Index + 1)">Próxima página</a> }
+    </div>
+}

@@ -1,0 +1,71 @@
+@page
+@model WorkshopServiceCatalogDirectoryModel
+@{
+    ViewData["Title"] = Model.Detail is { } service ? service.Code + " · " + service.Name : WorkshopServiceCatalog.Title;
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1></div>
+    <div class="row-actions">
+        @if (Model.Detail is { } selected)
+        {
+            <a class="button secondary" href="@Model.Link()">Voltar ao catálogo</a>
+            @if (Model.Manage) { <a class="button primary" href="@Model.Link($"/{selected.Id:D}/editar")">Editar serviço</a> }
+        }
+        else if (Model.Manage) { <a class="button primary" href="@Model.Link("/novo")">Novo serviço</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } detail)
+{
+    <section class="panel">
+        <dl class="info">
+            <dt>Tipo</dt><dd>@detail.Kind</dd><dt>Situação</dt><dd>@(detail.Active ? "Ativo" : "Inativo")</dd>
+            @if (Model.SeeFinancial)
+            {
+                <dt>Valor padrão</dt><dd>@Ui.Money(detail.DefaultPrice)</dd>
+                <dt>Código de tributação nacional</dt><dd>@(detail.TaxCode ?? "—")</dd>
+                <dt>Alíquota de ISS cadastrada</dt><dd>@WorkshopServiceCatalogDirectoryModel.Rate(detail.IssRate)</dd>
+            }
+        </dl>
+    </section>
+}
+else
+{
+    var list = Model.Listing;
+    <section class="panel stack">
+        <form class="filters" method="get" action="@Model.Root">
+            <label>Buscar serviço<input type="search" name="q" value="@list.Search" maxlength="150" placeholder="Nome, tipo ou código"></label>
+            <label>Situação<select name="situacao">
+                <option value="todos" selected="@(list.Status == "todos")">Todos</option>
+                <option value="ativos" selected="@(list.Status == "ativos")">Ativos</option>
+                <option value="inativos" selected="@(list.Status == "inativos")">Inativos</option>
+            </select></label>
+            <button class="button secondary" type="submit">Filtrar</button>
+            <a class="button secondary" href="@Model.Root">Limpar filtros</a>
+        </form>
+        @if (list.Rows.Count == 0) { <p class="empty-state">Nenhum serviço encontrado neste filtro.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Código</th><th scope="col">Nome</th><th scope="col">Tipo</th>
+                    @if (Model.SeeFinancial)
+                    { <th scope="col">Código de tributação</th><th scope="col">Alíquota de ISS</th><th scope="col">Valor padrão</th> }
+                    <th scope="col">Situação</th></tr></thead>
+                <tbody>
+                @foreach (var row in list.Rows)
+                {
+                    <tr><td>@row.Code</td><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@row.Name</a></th><td>@row.Kind</td>
+                        @if (Model.SeeFinancial)
+                        { <td>@(row.TaxCode ?? "—")</td><td>@WorkshopServiceCatalogDirectoryModel.Rate(row.IssRate)</td><td>@Ui.Money(row.DefaultPrice)</td> }
+                        <td>@(row.Active ? "Ativo" : "Inativo")</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <nav class="pagination" aria-label="Páginas do catálogo">
+            @if (list.Page > 1) { <a href="@Model.Link(page: list.Page - 1)">Anterior</a> }
+            <span>Página @list.Page de @list.Pages · @list.Total serviço(s)</span>
+            @if (list.Page < list.Pages) { <a href="@Model.Link(page: list.Page + 1)">Próxima</a> }
+        </nav>
+    </section>
+}

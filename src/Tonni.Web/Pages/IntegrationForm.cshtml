@@ -1,0 +1,48 @@
+@page
+@model IntegrationFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Configurar integração" : "Editar integração"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Escolha a unidade, o conector e o ambiente da verificação.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.Address()" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.Detail is { } detail)
+        {
+            <input type="hidden" asp-for="Input.Connector">
+            <label>Conector<input value="@detail.Item.Connector.Name" readonly></label>
+            <label>Unidade autorizada<input value="@detail.Unit.Branch" readonly></label>
+        }
+        else
+        {
+            <label>Conector<select asp-for="Input.Connector" required>
+                <option value="">Selecione</option>
+                @foreach (var connector in Model.Catalog) { <option value="@connector.Key">@connector.Name</option> }
+            </select></label>
+            <label>Unidade autorizada<select name="filial" required>
+                @foreach (var unit in Model.Units) { <option value="@unit.BranchId" selected="@(unit.BranchId == Model.Branch)">@unit.Branch</option> }
+            </select></label>
+        }
+        <label>Ambiente<select asp-for="Input.Environment" required>
+            @foreach (var environment in IntegrationCatalog.Environments) { <option>@environment</option> }
+        </select></label>
+        <label>Referência de configuração<input asp-for="Input.Reference" maxlength="48" placeholder="ref-exemplo" autocomplete="off">
+            <small>Use um identificador opcional. Mantenha as credenciais no servidor.</small></label>
+        <div class="record-form-actions wide">
+            <button class="button secondary" type="submit" formaction="@Model.Address("Previa")">Prévia de configuração</button>
+            <button class="button primary" type="submit">Salvar</button>
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+        </div>
+    </form>
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel" aria-label="Resultado da prévia">
+        <h2>Prévia de configuração</h2>
+        <dl class="info"><dt>Conector</dt><dd>@preview.Connector.Name</dd>
+            <dt>Empresa e unidade</dt><dd>@preview.Company · @preview.Branch</dd>
+            <dt>Ambiente</dt><dd>@preview.Environment</dd>
+            @if (preview.Reference.Length > 0) { <dt>Referência</dt><dd>@preview.Reference</dd> }
+            <dt>Verificação</dt><dd>@preview.Verification</dd>
+        </dl>
+    </section>
+}

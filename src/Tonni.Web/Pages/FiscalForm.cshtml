@@ -1,0 +1,75 @@
+@page
+@model FiscalFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Novo documento fiscal" : "Editar documento fiscal"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Confira os dados da operação e salve a prévia interna.</p></div></div>
+<section class="panel">
+    @if (Model.Detail is null)
+    {
+        <form method="get" action="@(Model.Root + "/novo")" class="toolbar">
+            <input type="hidden" name="q" value="@Model.Search"><input type="hidden" name="p" value="@Model.PageNumber">
+            <input type="hidden" name="ambiente" value="@Model.EnvironmentFilter"><input type="hidden" name="situacao" value="@Model.Status">
+            @if (Model.IsWorkshop && Model.DocumentType is not null) { <input type="hidden" name="tipo" value="@Model.DocumentType"> }
+            <label>Localizar origem<input type="search" name="buscaOrigem" value="@Model.SourceSearch" maxlength="100" placeholder="Código, cliente ou produto"></label>
+            <button class="button secondary">Buscar origens</button>
+        </form>
+    }
+    <form method="post" action="@Model.Form()" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.Fingerprint">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Tipo de documento<select asp-for="Input.Kind" required disabled="@(Model.Detail is not null || Model.IsClimate)" data-fiscal-kind>
+            @if (!Model.IsClimate) { <option>@FiscalDocuments.Goods</option> }<option>@FiscalDocuments.Services</option>
+        </select></label>
+        @if (Model.Detail is not null || Model.IsClimate) { <input type="hidden" asp-for="Input.Kind" id="fiscal-tipo-salvo"> }
+        @if (Model.Detail is { } detail)
+        {
+            <input type="hidden" asp-for="Input.Source">
+            <label>Operação de origem<input value="@detail.Header.SourceCode" readonly></label>
+        }
+        else
+        {
+            <label>Operação de origem<select asp-for="Input.Source" required>
+                <option value="">Selecione</option>
+                @foreach (var group in Model.Sources.GroupBy(item => item.Kind))
+                {
+                    var label = group.Key == FiscalDocuments.OrderSource ? "Pedidos entregues"
+                        : group.Key == FiscalDocuments.SaleSource ? "Vendas de balcão"
+                        : group.Key == FiscalDocuments.ClimateOrderSource ? "Ordens concluídas"
+                        : group.Key == FiscalDocuments.BillingSource ? "Cobranças por ordem"
+                        : group.Key == FiscalDocuments.ClimateContractSource ? "Mensalidades de contrato"
+                        : group.Key == FiscalDocuments.ClimateClosingSource ? "Fechamentos do mês" : "Cobranças por contrato";
+                    <optgroup label="@label">
+                        @foreach (var source in group) { <option value="@source.Key">@source.Code · @source.Label</option> }
+                    </optgroup>
+                }
+            </select></label>
+        }
+        <label>Filial<input value="@Model.CurrentBranch" readonly></label>
+        <label>Ambiente pretendido<select asp-for="Input.Environment" required>
+            @foreach (var environment in FiscalDocuments.Environments) { <option>@environment</option> }
+        </select></label>
+        @if (Model.Detail?.Header.Kind != FiscalDocuments.Goods)
+        {
+            <fieldset class="wide" data-fiscal-service="@FiscalDocuments.Services" hidden="@(Model.Input.Kind != FiscalDocuments.Services)">
+                <legend>Dados da NFS-e</legend>
+                <div class="form-grid">
+                    @if (!Model.IsClimate) { <p class="wide">Preencha os dados para enviar a DPS em homologação.</p> }
+                    <label>Código de tributação nacional do serviço<input asp-for="Input.ServiceCode" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required="@Model.IsClimate"></label>
+                    <label class="wide">Discriminação do serviço<textarea asp-for="Input.ServiceDescription" maxlength="1000" rows="4" required="@Model.IsClimate"></textarea></label>
+                    @if (Model.IsClimate)
+                    { <p class="wide"><a href="@(Request.PathBase + FiscalDocuments.ClimateFiscalPath)">Configuração da NFS-e</a></p> }
+                    else
+                    { <p class="wide"><a href="@Request.PathBase/fiscal/emitente">Configurar filial emissora</a></p> }
+                </div>
+            </fieldset>
+        }
+        <p class="wide">A prévia tem uso interno e fica marcada como <strong>Sem valor fiscal</strong>.</p>
+        @if (Model.IsWorkshop && Model.Detail is null)
+        { <p class="wide">Em vendas com produtos e serviços, prepare uma prévia de cada tipo.</p> }
+        @if (Model.Preview is { } preview)
+        {
+            <div class="wide" role="status"><h2>Prévia do documento</h2><partial name="_FiscalPreview" model="preview.Snapshot" /></div>
+        }
+        <div class="record-form-actions wide"><button class="button secondary" type="submit" formaction="@Model.Form("Previa")">Gerar prévia</button></div>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

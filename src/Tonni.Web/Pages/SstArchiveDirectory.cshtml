@@ -1,0 +1,241 @@
+@page
+@model SstArchiveDirectoryModel
+@{ var title = Model.Dashboard ? SstArchive.DashboardTitle : SstArchive.Title; ViewData["Title"] = title; }
+<div class="page-heading">
+    <div><h1>@title</h1><p>@(Model.Dashboard ? "Documentos da filial por vínculo e situação de vigência." : "Documentos ocupacionais, vigências e revisões da filial em uso.")</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null) { <a class="button primary" href="@Model.NewLink">Cadastrar documento</a> }
+        else { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+        @if (Model.Dashboard) { <a class="button secondary" href="@Model.Documents()">Ver lista do recorte</a> }
+        else if (Model.Detail is null) { <a class="button secondary" href="@Model.DashboardLink">@SstArchive.DashboardTitle</a>
+            <a class="button secondary" href="@Request.PathBase/laudos">Laudos, LTCAT e PPP</a> }
+        @if (Model.Templates) { <a class="button secondary" href="@Request.PathBase/configuracao/modelos">Modelos de documentos</a> }
+        @if (Model.ManageRules && Model.Detail is null)
+        { <a class="button secondary" href="@Request.PathBase/arquivo-digital/regras">Regras de documentos</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var row = detail.Record;
+    var path = $"/{row.Id:D}";
+    var latest = detail.Versions[0];
+    <section class="panel">
+        <div class="section-title"><h2>@row.Code · @row.Title</h2><span class="pill">@row.Status</span></div>
+        <dl class="info">
+            <dt>Categoria</dt><dd>@row.Category</dd>
+            <dt>Empregador</dt><dd>@row.Employer</dd>
+            @if (row.SiteId is Guid site) { <dt>Estabelecimento</dt><dd><a href="@Request.PathBase/empregadores/@site">@row.Establishment</a></dd> }
+            @if (row.WorkerId is Guid worker) { <dt>Trabalhador</dt><dd><a href="@Request.PathBase/trabalhadores/@worker">@row.Worker</a></dd> }
+            @if (row.CipaId is Guid cipa) { <dt>Ciclo da CIPA</dt><dd><a href="@Request.PathBase/cipa/@cipa">@row.CipaTitle</a></dd> }
+            @if (row.ThirdPartyId is Guid party) { <dt>Prestador terceirizado</dt><dd><a href="@Request.PathBase/terceiros/@party">@row.ThirdPartyName</a></dd> }
+            <dt>Nível de acesso</dt><dd>@(row.Clinical ? "Área clínica" : detail.Production is not null ? "Administração do contrato" : "Equipe autorizada")</dd>
+            @if (detail.Production is { } source) { <dt>Origem</dt><dd>Produção do contrato @source.Code · @source.Period.ToString("MM/yyyy")</dd> }
+            <dt>Vigência</dt><dd>@SstAgendaPage.Display(row.StartsOn) a @SstAgendaPage.Display(row.EndsOn)</dd>
+            <dt>Revisão atual</dt><dd>@row.Revision</dd>
+            @if (latest.Rule is { } rule)
+            {
+                <dt>Regra aplicada</dt><dd>@rule.Name · versão @rule.Version</dd>
+                @if (rule.AttachBy is DateOnly attachBy && latest.Name.Length == 0) { <dt>Prazo para anexar</dt><dd>@SstAgendaPage.Display(attachBy)</dd> }
+                @if (rule.RenewOn is DateOnly renewOn) { <dt>Próxima renovação</dt><dd>@SstAgendaPage.Display(renewOn)</dd> }
+                @if (rule.WarnOn is DateOnly warnOn) { <dt>Aviso a partir de</dt><dd>@SstAgendaPage.Display(warnOn)</dd> }
+            }
+        </dl>
+        <div class="row-actions">
+            @if (detail.CanEdit) { <a href="@Model.Link(path + "/editar")" class="button primary">Editar documento</a> }
+            @if (detail.TechnicalReport is Guid report)
+            { <a class="button secondary" href="@Request.PathBase/laudos/@report">Ver laudo de origem</a> }
+            @if (detail.ErgonomicAssessment is Guid assessment)
+            { <a class="button secondary" href="@Request.PathBase/ergonomia/@assessment#historico-revisoes">Ver AEP de origem</a> }
+            @if (detail.Production is { } month)
+            { <a class="button secondary" href="@($"{Request.PathBase}/contratos/{month.Project:D}/producao?competencia={month.Period:yyyy-MM}")">Ver competência do contrato</a> }
+            @if (detail.CanSetActive)
+            {
+                <form method="post" action="@Model.Link(path, handler: "Situacao")" asp-antiforgery="true">
+                    <input name="version" type="hidden" value="@row.Version">
+                    <input name="active" type="hidden" value="@(!row.Active ? "true" : "false")">
+                    <button class="button secondary">@(row.Active ? "Arquivar documento" : "Restaurar documento")</button>
+                </form>
+            }
+        </div>
+    </section>
+    @if (detail.CanReview)
+    {
+        <section class="panel">
+            <h2>Decisão sobre a revisão @row.Revision</h2>
+            <form method="post" action="@Model.Link(path, handler: "Revisar")" asp-antiforgery="true" class="stack">
+                <input type="hidden" name="version" value="@row.Version">
+                <label>Motivo da decisão <small>Obrigatório ao devolver</small><textarea name="reason" maxlength="500">@Model.ReviewReason</textarea></label>
+                @if (latest.Rule?.AttachmentRequired == true && latest.Name.Length == 0) { <p>A aprovação fica disponível após anexar o arquivo exigido.</p> }
+                <div class="row-actions">
+                    <button class="button primary" name="approved" value="true" disabled="@(latest.Rule?.AttachmentRequired == true && latest.Name.Length == 0)">Aprovar revisão</button>
+                    <button class="button secondary" name="approved" value="false">Devolver para correção</button>
+                </div>
+            </form>
+        </section>
+    }
+    <section class="panel">
+        <h2>Revisões do documento</h2>
+        <div class="table-scroll">
+            <table>
+                <thead><tr><th scope="col">Revisão</th><th scope="col">Documento</th><th scope="col">Vigência</th>
+                    <th scope="col">Responsável</th><th scope="col">Arquivo</th></tr></thead>
+                <tbody>
+                @foreach (var revision in detail.Versions)
+                {
+                    var file = Model.BasePath + path + "?handler=Arquivo&revisao=" + revision.Revision;
+                    <tr><th scope="row">@revision.Revision · @(revision.Revision == row.Revision ? "Atual" : "Substituída")</th>
+                        <td>@revision.Title · @revision.Category
+                            @if (revision.Rule is { } rules)
+                            {
+                                <div>@rules.Name · versão @rules.Version</div>
+                                @if (rules.ApprovalRequired)
+                                {
+                                    <div>@(rules.Approved is null ? "Em aprovação" : rules.Approved.Value ? "Aprovado" : "Devolvido")
+                                        @if (rules.Decided is DateTimeOffset decided) { <span>· @rules.Reviewer · @Ui.Date(decided)</span> }
+                                    </div>
+                                    @if (!string.IsNullOrEmpty(rules.Reason)) { <small>@rules.Reason</small> }
+                                }
+                            }
+                        </td><td>@SstAgendaPage.Display(revision.StartsOn) a @SstAgendaPage.Display(revision.EndsOn)</td>
+                        <td>@revision.Author · @Ui.Date(revision.Created)</td>
+                        <td>
+                            @if (revision.Name.Length == 0) { <span>Arquivo não anexado</span> }
+                            else if (!revision.CanDownload) { <span>Arquivo reservado à revisão</span> }
+                            else
+                            {
+                                <div>@revision.Name</div>
+                                <a href="@(file + "&previa=true")" target="_blank" rel="noopener">Prévia da revisão @revision.Revision</a>
+                                <a href="@file">Baixar revisão @revision.Revision</a>
+                            }
+                        </td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+    @if (detail.StatusHistory.Count > 0)
+    {
+        <section class="panel"><h2>Histórico de situação</h2>
+            <ul>@foreach (var item in detail.StatusHistory)
+            {
+                <li>@Ui.AuditAction(Products.Find("sst")!, item.Action) · @item.Actor · @Ui.Date(item.At)</li>
+            }</ul>
+        </section>
+    }
+    @if (detail.Mail is { Count: > 0 } notices)
+    {
+        <section class="panel">
+            <h2>Avisos de prazo por e-mail</h2>
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Revisão</th><th scope="col">Destinatário</th><th scope="col">Prazo</th>
+                    <th scope="col">Envio</th><th scope="col">Situação</th></tr></thead>
+                <tbody>@foreach (var delivery in notices)
+                {
+                    <tr><th scope="row">@delivery.Revision</th><td>@delivery.Recipient</td><td>@delivery.Kind · @SstAgendaPage.Display(delivery.Due)</td>
+                        <td>@Ui.Date(delivery.Sent ?? delivery.Canceled ?? delivery.Available)</td><td>@delivery.Status</td></tr>
+                }</tbody>
+            </table></div>
+        </section>
+    }
+}
+else
+{
+    <section class="panel">
+        <form class="filters" method="get" action="@(Model.Dashboard ? Model.DashboardPath : Model.BasePath)" aria-label="Filtros dos documentos">
+            <label>Busca<input name="q" type="search" value="@Model.Search" maxlength="150" placeholder="Título, empregador, prestador ou protocolo"></label>
+            <label>Empregador<select name="empregador"><option value="">Todos</option>
+                @foreach (var employer in Model.Employers) { <option value="@employer.Id" selected="@(employer.Id == Model.Employer)">@employer.Name</option> }
+            </select></label>
+            <label>Estabelecimento<select name="estabelecimento"><option value="">Todos</option>
+                @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(site.Id == Model.Site)">@site.Employer · @site.Establishment</option> }
+            </select></label>
+            <label>Trabalhador<select name="trabalhador"><option value="">Todos</option>
+                @foreach (var worker in Model.Workers) { <option value="@worker.Id" selected="@(worker.Id == Model.Worker)">@worker.Label</option> }
+            </select></label>
+            <label>Ciclo da CIPA<select name="cipa"><option value="">Todos</option>
+                @foreach (var cycle in Model.Cipas) { <option value="@cycle.Id" selected="@(cycle.Id == Model.Cipa)">@cycle.Label</option> }
+            </select></label>
+            <label>Prestador terceirizado<select name="terceiro"><option value="">Todos</option>
+                @foreach (var party in Model.ThirdParties) { <option value="@party.Id" selected="@(party.Id == Model.ThirdParty)">@party.Label</option> }
+            </select></label>
+            <label>Categoria<select name="categoria"><option value="">Todas</option>
+                @foreach (var kind in Model.Categories) { <option value="@kind" selected="@(Model.Category == kind)">@kind</option> }
+            </select></label>
+            <label>Vínculo<select name="vinculo"><option value="">Todos</option>
+                @foreach (var scope in SstArchive.Scopes) { <option value="@scope" selected="@(Model.DocumentScope == scope)">@scope</option> }
+            </select></label>
+            <label>Situação<select name="situacao">
+                @if (!Model.Dashboard) { <option value="" selected="@string.IsNullOrEmpty(Model.SelectedStatus)">Todos sem arquivar</option> }
+                <option value="@SstArchive.All" selected="@(Model.SelectedStatus == SstArchive.All)">Todas as situações</option>
+                @foreach (var state in SstArchive.Statuses) { <option value="@state" selected="@(Model.SelectedStatus == state)">@state</option> }
+            </select></label>
+            <label>Vigente em<input type="date" name="vigente" value="@Model.ValidOn?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)"></label>
+            <button class="button primary">@(Model.Dashboard ? "Atualizar painel" : "Consultar")</button>
+        </form>
+    </section>
+}
+@if (Model.Summary is { } summary)
+{
+    <section class="panel">
+        <div class="section-title"><h2>Documentos por vínculo e situação</h2><strong>@summary.Total no recorte</strong></div>
+        @if (summary.Total == 0) { <p class="empty-state">Nenhum documento neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Vínculo</th>
+                    @foreach (var state in SstArchive.Statuses) { <th scope="col">@state</th> }
+                    <th scope="col">Total</th>
+                </tr></thead>
+                <tbody>
+                @foreach (var scope in SstArchive.Scopes)
+                {
+                    var counts = summary.Counts.Where(row => row.Scope == scope).ToArray();
+                    var total = counts.Sum(row => row.Count);
+                    <tr><th scope="row">@scope</th>
+                        @foreach (var state in SstArchive.Statuses)
+                        {
+                            var count = counts.FirstOrDefault(row => row.Status == state)?.Count ?? 0;
+                            <td>@if (count > 0) { <a href="@Model.Documents(scope, state)" aria-label="@($"{scope}, {state}, {count}")">@count</a> }
+                                else { <span>0</span> }
+                            </td>
+                        }
+                        <td>@if (total > 0) { <a href="@Model.Documents(scope)" aria-label="@($"{scope}, total, {total}")">@total</a> }
+                            else { <span>0</span> }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    </section>
+}
+else if (Model.Results is { } results)
+{
+    <section class="panel">
+        @if (results.Rows.Count == 0) { <p class="empty-state">Nenhum documento neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Documento</th><th scope="col">Categoria</th><th scope="col">Empregador e contexto</th>
+                    <th scope="col">Revisão</th><th scope="col">Vigência</th><th scope="col">Situação</th></tr></thead>
+                <tbody>
+                @foreach (var row in results.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@row.Code · @row.Title</a></th><td>@row.Category</td>
+                        <td>@row.Employer @if (row.SiteId.HasValue) { <span>· @row.Establishment</span> } @if (row.WorkerId.HasValue) { <span>· @row.Worker</span> }
+                            @if (row.CipaId.HasValue) { <span>· CIPA: @row.CipaTitle</span> }
+                            @if (row.ThirdPartyId.HasValue) { <span>· @row.ThirdPartyName</span> }
+                        </td>
+                        <td>@row.Revision</td><td>@SstAgendaPage.Display(row.StartsOn) a @SstAgendaPage.Display(row.EndsOn)</td><td>@row.Status</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <nav class="row-actions" aria-label="Páginas do arquivo digital">
+            @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (results.HasNext) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </nav>
+    </section>
+}

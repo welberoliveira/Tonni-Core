@@ -1,0 +1,31 @@
+@model ClimateOpeningEditorRow
+@{ var kinds = new[] { ClimateOpeningItems.Service, ClimateOpeningItems.Product, ClimateOpeningItems.Manual }; }
+<fieldset class="wide form-grid stage-field-group" data-opening-row>
+    <legend>Item</legend>
+    <label>Tipo
+        <select name="@Model.Field("Kind")" data-opening-field="Kind" required>
+            @foreach (var kind in kinds)
+            { <option value="@kind" selected="@(Model.Item.Kind == kind)">@kind</option> }
+        </select>
+    </label>
+    <label data-opening-reference-label>Produto ou serviço
+        <select name="@Model.Field("Reference")" data-opening-field="Reference">
+            <option value="">Selecione</option>
+            @foreach (var choice in Model.Choices)
+            {
+                <option value="@choice.Id" selected="@(Model.Item.Reference == choice.Id)" data-kind="@choice.Kind"
+                        data-client="@choice.Client">@choice.Code · @choice.Name · @choice.Unit</option>
+            }
+        </select>
+    </label>
+    <label data-opening-description-label>Descrição
+        <input name="@Model.Field("Description")" value="@Model.Item.Description" data-opening-field="Description" maxlength="240">
+    </label>
+    <label>Quantidade
+        <input name="@Model.Field("Quantity")" value="@Model.Item.Quantity" data-opening-field="Quantity" inputmode="decimal" maxlength="12" required>
+    </label>
+    <label>Preço unitário (R$)
+        <input name="@Model.Field("UnitPrice")" value="@Model.Item.UnitPrice" data-opening-field="UnitPrice" inputmode="decimal" maxlength="12">
+    </label>
+    <div class="wide row-actions"><button type="button" class="button secondary" data-opening-remove>Remover item</button></div>
+</fieldset>

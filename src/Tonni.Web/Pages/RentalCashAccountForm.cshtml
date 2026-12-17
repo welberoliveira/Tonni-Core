@@ -1,0 +1,17 @@
+@page
+@model RentalCashAccountFormModel
+@{ ViewData["Title"] = Model.Title; }
+<div class="page-heading"><div><h1>@Model.Title</h1><p>Identifique a conta usada nos movimentos da filial.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormPath" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Operation">
+        <input type="hidden" asp-for="Version">
+        @if (Model.Error is { } error) { <p class="record-form-error wide" role="alert">@error</p> }
+        <label>Nome da conta<input asp-for="Name" maxlength="100" required></label>
+        <label>Tipo de conta<select asp-for="Kind" required>
+            <option value="">Selecione</option>
+            @foreach (var kind in RentalCashAccounts.Kinds) { <option value="@kind">@kind</option> }
+        </select></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

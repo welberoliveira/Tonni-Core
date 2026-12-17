@@ -1,0 +1,142 @@
+@model PestExpenseDirectoryModel
+@{
+    var detail = Model.Detail!;
+    var row = detail.Row;
+    var path = $"/{row.Id:D}";
+}
+<section class="panel">
+    <div class="section-title"><h2>@row.Code · @row.Description</h2><span class="pill">@row.Status</span></div>
+    <dl class="info">
+        <dt>Tipo</dt><dd>@row.Kind</dd>
+        <dt>Favorecido</dt><dd>
+            @if (row.SupplierId is Guid supplier)
+            { <a href="@($"{Context.Request.PathBase}{PestExpenseCatalog.Path(PestExpenseCatalog.Suppliers)}/{supplier:D}")">@row.Payee</a> }
+            else { @row.Payee }
+        </dd>
+        @if (row.CategoryId is Guid category)
+        {
+            <dt>Categoria da despesa</dt><dd>
+                <a href="@($"{Context.Request.PathBase}{PestExpenseCatalog.Path(PestExpenseCatalog.Categories)}/{category:D}")">@row.CategoryName</a>
+            </dd>
+        }
+        <dt>Emissão</dt><dd>@PestExpensePageModel.Day(row.IssuedOn)</dd><dt>Primeiro vencimento</dt><dd>@PestExpensePageModel.Day(row.DueOn)</dd>
+        <dt>Valor</dt><dd>@Ui.Money(row.Amount)</dd><dt>Pago</dt><dd>@Ui.Money(row.Paid)</dd><dt>Saldo</dt><dd>@Ui.Money(row.Balance)</dd>
+        @if (row.Reference.Length > 0) { <dt>Referência</dt><dd>@row.Reference</dd> }
+        @if (detail.Commission is { } commission)
+        {
+            <dt>Competência da comissão</dt><dd>@commission.Month.ToString("MMMM yyyy", PestCommissionClosings.Portuguese)</dd>
+            <dt>Categoria da comissão</dt><dd>@commission.Category</dd>
+            @if (commission.ClosingId is Guid closing)
+            { <dt>Fechamento</dt><dd><a href="@($"{Context.Request.PathBase}{PestCommissionClosings.Path}/{closing:D}")">Abrir fechamento da comissão</a></dd> }
+        }
+        @if (detail.Source.OrderId is Guid order)
+        {
+            <dt>Ordem de origem</dt>
+            <dd>@if (detail.Source.CanOpenOrder) { <a href="@Context.Request.PathBase/ordens/@order">@detail.Source.OrderCode</a> }
+                else { @detail.Source.OrderCode }</dd>
+        }
+        @if (detail.Source.ReceivableId is Guid receipt)
+        { <dt>Conta a receber</dt><dd><a href="@Context.Request.PathBase/contas-a-receber/@receipt">@detail.Source.ReceivableCode</a></dd> }
+        @if (detail.CancelReason.Length > 0) { <dt>Último motivo de cancelamento</dt><dd>@detail.CancelReason</dd> }
+    </dl>
+    @if (Model.CanManage && detail.CanEdit) { <a class="button secondary" href="@Model.Link(path + "/editar")">Editar despesa</a> }
+</section>
+<section class="panel">
+    <h2>Parcelas</h2>
+    <div class="table-scroll"><table><thead><tr>
+        <th scope="col">Parcela</th><th scope="col">Vencimento</th><th scope="col">Valor</th>
+        <th scope="col">Pago</th><th scope="col">Saldo</th><th scope="col">Situação</th>
+    </tr></thead><tbody>
+    @foreach (var part in detail.Parts)
+    {
+        <tr><th scope="row">@part.Number de @detail.Parts.Count</th><td>@PestExpensePageModel.Day(part.DueOn)</td>
+            <td>@Ui.Money(part.Amount)</td><td>@Ui.Money(part.Paid)</td><td>@Ui.Money(part.Balance)</td><td>@part.Status</td></tr>
+    }
+    </tbody></table></div>
+</section>
+<section class="panel">
+    <h2>Comprovantes</h2>
+    @if (detail.Files.Count == 0) { <p class="empty-state">Nenhum comprovante anexado.</p> }
+    else
+    {
+        <ul>
+            @foreach (var file in detail.Files)
+            {
+                <li><a href="@Context.Request.PathBase/api/v1/financeiro/@row.Id/comprovantes/@file.Id">@file.Name</a> · @file.Author · @Ui.Date(file.Created)</li>
+            }
+        </ul>
+    }
+</section>
+@if (Model.CanPay)
+{
+    var selected = detail.Parts.FirstOrDefault(item => item.Number == Model.PartNumber && item.Balance > 0)
+        ?? detail.Parts.First(item => item.Balance > 0);
+    <section class="panel"><h2>Registrar pagamento</h2>
+        <form method="post" action="@Model.Link(path, handler: "Pagar")" asp-antiforgery="true" class="form-grid">
+            <input type="hidden" name="operation" value="@(Model.PaymentError && Model.Operation != Guid.Empty ? Model.Operation : Guid.NewGuid())">
+            <input type="hidden" name="version" value="@row.Version">
+            <label>Parcela<select name="PartNumber" required>
+                @foreach (var part in detail.Parts.Where(item => item.Balance > 0))
+                { <option value="@part.Number" selected="@(part.Number == selected.Number)">@part.Number de @detail.Parts.Count · @PestExpensePageModel.Day(part.DueOn) · saldo @Ui.Money(part.Balance)</option> }
+            </select></label>
+            <label>Data do pagamento<input name="PaidOn" type="date" value="@PestVisitPageModel.Iso(Model.PaidOn ?? WorkshopPayables.Today)" required></label>
+            <label>Valor do pagamento<input name="Value" inputmode="decimal" maxlength="18" value="@(Model.PaymentError ? Model.Value : detail.Parts.Count == 1 ? WorkshopPayableFormModel.UiAmount(selected.Balance) : null)" required></label>
+            <label>Forma de pagamento<select name="Method" required><option value="">Selecione</option>
+                @foreach (var method in WorkshopPayables.Methods) { <option selected="@(method == Model.Method)">@method</option> }
+            </select></label>
+            <label>Referência do pagamento<input name="Reference" maxlength="150" value="@Model.Reference"></label>
+            <div class="record-form-actions wide"><button class="button primary">Registrar pagamento</button></div>
+        </form>
+    </section>
+}
+else if (row.Status == PestExpenses.Waiting)
+{
+    <p class="panel">O pagamento da comissão será liberado após a quitação da conta a receber vinculada.</p>
+}
+<section class="panel">
+    <h2>Histórico de pagamentos</h2>
+    @if (detail.Payments.Count == 0) { <p class="empty-state">Nenhum pagamento registrado.</p> }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr><th scope="col">Parcela</th><th scope="col">Data</th><th scope="col">Valor</th><th scope="col">Forma</th>
+            <th scope="col">Referência</th><th scope="col">Registrado por</th><th scope="col">Ação</th></tr></thead><tbody>
+            @foreach (var item in detail.Payments)
+            {
+                <tr><td>@item.Number de @detail.Parts.Count</td><td>@PestExpensePageModel.Day(item.PaidOn)</td><td>@Ui.Money(item.Amount)</td>
+                    <td>@item.Method</td><td>@item.Reference</td><td>@item.Actor · @Ui.Date(item.Created)</td>
+                    <td>
+                    @if (item.ReversesId.HasValue) { <span>Estorno</span> }
+                    else if (item.Reversed) { <span>Estornado</span> }
+                    else if (Model.CanManage)
+                    {
+                        <details><summary>Estornar pagamento</summary>
+                            <form method="post" action="@Model.Link(path, handler: "Estornar")" asp-antiforgery="true">
+                                <input type="hidden" name="payment" value="@item.Id"><input type="hidden" name="operation" value="@Guid.NewGuid()">
+                                <input type="hidden" name="version" value="@row.Version">
+                                <label>Motivo do estorno<textarea name="reason" rows="2" maxlength="350" required></textarea></label>
+                                <button class="button secondary">Registrar estorno</button>
+                            </form>
+                        </details>
+                    }
+                    </td>
+                </tr>
+            }
+        </tbody></table></div>
+    }
+</section>
+@if (Model.CanManage && row.Paid == 0 && detail.Commission?.ClosingId is null)
+{
+    <details class="panel"><summary>@(row.Status == WorkshopPayables.Cancelled ? "Restaurar despesa" : "Cancelar despesa")</summary>
+        <form method="post" action="@Model.Link(path, handler: "Situacao")" asp-antiforgery="true" class="form-grid">
+            <input type="hidden" name="version" value="@row.Version">
+            @if (row.Status == WorkshopPayables.Cancelled)
+            { <input type="hidden" name="cancel" value="false"><div class="record-form-actions wide"><button class="button secondary">Confirmar restauração</button></div> }
+            else
+            {
+                <input type="hidden" name="cancel" value="true">
+                <label class="wide">Motivo do cancelamento<textarea name="reason" rows="2" maxlength="350" required></textarea></label>
+                <div class="record-form-actions wide"><button class="button secondary">Confirmar cancelamento</button></div>
+            }
+        </form>
+    </details>
+}

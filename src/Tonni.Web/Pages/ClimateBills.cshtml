@@ -1,0 +1,293 @@
+@page
+@model ClimateBillsModel
+@{ ViewData["Title"] = Model.Detail is null ? "Lançamentos de Climatização" : "Lançamento de Climatização"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div><div class="row-actions">
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+    else
+    {
+        <a class="button secondary" href="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.Link(), "formato", "csv")">Exportar CSV</a>
+        <a class="button secondary" href="@($"{Request.PathBase}{ClimateCashAccounts.Path}")">Contas e caixa</a>
+        <a class="button secondary" href="@($"{Request.PathBase}{ClimateFinancialCategories.Path}")">Categorias financeiras</a>
+        <a class="button secondary" href="@($"{Request.PathBase}{ClimateSuppliers.Path}")">Fornecedores</a>
+        <a class="button secondary" href="@($"{Request.PathBase}{ClimateCostCenters.Path}")">Centros de custo</a>
+        <a class="button secondary" href="@Request.PathBase/recebimentos/recorrencias">Receitas e despesas recorrentes</a>
+        @if (Model.MayCloseOrders) { <a class="button secondary" href="@($"{Request.PathBase}{ClimateBilling.ClosingPath}")">Fechamento do mês</a> }
+        @if (Model.Manage)
+        {
+            var inactiveSupplier = Model.SupplierFilter.HasValue &&
+                Model.Directory?.Suppliers.Any(supplier => supplier.Id == Model.SupplierFilter && supplier.Active) != true;
+            <a class="button primary" href="@Model.Link("/novo", clearSupplier: inactiveSupplier)">Cadastrar lançamento</a>
+        }
+    }
+</div></div>
+@if (TempData["RegistroSalvo"] is string note) { <p class="record-form-notice" role="status">@note</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } data)
+{
+    var row = data.Bill;
+    var target = Model.Link($"/{row.Id:D}");
+    string Action(string name) => Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(target, "handler", name);
+    var preview = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(target, "formato", "pdf");
+    <section class="panel"><div class="section-title"><h2>@row.Number · @row.Description</h2><span class="pill">@row.Status</span></div>
+        <dl class="info">
+            @if (row.ClientId.HasValue || !row.SupplierId.HasValue) { <dt>Cliente</dt><dd>@row.Client</dd> }
+            @if (row.SupplierId is Guid supplier)
+            {
+                <dt>Fornecedor</dt><dd><a href="@($"{Request.PathBase}{ClimateSuppliers.Path}/{supplier:D}")">@row.SupplierName</a></dd>
+            }
+            @if (row.CostCenterId is Guid center)
+            { <dt>Centro de custo</dt><dd><a href="@($"{Request.PathBase}{ClimateCostCenters.Path}/{center:D}")">@row.CostCenterName</a></dd> }
+            <dt>Tipo</dt><dd>@row.Kind</dd>
+            <dt>Origem</dt><dd>@row.OriginLabel</dd>
+            @if (row.Category.Length > 0 && row.Category != row.OriginLabel) { <dt>Categoria</dt><dd>@row.Category</dd> }
+            @if (row.RecurrenceId is Guid recurrence)
+            { <dt>Registro vinculado</dt><dd><a href="@Request.PathBase/recebimentos/recorrencias/@recurrence">Recorrência</a> · @(row.Automatic ? "Geração automática" : "Geração manual")</dd> }
+            @if (row.CommissionCostId is Guid commission)
+            { <dt>Registro vinculado</dt><dd><a href="@Request.PathBase/custos/@commission">Comissão de serviço</a></dd> }
+            @if (Model.ViewOrders && row.ContractRenewalId is Guid renewal && row.ContractId is Guid contract)
+            { <dt>Período contratado</dt><dd><a href="@($"{Request.PathBase}/contratos/{contract:D}#renovacao-{renewal:D}")">Renovação do contrato</a></dd> }
+            @if (row.Competence.HasValue) { <dt>Competência</dt><dd>@row.Competence.Value.ToString("MM/yyyy") · @(row.Automatic ? "Geração automática" : "Geração manual")</dd> }
+            <dt>Vencimento</dt><dd>@row.DueOn.ToString("dd/MM/yyyy")</dd><dt>Valor</dt><dd>@ClimateBillPage.Money(row.Amount)</dd>
+            <dt>Saldo</dt><dd>@ClimateBillPage.Money(row.Balance)</dd>
+            @if (row.InstallmentLabel is string parcel) { <dt>Parcelamento</dt><dd>@parcel</dd> }
+            @if (!string.IsNullOrEmpty(row.Note)) { <dt>Observação</dt><dd>@row.Note</dd> }
+            @if (row.Status == "Cancelado") { <dt>Motivo</dt><dd>@row.CancelReason</dd> }
+        </dl>
+        <div class="row-actions">
+            @if (Model.Manage && row.Editable && (!row.OrderId.HasValue || Model.ViewOrders))
+            { <a class="button secondary" href="@Model.Link($"/{row.Id:D}/editar")">Editar lançamento</a> }
+            @if (Model.ViewOrders && row.OrderId.HasValue) { <a class="button secondary" asp-page="/Orders" asp-route-id="@row.OrderId">Abrir ordem vinculada</a> }
+            @if (Model.ViewOrders && row.ContractId.HasValue) { <a class="button secondary" href="@($"{Request.PathBase}/contratos/{row.ContractId:D}")">Abrir contrato</a> }
+            @if (Model.MayPrepareFiscal && row.Status != "Cancelado" && row.Amount > 0 && (data.Closing is not null
+                || row.Competence.HasValue || row.OrderId.HasValue && row.EventId.HasValue && row.Kind == ClimateBilling.Income))
+            {
+                var source = data.Closing is not null ? $"{FiscalDocuments.ClimateClosingSource}:{row.Id:D}"
+                    : row.Competence.HasValue ? $"{FiscalDocuments.ClimateContractSource}:{row.Id:D}" : $"{FiscalDocuments.ClimateOrderSource}:{row.OrderId:D}";
+                <a class="button secondary" href="@($"{Request.PathBase}/fiscal/novo?origem={source}")">Preparar NFS-e do lançamento</a>
+            }
+            <a class="button secondary" href="@preview">Prévia do lançamento</a>
+        </div>
+        @if (Model.Manage && row.Settled == 0 && (data.Closing is null || Model.MayCloseOrders))
+        {
+            <details><summary>@(row.Status == "Cancelado" ? "Restaurar lançamento" : "Cancelar lançamento")</summary>
+                <form method="post" action="@Action("Situacao")" class="form-grid">
+                    @Html.AntiForgeryToken()<input type="hidden" name="version" value="@row.Version"><input type="hidden" name="cancel" value="@(row.Status != "Cancelado" ? "true" : "false")">
+                    @if (row.Status != "Cancelado") { <label>Motivo<input name="reason" maxlength="350" required></label> }
+                    <button class="button secondary">@(row.Status == "Cancelado" ? "Restaurar" : "Confirmar cancelamento")</button>
+                </form>
+            </details>
+        }
+    </section>
+    @if (data.Installments is { Count: > 1 } installments)
+    {
+        <section class="panel">
+            <h2>Parcelas do lançamento</h2>
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Parcela</th><th scope="col">Vencimento</th><th scope="col">Valor</th>
+                    <th scope="col">Saldo</th><th scope="col">Situação</th></tr></thead>
+                <tbody>
+                    @foreach (var part in installments)
+                    {
+                        <tr>
+                            <th scope="row">
+                                @if (part.Id == row.Id) { <span aria-current="page">@part.Installment · @part.Number</span> }
+                                else { <a href="@Model.Link($"/{part.Id:D}")">@part.Installment · @part.Number</a> }
+                            </th>
+                            <td>@part.Due.ToString("dd/MM/yyyy")</td><td>@ClimateBillPage.Money(part.Amount)</td>
+                            <td>@ClimateBillPage.Money(part.Balance)</td><td>@part.Status</td>
+                        </tr>
+                    }
+                </tbody>
+            </table></div>
+        </section>
+    }
+    @if (data.Closing is { } closing)
+    {
+        <section class="panel">
+            <h2>Ordens do fechamento</h2>
+            <dl class="info">
+                <dt>Período de conclusão</dt><dd>@(closing.From?.ToString("dd/MM/yyyy") ?? "Qualquer início") a @(closing.To?.ToString("dd/MM/yyyy") ?? "Qualquer fim")</dd>
+                <dt>Total de origem</dt><dd>@ClimateBillPage.Money(closing.OriginalTotal)</dd>
+            </dl>
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Ordem</th><th scope="col">Conclusão</th><th scope="col">Valor de origem</th></tr></thead>
+                <tbody>
+                @foreach (var order in closing.Orders)
+                {
+                    <tr><td>
+                        @if (Model.ViewOrders)
+                        { <a href="@($"{Request.PathBase}/ordens/{order.Id:D}")">@order.Code · @order.Title</a> }
+                        else { <span>@order.Code · @order.Title</span> }
+                    </td><td>@order.Day.ToString("dd/MM/yyyy")</td><td>@ClimateBillPage.Money(order.Amount)</td></tr>
+                }
+                </tbody>
+            </table></div>
+        </section>
+    }
+    @if (Model.Manage && !row.Editable && row.CanSetCostCenter && data.CenterChoices is { Count: > 0 })
+    {
+        <section class="panel">
+            <h2>Classificar centro de custo</h2>
+            <form method="post" asp-antiforgery="true" class="form-grid" action="@Action("Centro")">
+                <input type="hidden" name="version" value="@row.Version">
+                <label>Centro de custo<select name="costCenterId">
+                    <option value="@Guid.Empty">@ClimateCostCenters.Unassigned</option>
+                    @foreach (var center in data.CenterChoices)
+                    { <option value="@center.Id" selected="@(center.Id == row.CostCenterId)">@center.Label</option> }
+                </select></label>
+                <div class="record-form-actions"><button class="button primary" type="submit">Salvar centro de custo</button></div>
+            </form>
+        </section>
+    }
+    @if (Model.Manage && row.Balance > 0 && row.Status != "Cancelado" && !data.MaySettle)
+    { <section class="panel"><p>Quite a cobrança de origem e mantenha a comissão ativa para baixar o repasse.</p></section> }
+    @if (Model.Manage && row.Balance > 0 && row.Status != "Cancelado" && data.MaySettle)
+    {
+        var newAccount = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(
+            $"{Request.PathBase}{ClimateCashAccounts.Path}/nova", "voltar", target);
+        <section class="panel"><h2>Registrar baixa</h2>
+        @if (data.Accounts is not { Count: > 0 })
+        {
+            <p>Cadastre uma conta ativa desta filial para registrar a baixa.</p>
+            <a class="button primary" href="@newAccount">Nova conta</a>
+        }
+        else
+        {
+        <form method="post" class="form-grid" action="@Action("Baixar")">
+            @Html.AntiForgeryToken()<input type="hidden" name="operation" value="@Model.Operation"><input type="hidden" name="version" value="@row.Version">
+            <label>Data<input type="date" name="date" value="@Model.Today.ToString("yyyy-MM-dd")" required></label>
+            <label>Valor (R$)<input name="amount" inputmode="decimal" value="@row.Balance.ToString("0.00", ClimateBillPage.Pt)" maxlength="15" required></label>
+            <label>Forma<select name="method" required><option value="">Selecione</option>
+                @foreach (var method in ClimateBilling.Methods) { <option>@method</option> }
+            </select></label>
+            <label>Conta<select name="accountId" required><option value="">Selecione</option>
+                @foreach (var account in data.Accounts) { <option value="@account.Id" selected="@(account.Id == Model.SelectedAccount)">@account.Label</option> }
+            </select><a href="@newAccount">Nova conta</a></label>
+            <label>Observação<input name="note" maxlength="250"></label><button class="button primary">Registrar baixa</button>
+        </form>
+        }
+        </section>
+    }
+    <section class="panel"><h2>Histórico de baixas</h2>
+        @if (data.Payments.Count == 0) { <p class="empty-state">Nenhuma baixa registrada.</p> }
+        @foreach (var pay in data.Payments)
+        {
+            <article class="message"><header><strong>@pay.Number · @(pay.ReversesId.HasValue ? "Estorno" : pay.Reversed ? "Baixa estornada" : "Baixa") · @ClimateBillPage.Money(pay.Amount)</strong></header>
+                <p>@pay.Date.ToString("dd/MM/yyyy") · @pay.Method · @pay.Actor · @Ui.Date(pay.Created)</p>
+                <p>Conta <a href="@($"{Request.PathBase}{ClimateCashAccounts.Path}/{pay.AccountId.GetValueOrDefault():D}")">@pay.Account</a></p>
+                @if (pay.Note.Length > 0) { <p>@pay.Note</p> }
+                <a class="button secondary" href="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(preview, "baixa", pay.Id.ToString("D"))">Comprovante em PDF</a>
+                @if (Model.Manage && pay.Amount > 0 && !pay.Reversed && row.Status != "Cancelado")
+                {
+                    <details><summary>Estornar baixa</summary><form method="post" action="@Action("Estornar")" class="form-grid">
+                        @Html.AntiForgeryToken()<input type="hidden" name="operation" value="@Guid.NewGuid()"><input type="hidden" name="payment" value="@pay.Id"><input type="hidden" name="version" value="@row.Version">
+                        <label>Motivo<input name="reason" maxlength="250" required></label><button class="button secondary">Confirmar estorno</button>
+                    </form></details>
+                }
+            </article>
+        }
+    </section>
+}
+else if (Model.Directory is { } directory)
+{
+    var filter = directory.Filter;
+    var periods = new (string Key, string Label)[] { ("qualquer", "Qualquer data"), ("atual", "Este mês"), ("passado", "Mês passado") };
+    var currentPeriod = filter.Period ?? (filter.From is null && filter.To is null ? "qualquer" : null);
+    <section class="panel">
+        <nav class="row-actions" aria-label="Período de vencimento">
+            @foreach (var period in periods)
+            {
+                <a class="button @(currentPeriod == period.Key ? "primary" : "secondary")" href="@Model.Link(page: 1, period: period.Key)"
+                   aria-current="@(currentPeriod == period.Key ? "true" : null)">@period.Label</a>
+            }
+        </nav>
+        <form method="get" class="filters" action="@Request.PathBase/recebimentos">
+            @if (filter.Contract.HasValue) { <input type="hidden" name="contrato" value="@filter.Contract"> }
+            @if (filter.Order.HasValue) { <input type="hidden" name="ordem" value="@filter.Order"> }
+            @if (filter.Recurrence.HasValue) { <input type="hidden" name="recorrencia" value="@filter.Recurrence"> }
+            <label>Buscar lançamento<input name="q" type="search" value="@filter.Search" maxlength="150"></label>
+            <label>Cliente<select name="cliente"><option value="">Todos os clientes</option>
+                @foreach (var client in directory.Clients)
+                { <option value="@client.Id" selected="@(client.Id == filter.Client)">@client.Label</option> }
+            </select></label>
+            <label>Tipo<select name="tipo"><option value="">Todos</option>
+                @foreach (var kind in new[] { ClimateBilling.Monthly, ClimateBilling.Income, ClimateBilling.Expense })
+                { <option value="@kind" selected="@(kind == filter.Kind)">@kind</option> }
+            </select></label>
+            <label>Categoria<select name="categoria"><option value="">Todas</option>
+                @foreach (var category in directory.Categories)
+                { <option value="@category.Id" selected="@(category.Id == filter.Category)">@category.Label · @category.KindLabel</option> }
+            </select></label>
+            <label>Fornecedor<select name="fornecedor"><option value="">Todos</option>
+                @foreach (var supplier in directory.Suppliers)
+                { <option value="@supplier.Id" selected="@(supplier.Id == filter.Supplier)">@supplier.Label</option> }
+            </select></label>
+            @if (directory.Centers.Count > 0)
+            {
+                <label>Centro de custo<select name="centro"><option value="">Todos</option>
+                    <option value="@Guid.Empty" selected="@(filter.CostCenter == Guid.Empty)">@ClimateCostCenters.Unassigned</option>
+                    @foreach (var center in directory.Centers)
+                    { <option value="@center.Id" selected="@(center.Id == filter.CostCenter)">@center.Label</option> }
+                </select></label>
+            }
+            <label>Origem<select name="origem"><option value="">Todas</option>
+                @foreach (var origin in ClimateBilling.Origins)
+                { <option value="@origin.Key" selected="@(origin.Key == filter.Origin)">@origin.Value</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var state in ClimateBilling.States)
+                { <option value="@state" selected="@(state == filter.State)">@state</option> }
+            </select></label>
+            <label>Vence de<input type="date" name="inicio" value="@filter.From?.ToString("yyyy-MM-dd")"></label>
+            <label>Vence até<input type="date" name="fim" value="@filter.To?.ToString("yyyy-MM-dd")"></label>
+            <label>Lançamentos por página<select name="tamanho">
+                @foreach (var size in ClimateBilling.DirectorySizes)
+                { <option value="@size" selected="@(size == filter.Size)">@size</option> }
+            </select></label>
+            <button class="button primary">Consultar</button>
+            @if (filter.Client.HasValue)
+            { <a class="button secondary" href="@Model.Link(page: 1, clearClient: true)">Remover filtro de cliente</a> }
+            @if (filter.Contract.HasValue || filter.Order.HasValue || filter.Recurrence.HasValue)
+            { <a class="button secondary" href="@Model.Link(page: 1, clearLink: true)">Limpar vínculo</a> }
+            <a class="button secondary" href="@Request.PathBase/recebimentos">Limpar filtros</a>
+        </form>
+        @if (directory.Total == 0) { <p class="empty-state">Nenhum lançamento neste recorte.</p> }
+        else
+        {
+            <p>@directory.Total @(directory.Total == 1 ? "lançamento" : "lançamentos")</p>
+            <div class="table-scroll"><table>
+                <thead><tr>
+                    <th scope="col">Vencimento</th><th scope="col">Descrição</th><th scope="col">Cliente ou fornecedor</th><th scope="col">Tipo e origem</th>
+                    <th scope="col">Valor</th><th scope="col">Saldo</th><th scope="col">Situação</th><th scope="col">Ações</th>
+                </tr></thead>
+                <tbody>
+                @foreach (var row in directory.Rows)
+                {
+                    <tr>
+                        <td>@row.DueOn.ToString("dd/MM/yyyy")</td>
+                        <th scope="row">
+                            <a href="@Model.Link($"/{row.Id:D}")">@row.Number · @row.Description</a>
+                            @if (row.InstallmentLabel is string parcel) { <small class="block">@parcel</small> }
+                        </th>
+                        <td>
+                            @if (row.ClientId.HasValue || !row.SupplierId.HasValue) { @row.Client }
+                            @if (row.SupplierId.HasValue)
+                            { <div>@row.SupplierName</div> }
+                        </td><td>@row.Kind <small>@row.OriginLabel</small>
+                            @if (row.Category.Length > 0) { <br><small>@row.Category</small> }
+                            @if (row.CostCenterId.HasValue) { <br><small>@row.CostCenterName</small> }
+                        </td>
+                        <td>@ClimateBillPage.Money(row.Amount)</td><td>@ClimateBillPage.Money(row.Balance)</td><td>@row.Status</td>
+                        <td><a href="@Model.Link($"/{row.Id:D}")" aria-label="@($"Abrir lançamento {row.Number}")">Abrir</a></td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <nav class="pagination" aria-label="Páginas de lançamentos">
+            @if (filter.Page > 1) { <a href="@Model.Link(page: filter.Page - 1)">Anterior</a> }
+            <span>Página @filter.Page de @directory.Pages</span>
+            @if (filter.Page < directory.Pages) { <a href="@Model.Link(page: filter.Page + 1)">Próxima</a> }
+        </nav>
+    </section>
+}

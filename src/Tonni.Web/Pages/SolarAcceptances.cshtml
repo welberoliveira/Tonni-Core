@@ -1,0 +1,68 @@
+@page "/aceite/{id:guid?}"
+@model SolarAcceptancesModel
+@{ ViewData["Title"] = "Aceite e conversão em projeto"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div>
+    @if (Model.Detail is { } detail) { <a class="button secondary" href="@Model.List(order: detail.Order)">Voltar aos aceites</a> }
+    else if (!Model.Order.HasValue || !Model.Proposal.HasValue || Model.Acceptances.Rows.All(row => row.Revision != Model.Proposal))
+    { <a class="button primary" href="@Model.NewLink">Cadastrar aceite</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } record)
+{
+    var address = $"{Model.Base}/{record.Id:D}";
+    <section class="panel"><div class="section-title">
+        <div><h2>@record.Code · @record.Client</h2><p>@record.Status</p></div>
+        @if (!record.Confirmed && !record.Pending && record.Current)
+        { <a class="button secondary" href="@address/editar">Editar aceite</a> }
+    </div>
+    <dl class="info">
+        <dt>Proposta aceita</dt><dd><a href="@Request.PathBase/propostas/@record.Revision">@record.ProposalCode · revisão @record.RevisionNumber</a></dd>
+        <dt>Operação</dt><dd><a href="@Request.PathBase/ordens/@record.Order">@record.OrderCode</a></dd>
+        <dt>Responsável pelo aceite</dt><dd>@record.Responsible</dd>
+        <dt>Data do aceite</dt><dd>@record.Day.ToString("dd/MM/yyyy")</dd>
+        @if (record.Notes.Length > 0) { <dt>Observações</dt><dd class="proposal-terms">@record.Notes</dd> }
+        @if (record.ProofName is { } proof) { <dt>Comprovante</dt><dd><a href="@(address + "?handler=Comprovante")">Baixar @proof</a></dd> }
+    </dl>
+    <div class="row-actions">
+        @if (record.Project is Guid project)
+        { <a class="button primary" href="@Request.PathBase/projetos/@project">Abrir projeto fotovoltaico</a> }
+        else if (record.Confirmed && record.Current)
+        { <a class="button primary" href="@Request.PathBase/projetos/novo?aceite=@record.Id">Converter em projeto</a> }
+        else if (record.Pending)
+        { <a class="button secondary" href="@Request.PathBase/ordens/@record.Order">Acompanhar aprovação</a> }
+        else if (record.Current)
+        {
+            <form method="post" action="@(address + "?handler=Confirmar")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@record.Version"><input type="hidden" name="operation" value="@Model.Operation">
+                <button class="button primary">Confirmar aceite</button>
+            </form>
+        }
+    </div></section>
+}
+else
+{
+    <section class="panel"><form method="get" action="@Model.Base" class="filters">
+        @if (Model.Order.HasValue) { <input type="hidden" name="ordem" value="@Model.Order"> }
+        @if (Model.Proposal.HasValue) { <input type="hidden" name="proposta" value="@Model.Proposal"> }
+        <label>Buscar responsável ou código<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+        <label>Situação<select name="confirmados"><option value="">Todas</option><option value="true" selected="@(Model.Confirmed == true)">Confirmados</option>
+            <option value="false" selected="@(Model.Confirmed == false)">Em revisão</option></select></label>
+        <button class="button secondary">Consultar</button>
+    </form>
+    @if (Model.Acceptances.Rows.Count == 0) { <p>Nenhum aceite neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr><th>Aceite</th><th>Proposta e revisão</th><th>Cliente</th><th>Data</th><th>Situação</th></tr></thead><tbody>
+            @foreach (var row in Model.Acceptances.Rows)
+            {
+                <tr><th scope="row"><a href="@Model.Base/@row.Id">@row.Code</a></th><td>@row.ProposalCode · revisão @row.RevisionNumber</td>
+                    <td>@row.Client</td><td>@row.Day.ToString("dd/MM/yyyy")</td><td>@row.Status</td></tr>
+            }
+        </tbody></table></div>
+    }
+    <div class="row-actions">
+        @if (Model.Index > 1) { <a href="@Model.List(Model.Index - 1)">Página anterior</a> }
+        @if (Model.Acceptances.More) { <a href="@Model.List(Model.Index + 1)">Próxima página</a> }
+    </div></section>
+}

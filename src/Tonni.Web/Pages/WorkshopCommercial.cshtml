@@ -1,0 +1,47 @@
+@page "/configuracao/comercial"
+@model WorkshopCommercialModel
+@{ ViewData["Title"] = WorkshopCommercialSettings.Title; }
+<div class="page-heading"><div><h1>@WorkshopCommercialSettings.Title</h1><p>Padrões de orçamento, pagamento e avisos da filial.</p></div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="panel stack">
+    <input asp-for="Input.Version" type="hidden">
+    <fieldset class="form-grid">
+        <legend>Orçamentos e vendas</legend>
+        <label>Validade padrão do orçamento (dias)
+            <input asp-for="Input.ValidityDays" type="number" min="1" max="@WorkshopCommercialSettings.MaximumValidityDays" step="1" required>
+            <small>@(Model.Water ? "Prazo sugerido ao emitir um orçamento de fornecimento." : "O prazo sugerido pode ser ajustado no orçamento.")</small>
+        </label>
+        <label>Mensagem no rodapé do recibo
+            <input asp-for="Input.ReceiptFooter" maxlength="@WorkshopCommercialSettings.MaximumReceiptLength">
+            <small>@(Model.Water ? "Gravada nas novas vendas de balcão e baixas de recebíveis." : "Aplicada ao confirmar a venda.") Deixe em branco para emitir sem mensagem.</small>
+        </label>
+    </fieldset>
+    <fieldset class="form-grid">
+        <legend>Pagamentos e comunicação</legend>
+        <label>Dados bancários para depósito
+            <input asp-for="Contacts.BankDeposit" maxlength="@WorkshopCommercialSettings.MaximumBankDepositLength" placeholder="Banco · agência · conta">
+            <small>Exibidos na ficha da cobrança com saldo em aberto.</small>
+        </label>
+        <label>E-mail para orçamentos
+            <input asp-for="Contacts.QuoteEmail" type="email" maxlength="254">
+            <small>Canal de resposta exibido nos novos orçamentos e seus PDFs.</small>
+        </label>
+        <label>WhatsApp de avisos
+            <input asp-for="Contacts.NoticeWhatsApp" type="tel" maxlength="30">
+            <small>Contato interno sugerido quando houver falhas na régua de cobrança.</small>
+        </label>
+    </fieldset>
+    <div class="record-form-actions">
+        <button class="button primary" type="submit">Salvar</button>
+        @if (Model.Water)
+        {
+            @if (Model.MayManageSupply)
+            { <a class="button secondary" href="@Request.PathBase/contratos">Contratos de fornecimento</a> }
+            <a class="button secondary" href="@Request.PathBase/contas-a-receber/pix">Configurar Pix</a>
+            @if (Model.MayConfigureNotices)
+            { <a class="button secondary" href="@Request.PathBase/contas-a-receber/regua">Régua de cobrança</a> }
+        }
+        else { <a class="button secondary" href="@Request.PathBase/orcamentos">Voltar aos orçamentos</a> }
+    </div>
+</form>

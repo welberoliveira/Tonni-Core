@@ -1,0 +1,164 @@
+@model ExpansionModel
+@using System.Globalization
+@{
+    var key=Model.Resource!.Key;
+    var manifest=FreightDocuments.ManifestKind(key);
+    var document=FreightDocuments.Register(key);
+    var doc=FreightDocuments.Model(key);
+    var board=FreightDocuments.Board(key);
+    var root=Context.Request.PathBase+"/gestao/";
+    var location=root+board;
+    var panel=Model.FreightPanel;
+    var pt=CultureInfo.GetCultureInfo("pt-BR");
+    var availability=manifest?"https://dfe-portal.svrs.rs.gov.br/Mdfe/Disponibilidade":"https://www.cte.fazenda.gov.br/portal/disponibilidade.aspx";
+    string Link(string name,string value)
+    {
+        var args=new Dictionary<string,string?> {["q"]=panel?.Search,["mes"]=panel?.Month,["perfil"]=panel?.Profile,
+            ["ambiente"]=panel?.Environment,["situacao"]=panel?.State,["modo"]=panel?.View,["pausa"]=panel?.Paused==true?"1":null};
+        args[name]=value;
+        return location+QueryString.Create(args.Where(p=>!string.IsNullOrEmpty(p.Value)));
+    }
+}
+<section class="fd-shell panel expansion-panel" data-freight="@key">
+    <div class="fd-head">
+        <div><span class="eyebrow">Documentos de transporte</span>
+            <h2>@(manifest?"Manifestos de carga":"Conhecimentos de transporte")</h2></div>
+        <a class="button secondary" href="@(root+(manifest?FreightDocuments.CteBoard:FreightDocuments.ManifestBoard))">
+            @(manifest?"Abrir CT-e":"Abrir MDF-e")</a>
+    </div>
+    <nav class="fd-nav" aria-label="Documentos de transporte">
+        <a href="@location" aria-current="@(key==board?"page":null)">Painel</a>
+        <a href="@(root+document)" aria-current="@(key==document?"page":null)">Listagem</a>
+        <a href="@(root+FreightDocuments.Profile(key))" aria-current="@(key==FreightDocuments.Profile(key)?"page":null)">Parâmetros</a>
+        @if(!manifest){
+            <a href="@(root+FreightDocuments.Range)" aria-current="@(key==FreightDocuments.Range?"page":null)">Inutilização</a>
+        }
+        <a href="@availability" rel="noopener noreferrer" target="_blank">Disponibilidade na SEFAZ ↗</a>
+    </nav>
+    <p class="fd-info">Prévia para conferência interna. Registre autorizações, rejeições e eventos somente após o retorno externo.
+        O Core não transmite documentos de transporte à SEFAZ.</p>
+    @if(panel!=null)
+    {
+        var count=panel.Results.Length;
+        var states=FreightDocuments.States(panel.Kind);
+        <div class="fd-tools">
+            <a class="button primary" data-fd-new href="@(root+document+"/novo"+(panel.Profile==""?"":"?perfil="+panel.Profile))">Novo @doc</a>
+            <a class="button secondary" href="@(root+FreightDocuments.Profile(key)+"/novo")">Novo perfil</a>
+            @if(!manifest){<a class="button secondary" href="@(root+FreightDocuments.Range+"/novo")">Registrar faixa</a>}
+        </div>
+        @if(panel.Profiles.Count==0){<p>Comece criando um perfil com o CNPJ, o ambiente e a série deste estabelecimento.</p>}
+        <form class="fd-filters" method="get" action="@location" data-fd-filters>
+            <input type="hidden" name="modo" value="@panel.View">
+            @if(panel.Paused){<input type="hidden" name="pausa" value="1">}
+            <label>Referência, chave ou local<input type="search" name="q" value="@panel.Search" maxlength="120"></label>
+            <label>Mês da operação<input name="mes" type="month" value="@panel.Month"></label>
+            <label>Emitente e série<select name="perfil"><option value="">Todos</option>
+                @foreach(var item in panel.Profiles){<option value="@item.Value" selected="@(panel.Profile==item.Value)">@item.Label</option>}
+            </select></label>
+            <label>Ambiente<select name="ambiente"><option value="">Todos</option>
+                @foreach(var mode in new[]{"Homologação","Produção"}){<option selected="@(panel.Environment==mode)">@mode</option>}
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach(var state in states){<option selected="@(panel.State==state)">@state</option>}
+            </select></label>
+            <div class="fd-tools"><button class="button primary" type="submit">Filtrar</button><a href="@location">Limpar</a></div>
+        </form>
+        <div class="fd-stats" data-fd-stats>
+            <a href="@Link("situacao","")"><span>No filtro</span><strong data-fd-total>@count</strong></a>
+            @foreach(var state in states){
+                <a href="@Link("situacao",state)" aria-current="@(panel.State==state?"true":null)"><span>@state</span>
+                    <strong>@panel.Results.Count(r=>r.State==state)</strong></a>
+            }
+        </div>
+        @if(count>0)
+        {
+            var months=panel.Results.GroupBy(row=>row.Date[..7]).OrderByDescending(group=>group.Key).Take(6).Reverse().ToList();
+            var peak=months.Max(g=>g.Count());
+            <h3>Volume de documentos por mês</h3>
+            <div class="fd-bars">
+                @foreach(var month in months){
+                    <a href="@Link("mes",month.Key)">@month.Key <meter value="@month.Count()" max="@peak"></meter> <strong>@month.Count()</strong></a>
+                }
+            </div>
+        }
+        <div class="fd-head">
+            <h3>Últimas alterações</h3>
+            <div class="fd-tools" data-fd-pause="@(panel.Paused?"1":"0")">
+                <a href="@Link("modo",panel.View)">Atualizar</a>
+                <a href="@Link("pausa",panel.Paused?"":"1")" data-fd-toggle>@(panel.Paused?"Retomar":"Pausar") atualização a cada 30 s</a>
+                <a data-fd-export href="@Link("saida","csv")">Exportar CSV</a>
+                <button type="button" class="button secondary" data-fd-print>Imprimir</button>
+            </div>
+        </div>
+        <nav class="fd-nav" aria-label="Exibição dos documentos">
+            @foreach(var (mode,label) in new[]{("tabela","Tabela"),("grade","Grade"),("cartoes","Cartões")}){
+                <a href="@Link("modo",mode)" aria-current="@(panel.View==mode?"true":null)">@label</a>
+            }
+        </nav>
+        @if(count==0){<p>Nenhum documento encontrado para os filtros selecionados.</p>}
+        else
+        {
+            <div class="fd-list fd-@panel.View" data-fd-display="@panel.View">
+                @foreach(var row in panel.Results){
+                    var href=root+document+"/"+row.Id;
+                    <article>
+                        <div><a href="@href">@row.Name</a><small>@row.Environment · Série @row.Series · @(row.Number==""?"Sem número":"Nº "+row.Number)</small></div>
+                        <div>@row.Issuer<small>@DateOnly.ParseExact(row.Date,"yyyy-MM-dd",CultureInfo.InvariantCulture).ToString("dd/MM/yyyy")</small></div>
+                        <div>@row.Origin → @row.Destination<small>@row.Plate</small></div>
+                        <div><strong>@row.State</strong><small>Carga · @row.Amount.ToString("C2",pt)</small></div>
+                        @if(row.State is "Rascunho" or "Rejeitado"){
+                            <div class="fd-tools"><a href="@(href+"/editar")">Editar</a><a href="@(href+"#excluir")">Excluir</a></div>
+                        }else{<a href="@href">Consultar</a>}
+                    </article>
+                }
+            </div>
+        }
+    }
+    else if(Model.Detail is { } item && !item.Record.Archived)
+    {
+        var data=item.Fields;
+        @if(key==document){
+            <div class="fd-tools">
+                <a data-fd-copy href="@(root+document+"/novo?duplicar="+item.Record.Id)">Duplicar em rascunho</a>
+                <button type="button" class="button secondary" data-fd-print>Imprimir prévia</button>
+                @if(data.ContainsKey("entrega")){<a href="@(root+"entregas/"+data["entrega"])">Romaneio</a>}
+                @if(data.ContainsKey("chave") && !manifest){
+                    <a href="https://www.cte.fazenda.gov.br/portal/consultaRecaptcha.aspx?tipoConsulta=resumo&amp;tipoConteudo=cktLvUUKqh0%3D" rel="noopener noreferrer" target="_blank">Consulta no portal ↗</a>
+                }
+            </div>
+            <h3>Documentos transportados</h3>
+            var docs=FreightDocuments.Cargo(data);
+            @if(docs.Count==0){<p>Inclua ao menos um documento antes de conferir.</p>}
+            else{
+                var labels=data.GetValueOrDefault("cargaVinculada","").Split('\n');
+                <ol data-fd-docs>
+                @for(var i=0;i<docs.Count;i++){
+                    var line=docs[i];
+                    <li>
+                        @if(line.TryGetValue("conhecimento",out var id)){
+                            <a href="@(root+FreightDocuments.Cte+"/"+id)">@labels.ElementAtOrDefault(i)</a>
+                        }else{<span>NF-e · @line["chaveDocumento"] @line.GetValueOrDefault("descricao")</span>}
+                    </li>
+                }
+                </ol>
+            }
+            @if(!manifest){
+                <p>Remetente <strong>@data.GetValueOrDefault("nome_remetente")</strong> · Destinatário <strong>@data.GetValueOrDefault("nome_destinatario")</strong></p>
+                <p>Frete, pedágio e outros valores <strong data-fd-total-freight>@decimal.Parse(data["totalFrete"],CultureInfo.InvariantCulture).ToString("C2",pt)</strong></p>
+            }
+        }
+        else if(key==FreightDocuments.Profile(key)){
+            <a class="button primary" href="@(root+document+"/novo?perfil="+item.Record.Id)">Novo @doc com este perfil</a>
+        }
+        else if(key==FreightDocuments.Range){
+            <a href="https://www.cte.fazenda.gov.br/portal/consulta.aspx?tipoConsulta=inutilizacao&amp;tipoConteudo=MZ1N+CQHCgA%3D" rel="noopener noreferrer" target="_blank">Consultar inutilização no portal ↗</a>
+        }
+    }
+    else if(key==document)
+    {
+        <div class="fd-tools"><a href="@location">Filtrar e exportar</a><a href="@Link("modo","grade")">Grade</a>
+            <a href="@Link("modo","cartoes")">Cartões</a>
+            @foreach(var state in FreightDocuments.States(document)){<a href="@Link("situacao",state)">@state</a>}
+        </div>
+    }
+</section>

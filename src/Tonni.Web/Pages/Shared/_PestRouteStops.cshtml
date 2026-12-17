@@ -1,0 +1,11 @@
+@model IReadOnlyList<PestRouteStopView>
+<div class="table-scroll"><table><thead><tr><th scope="col">Parada</th><th scope="col">Visita</th><th scope="col">Cliente e local</th>
+    <th scope="col">Horário</th><th scope="col">Técnico</th><th scope="col">Situação</th></tr></thead>
+    <tbody>@foreach (var item in Model)
+    {
+        var stop = item.Stop;
+        <tr><th scope="row">@stop.Position</th><td><a href="@Context.Request.PathBase/visitas/@stop.VisitId">@item.VisitCode</a></td>
+            <td>@stop.Client · @stop.Site</td><td>@ClimateAgenda.LocalTime(stop.Starts).ToString("HH:mm") até @ClimateAgenda.LocalTime(stop.Ends).ToString("HH:mm")</td>
+            <td>@stop.Technician</td><td>@item.VisitStatus</td></tr>
+    }</tbody>
+</table></div>

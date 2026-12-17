@@ -1,0 +1,137 @@
+@page
+@model AccountingPortalModel
+@using System.Globalization
+@{
+    Layout=null;
+    var route=Model.Request.PathBase+"/portal-contabil";
+    var br=CultureInfo.GetCultureInfo("pt-BR");
+    string Date(string value)=>DateOnly.TryParseExact(value,"yyyy-MM-dd",out var date)?date.ToString("dd/MM/yyyy",br):"—";
+}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="robots" content="noindex,nofollow,noarchive">
+    <meta name="referrer" content="no-referrer">
+    <title>Portal do escritório · Tonni Contabilidade</title>
+    <link rel="stylesheet" href="@Url.Content("~/css/depositor-portal.css")" asp-append-version="true">
+    <link rel="stylesheet" href="@Url.Content("~/css/accounting-office.css")" asp-append-version="true">
+    <script src="@Url.Content("~/js/depositor-portal.js")" asp-append-version="true" defer></script>
+</head>
+<body class="dp-public">
+<header><div class="dp-width"><strong>tonni<span>.</span></strong> Contabilidade
+@if(Model.Portal!=null){<a href="@route">Sair do portal</a>}</div></header>
+<main class="dp-width">
+@if(Model.Portal is not {} portal)
+{
+    <section class="dp-panel dp-entry">
+        <small>ESCRITÓRIO E CLIENTES</small><h1>Portal contábil</h1>
+        @if(Model.Unavailable){<p role="alert">Este acesso foi encerrado, venceu ou está indisponível. Peça um novo link ao escritório.</p>}
+        <form method="post" data-dp-enter autocomplete="off">
+            <label>Link do convite<input type="password" name="acesso" required maxlength="1000" autocomplete="off"></label>
+            <button>Abrir convite</button>
+        </form>
+    </section>
+}
+else if(portal.State=="Recusado")
+{
+    <section class="dp-panel dp-entry"><h1>Convite recusado</h1><p>Este link foi desativado.</p></section>
+}
+else
+{
+    <div class="dp-heading"><div><small>@portal.Target.ToUpperInvariant()</small><h1>@portal.Company</h1></div>
+        <span>Acesso válido até @Date(portal.Deadline)</span></div>
+    @if(Model.Notice!=null){<p role="status">@Model.Notice</p>}
+    @if(Model.Error!=null){<p role="alert">@Model.Error</p>}
+    @if(portal.State=="Aguardando aceite")
+    {
+        <section class="dp-panel" data-office-consent>
+            <h2>Convite do escritório</h2>
+            <p>Confirme a empresa e as permissões antes de aceitar. Quem possui este link pode usar o acesso após o aceite. Mantenha o link em sigilo.</p>
+            <ul>@foreach(var right in portal.Rights){<li>@right</li>}</ul>
+            <p>As solicitações serão analisadas pelo escritório. A mensagem não emite nem cancela um documento fiscal.</p>
+            <form method="post" class="dp-form">
+                <input type="hidden" name="acesso" value="@Model.Ticket">
+                <label>Seu nome<input name="nome" required minlength="2" maxlength="120"></label>
+                <button name="acao" value="aceitar">Aceitar convite</button>
+                <button name="acao" value="recusar" formnovalidate class="dp-secondary">Recusar</button>
+            </form>
+        </section>
+    }
+    else
+    {
+        <div class="ao-columns" data-office-inbox>
+            <section class="dp-panel">
+                <h2>Nova mensagem</h2>
+                <form method="post" class="ao-form">
+                    <input type="hidden" name="acesso" value="@Model.Ticket">
+                    <input type="hidden" name="operacao" value="@Guid.NewGuid()">
+                    <label>Tipo<select name="tipo">@foreach(var topic in portal.Topics){<option value="@topic.Key">@topic.Value</option>}</select></label>
+                    <label>Assunto<input name="assunto" required maxlength="160"></label>
+                    <label>Mensagem<textarea name="texto" required rows="4" maxlength="6000"></textarea></label>
+                    <button name="acao" value="enviar">Enviar ao escritório</button>
+                </form>
+                <p>O escritório receberá a solicitação nesta tela. A equipe precisa conferir os dados antes de executar qualquer serviço.</p>
+            </section>
+            <section class="dp-panel">
+                <div class="ao-heading"><h2>Mensagens (@portal.Messages.Length)</h2>
+                    <form method="post"><input type="hidden" name="acesso" value="@Model.Ticket">
+                        <button class="dp-secondary">Atualizar</button></form>
+                </div>
+                @if(portal.Messages.Length==0){<p>As conversas deste vínculo aparecerão aqui.</p>}
+                @foreach(var entry in portal.Messages)
+                {
+                    <details data-office-letter>
+                        <summary>@entry.Subject · @entry.State</summary>
+                        <p>@entry.Sender · @entry.Sent</p><p class="ao-body">@entry.Body</p>
+                        @if(entry.Reply!=""){<p class="ao-body"><strong>Resposta</strong><br>@entry.Reply</p>}
+                        else if(entry.Sender=="Escritório")
+                        {
+                            <form method="post" class="ao-form">
+                                <input type="hidden" name="acesso" value="@Model.Ticket">
+                                <input type="hidden" name="mensagem" value="@entry.Id">
+                                <label>Resposta<textarea name="texto" rows="3" maxlength="6000" required></textarea></label>
+                                <button name="acao" value="responder">Responder</button>
+                                @if(entry.State=="Enviada"){<button name="acao" value="ler" class="dp-secondary" formnovalidate>Marcar como lida</button>}
+                            </form>
+                        }
+                    </details>
+                }
+            </section>
+        </div>
+        @if(portal.AllowXml)
+        {
+            <section class="dp-panel" data-portal-xml>
+                <h2>Documentos e XML</h2>
+                <p>O arquivo reúne as NF-e importadas da empresa deste convite, pela competência de emissão.</p>
+                <form method="post" class="ao-form">
+                    <input type="hidden" name="acesso" value="@Model.Ticket">
+                    <label>E-mail autorizado pela empresa<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+                    <label>Competência<input name="mes" type="month" value="@FiscalBooks.Month(null)" required></label>
+                    <button name="acao" value="baixar-xml" class="dp-secondary">Baixar XMLs do período</button>
+                </form>
+            </section>
+        }
+        @if(portal.ReadReport)
+        {
+            <section class="dp-panel" data-office-report>
+                <div class="ao-heading"><h2>Notas e obrigações</h2>
+                    <form method="post"><input type="hidden" name="acesso" value="@Model.Ticket">
+                        <button name="acao" value="csv" class="dp-secondary">Exportar CSV</button></form></div>
+                @if(portal.Report.Length==0){<p>Nenhum item compartilhado.</p>}
+                else
+                {
+                    <table><thead><tr><th>Tipo</th><th>Descrição</th><th>Data</th><th>Situação</th><th>Valor</th></tr></thead>
+                    <tbody>@foreach(var line in portal.Report){
+                        <tr><td data-label="Tipo">@line.Type</td><td data-label="Descrição">@line.Name</td>
+                            <td data-label="Data">@Date(line.Date)</td><td data-label="Situação">@line.Status</td><td data-label="Valor">@line.Amount</td></tr>
+                    }</tbody></table>
+                }
+            </section>
+        }
+    }
+}
+</main>
+</body>
+</html>

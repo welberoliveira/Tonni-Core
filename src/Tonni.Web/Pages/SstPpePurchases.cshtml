@@ -1,0 +1,94 @@
+@page "/epis/compras/{id:guid?}"
+@model SstPpePurchasesModel
+@{ ViewData["Title"] = Model.Detail is null ? "Compras de EPIs" : "Compra de EPIs"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Pedidos e recebimentos da filial em uso.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null) {
+            <a class="button secondary" href="@Request.PathBase/epis/estoque">Estoque de EPIs</a>
+            <a class="button primary" href="@Model.Link("/nova")">Cadastrar compra</a>
+        }
+        else { <a class="button secondary" href="@Model.Link()">Voltar às compras</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var row = detail.Header;
+    var path = $"/{row.Id:D}";
+    <section class="panel">
+        <div class="section-title"><h2>@SstPpePurchasesModel.Code(row.Number) · @row.Supplier</h2><span class="pill">@row.Status</span></div>
+        <dl class="info"><dt>Data da compra</dt><dd>@SstPpePage.Display(row.OrderedOn)</dd>
+            <dt>Previsão</dt><dd>@SstPpePage.Display(row.ExpectedOn)</dd><dt>Referência</dt><dd>@row.Reference</dd>
+            <dt>Total solicitado</dt><dd>@Ui.Money(row.Total)</dd>
+            <dt>Total recebido</dt><dd>@Ui.Money(detail.Items.Sum(item => item.Received * item.UnitPrice))</dd>
+            @if (detail.Notes.Length > 0) { <dt>Observações</dt><dd>@detail.Notes</dd> }
+            @if (detail.CanceledAt is { } at) { <dt>Cancelamento</dt><dd>@detail.CanceledBy · @Ui.Date(at) · @detail.CancellationReason</dd> }
+        </dl>
+        <div class="row-actions">
+            @if (row.Status == SstPpe.PurchaseOpen) { <a class="button secondary" href="@Model.Link(path + "/editar")">Editar compra</a> }
+            @if (SstPpe.AcceptsReceipt(row.Status)) { <a class="button primary" href="@Model.Link(path + "/receber")">Registrar recebimento</a> }
+        </div>
+    </section>
+    <section class="panel"><h2>Itens da compra</h2>
+        <div class="table-scroll"><table>
+            <thead><tr><th>Equipamento</th><th>CA</th><th>Pedido</th><th>Recebido</th><th>@(detail.CanceledAt.HasValue ? "Cancelado" : "Pendente")</th><th>Valor unitário</th></tr></thead>
+            <tbody>@foreach (var item in detail.Items)
+                { <tr><td>@item.Equipment</td><td>@SstPpe.ApprovalLabel(item.Approval)</td><td>@item.Quantity</td><td>@item.Received</td><td>@(item.Quantity - item.Received)</td><td>@Ui.Money(item.UnitPrice)</td></tr> }
+            </tbody>
+        </table></div>
+    </section>
+    <section class="panel"><h2>Recebimentos</h2>
+        @if (detail.Receipts.Count == 0) { <p class="empty-state">Nenhum recebimento registrado.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th>Recebimento</th><th>Data</th><th>Documento</th><th>Responsável</th></tr></thead>
+                <tbody>@foreach (var receipt in detail.Receipts)
+                { <tr><td><a href="@Model.Link($"{path}/recebimentos/{receipt.Id:D}")">@SstPpePurchasesModel.ReceiptCode(receipt.Number)</a></td><td>@SstPpePage.Display(receipt.ReceivedOn)</td><td>@receipt.Reference</td><td>@receipt.Author</td></tr> }
+                </tbody>
+            </table></div>
+        }
+    </section>
+    @if (SstPpe.AcceptsReceipt(row.Status))
+    {
+        <section class="panel"><h2>Cancelar saldo pendente</h2>
+            <form class="form-grid" method="post" action="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.Link(path), "handler", "Cancelar")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@detail.Version">
+                <label class="wide">Motivo<textarea name="reason" maxlength="400" required></textarea></label>
+                <div class="wide"><button class="button secondary" type="submit">Cancelar saldo</button></div>
+            </form>
+        </section>
+    }
+}
+else
+{
+    <section class="panel">
+        <form class="filters" method="get" action="@Model.BasePath">
+            <label>Fornecedor, referência ou código<input name="q" value="@Model.Search" type="search" maxlength="150"></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var status in SstPpe.PurchaseStatuses) { <option value="@status" selected="@(Model.Status == status)">@status</option> }
+            </select></label>
+            <label>De<input name="de" type="date" value="@SstPpePage.Iso(Model.From)"></label>
+            <label>Até<input name="ate" type="date" value="@SstPpePage.Iso(Model.To)"></label>
+            <button class="button primary" type="submit">Consultar</button>
+        </form>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma compra neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th>Código</th><th>Fornecedor</th><th>Compra</th><th>Previsão</th><th>Situação</th><th>Total</th></tr></thead>
+                <tbody>@foreach (var row in Model.Rows)
+                { <tr><td><a href="@Model.Link($"/{row.Id:D}")">@SstPpePurchasesModel.Code(row.Number)</a></td><td>@row.Supplier</td><td>@SstPpePage.Display(row.OrderedOn)</td><td>@SstPpePage.Display(row.ExpectedOn)</td><td>@row.Status</td><td>@Ui.Money(row.Total)</td></tr> }
+                </tbody>
+            </table></div>
+        }
+        @if (Model.Index > 1 || Model.Rows.Count == SstPpe.PageSize)
+        {
+            <nav class="row-actions" aria-label="Páginas de compras">
+                @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+                @if (Model.Rows.Count == SstPpe.PageSize) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

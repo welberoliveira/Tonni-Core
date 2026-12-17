@@ -1,0 +1,9 @@
+@model (int Index, SstPortalCourseFormModel.LessonFields Value)
+@{ var prefix = $"Input.Lessons[{Model.Index}]"; }
+<fieldset class="form-grid sst-portal-fieldset">
+    <legend>Aula <span data-portal-position>@(Model.Index + 1)</span></legend>
+    <label>Título da aula<input name="@(prefix + ".Title")" value="@Model.Value.Title" maxlength="150" required></label>
+    <label>Endereço HTTPS do vídeo<input name="@(prefix + ".Video")" type="url" value="@Model.Value.Video" maxlength="500"></label>
+    <label class="wide">Texto da aula<textarea name="@(prefix + ".Text")" maxlength="4000" rows="4">@Model.Value.Text</textarea></label>
+    <div><button type="button" class="button secondary" data-portal-remove>Remover aula</button></div>
+</fieldset>

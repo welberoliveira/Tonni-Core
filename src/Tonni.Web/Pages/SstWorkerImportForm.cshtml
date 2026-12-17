@@ -1,0 +1,47 @@
+@page "/trabalhadores/importar"
+@model SstWorkerImportFormModel
+@{ ViewData["Title"] = "Importar trabalhadores"; }
+<div class="page-heading"><div><h1>Importar trabalhadores</h1><p>Confira as matrículas e os vínculos do lote antes de cadastrar.</p></div>
+    <div class="row-actions">
+        <a asp-page-handler="Modelo" class="button secondary">Baixar modelo CSV</a>
+        <a asp-page="/SstWorkerImportHistory" asp-route-pai="@Model.Parent" class="button secondary">Histórico de importações</a>
+        <a href="@Model.WorkersUrl" class="button secondary">Voltar aos trabalhadores</a>
+    </div>
+</div>
+<section class="panel">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    <form method="post" asp-page-handler="Verificar" asp-route-pai="@Model.Parent" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber"
+          enctype="multipart/form-data" class="form-grid">
+        <label>Estabelecimento<select asp-for="Establishment" required disabled="@Model.Parent.HasValue">
+            <option value="">Selecione</option>
+            @foreach (var source in Model.Establishments) { <option value="@source.Id">@source.Label</option> }
+        </select></label>
+        @if (Model.Parent.HasValue) { <input type="hidden" name="Establishment" value="@Model.Parent"> }
+        <label>Planilha de trabalhadores<input asp-for="Sheet" type="file" accept=".csv,.xlsx" required aria-describedby="sheet-help"></label>
+        <p id="sheet-help" class="wide">Envie até 200 trabalhadores em um arquivo CSV ou XLSX de até 2 MB. Use um estabelecimento por envio. Formate a matrícula como texto para manter zeros à esquerda. Na planilha XLSX, preencha a primeira aba visível.</p>
+        <div class="record-form-actions wide"><button type="submit" class="button primary">Verificar planilha</button></div>
+    </form>
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel">
+        <h2>Prévia da importação</h2>
+        <p role="status">@preview.Inserted novo(s) · @preview.Linked vínculo(s) · @preview.Unchanged sem alteração · @preview.Errors linha(s) para corrigir</p>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Linha</th><th scope="col">Matrícula e trabalhador</th><th scope="col">Setor e função</th>
+            <th scope="col">Admissão e vínculo</th><th scope="col">Resultado</th></tr></thead><tbody>
+            @foreach (var row in preview.Rows)
+            {
+                <tr><th scope="row">@row.Line</th><td>@row.Code · @row.Name</td><td>@row.Sector · @row.Role</td>
+                    <td>@(row.Admission?.ToString("dd/MM/yyyy") ?? "—") · @row.Employment</td><td>@(row.Error ?? row.Status)</td></tr>
+            }
+        </tbody></table></div>
+        @if (preview.Token is { } token)
+        {
+            <form method="post" asp-page-handler="Confirmar" asp-route-pai="@Model.Parent" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber" class="row-actions">
+                <input type="hidden" name="previa" value="@token">
+                <button type="submit" class="button primary">Confirmar importação</button>
+            </form>
+        }
+        else { <p>Corrija as linhas indicadas e envie o arquivo novamente.</p> }
+    </section>
+}

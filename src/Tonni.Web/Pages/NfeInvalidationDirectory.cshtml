@@ -1,0 +1,77 @@
+@page "/fiscal/inutilizacoes/{id:guid?}"
+@model NfeInvalidationDirectoryModel
+@{ ViewData["Title"] = NfeInvalidations.Title; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Pedidos de inutilização de numeração em Homologação de Minas Gerais.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@(Request.PathBase + FiscalDocuments.WorkshopNfePath)">NF-e emitidas</a>
+        @if (Model.Detail is null) { <a class="button primary" href="@Model.Root/novo">Inutilizar numeração</a> }
+        else { <a class="button secondary" href="@Model.Link()">Voltar às inutilizações</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } row)
+{
+    <section class="panel stack">
+        <div class="section-title"><h2>@row.Code</h2><span class="pill">@row.Status</span></div>
+        <dl class="info">
+            <dt>CNPJ do emitente</dt><dd>@row.Cnpj</dd>
+            <dt>Ano</dt><dd>@row.Year</dd><dt>Série</dt><dd>@row.Series</dd>
+            <dt>Faixa</dt><dd>@row.FirstNumber a @row.LastNumber</dd>
+            <dt>Justificativa</dt><dd>@row.Reason</dd>
+            <dt>Solicitada em</dt><dd>@Ui.Date(row.Created)</dd>
+            <dt>Atualizada em</dt><dd>@Ui.Date(row.Updated)</dd>
+            @if (row.Protocol is not null) { <dt>Protocolo da SEFAZ</dt><dd>@row.Protocol</dd> }
+        </dl>
+        <p>@row.Message</p>
+        <div class="row-actions">
+            @if (row.HasRequest) { <a class="button secondary" href="@(Model.Link(row.Id, handler: "Xml") + "&arquivo=pedido")">Baixar pedido assinado</a> }
+            @if (row.HasResponse) { <a class="button secondary" href="@(Model.Link(row.Id, handler: "Xml") + "&arquivo=retorno")">Baixar retorno da SEFAZ</a> }
+            @if (Model.Configured && NfeInvalidations.CanRetry(row.Status, row.Updated))
+            {
+                <form method="post" action="@Model.Link(row.Id, handler: "Reenviar")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version">
+                    <button class="button secondary">Reenviar o mesmo pedido</button>
+                </form>
+            }
+        </div>
+    </section>
+}
+else if (Model.Results is { } result)
+{
+    <section class="panel stack">
+        <form action="@Model.Root" method="get" class="filters" aria-label="Filtrar inutilizações">
+            <label>Ano<input name="ano" type="number" min="2006" max="@NfeInvalidations.CurrentYear" value="@Model.Year"></label>
+            <label>Situação<select name="situacao">
+                <option value="">Todas</option>
+                @foreach (var option in NfeInvalidations.Statuses)
+                { <option value="@option" selected="@(option == Model.Status)">@option</option> }
+            </select></label>
+            <button class="button primary" type="submit">Consultar</button>
+        </form>
+        @if (result.Rows.Count == 0) { <p class="empty-state">Nenhuma inutilização no recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Pedido</th><th scope="col">Ano</th><th scope="col">Série</th><th scope="col">Faixa</th>
+                    <th scope="col">Situação</th><th scope="col">Protocolo</th><th scope="col">Atualizada em</th></tr></thead>
+                <tbody>
+                @foreach (var item in result.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Link(item.Id)">@item.Code</a></th>
+                        <td>@item.Year</td><td>@item.Series</td><td>@item.FirstNumber a @item.LastNumber</td>
+                        <td><span class="pill">@item.Status</span></td><td>@(item.Protocol ?? "—")</td><td>@Ui.Date(item.Updated)</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        @if (result.Page > 1 || result.More)
+        {
+            <nav class="pagination" aria-label="Páginas de inutilizações">
+                @if (result.Page > 1) { <a href="@Model.Link(page: result.Page - 1)">Anterior</a> }
+                @if (result.More) { <a href="@Model.Link(page: result.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

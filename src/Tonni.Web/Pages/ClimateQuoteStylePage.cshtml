@@ -1,0 +1,22 @@
+@page "/configuracoes/estilo-orcamento"
+@model ClimateQuoteStylePageModel
+@{ ViewData["Title"] = ClimateQuotePresentation.Title; }
+<div class="page-heading"><div><h1>@ClimateQuotePresentation.Title</h1>
+    <p>Defina a aparência do PDF e do link público dos orçamentos da empresa.</p></div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <form method="post" asp-antiforgery="true" class="form-grid">
+        <fieldset class="form-grid wide" disabled="@(!Model.MayEdit)">
+            <legend>Aparência</legend>
+            <input type="hidden" asp-for="Input.Version">
+            <label>Estilo do orçamento<select asp-for="Input.Style" aria-describedby="estilo-orcamento-ajuda" required>
+                @foreach (var (value, label) in ClimateQuotePresentation.Styles)
+                { <option value="@value">@label</option> }
+            </select></label>
+            <p class="wide" id="estilo-orcamento-ajuda">O estilo usa a cor da empresa no fundo claro ou escuro. Rascunhos seguem a configuração atual. Propostas apresentadas guardam o estilo aplicado.</p>
+            @if (Model.MayEdit) { <partial name="_FormActions" model="Model.Back" /> }
+        </fieldset>
+        @if (!Model.MayEdit) { <a class="button secondary" href="@Model.Back">Voltar para Minha empresa</a> }
+    </form>
+</section>

@@ -1,0 +1,158 @@
+@page "/contas-a-pagar/{id:guid?}"
+@model WorkshopPayablesModel
+@inject Access RentalAccess
+@{ ViewData["Title"] = "Contas a pagar"; }
+<div class="page-heading"><div><h1>Contas a pagar</h1><p>Acompanhe os vencimentos e os pagamentos registrados na filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar às contas</a> }
+        else
+        {
+            <a class="button secondary" href="@Model.Link(export: true)">Exportar CSV</a>
+            @if (Model.IsRental && RentalAccess.RentalModuleEnabled(RentalModules.ReportSchedules) && RentalReportSchedules.MayManage(RentalAccess.Unit))
+            {
+                var filters = new RentalReportSelection(Model.Search, TitleStatus: Model.Status);
+                <a class="button secondary" href="@RentalManagementReportsModel.ScheduleAddress(Request, RentalManagementReports.Payables, filters: filters)">Agendar relatório</a>
+            }
+            @if (Model.IsWorkshop) { <a class="button secondary" href="@(Request.PathBase + WorkshopExpenses.Path)">Despesas</a> }
+            @if (Model.IsWater) { <a class="button secondary" href="@Request.PathBase/caixa">Caixa, despesas e pagamentos</a> }
+            @if (Model.IsRental) { <a class="button secondary" href="@Request.PathBase/financeiro">Despesas, caixa e resultado</a> }
+            @if (Model.MayManage) { <a class="button primary" href="@Model.Link("/nova")">Nova conta</a> }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var title = detail.Header;
+    <section class="panel">
+        <div class="section-title"><h2>Conta @title.Number · @title.Description</h2>
+            @if (title.Cancelled) { <span class="pill">Cancelada</span> }
+        </div>
+        <dl class="info"><dt>Fornecedor</dt><dd>@title.Supplier</dd><dt>Emissão</dt><dd>@ExtinguisherValidityModel.Day(title.IssuedOn)</dd>
+            <dt>Valor total</dt><dd>@Ui.Money(title.Total)</dd><dt>Saldo em aberto</dt><dd>@Ui.Money(detail.Parts.Sum(row=>row.Balance))</dd>
+            @if (!string.IsNullOrWhiteSpace(title.Reference)) { <dt>Referência</dt><dd>@title.Reference</dd> }
+            @if (title.PurchaseId is Guid purchase)
+            {
+                <dt>Origem</dt><dd>@if (Model.CanVisitPurchase) { <a href="@Request.PathBase/compras/@purchase">Compra @title.PurchaseNumber</a> }
+                    else { <span>Compra @title.PurchaseNumber</span> }</dd>
+            }
+            @if (title.ExpenseCategory is { } expenseCategory) { <dt>Categoria de despesa</dt><dd>@expenseCategory</dd> }
+            @if (title.ExpensePlanId is Guid expensePlan)
+            { <dt>Origem</dt><dd><a href="@($"{Request.PathBase}{WorkshopExpenses.Path}/recorrentes/{expensePlan:D}")">Recorrência de despesa</a></dd> }
+            @if (title.Cancelled) { <dt>Motivo do cancelamento</dt><dd>@title.CancelReason</dd> }
+            @if (Model.IsRental)
+            {
+                <dt>Classificação no DRE</dt><dd>@RentalDreLines.Label(title.DreLine)
+                    @if (title.PurchaseId.HasValue) { <small>Para os itens fora do acervo</small> }
+                </dd>
+            }
+        </dl>
+        @if (Model.MayManage && !title.ActivityRecorded && !title.Cancelled && !title.ExpensePlanId.HasValue)
+        { <a class="button secondary" href="@Model.Link($"/{title.Id:D}/editar")">Editar conta</a> }
+        @if (Model.IsRental && Model.MayManage && title.ActivityRecorded && !title.Cancelled)
+        {
+            <form method="post" class="filters" asp-page-handler="ClassificarDre" asp-route-id="@title.Id" asp-route-q="@Model.Search"
+                  asp-route-situacao="@Model.Status" asp-route-inicio="@WorkshopPayablesModel.Iso(Model.From)"
+                  asp-route-fim="@WorkshopPayablesModel.Iso(Model.To)" asp-route-p="@Model.ListPage">
+                <input type="hidden" name="version" value="@title.Version">
+                <label>Classificação no DRE<select name="dreLine" required>
+                    @foreach (var item in RentalDreLines.Expenses)
+                    { <option value="@item.Key" selected="@(item.Key == title.DreLine)">@item.Label</option> }
+                </select></label>
+                <button class="button secondary">Salvar classificação</button>
+            </form>
+        }
+        @if (Model.MayManage && title.Cancelled)
+        {
+            <form method="post" asp-page-handler="Restaurar" asp-route-id="@title.Id" asp-route-q="@Model.Search" asp-route-situacao="@Model.Status"
+                asp-route-inicio="@WorkshopPayablesModel.Iso(Model.From)" asp-route-fim="@WorkshopPayablesModel.Iso(Model.To)" asp-route-p="@Model.ListPage">
+                <input type="hidden" name="version" value="@title.Version"><button class="button secondary">Restaurar conta</button>
+            </form>
+        }
+    </section>
+    <section class="panel">
+        <h2>Parcelas</h2>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Parcela</th><th scope="col">Vencimento</th>
+            <th scope="col">Valor</th><th scope="col">Pago</th><th scope="col">Saldo</th><th scope="col">Situação</th><th scope="col">Ação</th></tr></thead><tbody>
+            @foreach (var row in detail.Parts)
+            {
+                <tr><th scope="row">@row.Number de @detail.Parts.Count</th><td>@ExtinguisherValidityModel.Day(row.DueOn)</td>
+                    <td>@Ui.Money(row.Amount)</td><td>@Ui.Money(row.Paid)</td><td>@Ui.Money(row.Balance)</td><td>@row.Status</td>
+                    <td>@if (Model.MayManage && row.Balance > 0)
+                    { <a class="button secondary" href="@Model.Link($"/{title.Id:D}/parcelas/{row.Number}/pagar")">Registrar pagamento</a> }</td></tr>
+            }
+        </tbody></table></div>
+    </section>
+    <section class="panel">
+        <h2>Histórico de pagamentos</h2>
+        @if (detail.Payments.Count == 0) { <p class="empty-state">Nenhum pagamento registrado.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Data</th><th scope="col">Parcela</th><th scope="col">Valor</th>
+                <th scope="col">Forma</th><th scope="col">Referência</th><th scope="col">Responsável</th><th scope="col">Ação</th></tr></thead><tbody>
+                @foreach (var row in detail.Payments)
+                {
+                    <tr><td>@ExtinguisherValidityModel.Day(row.PaidOn)</td><td>@row.Number</td><td>@Ui.Money(row.Amount)</td>
+                        <td>@row.Method @if (row.CashAccount is { } account) { <small>@account</small> }</td>
+                        <td>@row.Reference</td><td>@row.Actor</td>
+                        <td>@if (row.ReversesId.HasValue) { <span>Estorno registrado</span> }
+                        else if (row.Reversed) { <span>Estornado</span> }
+                        else if (Model.MayManage && !title.Cancelled)
+                        {
+                            <details><summary>Estornar lançamento</summary>
+                                <form method="post" asp-page-handler="Estornar" asp-route-id="@title.Id" asp-route-q="@Model.Search" asp-route-situacao="@Model.Status"
+                                    asp-route-inicio="@WorkshopPayablesModel.Iso(Model.From)" asp-route-fim="@WorkshopPayablesModel.Iso(Model.To)" asp-route-p="@Model.ListPage">
+                                    <input type="hidden" name="payment" value="@row.Id"><input type="hidden" name="operation" value="@Guid.NewGuid()">
+                                    <input type="hidden" name="version" value="@title.Version">
+                                    <label>Motivo do estorno<textarea name="reason" maxlength="350" rows="2" required></textarea></label>
+                                    <button class="button secondary">Registrar estorno</button>
+                                </form>
+                            </details>
+                        }</td></tr>
+                }
+            </tbody></table></div>
+        }
+    </section>
+    @if (Model.MayManage && !title.Cancelled && detail.Parts.All(row => row.Paid == 0))
+    {
+        <details class="panel"><summary>Cancelar conta</summary>
+            <form method="post" asp-page-handler="Cancelar" asp-route-id="@title.Id" asp-route-q="@Model.Search" asp-route-situacao="@Model.Status"
+                asp-route-inicio="@WorkshopPayablesModel.Iso(Model.From)" asp-route-fim="@WorkshopPayablesModel.Iso(Model.To)" asp-route-p="@Model.ListPage" class="form-grid">
+                <input type="hidden" name="version" value="@title.Version">
+                <label class="wide">Motivo do cancelamento<textarea name="reason" maxlength="350" rows="2" required></textarea></label>
+                <div class="record-form-actions wide"><button class="button secondary">Confirmar cancelamento</button></div>
+            </form>
+        </details>
+    }
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            <label>Protocolo, fornecedor ou descrição<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var item in WorkshopPayables.Statuses) { <option selected="@(Model.Status == item)">@item</option> }
+            </select></label>
+            <label>Vencimento inicial<input type="date" name="inicio" value="@WorkshopPayablesModel.Iso(Model.From)"></label>
+            <label>Vencimento final<input type="date" name="fim" value="@WorkshopPayablesModel.Iso(Model.To)"></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Conta</th><th scope="col">Fornecedor</th><th scope="col">Descrição</th>
+            <th scope="col">Origem</th><th scope="col">Parcela</th><th scope="col">Vencimento</th><th scope="col">Valor</th><th scope="col">Pago</th>
+            <th scope="col">Saldo</th><th scope="col">Situação</th><th scope="col">Último pagamento</th><th scope="col">Forma</th></tr></thead><tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr><th scope="row"><a href="@Model.Link($"/{row.Header.Id:D}")">@row.Header.Number</a></th><td>@row.Header.Supplier</td>
+                    <td>@row.Header.Description</td><td>@(row.Header.PurchaseNumber ?? "Manual")</td><td>@row.Part.Number de @row.Parts</td>
+                    <td>@ExtinguisherValidityModel.Day(row.Part.DueOn)</td><td>@Ui.Money(row.Part.Amount)</td><td>@Ui.Money(row.Part.Paid)</td>
+                    <td>@Ui.Money(row.Part.Balance)</td><td>@row.Part.Status</td><td>@ExtinguisherValidityModel.Day(row.LastPayment)</td><td>@row.Method</td></tr>
+            }
+        </tbody></table></div>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma parcela neste recorte.</p> }
+        <div class="pagination">
+            @if (Model.PageNumber > 1) { <a href="@Model.Link(page: Model.PageNumber - 1)">Anterior</a> }
+            @if (Model.Rows.Count == WorkshopPayablesModel.PageSize) { <a href="@Model.Link(page: Model.PageNumber + 1)">Próxima</a> }
+        </div>
+    </section>
+}

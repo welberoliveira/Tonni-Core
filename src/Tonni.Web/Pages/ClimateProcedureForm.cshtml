@@ -1,0 +1,54 @@
+@page "/procedimentos/{id:guid}/editar"
+@model ClimateProcedureFormModel
+@{
+    var title = Model.Id.HasValue ? "Editar procedimento" : "Novo procedimento";
+    ViewData["Title"] = title;
+}
+<div class="page-heading"><div><h1>@title</h1><p>Defina as instruções e os passos a verificar durante a manutenção.</p></div></div>
+<section class="panel">
+    <form method="post" class="form-grid" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Nome<input asp-for="Input.Name" maxlength="120" required></label>
+        <label>Serviço vinculado<input asp-for="Input.Service" maxlength="120" required></label>
+        @if (Model.Id.HasValue)
+        {
+            <label>Tipo de manutenção<input value="@Model.Input.Kind" readonly></label><input type="hidden" asp-for="Input.Kind">
+        }
+        else
+        {
+            <label>Tipo de manutenção<select asp-for="Input.Kind" required><option value="">Selecione</option>
+                @foreach (var kind in ClimateProcedures.Kinds) { <option>@kind</option> }
+            </select></label>
+        }
+        <label>Fonte<input asp-for="Input.Source" maxlength="150"></label>
+        <label class="wide">Instruções gerais<textarea asp-for="Input.Instructions" rows="4" maxlength="1100"></textarea></label>
+        <label class="check wide"><input asp-for="Input.RequirePhoto">Exigir foto na conclusão da manutenção</label>
+        <div class="wide" data-procedure-sections>
+            <h2>Seções e passos</h2>
+            <p>Informe um passo por linha. Use até 8 seções e 24 passos ao todo.</p>
+            <div data-section-list>
+                @for (var index = 0; index < Model.Input.Sections.Count; index++)
+                {
+                    <fieldset class="form-grid" data-section>
+                        <legend>Seção @(index + 1)</legend>
+                        <label class="wide">Título da seção<input asp-for="Input.Sections[index].Title" maxlength="60" required data-section-field="Title"></label>
+                        <label class="wide">Passos<textarea asp-for="Input.Sections[index].Steps" rows="4" maxlength="5000" required data-section-field="Steps"></textarea></label>
+                        <button type="button" class="button secondary" data-remove-section>Remover seção</button>
+                    </fieldset>
+                }
+            </div>
+            <button type="button" class="button secondary" data-add-section>Adicionar seção</button>
+            <template data-section-template>
+                <fieldset class="form-grid" data-section>
+                    <legend>Seção</legend>
+                    <label class="wide">Título da seção<input maxlength="60" required data-section-field="Title"></label>
+                    <label class="wide">Passos<textarea rows="4" maxlength="5000" required data-section-field="Steps"></textarea></label>
+                    <button type="button" class="button secondary" data-remove-section>Remover seção</button>
+                </fieldset>
+            </template>
+        </div>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+<script src="@Url.Content("~/js/climate-procedure.js")" defer></script>

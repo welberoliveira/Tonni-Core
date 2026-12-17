@@ -1,0 +1,12 @@
+@model SstCertificatePageModel
+@if (Model.Worker.HasValue) { <input type="hidden" name="trabalhador" value="@Model.Worker"> }
+@if (Model.Encounter.HasValue) { <input type="hidden" name="atendimento" value="@Model.Encounter"> }
+<label>Busca<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Trabalhador, matrícula ou protocolo"></label>
+<partial name="_SstEmployerScopeFilters" model="@(new SstEmployerScopeFields(Model.EmployerGroup, Model.Employer, Model.Site,
+    Model.Sites.Select(site => new SstEmployerSiteOption(site.Id, site.EmployerId, site.Employer, site.EmployerGroup, site.Establishment)).ToArray()))" />
+<label>Grupo de exposição<select name="ghe"><option value="">Todos</option>
+    @foreach (var group in Model.Groups) { <option value="@group.Id" selected="@(Model.Group == group.Id)">@group.Label</option> }
+</select></label>
+<label>Tipo de documento<select name="tipo"><option value="">Todos</option>
+    @foreach (var kind in SstCertificates.Kinds) { <option selected="@(Model.Kind == kind)">@kind</option> }
+</select></label>

@@ -1,0 +1,38 @@
+@page
+@model PestInspectionFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Registrar inspeção de manejo" : "Editar inspeção de manejo"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Registre as observações e as providências da visita.</p></div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+<section class="panel">
+    @if (Model.Source is { } origin)
+    { <dl class="info"><dt>Ordem</dt><dd>@origin.Order.Number · @origin.Client</dd></dl> }
+    @if (Model.Points.Count == 0) { <p class="empty-state">A inspeção precisa de um ponto ativo. <a href="@Request.PathBase/areas-pragas">Consultar áreas e pontos</a>.</p> }
+    <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.Operation">
+        <input type="hidden" name="Input.Order" value="@Model.Source?.Order.Id">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Ponto de monitoramento<select asp-for="Input.Point" required disabled="@Model.FixedPoint.HasValue"><option value="">Selecione</option>
+            @foreach (var point in Model.Points) { <option value="@point.Id">@point.Name</option> }
+        </select></label>
+        @if (Model.FixedPoint.HasValue) { <input type="hidden" name="Input.Point" value="@Model.FixedPoint"> }
+        @if (Model.MayAddPoint)
+        {
+            <div class="row-actions">
+                @if (Model.HasActiveArea)
+                { <button type="submit" class="button secondary" formnovalidate formaction="@Model.NewPoint">Cadastrar ponto</button> }
+                @if (!Model.Area.HasValue)
+                { <button type="submit" class="button secondary" formnovalidate formaction="@Model.NewArea">Cadastrar área e ponto</button> }
+            </div>
+        }
+        <label>Data da inspeção<input asp-for="Input.InspectedOn" type="date" max="@PestInspectionPageModel.Iso(PestMonitoring.Today)" required></label>
+        <label>Praga-alvo cadastrada<select asp-for="Input.Pest"><option value="">Nenhuma selecionada</option>
+            @foreach (var target in Model.Targets) { <option value="@target.Id">@target.Name</option> }
+        </select></label>
+        <label>Praga observada em texto livre<input asp-for="Input.Observed" maxlength="200"></label>
+        <label>Nível de evidência<select asp-for="Input.Evidence" required>
+            @foreach (var level in PestMonitoring.EvidenceLevels) { <option value="@level">@level</option> }
+        </select></label>
+        <label class="wide">Providência registrada<textarea asp-for="Input.Action" maxlength="4000" rows="4"></textarea></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

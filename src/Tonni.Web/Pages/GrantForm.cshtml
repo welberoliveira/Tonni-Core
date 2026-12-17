@@ -1,0 +1,49 @@
+@page "/permissoes/{id:guid}/editar"
+@model GrantFormModel
+@{ ViewData["Title"] = "Editar vínculo"; var action = Request.PathBase.Add(Request.Path).ToUriComponent(); }
+<div class="page-heading"><div><h1>Editar vínculo</h1><p>@Model.Member.Name · @Model.Member.Unit</p></div></div>
+<section class="panel">
+    <form method="post" action="@action" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Version">
+        @if (Model.UsersUrl is { } back) { <input type="hidden" name="voltarEquipe" value="@back"> }
+        @if (Model.TechniciansUrl is { } technicians) { <input type="hidden" name="voltarTecnicos" value="@technicians"> }
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.Notice is not null) { <p class="record-form-notice wide" role="status">@Model.Notice</p> }
+        <label>Nome<input value="@Model.Member.Name" readonly></label>
+        <label>E-mail<input value="@Model.Member.Email" readonly></label>
+        @if (Model.ShowWaterLogin && Model.Member.Login is { } login) { <label>Login<input value="@login" readonly></label> }
+        @if (Model.MaySetPermissions)
+        { <label>Perfil<select asp-for="Input.Role" required>@foreach (var role in TeamAdministration.RolesAvailable) { <option>@role</option> }</select></label> }
+        else { <label>Perfil<input value="@Model.Member.Role" readonly></label> }
+        <label>Unidade<input value="@Model.Member.Unit" readonly></label>
+        @if (Model.HasThirdPartyScope)
+        {
+            <label>Prestador terceirizado<select asp-for="Input.ThirdPartyId">
+                <option value="@Guid.Empty">Sem vínculo terceirizado</option>
+                @foreach (var party in Model.ThirdParties) { <option value="@party.Id">@party.Label</option> }
+                @if (Model.Member.ThirdPartyId is Guid existing && !Model.ThirdParties.Any(party => party.Id == existing))
+                { <option value="@existing">Prestador arquivado</option> }
+            </select></label>
+            <small class="wide">Ao vincular a conta a um prestador, o acesso à unidade passa a ser o da área terceirizada.</small>
+        }
+        @if (Model.HasModels)
+        { <partial name="_TeamModelFields" model="@(new TeamModelFields(Model.Models, Model.SelectedModel,
+            Model.MaySetPermissions ? "Escolher perfil e permissões neste formulário" : "Manter permissões atuais",
+            Model.UsesPermissionGroups ? "Grupo de permissões" : "Modelo de acesso"))" /> }
+        @if (Model.MaySetPermissions)
+        { <partial name="_TeamPermissions" model="@(new TeamPermissionFields(Model.Options, Model.Input.Permissions))" /> }
+        else
+        {
+            <p class="wide">As permissões do vínculo são mantidas. Selecionar um modelo de Técnico aplica a revisão escolhida.</p>
+            @if (Model.Input.Permissions is { Length: > 0 } permissions)
+            { <p class="wide">@string.Join(" · ", permissions.Select(Ui.PermissionLabel))</p> }
+        }
+        <label class="check wide"><input asp-for="Input.Active">Vínculo ativo</label>
+        <label class="wide">Observação da concessão<textarea asp-for="Input.Note" rows="3" maxlength="500"></textarea></label>
+        <div class="record-form-actions wide"><button class="button primary">@(Model.MaySetPermissions ? "Salvar permissões" : "Salvar vínculo")</button>
+            <button class="button secondary" type="submit" formaction="@(action + "?handler=Revisar")">Revisar alteração</button>
+            @if (Model.MaySetPermissions || Model.Models.Count > 0)
+            { <button class="button secondary" type="submit" formaction="@(action + "?handler=Perfil")">@(Model.UsesPermissionGroups ? "Carregar perfil ou grupo" : Model.MaySetPermissions ? "Carregar perfil da unidade" : "Carregar modelo")</button> }
+            <a class="button secondary" asp-page="/Grants" asp-route-unidade="@Model.Member.Branch" asp-route-pessoa="@Model.Member.Id" asp-route-voltarEquipe="@Model.UsersUrl" asp-route-voltarTecnicos="@Model.TechniciansUrl">Cancelar</a></div>
+    </form>
+</section>

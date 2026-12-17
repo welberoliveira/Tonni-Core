@@ -1,0 +1,76 @@
+@page
+@model IndexModel
+@{
+    ViewData["Title"] = Model.Appearance?.DisplayName ?? "Sistemas de gestão";
+}
+@if (Model.Product is { } product && Model.Appearance is { } theme)
+{
+    <div class="page-heading"><div><div class="eyebrow">@theme.DisplayName</div><h1>Visão geral</h1><p>@Model.Access!.Unit.Company · @Model.Access.Unit.Branch</p></div></div>
+    <section class="hero" aria-label="Área de trabalho">
+        <img src="@theme.Logo(product)" alt="" width="86" height="86">
+        <div><h2>@product.Title</h2><p>@Model.Access.Unit.Role · @Model.Access.Unit.Branch</p>
+            @if (theme.Description.Length > 0) { <p class="appearance-description">@theme.Description</p> }
+        </div>
+    </section>
+    @foreach (var report in Model.Reports)
+    {
+        <div class="metrics">
+            <article><span>Ordens no mês</span><strong>@report.Orders</strong></article>
+            <article><span>Concluídas no prazo</span><strong>@report.InTime</strong></article>
+            @if (product.Slug is not ("extintores" or "agua-e-gas") || report.Revenue.HasValue)
+            { <article><span>@(product.Slug == "extintores" ? "Valor das ordens concluídas" : "Faturamento")</span><strong>@Ui.Money(report.Revenue)</strong></article> }
+            <article><span>Pendências</span><strong>@report.Pending</strong></article>
+        </div>
+    }
+    @if (Model.WorkshopDashboard is not null)
+    {
+        <partial name="_ExtinguisherDashboard" model="Model" />
+        <script src="@Url.Content("~/js/workshop-support-help.js")" asp-append-version="true" defer></script>
+    }
+    else if (Model.DistributionDashboard is not null)
+    {
+        <partial name="_WaterDashboard" model="Model" />
+        <script src="@Url.Content("~/js/workshop-support-help.js")" asp-append-version="true" defer></script>
+    }
+    else
+    {
+    <section class="panel"><h2>Acesso rápido</h2><div class="quick-links">
+        @if (Model.Access!.Unit.Can(Permission.Operations))
+        {
+            @if (product.Slug != "climatizacao" || ClimatePermissions.CanOrder(Model.Access.Unit, ClimatePermissions.OrdersRead))
+            { <a class="button primary" href="@product.Prefix/ordens">Abrir operação</a> }
+            @if (product.Slug != "climatizacao" || ClimatePermissions.CanOrder(Model.Access.Unit, ClimatePermissions.OrdersEdit))
+            { <a class="button secondary" href="@product.Prefix/campo">@theme.FieldName</a> }
+            @if (product.Slug == "climatizacao" && ClimatePermissions.CanOrder(Model.Access.Unit, ClimatePermissions.OrdersRead))
+            { <a class="button secondary" href="@($"{product.Prefix}{ClimateToday.Path}")">Acompanhar o dia</a> }
+            @if (product.Slug == "sst") { <a class="button secondary" href="@product.Prefix/agenda/obrigacoes">Consultar obrigações de SST</a> }
+            @if (product.Slug == "energia-solar" && Model.Access.Unit.Can(Permission.Finance))
+            { <a class="button secondary" href="@product.Prefix/propostas/novo">Nova proposta</a> }
+            @if (product.Slug == "energia-solar" && Model.Access.Unit.Administrator)
+            { <a class="button secondary" href="@product.Prefix/catalogo/novo">Novo produto</a> }
+        }
+        @if (Model.Access.CanAccessClients(product.Slug))
+        {
+            <a class="button secondary" href="@product.Prefix/clientes">Clientes</a>
+            @if (product.Slug == "energia-solar") { <a class="button secondary" href="@product.Prefix/clientes/novo">Novo cliente</a> }
+        }
+        @if (Model.Access.Unit.Can(Permission.Reports)) { <a class="button secondary" href="@product.Prefix/relatorios">Relatórios</a> }
+    </div></section>
+    }
+    @if (Model.CommercialError is not null) { <p class="record-form-error" role="alert">@Model.CommercialError</p> }
+    @if (Model.Commercial is { } commercial)
+    { <partial name="_SolarCommercialDashboard" model="commercial" /> }
+}
+else
+{
+    <section class="hero catalog-hero"><div><h1>Sistemas de gestão Tonni</h1><p>Escolha seu segmento para acessar a área de trabalho.</p></div></section>
+    <div class="products">
+        @foreach (var card in Model.PublishedProducts)
+        {
+            <a class="product-card" href="@(card.Slug == "editais" ? card.Prefix + "/consulta" : card.Prefix + "/")" style="--tile:@card.Light;--tile-ink:@card.Color">
+                <img src="/brand/@card.Slug/simbolo.png" width="52" height="52" alt="">
+                <h2>@card.Name</h2><p>@card.Title</p><span>Acessar sistema</span>
+            </a>
+        }
+    </div>
+}

@@ -1,0 +1,34 @@
+@page
+@model PestServiceCostsModel
+@{ ViewData["Title"] = "Referências de custo por serviço"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Defina os valores de comparação para o relatório de custo de produtos.</p></div>
+    <div class="row-actions"><a class="button secondary" href="@Model.Report">Custo de produtos</a>
+        <a class="button primary" href="@Model.Root/novo">Cadastrar referência</a></div>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <div class="section-title"><h2>@(Model.Archived ? "Referências arquivadas" : "Referências ativas")</h2>
+        <a href="@(Model.Root + (Model.Archived ? "" : "?arquivados=true"))">@(Model.Archived ? "Mostrar ativas" : "Mostrar arquivadas")</a></div>
+    @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma referência neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th>Serviço</th><th>Mínimo por visita</th><th>Referência por m²</th><th>Ações</th></tr></thead>
+            <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr><th scope="row">@row.Name</th><td>@Ui.Money(row.Minimum)</td><td>@PestProductCostOutput.Rate(row.PerArea)</td>
+                        <td><div class="row-actions">
+                            @if (row.Active) { <a href="@Model.Root/@row.Id/editar">Editar</a> }
+                            <form method="post" action="@Model.Root?handler=Situacao" asp-antiforgery="true">
+                                <input type="hidden" name="id" value="@row.Id"><input type="hidden" name="version" value="@row.Version">
+                                <button class="button secondary" name="active" value="@(!row.Active ? "true" : "false")">@(row.Active ? "Arquivar" : "Restaurar")</button>
+                            </form>
+                        </div></td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+    }
+</section>

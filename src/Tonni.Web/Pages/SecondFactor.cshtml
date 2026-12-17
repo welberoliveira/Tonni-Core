@@ -1,0 +1,26 @@
+@page "/login/verificacao"
+@model SecondFactorModel
+@{ Layout = "_IdentityLayout"; ViewData["Title"] = "Verificação em duas etapas"; }
+<h1>Verificação em duas etapas</h1>
+@if (Model.RecoveryCodes.Length > 0)
+{
+    <p>Guarde os códigos de recuperação em um local seguro. Cada código pode ser usado uma vez.</p>
+    <ul class="identity-codes">@foreach (var code in Model.RecoveryCodes) { <li><code>@code</code></li> }</ul>
+    <a class="button primary" href="@Model.Destination">Continuar</a>
+}
+else
+{
+    @if (Model.SetupKey is { } key)
+    {
+        <p>Adicione uma conta baseada no tempo no seu aplicativo autenticador. Informe esta chave e digite o código de seis números gerado.</p>
+        <p class="identity-key"><code>@key</code></p>
+    }
+    else { <p>Informe o código do aplicativo autenticador ou um código de recuperação.</p> }
+    @if (Model.Message is not null) { <p class="identity-message" role="alert">@Model.Message</p> }
+    <form method="post" class="stack">
+        <input type="hidden" name="voltar" value="@Model.Destination">
+        <label>Código de verificação<input name="codigo" maxlength="32" autocomplete="one-time-code" required autofocus></label>
+        <button class="button primary">Verificar</button>
+    </form>
+    <p><a asp-page="/Login" asp-route-voltar="@Model.Destination">Voltar para entrar</a></p>
+}

@@ -1,0 +1,73 @@
+@page "/transferencia-cobranca/{id:guid}/editar"
+@model ClimateMonitoringBillingFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar proposta de monitoramento" : "Passar a cobrança"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>O responsável escolhido receberá a proposta no Espaço do Cliente.</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar</a></div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (!Model.Id.HasValue)
+{
+    <section class="panel">
+        <form method="get" action="@Model.Address" class="filters">
+            <label>Cliente<select name="cliente" required>
+                <option value="">Selecione</option>
+                @foreach (var row in Model.Options.Clients) { <option value="@row.Id" selected="@(row.Id == Model.Input.Client)">@row.Label</option> }
+            </select></label>
+            <button class="button secondary" type="submit">Consultar pontos e responsáveis</button>
+        </form>
+    </section>
+}
+@if (Model.Input.Client != Guid.Empty)
+{
+    <section class="panel">
+        @if (Model.UnitPrice is null && Model.Options.Plans.Count == 0)
+        {
+            <p>O faturamento do Tonni precisa configurar os planos de monitoramento antes de enviar propostas.</p>
+        }
+        else if (Model.Options.Payers.Count == 0)
+        {
+            <p>Ative um responsável com acesso completo ao Espaço do Cliente.</p>
+            <a href="@Request.PathBase/clientes/@Model.Input.Client/espaco">Acessos deste cliente</a>
+        }
+        else if (Model.Options.Points.Count == 0)
+        {
+            <p>Este cliente ainda não tem pontos ativos livres para uma proposta.</p>
+            <a href="@Request.PathBase/sensores">Consultar sensores</a>
+        }
+        else
+        {
+            <form method="post" action="@Model.Address" asp-antiforgery="true" class="record-form stack" data-monitoring-offer="true" data-legacy="@(Model.LegacyOffer ? "true" : "false")">
+                <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden"><input asp-for="Input.Client" type="hidden">
+                <label>Responsável pelo aceite<select asp-for="Input.Payer" required>
+                    <option value="">Selecione</option>
+                    @foreach (var row in Model.Options.Payers) { <option value="@row.Id">@row.Label</option> }
+                </select></label>
+                <fieldset>
+                    <legend>Pontos monitorados</legend>
+                    @foreach (var point in Model.Options.Points)
+                    {
+                        <label class="check"><input type="checkbox" name="Input.Points" value="@point.Id" checked="@Model.Input.Points.Contains(point.Id)">
+                            @point.Place · @point.Name
+                        </label>
+                    }
+                </fieldset>
+                @if (Model.Options.Plans.Count > 0)
+                {
+                    <label>Plano do cliente<select asp-for="Input.Plan" required="@(!Model.LegacyOffer)" aria-describedby="monitoring-plan-status">
+                        <option value="">@(Model.LegacyOffer ? "Manter a tarifa por ponto da proposta" : "Escolha um plano")</option>
+                        @foreach (var plan in Model.Options.Plans)
+                        {
+                            <option value="@ClimateMonitoringBillingFormModel.PlanToken(plan)" data-limit="@plan.PointLimit">@plan.Name · Até @plan.PointLimit ponto(s) · @Ui.Money(plan.MonthlyAmount)/mês</option>
+                        }
+                    </select></label>
+                    <p id="monitoring-plan-status" aria-live="polite">O limite do plano deve comportar os pontos marcados.</p>
+                }
+                @if ((Model.Options.Plans.Count == 0 || Model.LegacyOffer) && Model.UnitPrice is decimal price)
+                { <p>Tarifa por ponto de @Ui.Money(price) por mês.</p> }
+                <p>A cobrança começa no mês seguinte ao aceite e é paga diretamente ao Tonni.</p>
+                <div class="record-form-actions"><button class="button primary" type="submit">Enviar para aprovação</button>
+                    <a class="button secondary" href="@Model.Back">Cancelar</a></div>
+            </form>
+        }
+    </section>
+}
+@section Scripts { <script type="module" src="~/js/climate-monitoring-offer.js" asp-append-version="true"></script> }

@@ -1,0 +1,156 @@
+@model MeetingChatPanel
+@{
+    var tools=new Dictionary<string,string> {["people"]="Pessoas",["board"]="Quadro",["notes"]="Notas",["poll"]="Enquete",
+        ["groups"]="Grupos",["share"]="Apresentar",["settings"]="Configurações"};
+}
+<link rel="stylesheet" href="@Url.Content("~/css/meeting.css")" asp-append-version="true" />
+<section class="panel expansion-panel vc" data-stage data-host="@(Model.Host?"true":"false")" data-url="@Model.Endpoint">
+    @Html.AntiForgeryToken()
+    <div class="vc-row vc-split">
+        <div>
+            <div class="eyebrow">Colaboração</div>
+            <h2 data-current>Sala principal</h2>
+        </div>
+        <div class="vc-row"><span class="vc-badge" data-time hidden></span><span class="vc-badge" data-ends hidden></span></div>
+    </div>
+    <p data-welcome hidden></p>
+    <div class="vc-row vc-actions">
+        <button type="button" class="button secondary" data-hand aria-pressed="false">Levantar mão</button>
+        <div class="vc-row" id="reactions" aria-label="Enviar reação">
+            @foreach(var icon in new[]{"👍","❤️","😂","🎉","👏","🙌","😯"})
+            { <button type="button" data-react="@icon" aria-label="Reagir com @icon">@icon</button> }
+        </div>
+        <a class="button secondary" href="#chat">Chat</a>
+    </div>
+    <div class="vc-row" data-reactions aria-live="polite"></div>
+    <nav class="vc-row vc-nav" aria-label="Ferramentas de reunião">
+        @foreach(var item in tools)
+        { <button type="button" data-open="@item.Key" aria-controls="@item.Key" aria-expanded="false">@item.Value</button> }
+    </nav>
+    <p data-warning role="alert" hidden></p>
+    <p data-news role="status">Carregando ferramentas…</p>
+    <div id="people" data-pane hidden>
+        <div class="vc-row vc-split"><h3>Participantes e convites</h3>
+            <button class="button secondary" type="button" data-random>Sortear participante</button>
+        </div>
+        <label>Buscar participante<input type="search" data-find maxlength="100" /></label>
+        <p data-picked role="status"></p>
+        <div data-people></div>
+        @if(Model.Host)
+        {
+            <form data-task="lobby">
+                <label>Mensagem da sala de espera<textarea name="text" rows="2" maxlength="300"></textarea></label>
+                <button class="button secondary">Atualizar mensagem</button>
+            </form>
+        }
+    </div>
+    <div id="board" data-pane hidden>
+        <div class="vc-row vc-split"><h3>Quadro branco</h3>
+            <div class="vc-row">
+                <label>Cor<select data-color>
+                    <option value="#18365b">Azul</option><option value="#027c75">Verde</option>
+                    <option value="#c44b33">Vermelho</option><option value="#7b44c3">Violeta</option><option value="#e89216">Laranja</option>
+                </select></label>
+                <label>Espessura<input type="range" min="1" max="12" value="4" data-width /></label>
+            </div>
+        </div>
+        <canvas width="1000" height="560" aria-label="Quadro compartilhado. Desenhe com o ponteiro ou o dedo."></canvas>
+        <div class="vc-row">
+            <button type="button" class="button secondary" data-undo>Desfazer meu traço</button>
+            <button type="button" class="button secondary" data-download>Salvar PNG</button>
+            @if(Model.Host){ <button type="button" class="button secondary" data-erase>Limpar quadro</button> }
+        </div>
+    </div>
+    <div id="notes" data-pane hidden>
+        <form data-task="notes">
+            <label>Notas compartilhadas<textarea name="text" rows="6" maxlength="4000"></textarea></label>
+            <p data-note-version></p>
+            <div class="vc-row">
+                <button class="button primary">Compartilhar notas</button>
+                <button type="button" class="button secondary" data-reload-note>Usar versão da sala</button>
+                <button type="button" class="button secondary" data-save-note>Baixar TXT</button>
+            </div>
+        </form>
+    </div>
+    <div id="poll" data-pane hidden>
+        <h3>Enquete da sala</h3>
+        <div data-ballot></div>
+        @if(Model.Host)
+        {
+            <form data-task="poll">
+                <label>Pergunta<input name="text" required maxlength="180" /></label>
+                <label>Opções, uma por linha<textarea name="choices" rows="3" placeholder="De duas a seis opções" required maxlength="370"></textarea></label>
+                <button class="button primary">Iniciar enquete</button>
+            </form>
+        }
+    </div>
+    <div id="groups" data-pane hidden>
+        <h3>Salas simultâneas</h3>
+        <p>Ao trocar de grupo, a mídia reconecta com os dispositivos desligados. As conversas de cada grupo ficam separadas.</p>
+        <div data-groups class="vc-row"></div>
+        @if(Model.Host)
+        {
+            <form data-task="groups">
+                <div class="vc-columns">
+                    <div>
+                        <label>Salas, uma por linha<textarea name="choices" required rows="3" maxlength="500">Equipe 1&#10;Equipe 2</textarea></label>
+                        <label>Duração em minutos<input name="minutes" type="number" min="1" max="240" required value="15" /></label>
+                        <label>Boas-vindas<textarea name="text" maxlength="300" rows="2"></textarea></label>
+                    </div>
+                    <div>
+                        <label class="vc-choice"><input name="random" type="checkbox" checked /> Distribuir aleatoriamente</label>
+                        <label class="vc-choice"><input name="return" type="checkbox" checked /> Permitir voltar à sala principal</label>
+                        <label class="vc-choice"><input name="choose" type="checkbox"/> Permitir escolher a sala</label>
+                        <label class="vc-choice"><input name="copyBoard" type="checkbox"/> Copiar quadro inicial</label>
+                        <label class="vc-choice"><input name="copyNotes" type="checkbox"/> Copiar notas iniciais</label>
+                        <label class="vc-choice"><input name="copyPoll" type="checkbox"/> Copiar enquete aberta sem os votos</label>
+                    </div>
+                </div>
+                <button class="button primary">Iniciar grupos</button>
+            </form>
+            <button class="button secondary" type="button" data-finish hidden>Encerrar grupos e reunir todos</button>
+        }
+    </div>
+    <div id="share" data-pane hidden>
+        <h3>Apresentação e tempo</h3>
+        <p><a data-link target="_blank" rel="noopener noreferrer" hidden>Abrir link compartilhado</a></p>
+        <div data-player hidden>
+            <p data-origin></p>
+            <button type="button" class="button secondary" data-load>Carregar vídeo nesta tela</button>
+            <video playsinline preload="none" hidden></video>
+            @if(Model.Host)
+            {
+                <div class="vc-row">
+                    <button type="button" class="button secondary" data-play>Reproduzir</button>
+                    <button type="button" class="button secondary" data-pause>Pausar</button>
+                    <button type="button" class="button secondary" data-stop>Retirar vídeo</button>
+                </div>
+            }
+        </div>
+        @if(Model.Host)
+        {
+            <form data-task="video"><label>Endereço HTTPS do vídeo direto<input type="url" name="text" required maxlength="1500" placeholder="https://…/video.mp4" /></label><button class="button secondary">Compartilhar vídeo</button></form>
+            <form data-task="upload"><label>Enviar vídeo de até 8 MB<input type="file" name="file" required accept=".webm,.mp4" /></label><button class="button secondary">Enviar vídeo</button></form>
+            <form data-task="link"><label>Link HTTPS para a sala<input type="url" name="text" maxlength="1500" placeholder="Deixe vazio para retirar" /></label><button class="button secondary">Atualizar link</button></form>
+            <form data-task="timer"><label>Contagem regressiva em minutos<input name="minutes" type="number" min="1" max="240" required value="5" /></label>
+                <div class="vc-row"><button class="button primary">Iniciar contagem</button><button type="button" class="button secondary" data-stop-time>Cancelar contagem</button></div>
+            </form>
+        }
+    </div>
+    <div id="settings" data-pane hidden>
+        <h3>Bloqueios para convidados</h3>
+        <form data-task="rules">
+            @foreach(var choice in new Dictionary<string,string>{
+                ["locked"]="Novas entradas",["microphone"]="Microfone de todos",["camera"]="Câmera",
+                ["screen"]="Compartilhamento de tela",["drawing"]="Desenho no quadro",["writing"]="Edição das notas",["reactions"]="Reações"})
+            { <label class="vc-choice"><input type="checkbox" name="@choice.Key" /> @choice.Value</label> }
+            @if(Model.Host)
+            {
+                <p>Marque para bloquear. Alterar áudio, câmera ou tela reconecta a mídia com os dispositivos desligados.</p>
+                <button class="button primary">Aplicar bloqueios</button>
+            }
+        </form>
+        <partial name="_MeetingPreferences" />
+    </div>
+</section>
+<script defer src="@Url.Content("~/js/meeting-stage.js")" asp-append-version="true"></script>

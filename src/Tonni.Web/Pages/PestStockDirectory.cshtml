@@ -1,0 +1,57 @@
+@page
+@model PestStockDirectoryModel
+@{ ViewData["Title"] = Model.Detail is null ? "Produtos, lotes e depósitos" : "Ficha do lote"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Consulte o saldo e a rastreabilidade dos lotes da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+        else if (Model.MayManage) { <a class="button primary" href="@Model.Link("/novo")">Cadastrar lote</a> }
+        <a class="button secondary" href="@Request.PathBase/cadastros">Catálogo de produtos</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is not null) { <partial name="_PestStockDetail" model="Model" /> }
+else if (Model.Results is { } results)
+{
+    <section class="panel">
+        <form method="get" action="@Model.BasePath" class="filters">
+            <label>Busca<input type="search" name="q" value="@Model.Search" placeholder="Produto, lote, protocolo ou fornecedor" maxlength="150"></label>
+            <label>Produto<select name="produto"><option value="">Todos</option>
+                @foreach (var item in Model.Products) { <option value="@item.Id" selected="@(item.Id == Model.ProductId)">@item.Name</option> }
+            </select></label>
+            <label>Depósito<input name="deposito" value="@Model.Depot" maxlength="120"></label>
+            <label>Situação<select name="arquivados">
+                <option value="false" selected="@(!Model.Archived)">Ativos</option>
+                <option value="true" selected="@Model.Archived">Arquivados</option>
+            </select></label>
+            <label class="check"><input type="checkbox" name="vencidos" value="true" checked="@Model.Expired"> Somente vencidos</label>
+            <button class="button primary">Consultar</button>
+        </form>
+    </section>
+    <section class="panel">
+        @if (results.Rows.Count == 0) { <p class="empty-state">Nenhum lote neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Protocolo e produto</th><th scope="col">Lote</th><th scope="col">Depósito</th>
+                    <th scope="col">Validade</th><th scope="col">Saldo</th><th scope="col">Situação</th></tr></thead>
+                <tbody>@foreach (var item in results.Rows)
+                {
+                    var row = item.Record;
+                    <tr><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@item.Code · @item.Product</a></th><td>@row.Batch</td>
+                        <td>@row.Depot</td><td>@(row.ExpiresOn?.ToString("dd/MM/yyyy") ?? "Sem validade registrada")</td>
+                        <td>@PestStockPageModel.Quantity(row.Balance) @row.Unit</td>
+                        <td>@(!row.Active ? "Arquivado" : row.ExpiresOn < PestMonitoring.Today ? "Vencido" : row.Balance == 0 ? "Sem saldo" : "Ativo")</td></tr>
+                }</tbody>
+            </table></div>
+        }
+        @if (Model.Index > 1 || results.HasNext)
+        {
+            <nav class="row-actions" aria-label="Páginas de lotes">
+                @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+                @if (results.HasNext) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

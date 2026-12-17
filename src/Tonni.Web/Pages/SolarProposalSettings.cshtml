@@ -1,0 +1,36 @@
+@page "/configuracao/propostas"
+@model SolarProposalSettingsModel
+@{ ViewData["Title"] = SolarEngineering.ProposalDefaultsTitle; }
+<div class="page-heading"><div><h1>@SolarEngineering.ProposalDefaultsTitle</h1><p>Valores iniciais da filial para propostas e cadastros técnicos.</p></div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="panel stack">
+    <input type="hidden" asp-for="Input.Version">
+    <fieldset class="form-grid">
+        <legend>Validade e modelo</legend>
+        <label>Validade padrão (dias)<input asp-for="Input.ValidityDays" min="1" max="365" type="number" required></label>
+        <label>Ao expirar<select asp-for="Input.MarkExpired">
+            <option value="false">Manter aberta para acompanhamento</option>
+            <option value="true">Marcar como expirada</option>
+        </select></label>
+        <label>Expiração do link público (dias)<input asp-for="Input.LinkDays" min="1" max="365" type="number" required></label>
+        <label class="wide">Modelo padrão<select asp-for="Input.Template">
+            <option value="">Usar o modelo da operação</option>
+            @foreach (var template in Model.Templates) { <option value="@template.Id">@template.Label</option> }
+        </select></label>
+    </fieldset>
+    <fieldset class="form-grid">
+        <legend>Conteúdo da proposta</legend>
+        <label class="wide">Observações e condições comerciais<textarea asp-for="Input.CommercialNotes" rows="3" maxlength="2000"></textarea></label>
+        <label class="wide">Termos padrão<textarea asp-for="Input.Terms" rows="4" maxlength="3000"></textarea></label>
+    </fieldset>
+    <fieldset class="form-grid">
+        <legend>Referências de dimensionamento</legend>
+        <label>Tarifa (R$/kWh)<input asp-for="Input.Tariff" inputmode="decimal" maxlength="12"></label>
+        <label>Horas de sol no plano por dia (HSP)<input asp-for="Input.SunHours" inputmode="decimal" maxlength="8"></label>
+        <label>Perdas do sistema (%)<input asp-for="Input.Loss" inputmode="decimal" maxlength="8"></label>
+        <label>Potência do módulo (W)<input asp-for="Input.ModuleWatts" inputmode="decimal" maxlength="14"></label>
+    </fieldset>
+    <div class="record-form-actions"><button class="button primary">Salvar</button>
+        <a class="button secondary" href="@Request.PathBase/propostas">Voltar às propostas</a></div>
+</form>

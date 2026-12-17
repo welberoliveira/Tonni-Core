@@ -1,0 +1,4 @@
+@inject Access Scope
+<input type="hidden" name="formCompany" value="@Scope.CompanyId">
+<input type="hidden" name="formBranch" value="@Scope.BranchId">
+<p class="scope wide">@Scope.Unit.Company · @Scope.Unit.Branch</p>

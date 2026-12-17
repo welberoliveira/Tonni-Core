@@ -1,0 +1,193 @@
+@page "/relatorios/locacao"
+@model RentalManagementReportsModel
+@{
+    ViewData["Title"] = RentalManagementReports.Title;
+    var data = Model.Data;
+    var filter = data.Filter;
+    var selection = filter.Selection;
+    var previous = Model.PeriodLink(-1);
+    var next = Model.PeriodLink(1);
+    var weekly = filter.View == RentalManagementReports.WeeklyReport;
+}
+<div class="page-heading">
+    <div><h1>@RentalManagementReports.Title</h1><p>@data.Company · @data.Branch</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Request.PathBase/relatorios">Indicadores gerais</a>
+        @if (Model.MaySchedule) { <a class="button secondary" href="@Model.ScheduleLink">Agendar relatório</a> }
+    </div>
+</div>
+<section class="panel">
+    <div data-rental-report-catalog data-favorites-url="@Request.PathBase/api/v1/relatorios/locacao/favoritos"
+         data-company="@Model.Company" data-branch="@Model.Branch">
+        @Html.AntiForgeryToken()
+        <div class="filters" data-report-catalog-filters hidden>
+            <label>Buscar relatório<input type="search" maxlength="120" data-report-search></label>
+            <label>Categoria dos relatórios<select data-report-category><option value="">Todas</option>
+                @foreach (var category in Model.Tabs.Select(tab => RentalManagementReports.Category(tab.Key)).Distinct())
+                { <option>@category</option> }
+            </select></label>
+            <label>Exibir relatórios<select data-report-favorite-filter><option value="">Todos</option><option value="favoritos">Somente favoritos</option></select></label>
+            <button class="button secondary" type="button" data-report-clear>Limpar filtros</button>
+        </div>
+        <nav class="row-actions" aria-label="Relatórios de locação disponíveis">
+            @foreach (var tab in Model.Tabs)
+            {
+                <span class="report-catalog-item" data-catalog-report="@RentalManagementReports.Category(tab.Key)">
+                    <a class="button @(tab.Key == filter.View ? "primary" : "secondary")" aria-current="@(tab.Key == filter.View ? "page" : null)"
+                       href="@Model.Link(view: tab.Key)">@tab.Label</a>
+                    <button class="button secondary report-favorite" type="button" data-report-favorite="@tab.Key" hidden
+                            aria-label="Favorito: @tab.Label" aria-pressed="@(Model.Favorites.Contains(tab.Key) ? "true" : "false")"
+                            title="Favorito: @tab.Label"><span aria-hidden="true">@(Model.Favorites.Contains(tab.Key) ? "★" : "☆")</span></button>
+                </span>
+            }
+        </nav>
+        <p role="status" data-report-empty hidden>Nenhum relatório para essa busca.</p>
+        <p role="status" data-report-favorite-status hidden></p>
+    </div>
+    <h2>@data.Title</h2>
+    <p>@data.Criterion</p>
+    <div class="row-actions">
+        @if (previous is not null) { <a class="button secondary" href="@previous">@(weekly ? "Semana anterior" : "Mês anterior")</a> }
+        @if (next is not null) { <a class="button secondary" href="@next">@(weekly ? "Próxima semana" : "Próximo mês")</a> }
+        @if (filter.View == RentalManagementReports.Delinquency)
+        {
+            <a class="button secondary" href="@Request.PathBase/inadimplencia?inicio=@RentalManagementReportsModel.Iso(filter.From)&amp;fim=@RentalManagementReportsModel.Iso(filter.To)">Ver parcelas vencidas</a>
+        }
+        @if (filter.View == RentalManagementReports.MonthlyClose)
+        {
+            <a class="button secondary" href="@Request.PathBase/fechamentos?ano=@filter.From.Year">Abrir rotina de fechamento</a>
+        }
+        @if (filter.View == RentalManagementReports.Dre)
+        {
+            <a class="button secondary" href="@(Request.PathBase + RentalManagementReports.DreAdjustmentsPath)">Ajustes por competência</a>
+        }
+    </div>
+    <form class="filters" method="get" action="@Model.Root">
+        <input type="hidden" name="visao" value="@filter.View">
+        @if (RentalManagementReports.UsesPeriod(filter.View))
+        {
+            <label>Início<input type="date" name="inicio" required value="@RentalManagementReportsModel.Iso(filter.From)"></label>
+            <label>Fim<input type="date" name="fim" required value="@RentalManagementReportsModel.Iso(filter.To)"></label>
+        }
+        @if (filter.View == RentalManagementReports.Booked)
+        {
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var status in RentalBookings.States)
+                { <option value="@status" selected="@(status == filter.Status)">@status</option> }
+            </select></label>
+        }
+        @if (filter.View == RentalManagementReports.Equipment)
+        {
+            <label>Equipamento<select name="equipamento" required><option value="">Selecione o equipamento</option>
+                @foreach (var asset in Model.Equipment)
+                { <option value="@asset.Id" selected="@(asset.Id == filter.Equipment)">@asset.Label</option> }
+            </select></label>
+        }
+        @if (filter.View is RentalManagementReports.CashJournal or RentalManagementReports.Payables or RentalManagementReports.Receivables
+            or RentalManagementReports.DetailedRevenue or RentalManagementReports.DetailedExpenses)
+        {
+            <label>Buscar<input type="search" name="q" maxlength="150" value="@selection?.Search"></label>
+        }
+        @if (RentalManagementReports.IsCustomerReport(filter.View))
+        {
+            <label>Buscar cliente<input type="search" name="q" maxlength="150" value="@selection?.Search"></label>
+        }
+        @if (filter.View is RentalManagementReports.RevenueByProduct or RentalManagementReports.RevenueByCategory)
+        {
+            <label>Buscar produto ou categoria<input type="search" name="q" maxlength="150" value="@selection?.Search"></label>
+        }
+        @if (filter.View == RentalManagementReports.CustomerAbc)
+        {
+            <label>Classe do cliente<select name="classe"><option value="">Todas</option>
+                @foreach (var customerClass in RentalManagementReports.CustomerClasses)
+                { <option value="@customerClass" selected="@(customerClass == selection?.CustomerClass)">@customerClass</option> }
+            </select></label>
+        }
+        @if (filter.View is RentalManagementReports.CashJournal or RentalManagementReports.DetailedRevenue)
+        {
+            var revenue = filter.View == RentalManagementReports.DetailedRevenue;
+            var kinds = revenue ? RentalManagementReports.RevenueMovements : WorkshopCash.Kinds;
+            <label>Tipo de movimento<select name="tipo"><option value="">Todos</option>
+                @foreach (var kind in kinds) { <option selected="@(kind == selection?.Movement)">@kind</option> }
+            </select></label>
+            <label>Categoria<select name="categoria"><option value="">Todas</option>
+                @foreach (var choice in Model.FilterOptions.Categories.Where(choice => !revenue || RentalManagementReports.IsRevenueCategory(choice)))
+                { <option value="@choice.Value" selected="@(choice.Value == selection?.Category)">@choice.Label</option> }
+            </select></label>
+            <label>Conta de caixa<select name="conta"><option value="">Todas</option>
+                @foreach (var choice in Model.FilterOptions.Accounts) { <option value="@choice.Id" selected="@(choice.Id == selection?.CashAccount)">@choice.Label</option> }
+            </select></label>
+        }
+        @if (filter.View is RentalManagementReports.Receivables or RentalManagementReports.Payables or RentalManagementReports.DetailedExpenses)
+        {
+            var choices = filter.View == RentalManagementReports.Receivables ? WorkshopReceivables.Statuses : WorkshopPayables.Statuses;
+            <label>Situação das parcelas<select name="situacao"><option value="">Todas</option>
+                @foreach (var status in choices) { <option selected="@(status == selection?.TitleStatus)">@status</option> }
+            </select></label>
+        }
+        @if (filter.View is RentalManagementReports.Receivables or RentalManagementReports.DetailedRevenue)
+        {
+            <label>Cliente<select name="cliente"><option value="">Todos</option>
+                @foreach (var choice in Model.FilterOptions.Clients) { <option value="@choice.LocalId" selected="@(choice.LocalId == selection?.Client)">@choice.Name</option> }
+            </select></label>
+        }
+        @if (filter.View == RentalManagementReports.CashForecast)
+        {
+            <label>Horizonte<select name="horizonte">
+                @foreach (var days in RentalManagementReports.ForecastHorizons)
+                { <option value="@days" selected="@(days == selection?.ForecastDays)">@days dias</option> }
+            </select></label>
+        }
+        @if (RentalManagementReports.UsesPeriod(filter.View) || filter.View == RentalManagementReports.CashForecast)
+        { <button class="button primary">Consultar</button> }
+        @if (filter.View != RentalManagementReports.Equipment || filter.Equipment.HasValue)
+        {
+            <button class="button secondary" name="formato" value="csv">Exportar planilha (CSV)</button>
+            <button class="button secondary" name="formato" value="pdf">Exportar PDF</button>
+        }
+    </form>
+    @if (data.Equipment is not null) { <p><strong>@data.Equipment</strong></p> }
+    @if (filter.View == RentalManagementReports.Equipment && filter.Equipment is null)
+    {
+        <p>Selecione um equipamento para consultar seu histórico.</p>
+    }
+    @foreach (var table in data.Sections)
+    {
+        <h3>@table.Title</h3>
+        @if (table.Rows.Count == 0)
+        {
+            <p>Nenhum registro nesta tabela para o período e a página selecionados.</p>
+        }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr>@foreach (var column in table.Columns) { <th scope="col">@column</th> }</tr></thead>
+                <tbody>
+                    @foreach (var row in table.Rows)
+                    {
+                        <tr>
+                            @for (var index = 0; index < row.Cells.Count; index++)
+                            {
+                                var value = RentalManagementReportOutput.Format(row.Cells[index]);
+                                <td>@if (index == 0 && row.Path is not null)
+                                    { <a href="@(Request.PathBase + row.Path)">@value</a> }
+                                    else { @(string.IsNullOrEmpty(value) ? "—" : value) }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+    }
+    @if (data.Page > 1 || data.More)
+    {
+        <nav class="row-actions" aria-label="Paginação dos relatórios">
+            @if (data.Page > 1) { <a class="button secondary" href="@Model.Link(page: data.Page - 1)">Página anterior</a> }
+            <span>Página @data.Page</span>
+            @if (data.More) { <a class="button secondary" href="@Model.Link(page: data.Page + 1)">Próxima página</a> }
+        </nav>
+    }
+</section>
+
+@section Scripts { <script src="@Request.PathBase/js/rental-report-catalog.js" defer></script> }

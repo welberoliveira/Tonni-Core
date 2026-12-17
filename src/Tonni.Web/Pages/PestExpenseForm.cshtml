@@ -1,0 +1,60 @@
+@page
+@model PestExpenseFormModel
+@{ ViewData["Title"] = Model.Detail is null ? (Model.Type == PestExpenses.Commission ? "Nova comissão" : "Nova despesa") : "Editar despesa"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Informe o favorecido, o vencimento e o valor na filial atual.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" enctype="multipart/form-data" asp-antiforgery="true" class="form-grid" data-pest-expense-commission="@PestExpenses.Commission">
+        <partial name="_RecordFormContext" />
+        <input type="hidden" asp-for="Operation"><input type="hidden" asp-for="Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.Source?.OrderCode is string orderCode)
+        { <p class="wide">Ordem de origem <strong>@orderCode</strong></p> }
+        @if (Model.Source?.ReceivableCode is string receiptCode)
+        {
+            <p class="wide">Conta a receber <strong>@receiptCode</strong>. O pagamento da comissão é liberado após a quitação dessa conta.</p>
+            <input type="hidden" asp-for="Type">
+            <label>Tipo<input value="@PestExpenses.Commission" readonly></label>
+        }
+        else
+        {
+            <label>Tipo<select asp-for="Type" required>
+                @foreach (var kind in PestExpenses.Kinds) { <option>@kind</option> }
+            </select></label>
+        }
+        <label>Fornecedor cadastrado<select asp-for="Supplier" disabled="@(Model.Type == PestExpenses.Commission)">
+            <option value="@Guid.Empty">Informar o favorecido</option>
+            @foreach (var supplier in Model.SupplierOptions) { <option value="@supplier.Id">@supplier.Label</option> }
+        </select></label>
+        <label>Favorecido<input asp-for="Payee" maxlength="150"><small>Preencha para um favorecido sem vínculo com fornecedor ou equipe.</small></label>
+        <label>Categoria da despesa<select asp-for="Category"><option value="@Guid.Empty">Sem categoria</option>
+            @foreach (var category in Model.CategoryOptions) { <option value="@category.Id">@category.Label</option> }
+        </select></label>
+        <label>Descrição<input asp-for="Description" required maxlength="250"></label>
+        <label>Documento ou referência<input asp-for="Reference" maxlength="150"></label>
+        <label>Emissão<input asp-for="IssuedOn" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+        <label>Primeiro vencimento<input asp-for="DueOn" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+        <label>Valor total<input asp-for="Amount" inputmode="decimal" required maxlength="18" placeholder="0,00"></label>
+        <details class="wide" open="@(Model.Type == PestExpenses.Commission)">
+            <summary>Dados do fechamento de comissão</summary>
+            <div class="form-grid">
+                <label>Pessoa da equipe<select asp-for="CommissionPerson"><option value="@Guid.Empty">Usar o nome do favorecido</option>
+                    @foreach (var member in Model.CommissionPeople) { <option value="@member.Id">@member.Name</option> }
+                </select></label>
+                <label>Categoria da comissão<select asp-for="CommissionCategory"><option value="automatico">Usar a origem do lançamento</option>
+                    @foreach (var category in PestExpenses.CommissionCategories) { <option>@category</option> }
+                </select></label>
+                <label>Competência da comissão<input asp-for="CommissionMonth" type="month"><small>Em branco, usa o mês da emissão.</small></label>
+            </div>
+        </details>
+        <details class="wide" open="@(Model.Schedule is not null)">
+            <summary>Parcelar despesa</summary>
+            <label>Vencimentos e valores<textarea asp-for="Schedule" rows="4" maxlength="1800" aria-describedby="orientacao-parcelas"></textarea></label>
+            <small id="orientacao-parcelas">Informe uma parcela por linha, no formato AAAA-MM-DD: valor. Use até 24 parcelas e confira a soma com o valor total.</small>
+        </details>
+        <label>Comprovante<input asp-for="Attachment" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp">
+            <small>PDF, PNG, JPEG ou WebP, até 3 MB.</small></label>
+        @if (Model.Detail is { Files.Count: > 0 } detail)
+        { <p class="wide">Arquivo atual · @detail.Files[0].Name. Outro comprovante será acrescentado ao histórico.</p> }
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

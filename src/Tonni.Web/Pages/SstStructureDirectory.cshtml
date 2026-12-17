@@ -1,0 +1,359 @@
+@page "/{recurso:regex(^(empregadores|setores|trabalhadores|ghe|ambientes-externos|terceiros)$)}/{id:guid?}"
+@model SstStructureDirectoryModel
+@inject Access ArchiveAccess
+@{ ViewData["Title"] = Model.Title; var root = Request.PathBase.Value ?? ""; var thirdParties = Model.Resource == SstStructure.ThirdParties; }
+<div class="page-heading"><div><h1>@Model.Title</h1><p>Estrutura ocupacional da filial em uso.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null)
+        {
+            <a class="button primary" href="@Model.Link("/novo", returnToDirectory: Model.HasDirectory)">Cadastrar @Model.RecordName</a>
+            @if (Model.Resource == SstStructure.Workers)
+            {
+                <a class="button secondary" asp-page="/SstWorkerImportForm" asp-route-pai="@Model.Parent" asp-route-q="@Model.Search" asp-route-p="@Model.Index">Importar trabalhadores</a>
+                @if (Model.MayTransferWorkers)
+                { <a class="button secondary" asp-page="/SstWorkerTransferForm" asp-route-origem="@Model.Parent" asp-route-voltar="@Model.Link()">Transferir trabalhadores</a> }
+                <a class="button secondary" asp-page="/SstWorkerTransferHistory" asp-route-voltar="@Model.Link()">Histórico de transferências</a>
+                <a class="button secondary" asp-page="/Catalog">Cadastros anteriores</a>
+            }
+            @if (Model.Resource == SstStructure.Groups)
+            { <a class="button secondary" asp-page="/SstGroupImportForm" asp-route-pai="@Model.Parent">Importar GHE</a> }
+        }
+        else { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var record = detail.Form;
+    <section class="panel">
+        <div class="section-title">
+            <h2>@(detail.Code is { } code ? code + " · " : "")@detail.Title</h2>
+            <span class="pill">@(detail.Active ? "Ativo" : Model.TransferredOut ? "Encerrado por transferência" : "Arquivado")</span>
+        </div>
+        <dl class="info">
+            <dt>@(thirdParties ? "Empregador" : "Vínculo")</dt><dd>@detail.Context</dd>
+            @if (!string.IsNullOrEmpty(record.TaxId)) { <dt>@(thirdParties ? "Número de inscrição (CPF ou CNPJ)" : "CNPJ de referência")</dt><dd>@record.TaxId</dd> }
+            @if (!string.IsNullOrEmpty(record.Address)) { <dt>Endereço no local</dt><dd>@record.Address</dd> }
+            @if (record.StateCode is { } state) { <dt>UF</dt><dd>@state</dd> }
+            @if (!string.IsNullOrEmpty(record.Responsible)) { <dt>Responsável</dt><dd>@record.Responsible</dd> }
+            @if (Model.Resource == SstStructure.Establishments)
+            {
+                <dt>Última inspeção</dt>
+                <dd>
+                    @if (detail.LastInspectionId is Guid last)
+                    { <a asp-page="/SstInspectionList" asp-route-id="@last">@detail.LastInspectionDay?.ToString("dd/MM/yyyy")</a> }
+                    else { <span>Sem inspeção concluída no seu acesso</span> }
+                </dd>
+                <dt>E-mails para relatórios de inspeção</dt><dd>@(record.InspectionReportEmails ?? "Sem e-mails cadastrados")</dd>
+            }
+            @if (!string.IsNullOrEmpty(record.Cbo)) { <dt>CBO de referência</dt><dd>@record.Cbo</dd> }
+            @if (Model.Resource == SstStructure.Roles && detail.ActiveWorkerCount is int workerCount)
+            {
+                <dt>Trabalhadores ativos</dt>
+                <dd><a href="@Model.RoleWorkers(detail)">@workerCount @(workerCount == 1 ? "trabalhador ativo" : "trabalhadores ativos")</a></dd>
+            }
+            @if (record.AdmittedOn is DateOnly admitted) { <dt>Admissão</dt><dd>@ExtinguisherValidityModel.Day(admitted)</dd> }
+            @if (!string.IsNullOrEmpty(record.Employment)) { <dt>Tipo de vínculo</dt><dd>@record.Employment</dd> }
+            @if (record.ThirdPartyId is Guid party)
+            { <dt>Prestador terceirizado</dt><dd><a href="@($"{root}/terceiros/{party:D}")">@detail.ThirdPartyName</a></dd> }
+            @if (record.Supervisor is bool supervisor) { <dt>Encarregado</dt><dd>@(supervisor ? "Sim" : "Não")</dd> }
+            @if (record.BiometricStatus is { } biometricStatus)
+            { <dt>Situação biométrica</dt><dd>@SstStructure.WorkerBiometricStatuses[biometricStatus]</dd> }
+            @if (!string.IsNullOrEmpty(record.ExternalKind)) { <dt>Tipo de ambiente</dt><dd>@record.ExternalKind</dd> }
+            @if (!string.IsNullOrEmpty(record.AdditionalEnvironments))
+            {
+                <dt>Ambientes complementares</dt>
+                <dd><ul>@foreach (var environment in record.AdditionalEnvironments.Split('\n')) { <li>@environment</li> }</ul></dd>
+            }
+            @if (!string.IsNullOrEmpty(record.Notes)) { <dt>@(Model.Resource == SstStructure.Roles ? "Descrição" : "Observações")</dt><dd>@record.Notes</dd> }
+        </dl>
+        <div class="row-actions">
+            @if (detail.Active)
+            { <a class="button secondary" href="@Model.Link($"/{detail.Id:D}/editar")">Editar @Model.RecordName</a> }
+            @if (thirdParties && Model.MayReadClient)
+            { <a class="button secondary" asp-page="/Clients" asp-route-id="@record.Parent">Ficha do empregador</a> }
+            @if (thirdParties)
+            {
+                <a class="button secondary" href="@($"{root}/trabalhadores?terceiro={detail.Id:D}&situacao=todos")">Trabalhadores vinculados</a>
+                <a class="button secondary" href="@($"{root}/epis?terceiro={detail.Id:D}")">Entregas de EPI</a>
+                @if (detail.Active)
+                { <a class="button secondary" href="@($"{root}/trabalhadores/novo?terceiro={detail.Id:D}&voltarLista=true")">Cadastrar trabalhador</a> }
+                @if (detail.Active && ArchiveAccess.Unit.Administrator)
+                { <a class="button secondary" asp-page="/TeamInviteForm" asp-route-terceiro="@detail.Id">Convidar equipe do prestador</a> }
+                @if (SstArchive.CanUse(ArchiveAccess.Unit))
+                {
+                    <a class="button secondary" href="@($"{root}/arquivo-digital?terceiro={detail.Id:D}&vinculo={SstArchive.ThirdPartyScope}&situacao={SstArchive.All}")">Documentos do prestador</a>
+                    @if (detail.Active)
+                    { <a class="button secondary" href="@($"{root}/arquivo-digital/novo?origemTerceiro={detail.Id:D}&terceiro={detail.Id:D}")">Anexar documento</a> }
+                }
+            }
+            @if (Model.Resource == SstStructure.Establishments)
+            {
+                @if (Model.MayReadClient) { <a class="button secondary" asp-page="/Clients" asp-route-id="@record.Parent">Ficha do empregador</a> }
+                <a class="button secondary" href="@($"{root}/setores?pai={detail.Id:D}")">Funções do estabelecimento</a>
+                <a class="button secondary" href="@($"{root}/trabalhadores?pai={detail.Id:D}")">Trabalhadores do estabelecimento</a>
+                <a class="button secondary" href="@($"{root}/ghe?pai={detail.Id:D}")">Grupos do estabelecimento</a>
+                <a class="button secondary" href="@($"{root}/inventario-riscos?estabelecimento={detail.Id:D}")">Inventário de riscos do estabelecimento</a>
+                <a class="button secondary" href="@($"{root}/ambientes-externos?pai={detail.Id:D}")">Ambientes externos</a>
+                <a class="button secondary" asp-page="/SstInspectionList" asp-route-pai="@detail.Id">Inspeções do estabelecimento</a>
+                <a class="button secondary" href="@($"{root}{SstRiskObservations.Path}?estabelecimento={detail.Id:D}")">Informes do estabelecimento</a>
+                <a class="button secondary" asp-page="/SstAccidentList" asp-route-pai="@detail.Id">Acidentes do estabelecimento</a>
+                <a class="button secondary" href="@($"{root}/treinamentos?pai={detail.Id:D}")">Treinamentos do estabelecimento</a>
+                <a class="button secondary" href="@($"{root}/agenda?pai={detail.Id:D}")">Agenda do estabelecimento</a>
+                <a class="button secondary" href="@($"{root}{SstWorkPermits.Path}?estabelecimento={detail.Id:D}")">Permissões de trabalho do estabelecimento</a>
+                @if (SstArchive.CanUse(ArchiveAccess.Unit))
+                { <a class="button secondary" href="@($"{root}/arquivo-digital?empregador={record.Parent:D}&estabelecimento={detail.Id:D}")">Documentos do estabelecimento</a> }
+                @if (detail.Active)
+                {
+                    <a class="button secondary" href="@($"{root}{SstStructure.TreePath}?empregador={record.Parent:D}&estabelecimento={detail.Id:D}")">Árvore ocupacional</a>
+                    <a class="button secondary" href="@($"{root}{SstStructure.MapPath}?empregador={record.Parent:D}&estabelecimento={detail.Id:D}")">Mapa ocupacional</a>
+                    @if (ArchiveAccess.Unit.Administrator)
+                    { <a class="button secondary" href="@($"{root}/pgr/novo?estabelecimento={detail.Id:D}")">Cadastrar PGR do estabelecimento</a> }
+                    <a class="button primary" href="@($"{root}/setores/novo?pai={detail.Id:D}")">Cadastrar função</a>
+                    <a class="button secondary" href="@($"{root}/trabalhadores/novo?pai={detail.Id:D}")">Cadastrar trabalhador</a>
+                    <a class="button secondary" asp-page="/SstWorkerImportForm" asp-route-pai="@detail.Id">Importar trabalhadores do estabelecimento</a>
+                    <a class="button secondary" href="@($"{root}/inspecoes/nova?pai={detail.Id:D}")">Cadastrar inspeção neste estabelecimento</a>
+                    <a class="button secondary" href="@($"{root}{SstRiskObservations.Path}/novo?origem=estabelecimento&registroOrigem={detail.Id:D}&voltar={Uri.EscapeDataString(Model.Link($"/{detail.Id:D}"))}")">Registrar informe neste estabelecimento</a>
+                    <a class="button secondary" href="@($"{root}/ghe/novo?pai={detail.Id:D}")">Cadastrar grupo de exposição</a>
+                }
+            }
+            else if (!thirdParties && record.Parent is Guid establishment)
+            { <a class="button secondary" href="@($"{root}/empregadores/{establishment:D}")">Ficha do estabelecimento</a> }
+            @if (Model.Resource == SstStructure.ExternalEnvironments && detail.Active && ArchiveAccess.Unit.Administrator)
+            { <a class="button secondary" href="@($"{root}/pgr/novo?estabelecimento={record.Parent:D}&ambienteExterno={detail.Id:D}")">Cadastrar PGR do ambiente externo</a> }
+            @if (Model.Resource == SstStructure.Workers && record.Role is Guid workerRole)
+            { <a class="button secondary" href="@($"{root}/setores/{workerRole:D}")">Ficha da função</a> }
+            @if (Model.Resource == SstStructure.Workers)
+            {
+                @if (Model.MayReadPpeSheets)
+                { <a class="button secondary" href="@Model.WorkerTermLink(detail.Id, detail: true)">Termo de responsabilidade por EPI</a> }
+                @if (detail.Active && Model.MayTransferWorkers)
+                { <a class="button secondary" asp-page="/SstWorkerTransferForm" asp-route-origem="@record.Parent" asp-route-trabalhador="@detail.Id"
+                     asp-route-voltar="@Model.Link($"/{detail.Id:D}")">Transferir trabalhador</a> }
+                @if (ArchiveAccess.Unit.Administrator && ArchiveAccess.Unit.Can(Permission.Operations))
+                { <a class="button secondary" href="@($"{root}/atestados/jornadas/novo?trabalhador={detail.Id:D}&unidade={record.Parent:D}&voltar={Uri.EscapeDataString(Model.Link($"/{detail.Id:D}"))}")">Cadastrar jornada de trabalho</a> }
+                <a class="button secondary" href="@($"{root}{SstRiskObservations.Path}?trabalhador={detail.Id:D}&estabelecimento={record.Parent:D}")">Informes do trabalhador</a>
+                <a class="button secondary" href="@($"{root}/epis?trabalhador={detail.Id:D}")">Entregas de EPI</a>
+                <a class="button secondary" href="@($"{root}/treinamentos/pessoas?trabalhador={detail.Id:D}")">Treinamentos do trabalhador</a>
+                <a class="button secondary" href="@($"{root}/exames?trabalhador={detail.Id:D}")">Exames do trabalhador</a>
+                @if (Model.MayReviewExposure && !Model.ReviewExposure)
+                { <a class="button secondary" href="@Model.ExposureLink(detail.Id)">Conferir S-2240</a> }
+                @if (Model.MayManageExamContact)
+                { <a class="button secondary" href="@($"{root}/trabalhadores/{detail.Id:D}/contato-convocacao")">E-mail para convocação</a> }
+                @if (SstArchive.CanUse(ArchiveAccess.Unit))
+                {
+                    <a class="button secondary" href="@($"{root}/arquivo-digital?estabelecimento={record.Parent:D}&trabalhador={detail.Id:D}")">Documentos do trabalhador</a>
+                    @if (record.Parent.HasValue)
+                    {
+                        <a class="button secondary" href="@($"{root}/arquivo-digital/novo?fichaEpi={detail.Id:D}")">Cadastrar ficha retroativa de EPI</a>
+                        <a class="button secondary" href="@($"{root}/epis/fichas?trabalhador={detail.Id:D}&retroativas=true")">Emitir fichas de EPI do trabalhador</a>
+                        <a class="button secondary" href="@($"{root}/epis/assinaturas?trabalhador={detail.Id:D}")">Fichas de EPI assinadas do trabalhador</a>
+                    }
+                }
+                @if (detail.Active)
+                { <a class="button secondary" href="@($"{root}/exames/novo?trabalhador={detail.Id:D}")">Agendar exame deste trabalhador</a> }
+                @if (detail.Active)
+                { <a class="button secondary" href="@($"{root}{SstRiskObservations.Path}/novo?origem=trabalhador&registroOrigem={detail.Id:D}&voltar={Uri.EscapeDataString(Model.Link($"/{detail.Id:D}"))}")">Registrar informe deste trabalhador</a> }
+                @if (Model.MayReadClinical)
+                {
+                    <a class="button secondary" href="@($"{root}/atestados?trabalhador={detail.Id:D}")">Atestados do trabalhador</a>
+                    <a class="button secondary" href="@($"{root}{SstInssBenefits.Path}?trabalhador={detail.Id:D}")">Benefícios do INSS do trabalhador</a>
+                    @if (detail.Active)
+                    { <a class="button secondary" href="@($"{root}/atestados/novo?trabalhador={detail.Id:D}")">Registrar atestado deste trabalhador</a> }
+                    <a class="button secondary" href="@($"{root}/clinica?trabalhador={detail.Id:D}")">Prontuário do trabalhador</a>
+                    @if (detail.Active)
+                    { <a class="button secondary" href="@($"{root}/clinica/novo?trabalhador={detail.Id:D}")">Novo atendimento deste trabalhador</a> }
+                }
+                @if (detail.Active)
+                { <a class="button secondary" href="@($"{root}/agenda/nova?trabalhador={detail.Id:D}")">Agendar convocação</a> }
+                @if (detail.Active)
+                {
+                    <a class="button secondary" href="@($"{root}/epis/nova?trabalhador={detail.Id:D}&ficha=true")">Registrar entrega de EPI</a>
+                    <a class="button secondary" href="@($"{root}{SstPpe.TabletPath}/{detail.Id:D}")">Ficha de EPI no tablet</a>
+                }
+            }
+            @if (Model.Resource == SstStructure.Groups)
+            {
+                @if (record.ExternalEnvironmentId is Guid external)
+                { <a class="button secondary" href="@($"{root}/ambientes-externos/{external:D}")">Ficha do ambiente externo</a> }
+                <a class="button secondary" href="@($"{root}/inventario-riscos?ghe={detail.Id:D}")">Inventário deste grupo</a>
+                <a class="button secondary" href="@($"{root}/pgr?ghe={detail.Id:D}")">Programas deste grupo</a>
+                @if (detail.Active && SstArchive.CanUse(ArchiveAccess.Unit))
+                { <a class="button secondary" href="@($"{root}/laudos/novo?ghe={detail.Id:D}")">Novo laudo deste grupo</a> }
+                @if (detail.Active) { <a class="button primary" href="@($"{root}/inventario-riscos/novo?origem={detail.Id:D}&ghe={detail.Id:D}")">Registrar risco deste grupo</a> }
+                @if (detail.Active)
+                { <a class="button secondary" asp-page="/SstGroupBatchForm" asp-route-grupos="@detail.Id" asp-route-voltar="@Model.Link($"/{detail.Id:D}")">Ações em massa</a> }
+            }
+            @if (!Model.TransferredOut)
+            {
+                <form method="post" action="@Model.Link($"/{detail.Id:D}", handler: "Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@record.Version">
+                    <input type="hidden" name="active" value="@(!detail.Active ? "true" : "false")">
+                    <button class="button secondary">@(detail.Active ? "Arquivar" : "Restaurar")</button>
+                </form>
+            }
+        </div>
+    </section>
+    @if (Model.Resource == SstStructure.Groups)
+    {
+        <section class="panel"><h2>Funções incluídas</h2><ul>
+            @foreach (var role in Model.Membership.Roles)
+            { <li><a href="@($"{root}/setores/{role.Id:D}")">@role.Label</a></li> }
+        </ul></section>
+        <section class="panel"><h2>Trabalhadores vinculados</h2>
+            @if (Model.Membership.Workers.Count == 0) { <p class="empty-state">Nenhum trabalhador ativo neste grupo.</p> }
+            <ul>
+                @foreach (var worker in Model.Membership.Workers)
+                {
+                    <li><a href="@($"{root}/trabalhadores/{worker.Id:D}")">@worker.Label</a>
+                        @if (detail.Active)
+                        { <a href="@($"{root}/ordens/novo?trabalhador={worker.Id:D}&ghe={detail.Id:D}")">Nova ordem deste trabalhador</a> }
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+    @if (Model.Resource == SstStructure.Workers)
+    {
+        @if (Model.Transfers.Count > 0)
+        {
+            <section class="panel">
+                <h2>Transferências deste trabalhador</h2>
+                <ul>
+                    @foreach (var transfer in Model.Transfers)
+                    {
+                        <li>
+                            <a asp-page="/SstWorkerTransferHistory" asp-route-id="@transfer.Id" asp-route-voltar="@Model.Link($"/{detail.Id:D}")">@transfer.Code</a>
+                            · <a href="@($"{root}/trabalhadores/{transfer.OtherWorker:D}")">@(transfer.Outgoing ? "Ficha de destino" : "Ficha anterior")</a>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+        @if (Model.ReviewExposure)
+        {
+            <section class="panel">
+                <h2>Conferência do S-2240</h2>
+                <p>Ambiente @Model.ExposureEnvironment · Revisões publicadas de PPP individual e respectivos aceites registrados no Tonni.</p>
+                @if (Model.ExposureReviews.Count == 0)
+                { <p class="empty-state">Nenhum PPP individual publicado disponível para este trabalhador.</p> }
+                else
+                {
+                    <div class="table-scroll"><table>
+                        <thead><tr><th scope="col">PPP de origem</th><th scope="col">Revisão publicada</th><th scope="col">Conferência</th><th scope="col">Evento</th></tr></thead>
+                        <tbody>
+                        @foreach (var review in Model.ExposureReviews)
+                        {
+                            <tr><th scope="row"><a href="@($"{root}/laudos/{review.ReportId:D}")">@review.ReportCode · @review.Title</a></th>
+                                <td>@review.Published</td><td>@review.Status</td>
+                                <td>
+                                    @if (review.EventId is Guid eventId)
+                                    { <a class="button secondary" href="@($"{root}/eventos-esocial/{eventId:D}")">Consultar evento</a> }
+                                    else
+                                    {
+                                        var prepare = $"{root}/eventos-esocial/novo?tipo=S-2240&origem={review.ReportId:D}&empregador={review.EmployerId:D}&ambiente={Uri.EscapeDataString(Model.ExposureEnvironment)}";
+                                        <a class="button secondary" href="@prepare">Preparar evento</a>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table></div>
+                }
+            </section>
+        }
+        <section class="panel"><h2>Grupos de exposição ativos</h2>
+            @if (Model.Membership.Groups.Count == 0) { <p class="empty-state">Vincule o trabalhador a um grupo para abrir a ordem com os dados de exposição.</p> }
+            <ul>
+                @foreach (var group in Model.Membership.Groups)
+                {
+                    <li><a href="@($"{root}/ghe/{group.Id:D}")">@group.Label</a>
+                        @if (detail.Active)
+                        { <a href="@($"{root}/ordens/novo?trabalhador={detail.Id:D}&ghe={group.Id:D}")">Nova ordem deste grupo</a> }
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+}
+else if (Model.Resource == SstStructure.Establishments)
+{
+    <partial name="_SstEstablishmentList" model="Model" />
+}
+else if (Model.Resource == SstStructure.Roles)
+{
+    <partial name="_SstRoleDirectory" model="Model" />
+}
+else if (Model.Resource == SstStructure.Workers)
+{
+    <partial name="_SstWorkerDirectory" model="Model" />
+}
+else if (Model.Resource == SstStructure.Groups)
+{
+    <partial name="_SstGroupDirectory" model="Model" />
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            @if (thirdParties)
+            {
+                <label>Empregador<select name="pai">
+                    <option value="">Todos</option>
+                    @foreach (var employer in Model.ThirdPartyEmployers)
+                    { <option value="@employer.Id" selected="@(Model.Parent == employer.Id)">@employer.Label</option> }
+                </select></label>
+                <label>Final da inscrição<input name="finalInscricao" value="@Model.TaxIdEnding" minlength="4" maxlength="4" autocomplete="off" placeholder="Últimas 4 posições"></label>
+            }
+            else { <input type="hidden" name="pai" value="@Model.Parent"> }
+            <label>@(thirdParties ? "Buscar por nome ou código" : "Buscar por nome, código ou vínculo")<input type="search" name="q" maxlength="150" value="@Model.Search"></label>
+            <label>Situação<select name="arquivados">
+                <option value="false" selected="@(!Model.Archived)">Ativos</option>
+                <option value="true" selected="@Model.Archived">Arquivados</option>
+            </select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum cadastro neste recorte.</p> }
+        else
+        {
+            @if (Model.MayExportExternal)
+            {
+                <form id="external-export" method="get" class="row-actions" action="@($"{root}/ambientes-externos")">
+                    <input type="hidden" name="handler" value="Planilha">
+                    <input type="hidden" name="pai" value="@Model.Parent"><input type="hidden" name="q" value="@Model.Search">
+                    <input type="hidden" name="arquivados" value="@(Model.Archived ? "true" : "false")">
+                    <button class="button secondary">Exportar Excel</button>
+                </form>
+            }
+            <div class="table-scroll"><table><thead><tr>
+                @if (Model.MayExportExternal) { <th scope="col"><input type="checkbox" data-external-select-all aria-label="Selecionar ambientes desta página" hidden></th> }
+                <th scope="col">@Model.NameLabel</th><th scope="col">@(thirdParties ? "Empregador" : "Vínculo")</th>
+                @if (thirdParties) { <th scope="col">Número de inscrição</th> }
+                @if (Model.Resource == SstStructure.ExternalEnvironments) { <th scope="col">Tipo</th> }
+                <th scope="col">Situação</th>
+            </tr></thead><tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr>
+                        @if (Model.MayExportExternal)
+                        { <td><input type="checkbox" form="external-export" name="selecionados" value="@row.Id" aria-label="Selecionar @row.Title"></td> }
+                        <th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@(row.Code is { } rowCode ? rowCode + " · " : "")@row.Title</a></th>
+                        <td>@row.Context</td>
+                        @if (thirdParties) { <td>@row.Form.TaxId</td> }
+                        @if (Model.Resource == SstStructure.ExternalEnvironments) { <td>@row.Form.ExternalKind</td> }
+                        <td>@(row.Active ? "Ativo" : "Arquivado")</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="pagination">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (Model.Rows.Count == SstStructure.PageSize) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </div>
+    </section>
+}
+@section Scripts {
+    @if (Model.MayExportExternal) { <script src="@root/js/sst-occupational.js" defer></script> }
+    @if (Model.Resource == SstStructure.Workers && Model.MayReadPpeSheets)
+    { <script src="@root/js/sst-worker-directory.js" asp-append-version="true" defer></script> }
+}

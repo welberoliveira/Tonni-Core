@@ -1,0 +1,47 @@
+@page "/planos-manutencao/{id:guid}/editar"
+@model ClimateMaintenancePlanFormModel
+@{
+    var title = Model.Id.HasValue ? "Editar plano de manutenção" : "Novo plano de manutenção";
+    ViewData["Title"] = title;
+}
+<div class="page-heading"><div><h1>@title</h1><p>Defina quais atividades se aplicam aos equipamentos e quando devem ser executadas.</p></div></div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<form method="post" asp-antiforgery="true" class="panel record-form stack" data-maintenance-plan>
+    <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+    @if (Model.Equipment.HasValue) { <input name="equipamento" type="hidden" value="@Model.Equipment"> }
+    <fieldset class="form-grid">
+        <legend>Dados do plano</legend>
+        <label>Nome do plano<input asp-for="Input.Name" required maxlength="120"></label>
+        <label>Frequência padrão<select asp-for="Input.Frequency">
+            @foreach (var frequency in ClimateMaintenancePlans.Frequencies) { <option value="@frequency">@frequency</option> }
+        </select></label>
+        <label class="wide">Observações<textarea asp-for="Input.Notes" rows="3" maxlength="1100"></textarea></label>
+        <label class="check"><input asp-for="Input.Active"> Ativo</label>
+    </fieldset>
+    <fieldset>
+        <legend>Tipos de equipamento</legend>
+        <p>Para aplicar o plano a todos os tipos, deixe a lista sem seleção.</p>
+        <div class="form-grid">
+            @foreach (var type in Model.Types)
+            {
+                <label class="check"><input type="checkbox" name="Input.Types" value="@type.Id" checked="@Model.Input.Types.Contains(type.Id)"> @type.Name</label>
+            }
+        </div>
+    </fieldset>
+    <section class="stack" aria-label="Itens do plano">
+        <div class="row-actions"><h2>Itens do plano</h2><button class="button secondary" type="button" data-add-maintenance-item>Adicionar item</button></div>
+        <div class="stack" data-maintenance-items>
+        @for (var i = 0; i < Model.Input.Items.Count; i++)
+        {
+            <partial name="_ClimateMaintenanceItem" model="@(new KeyValuePair<string, ClimateMaintenanceItemFields>(i.ToString(System.Globalization.CultureInfo.InvariantCulture), Model.Input.Items[i]))" />
+        }
+        </div>
+        <template data-maintenance-item-template>
+            <partial name="_ClimateMaintenanceItem" model="@(new KeyValuePair<string, ClimateMaintenanceItemFields>("__index__", new()))" />
+        </template>
+    </section>
+    <div class="record-form-actions">
+        <a class="button secondary" href="@Model.Back">Cancelar</a><button class="button primary" type="submit">Salvar plano</button>
+    </div>
+</form>
+@section Scripts { <script type="module" src="~/js/climate-maintenance-plan.js" asp-append-version="true"></script> }

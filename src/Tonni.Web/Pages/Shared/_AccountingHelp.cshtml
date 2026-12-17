@@ -1,0 +1,40 @@
+@model ExpansionModel
+@{
+    var root=Context.Request.PathBase+"/gestao";
+    var catalog=ExpansionCatalog.For("contabilidade")!;
+    var search=Model.Query?.Trim()??"";
+    var tips=new (string Title,string Body,string Links)[]{
+        ("Comece pela empresa","Use os dados fictícios da filial de testes. Em Empresas, cadastre razão social, CNPJ, regime e e-mail. Escolha a empresa na central antes de abrir um lançamento ou conferir o painel de três meses.","central-escritorio empresas painel-contabil"),
+        ("Convites e mensagens","Crie um convite, confira destinatário, permissões e validade. Gere o link e compartilhe em canal privado. Para convidar várias empresas novas, valide o CSV em Importar clientes. O acesso começa com o aceite. Cancelar ou substituir invalida o link anterior.","convites-contabeis importar-carteira mensagens-contabeis"),
+        ("Plano de contas e centros de custo","Crie uma conta sintética e depois as contas analíticas que recebem os valores. Cada lançamento deve ter débitos e créditos iguais. Centros de custo têm até cinco níveis.","contas centros lancamentos"),
+        ("DRE e relatórios","Selecione a empresa e o período. Compare o resultado da DRE com o razão e o balancete. Consulte o diário antes de estornar um lançamento e confira a contrapartida no período de destino.","dre razao balancete diario balanco"),
+        ("Conciliação e extratos","Informe o saldo inicial da conta bancária. Importe o extrato, revise a prévia e confirme. Vincule o movimento ao título liquidado pelo mesmo valor. Desfaça a conciliação antes de reabrir o título.","contas-bancarias importacoes conciliacao financeiro"),
+        ("Adiantamentos e encontro de contas","Registre um adiantamento em Financeiro. No encontro, combine créditos e obrigações da empresa. Use valores iguais em cada lado e confirme. O título parcial conserva o saldo não compensado. Para desfazer o efeito, estorne o encontro.","financeiro encontros"),
+        ("Produtos, serviços e terceiros","Escolha um perfil e informe NCM para produto ou código para serviço. Vincule duas contas analíticas para lançar o item validado. Uma cópia em outra empresa aguarda revisão.","catalogo-contabil terceiros"),
+        ("Fiscal, impostos e obrigações","A partir de uma apuração manual, informe competência, base, alíquota, dedução e vencimento. Confira o valor e gere a obrigação. O registro fiscal local não transmite notas ou declarações.","impostos obrigacoes fiscal documentos relatorio-impostos"),
+        ("Pessoal, folha e patrimônio","Registre a folha por empresa e competência. Confira o custo de provisões e a contrapartida de passivo. No patrimônio, cadastre o bem e a vida útil para controle interno.","folha provisoes patrimonio"),
+        ("Fechamento e SPED","Revise pendências, resultados e lançamentos do período antes do fechamento. Um mês fechado protege a escrituração. Use a reabertura com justificativa se necessária. O acompanhamento de SPED não substitui a validação nem a transmissão oficial.","encerramento fechamentos sped"),
+        ("Preferências e backup","A configuração ativa define o formato de data e os decimais das fichas, o regime inicial e a paginação das listas. Verifique uma cópia desta filial para recuperar cadastros arquivados sem substituir dados em uso.","preferencias-contabeis copias-contabeis")
+    };
+    var visible=tips.Where(t=>(t.Title+" "+t.Body).Contains(search,StringComparison.CurrentCultureIgnoreCase)
+        && t.Links.Split(' ').Any(Model.CanOpenBook)).ToArray();
+}
+<section class="panel expansion-panel ao-guide" data-office-guide>
+    <p>Trilha de demonstração e operação · @Model.Store</p>
+    <form method="get" class="ao-tools">
+        <label>Localizar no guia<input type="search" name="q" value="@search" placeholder="Ex. DRE, conciliação, CNPJ, backup"></label>
+        <button class="button primary" type="submit">Buscar</button>
+        <a class="button secondary" href="@root/guia-contabil">Todos os tópicos</a>
+    </form>
+    @if(visible.Length==0){<p>Nenhum tópico disponível para esta pesquisa e perfil.</p>}
+    @foreach(var tip in visible)
+    {
+        <details open="@(visible.Length==1)">
+            <summary>@tip.Title</summary><p>@tip.Body</p>
+            <div class="ao-tools">
+            @foreach(var link in tip.Links.Split(' ').Where(Model.CanOpenBook))
+            {<a class="button secondary" href="@root/@link">@(catalog.Resource(link)!.Label)</a>}
+            </div>
+        </details>
+    }
+</section>

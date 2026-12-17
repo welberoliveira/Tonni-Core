@@ -1,0 +1,68 @@
+@page
+@model ExtinguisherAgendaDocumentsPageModel
+@{
+    ViewData["Title"] = "Ordem de serviço do compromisso";
+    var detail = Model.Detail;
+    var root = Request.PathBase;
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>@detail.Code · @detail.Title</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@(root + $"/agenda/{detail.Appointment:D}")">Voltar ao compromisso</a>
+        <a class="button secondary" href="@(root + $"/ordens/{detail.Order:D}")">Ver ordem</a>
+        <a class="button primary" href="@(root + $"/agenda/{detail.Appointment:D}/documento?handler=Pdf")">Baixar PDF da OS</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel stack">
+    <dl class="info"><dt>Cliente</dt><dd>@detail.Client</dd><dt>Serviço</dt><dd>@detail.Service</dd>
+        <dt>Compromisso</dt><dd>@detail.Schedule</dd><dt>Técnico</dt><dd>@detail.Technician</dd></dl>
+</section>
+@if (detail.Email.Count != 0)
+{
+    <section class="panel stack" aria-labelledby="agenda-email">
+        <h2 id="agenda-email">Enviar a OS por e-mail</h2>
+        <form method="post" asp-page-handler="Email" class="form-grid">
+            <partial name="_ExtinguisherAgendaContactFields" model="@Model.Input" />
+            <label class="wide">Destinatário<select name="Destination" required>
+                <option value="">Selecione</option>
+                @foreach (var recipient in detail.Email)
+                { <option value="@($"{recipient.Id:D}:{recipient.Version}")">@recipient.Name · @recipient.Address</option> }
+            </select></label>
+            <div class="wide"><button class="button primary" type="submit">Solicitar envio do PDF</button></div>
+        </form>
+    </section>
+}
+@if (detail.WhatsApp.Count != 0)
+{
+    <section class="panel stack" aria-labelledby="agenda-whatsapp">
+        <h2 id="agenda-whatsapp">Confirmar horário pelo WhatsApp</h2>
+        <blockquote>@detail.Message</blockquote>
+        <form method="post" asp-page-handler="WhatsApp" class="form-grid">
+            <partial name="_ExtinguisherAgendaContactFields" model="@Model.Input" />
+            <label class="wide">Destinatário<select name="Destination" required>
+                <option value="">Selecione</option>
+                @foreach (var recipient in detail.WhatsApp)
+                { <option value="@($"{recipient.Id:D}:{recipient.Version}")">@recipient.Name · @recipient.Address</option> }
+            </select></label>
+            <div class="wide"><button class="button secondary" type="submit">Abrir no WhatsApp</button></div>
+        </form>
+    </section>
+}
+@if (detail.MayEmail)
+{
+    <section class="panel stack" aria-labelledby="agenda-email-historico">
+        <h2 id="agenda-email-historico">Histórico de e-mail</h2>
+        @if (detail.Deliveries.Count == 0) { <p class="empty-state">Nenhum envio registrado.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th>Solicitado em</th><th>Situação</th><th>Enviado em</th></tr></thead>
+                <tbody>@foreach (var delivery in detail.Deliveries)
+                    { <tr><td>@Ui.Date(delivery.Requested)</td><td>@delivery.Status</td><td>@(delivery.Sent.HasValue ? Ui.Date(delivery.Sent.Value) : "—")</td></tr> }
+                </tbody>
+            </table></div>
+        }
+    </section>
+}

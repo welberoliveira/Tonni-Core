@@ -1,0 +1,133 @@
+@page
+@model SstAbsenceDashboardModel
+@{
+    ViewData["Title"] = "Painel de absenteísmo";
+    var data = Model.Data;
+    var maxDays = Math.Max(1, data.Months.Max(row => row.Count));
+    var summaries = new[] { ("Dias de afastamento por setor", "Dias", data.Sectors), ("CIDs informados", "Ocorrências", data.Codes),
+        ("Grupos de CID informados", "Ocorrências", data.Groups) };
+}
+<div class="page-heading"><div><h1>Painel de absenteísmo</h1><p>Cada dia calendário conta uma vez por trabalhador dentro do período.</p></div>
+    <div class="row-actions">
+        <a class="button primary" href="@Model.RegisterLink">Registrar atestado</a>
+        <a class="button secondary" href="@Model.Link("/painel", handler: "Exportar", period: Model.Period, format: "csv")">Exportar CSV</a>
+        <a class="button secondary" href="@Model.Link("/painel", handler: "Exportar", period: Model.Period, format: "pdf")">Exportar PDF</a>
+    </div>
+</div>
+<details class="panel stack" open>
+    <summary>Como usar</summary>
+    <p>Registre o documento pelo painel ou pela ficha clínica. Na conferência, indique se o período deve entrar como afastamento. Use os filtros para acompanhar os dias e abrir os documentos que compõem cada recorte.</p>
+</details>
+<section class="panel">
+    <form method="get" action="@Model.BasePath/painel" class="filters" data-sst-employer-scope>
+        <partial name="_SstCertificateFilters" model="Model" />
+        <label>Período<select name="periodo">
+            @foreach (var option in SstCertificates.Periods) { <option value="@option.Key" selected="@(option.Key == Model.Period)">@option.Label</option> }
+        </select></label>
+        <label>Data inicial personalizada<input type="date" name="de" value="@SstAgendaPage.Iso(Model.From)"></label>
+        <label>Data final personalizada<input type="date" name="ate" value="@SstAgendaPage.Iso(Model.To)"></label>
+        <button class="button primary">Atualizar painel</button>
+        @if (Model.Employer.HasValue || Model.Site.HasValue || Model.Group.HasValue || !string.IsNullOrWhiteSpace(Model.EmployerGroup))
+        { <a class="button secondary" href="@Model.EmployerReset">Todos os empregadores</a> }
+    </form>
+</section>
+<section class="panel">
+    <h2>@SstAgendaPage.Display(data.From) a @SstAgendaPage.Display(data.To)</h2>
+    <dl class="info">
+        <dt>Registros confirmados</dt><dd><a href="@Model.Link(page: 1, filter: Model.DetailFilter)">@data.Certificates</a></dd>
+        <dt>Trabalhadores com afastamento</dt><dd>@data.Workers</dd>
+        <dt>Trabalhadores com atestado</dt><dd>@data.WorkersWithCertificate</dd>
+        <dt>Dias calendário de afastamento</dt><dd>@data.CalendarDays</dd>
+        <dt>Média de dias por atestado confirmado</dt><dd>@data.AverageDaysPerCertificate.ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))</dd>
+        <dt>Atestados sem CID informado</dt><dd>@data.WithoutClassification</dd>
+        <dt>Afastados hoje no recorte selecionado</dt><dd><a href="@Model.Link(page: 1, filter: Model.TodayFilter)">@data.AbsentToday</a></dd>
+    </dl>
+</section>
+<section class="panel">
+    <div class="section-title">
+        <h2>Taxa de absenteísmo</h2>
+        @if (Model.MayManageWorkDays) { <a class="button secondary" href="@Model.WorkSchedulesLink">Gerenciar jornadas</a> }
+    </div>
+    @if (data.WorkDays is { } workdays)
+    {
+        <p>Dias de trabalho perdidos por afastamento divididos pelos dias previstos nas jornadas cadastradas.</p>
+        @if (workdays.Through >= data.From && workdays.Through < data.To)
+        { <p>Apuração dos dias de trabalho até @SstAgendaPage.Display(workdays.Through).</p> }
+        <dl class="info">
+            <dt>Taxa nos dias com jornada</dt><dd>@(workdays.Rate is decimal rate ? rate.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) + "%" : "Sem dias previstos no período apurado")</dd>
+            <dt>Dias de trabalho previstos</dt><dd>@workdays.PlannedDays</dd>
+            <dt>Dias de trabalho perdidos</dt><dd>@workdays.AbsenceDays</dd>
+            <dt>Trabalhadores com dias previstos</dt><dd>@workdays.WorkersWithPlannedDays</dd>
+            <dt>Dias de afastamento sem jornada cadastrada</dt><dd>@workdays.AbsenceDaysWithoutSchedule</dd>
+        </dl>
+    }
+    else if (data.WorkDaysNote is { } note) { <p>@note</p> }
+</section>
+<nav class="row-actions" aria-label="Visões do painel">
+    <a class="button secondary" href="#visao-geral">Visão geral</a>
+    <a class="button secondary" href="@Model.Link(page: 1, filter: Model.DetailFilter)">Lista de atestados · @data.Certificates</a>
+    <a class="button secondary" href="#quem-mais-se-afasta">Quem mais se afasta</a>
+</nav>
+<section id="visao-geral" class="panel">
+    <h2>Dias de afastamento por mês</h2>
+    <div class="table-scroll"><table><thead><tr><th scope="col">Mês</th><th scope="col">Dias calendário</th></tr></thead>
+        <tbody>@foreach (var row in data.Months)
+        { <tr><th scope="row">@row.Label</th><td><progress max="@maxDays" value="@row.Count" aria-label="@($"{row.Label}, {row.Count} dias")"></progress> @row.Count</td></tr> }
+        </tbody>
+    </table></div>
+</section>
+@foreach (var (category, values) in data.Breakdowns.Sections())
+{
+    <section class="panel">
+        <h2>Dias de afastamento por @category</h2>
+        @if (values.Count == 0) { <p class="empty-state">Nenhum afastamento no período.</p> }
+        else
+        {
+            @if (category == "GHE")
+            { <p>O mesmo dia aparece em cada GHE registrado quando o trabalhador pertence a mais de um grupo.</p> }
+            var maximum = values.Max(row => row.CalendarDays);
+            <div class="table-scroll"><table><thead><tr><th scope="col">Classificação</th><th scope="col">Dias corridos</th>
+                @if (data.WorkDays is not null) { <th scope="col">Dias de trabalho perdidos</th><th scope="col">Dias sem jornada</th> }
+            </tr></thead><tbody>
+            @foreach (var row in values)
+            {
+                <tr><th scope="row">
+                    @if (category == "estabelecimento" && row.Id is Guid establishment)
+                    { <a href="@Model.Link("/painel", page: 1, filter: Model.Filter with { Site = establishment }, period: Model.Period)">@row.Label</a> }
+                    else { @row.Label }
+                    @if (row.Context is { } context) { <div><small>@context</small></div> }
+                </th>
+                    <td><progress max="@maximum" value="@row.CalendarDays" aria-hidden="true"></progress> @row.CalendarDays</td>
+                    @if (data.WorkDays is not null) { <td>@row.WorkDaysLost</td><td>@row.DaysWithoutSchedule</td> }
+                </tr>
+            }
+            </tbody></table></div>
+        }
+    </section>
+}
+@foreach (var (title, unit, values) in summaries)
+{
+    <section class="panel">
+        <h2>@title</h2>
+        @if (values.Count == 0) { <p class="empty-state">Nenhum resultado no período.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Classificação</th><th scope="col">@unit</th></tr></thead>
+                <tbody>@foreach (var row in values) { <tr><th scope="row">@row.Label</th><td>@row.Count</td></tr> }</tbody>
+            </table></div>
+        }
+    </section>
+}
+<section id="quem-mais-se-afasta" class="panel">
+    <h2>Dias de afastamento por trabalhador</h2>
+    @if (data.Ranking.Count == 0) { <p class="empty-state">Nenhum afastamento no período.</p> }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr><th scope="col">Trabalhador</th><th scope="col">Dias calendário</th></tr></thead>
+            <tbody>@foreach (var row in data.Ranking)
+            { <tr><th scope="row"><a href="@Model.Link(page: 1, filter: Model.DetailFilter with { Worker = row.Id })">@row.Name · @row.Registration</a></th><td>@row.Days</td></tr> }
+            </tbody>
+        </table></div>
+    }
+</section>
+@section Scripts { <script src="@Request.PathBase/js/sst-employer-scope.js" defer></script> }

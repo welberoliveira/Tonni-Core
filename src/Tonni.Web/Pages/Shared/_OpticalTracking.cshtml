@@ -1,0 +1,55 @@
+@model ExpansionModel
+@inject ProductSession Session
+@{
+    var item=Model.Detail!;
+    var fields=item.Fields;
+    var stage=fields["etapa"];
+    var until=ExpansionModel.ExchangeValue("validade",fields["validade"]);
+}
+<link rel="stylesheet" href="@Url.Content("~/css/optical-tracking.css")" asp-append-version="true">
+<script src="@Url.Content("~/js/optical-tracking.js")" asp-append-version="true" defer></script>
+<section class="panel expansion-panel ot-share" id="compartilhar">
+    @if(Model.TrackingShare is { } share)
+    {
+        var link=$"{Session.PublicOrigin}{Context.Request.PathBase}/acompanhar#{share.Ticket}";
+        var message=Uri.EscapeDataString("Acompanhe seu pedido de óculos até "+until+" pelo link individual "+link);
+        var digits=string.Concat((share.Mobile??"").Where(char.IsAsciiDigit));
+        if(digits.Length is 10 or 11) digits="55"+digits;
+        var number=digits.Length is >=12 and <=15 ? digits : "";
+        var mail=System.Net.Mail.MailAddress.TryCreate(share.Email,out var address) ? address.Address : "";
+        <div class="ot-code">
+            <h2>Acompanhe seus óculos</h2>
+            <img src="@QrLabel.Render(link)" width="212" height="212" alt="QR para consultar este pedido" data-tracking-qr>
+            <strong>Pedido @fields["codigo"]</strong>
+            <span>Válido até @until</span>
+        </div>
+        <div class="ot-controls">
+            <p class="ot-kicker">Consulta do cliente</p>
+            <h2>@stage</h2>
+            <p>O link e o QR dão acesso ao andamento deste pedido. Compartilhe apenas com o cliente.</p>
+            <label>Link individual
+                <input type="text" readonly value="@link" data-tracking-url autocomplete="off">
+            </label>
+            <div class="ot-buttons">
+                <button type="button" class="button primary" data-copy-tracking>Copiar link</button>
+                <a class="button secondary" target="_blank" rel="noopener noreferrer" href="@link" data-open-tracking>Abrir link</a>
+                <button type="button" class="button secondary" data-print-tracking>Imprimir QR</button>
+                <a class="button secondary" data-tracking-email href="@("mailto:"+mail+"?subject=Acompanhamento%20dos%20%C3%B3culos&body="+message)">E-mail</a>
+                <a class="button secondary" data-tracking-message rel="noopener noreferrer" target="_blank" href="@("https://wa.me/"+number+"?text="+message)">WhatsApp</a>
+            </div>
+            <p role="status" data-copy-feedback></p>
+            <small>Confira o destinatário no aplicativo antes de enviar. Em caso de perda do link, use “Substituir link e QR”.</small>
+        </div>
+    }
+    else
+    {
+        <div data-tracking-disabled>
+            <h2>Consulta indisponível</h2>
+            @if(item.Record.Archived || item.Record.State!="Ativo")
+            { <p>O link e o QR anteriores foram desativados.</p> }
+            else if(OpticalTracking.Expired(fields))
+            { <p>O link venceu em @until. Substitua o link e o QR para publicar de novo.</p> }
+            else { <p>Confira se o cliente está ativo e a ordem continua válida.</p> }
+        </div>
+    }
+</section>

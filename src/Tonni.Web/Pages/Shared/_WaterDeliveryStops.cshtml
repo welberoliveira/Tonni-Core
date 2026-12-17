@@ -1,0 +1,32 @@
+@model IReadOnlyList<WaterRouteStopRow>
+@if (Model.Count > 0)
+{
+    <nav class="delivery-itinerary" aria-label="Mapa esquemático das paradas">
+        <ol>
+            @foreach (var stop in Model)
+            {
+                <li>
+                    @if (stop.FailedAt.HasValue)
+                    { <span>@stop.Position.ToString("00") · @stop.Order</span> }
+                    else
+                    {
+                        <a href="@Context.Request.PathBase/ordens/@stop.OrderId" aria-label="Abrir parada @stop.Position do pedido @stop.Order">
+                            <span class="delivery-marker">@stop.Position.ToString("00")</span><span>@stop.Order</span>
+                        </a>
+                    }
+                </li>
+            }
+        </ol>
+    </nav>
+}
+<div class="table-scroll"><table><thead><tr><th>Parada</th><th>Pedido</th><th>Cliente</th><th>Bairro e endereço</th><th>Janela</th><th>Separado</th><th>Situação</th></tr></thead><tbody>
+    @foreach (var stop in Model)
+    {
+        <tr><td>@stop.Position.ToString("00")</td><td>
+                @if (stop.FailedAt.HasValue) { @stop.Order }
+                else { <a href="@Context.Request.PathBase/ordens/@stop.OrderId">@stop.Order</a> }
+            </td><td>@stop.Client</td>
+            <td>@stop.District <small>@stop.Address</small></td><td>@(stop.Window.Length > 0 ? stop.Window : "Sem janela")</td><td>@stop.Item · @stop.Quantity un.</td>
+            <td>@(stop.FailedAt.HasValue ? "Não entregue" : stop.Delivered ? "Entrega registrada" : stop.RouteRegistered ? "Parada confirmada" : "Separado")</td></tr>
+    }
+</tbody></table></div>

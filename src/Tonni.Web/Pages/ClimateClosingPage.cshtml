@@ -1,0 +1,79 @@
+@page
+@model ClimateClosingPageModel
+@{ ViewData["Title"] = ClimateBilling.ClosingCategory; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Emita uma cobrança para as ordens concluídas de um mesmo cliente.</p></div>
+    <a class="button secondary" href="@Model.Link()">Voltar aos lançamentos</a>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <h2>Cliente e período</h2>
+    <div class="row-actions">
+        <a class="button secondary" href="@Model.Preset("atual")">Este mês</a>
+        <a class="button secondary" href="@Model.Preset("passado")">Mês passado</a>
+        <a class="button secondary" href="@Model.Preset("qualquer")">Qualquer data</a>
+    </div>
+    <form method="get" action="@Model.ClosingAddress" class="filters">
+        <input type="hidden" name="periodo" value="personalizado">
+        <label>Cliente<select name="cliente" required>
+            <option value="">Selecione</option>
+            @if (Model.Options.Client is Guid chosen && !Model.Options.Clients.Any(row => row.Id == chosen))
+            { <option value="@chosen" selected>@Model.Options.ClientName</option> }
+            @foreach (var item in Model.Options.Clients)
+            { <option value="@item.Id" selected="@(item.Id == Model.Input.Client)">@item.Name (@item.Ready)</option> }
+        </select></label>
+        <label>Concluídas a partir de<input name="inicio" type="date" value="@Model.Input.From?.ToString("yyyy-MM-dd")"></label>
+        <label>Concluídas até<input name="fim" type="date" value="@Model.Input.To?.ToString("yyyy-MM-dd")"></label>
+        <button type="submit" class="button secondary">Consultar ordens</button>
+    </form>
+    @if (Model.Options.Clients.Count == 0) { <p class="empty-state">Nenhum cliente com ordens a cobrar neste período.</p> }
+</section>
+<form method="post" action="@Model.ClosingAddress" class="stack" data-climate-closing>
+    @Html.AntiForgeryToken()
+    <input asp-for="Input.Operation" type="hidden">
+    <input asp-for="Input.Client" type="hidden">
+    <input name="Input.From" type="hidden" value="@Model.Input.From?.ToString("yyyy-MM-dd")">
+    <input name="Input.To" type="hidden" value="@Model.Input.To?.ToString("yyyy-MM-dd")">
+    <section class="panel">
+        <h2>Ordens de serviço</h2>
+        <partial name="_RecordFormContext" />
+        @if (Model.Options.ClientName is null) { <p class="empty-state">Selecione um cliente para consultar as ordens.</p> }
+        else if (Model.Options.Orders.Count == 0) { <p class="empty-state">Nenhuma ordem a cobrar para @Model.Options.ClientName neste período.</p> }
+        else
+        {
+            <p>@Model.Options.ClientName</p>
+            @if (Model.Options.More) { <p>São exibidas até @ClimateBilling.ClosingLimit ordens do período. As selecionadas aparecem primeiro. Ajuste o período para encontrar outras.</p> }
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Selecionar</th><th scope="col">Ordem</th><th scope="col">Conclusão</th><th scope="col">Valor de origem</th></tr></thead>
+                <tbody>
+                @foreach (var order in Model.Options.Orders)
+                {
+                    <tr><td><input type="checkbox" name="Input.Orders" value="@order.Id" checked="@Model.Input.Orders.Contains(order.Id)"
+                        data-closing-cents="@ClimateClosingPageModel.Cents(order.Amount)" aria-label="Incluir @order.Code"></td>
+                        <td><a href="@($"{Request.PathBase}/ordens/{order.Id:D}")">@order.Code · @order.Title</a></td>
+                        <td>@order.Day.ToString("dd/MM/yyyy")</td><td>@ClimateBillPage.Money(order.Amount)</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    </section>
+    @if (Model.Options.Orders.Count > 0)
+    {
+        <section class="panel">
+            <h2>Dados da cobrança</h2>
+            <p aria-live="polite">Total das ordens selecionadas <strong data-closing-total>
+                @ClimateBillPage.Money(Model.Options.Orders.Where(row => Model.Input.Orders.Contains(row.Id)).Sum(row => row.Amount))
+            </strong></p>
+            <div class="form-grid">
+                <label>Valor da cobrança (R$)<input asp-for="Input.Amount" inputmode="decimal" maxlength="15" required></label>
+                <label>Vencimento<input asp-for="Input.Due" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+                <label class="wide">Descrição<input asp-for="Input.Description" maxlength="180"></label>
+            </div>
+            <div class="record-form-actions">
+                <a class="button secondary" href="@Model.Link()">Cancelar</a>
+                <button type="submit" class="button primary">Fechar cobrança</button>
+            </div>
+        </section>
+    }
+</form>
+@section Scripts { <script src="~/js/climate-closing.js" asp-append-version="true" type="module"></script> }

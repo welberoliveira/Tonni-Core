@@ -1,0 +1,46 @@
+@model SstPreventionFormModel
+@{
+    var current = Model.ProgramScopes.Sites.FirstOrDefault(site => site.Id == Model.Input.Site);
+    var employers = Model.ProgramScopes.Sites.DistinctBy(site => site.Employer);
+    var groups = Model.ProgramScopes.Sites.Select(site => site.EmployerGroup).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase);
+}
+<fieldset class="wide form-grid" data-pgr-scope>
+    <legend>Recorte do PGR</legend>
+    <label>Grupo do empregador<select data-pgr-employer-group disabled="@Model.FixedProgramSite">
+        <option value="">Todos</option>
+        @foreach (var group in groups) { <option selected="@(current?.EmployerGroup == group)">@group</option> }
+    </select></label>
+    <label>Empregador<select data-pgr-employer disabled="@Model.FixedProgramSite">
+        <option value="">Selecione</option>
+        @foreach (var employer in employers)
+        {
+            <option value="@employer.Employer" data-employer-group="@employer.EmployerGroup" selected="@(current?.Employer == employer.Employer)">
+                @employer.EmployerName
+            </option>
+        }
+    </select></label>
+    <label class="wide">Estabelecimento<select asp-for="Input.Site" data-pgr-site required disabled="@Model.FixedProgramSite">
+        <option value="">Selecione</option>
+        @foreach (var site in Model.ProgramScopes.Sites)
+        {
+            <option value="@site.Id" data-employer="@site.Employer" data-employer-group="@site.EmployerGroup">@site.EmployerName · @site.Name</option>
+        }
+    </select></label>
+    @if (Model.FixedProgramSite) { <input type="hidden" name="Input.Site" value="@Model.Input.Site"> }
+    <label>Ambiente externo<select asp-for="Input.ExternalEnvironment" data-pgr-external disabled="@Model.FixedProgramScope">
+        <option value="">Sem filtro de ambiente externo</option>
+        @foreach (var environment in Model.ProgramScopes.ExternalEnvironments)
+        { <option value="@environment.Id" data-site="@environment.Establishment">@environment.Label</option> }
+    </select></label>
+    <label>Grupo de exposição<select asp-for="Input.Source" data-pgr-ghe disabled="@Model.FixedProgramScope">
+        <option value="">Todos os GHEs do recorte</option>
+        @foreach (var group in Model.ProgramScopes.Groups)
+        { <option value="@group.Id" data-site="@group.Establishment">@group.Label</option> }
+    </select></label>
+    @if (Model.FixedProgramScope)
+    {
+        <input type="hidden" name="Input.Source" value="@Model.Input.Source">
+        <input type="hidden" name="Input.ExternalEnvironment" value="@Model.Input.ExternalEnvironment">
+    }
+    else { <p class="wide">Para restringir o inventário, selecione um ambiente externo ou um GHE.</p> }
+</fieldset>

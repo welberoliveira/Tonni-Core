@@ -1,0 +1,22 @@
+@page
+@model WaterStockCostFormModel
+@{
+    var title = Model.Entry.Version == 0 ? "Registrar custo" : "Editar custo";
+    ViewData["Title"] = title;
+    var query = Request.Query;
+}
+<div class="page-heading"><div><h1>@title</h1><p>@Model.Entry.Code · @Model.Entry.Product</p></div></div>
+<section class="panel">
+    <p>@Model.Entry.Kind · @Model.Entry.Day.ToString("dd/MM/yyyy") · @Model.Entry.Quantity unidades</p>
+    @if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+    <form method="post" class="form-grid">
+        <input asp-for="Input.Version" type="hidden">
+        <label>Custo total da entrada (R$)<input asp-for="Input.Total" inputmode="decimal" maxlength="18" required></label>
+        <label>Referência do custo<input asp-for="Input.Note" maxlength="300" required></label>
+        <div class="record-form-actions wide">
+            <button class="button primary" type="submit">Salvar custo</button>
+            <a class="button secondary" asp-page="/WaterStockCosts" asp-route-q="@query["q"]" asp-route-pendentes="@query["pendentes"]"
+               asp-route-p="@query["p"]">Cancelar</a>
+        </div>
+    </form>
+</section>

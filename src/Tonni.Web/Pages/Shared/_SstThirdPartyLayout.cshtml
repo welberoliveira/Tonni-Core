@@ -1,0 +1,12 @@
+@{
+    Layout = "_IdentityLayout";
+    ViewData["IdentityCardClass"] = "sst-third-party-portal";
+    var root = Context.Request.PathBase.Value ?? "";
+}
+<nav class="row-actions" aria-label="Área terceirizada">
+    <a class="button secondary" href="@($"{root}{SstThirdPartyAccess.Path}")">Área do prestador</a>
+    <a class="button secondary" asp-page="/Context">Trocar unidade</a>
+    <form asp-page="/Context" asp-page-handler="Sair" method="post" data-logout="sst"><button class="button secondary">Sair</button></form>
+</nav>
+@RenderBody()
+<script defer src="@root/js/ui.js" asp-append-version="true"></script>

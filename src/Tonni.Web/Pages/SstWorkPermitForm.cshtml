@@ -1,0 +1,37 @@
+@page
+@model SstWorkPermitFormModel
+@{ ViewData["Title"] = Model.Editing ? "Editar permissão de trabalho" : "Nova permissão de trabalho"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Prepare os dados, as condições de segurança e os horários para revisão.</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar</a>
+</div>
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel">
+    <form class="form-grid" method="post" action="@Model.FormAddress" asp-antiforgery="true" data-permit-form>
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        <label>Atividade crítica<select asp-for="Input.Activity" required data-permit-activity><option value="">Selecione</option>
+            @foreach (var activity in Model.Options.Activities) { <option value="@activity.Id" data-controls="@activity.Controls">@SstWorkPermits.ActivityCode(activity) · @activity.Title</option> }
+        </select></label>
+        <label>Estabelecimento<select asp-for="Input.Establishment" required data-permit-site><option value="">Selecione</option>
+            @foreach (var site in Model.Options.Sites) { <option value="@site.Id">@site.Label</option> }
+        </select></label>
+        <label class="wide">Local da execução<input asp-for="Input.Location" maxlength="180" required></label>
+        <label>Responsável pela execução<select asp-for="Input.Responsible" required><option value="">Selecione</option>
+            @foreach (var staff in Model.Options.Staff.Where(row => Model.Administrator || row.Id == Model.UserId)) { <option value="@staff.Id">@staff.Name</option> }
+        </select></label>
+        <label>Responsável pela autorização<select asp-for="Input.Reviewer" required><option value="">Selecione</option>
+            @foreach (var staff in Model.Options.Staff.Where(row => row.Administrator)) { <option value="@staff.Id">@staff.Name</option> }
+        </select></label>
+        <label class="wide">Equipe envolvida<textarea asp-for="Input.Team" rows="2" maxlength="1000" required></textarea></label>
+        <label>Referência da análise de risco<input asp-for="Input.Analysis" maxlength="180" required></label>
+        <label>Risco associado do inventário<select asp-for="Input.Risk" data-permit-risk><option value="">Sem vínculo</option>
+            @foreach (var item in Model.Options.Risks) { <option value="@item.Id" data-site="@item.Establishment">@item.Label</option> }
+        </select></label>
+        <label class="wide">Controles de segurança<textarea asp-for="Input.Controls" rows="4" maxlength="2000" required data-permit-controls></textarea></label>
+        <div class="row-actions wide"><button type="button" class="button secondary" data-permit-copy hidden>Usar controles da atividade</button></div>
+        <label>Início da atividade (Brasília)<input asp-for="Input.Starts" type="datetime-local" asp-format="{0:yyyy-MM-ddTHH:mm}" required></label>
+        <label>Fim da validade (Brasília)<input asp-for="Input.Expires" type="datetime-local" asp-format="{0:yyyy-MM-ddTHH:mm}" required></label>
+        <label>Fim do turno (Brasília)<input asp-for="Input.ShiftEnds" type="datetime-local" asp-format="{0:yyyy-MM-ddTHH:mm}" required></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@section Scripts { <script src="@Url.Content("~/js/sst-work-permit.js")" defer></script> }

@@ -1,0 +1,188 @@
+@model Tonni.Web.Pages.ExpansionModel
+@using System.Globalization
+@{
+    var root=Context.Request.PathBase+"/gestao";
+    var path=root+"/"+Model.Resource!.Key;
+    string Cash(decimal v)=>ExpansionAccountingViews.Money(v);
+    string Day(string value)=>DateOnly.ParseExact(value,"yyyy-MM-dd",CultureInfo.InvariantCulture).ToString("dd/MM/yyyy",CultureInfo.InvariantCulture);
+    var board=Model.FiscalBoard;
+    var portfolio=Model.FiscalPortfolio;
+    var setup=Model.Resource.Key==FiscalBooks.Setup;
+    var current=board?.Page??portfolio?.Page??1;
+    var size=board!=null?100:24;
+    var total=board?.Total??portfolio?.Total??0;
+    string Target(int number)=>path+QueryString.Create(new Dictionary<string,string?> {
+        ["empresa"]=board?.Firm?.ToString(),["mes"]=board?.Month??portfolio?.Month,
+        ["tipo"]=board?.Type,["q"]=board?.Search??portfolio?.Search,["situacao"]=portfolio?.Filter,["pagina"]=number.ToString()
+    });
+}
+<link rel="stylesheet" href="@Url.Content("~/css/fiscal-journal.css")" asp-append-version="true">
+<script src="@Url.Content("~/js/fiscal-journal.js")" asp-append-version="true" defer></script>
+<div class="fj">
+    <nav class="fj-links" aria-label="Rotinas fiscais">
+        @foreach(var item in new[]{("saude-fiscal","Saúde fiscal"),("prontidao-fiscal","Pendências para emissão"),("notas-diario","Notas para o Diário"),("fiscal","Notas fiscais"),("empresas","Empresas")})
+        {
+            <a href="@root/@item.Item1" aria-current="@(Model.Resource.Key==item.Item1?"page":null)">@item.Item2</a>
+        }
+    </nav>
+    @if(Model.FiscalError!=null){<p role="alert" class="fj-alert">@Model.FiscalError</p>}
+    @if(Model.FiscalPreview is {} review)
+    {
+        <section class="panel expansion-panel" data-fiscal-review>
+            <div class="fj-head"><div><span class="eyebrow">Prévia de @review.Month</span><h2>@review.Firm</h2></div>
+                <strong>@(review.Notes.Length==1?"1 nota":review.Notes.Length+" notas") · @Cash(review.Notes.Sum(n=>n.Amount))</strong></div>
+            <div class="fj-pair"><div>Débito<strong>@review.Debit</strong></div><div>Crédito<strong>@review.Credit</strong></div></div>
+            <p>Cada nota gera um lançamento de igual valor nos dois lados. Confira os documentos e as contas. A prévia vence em 15 minutos.</p>
+            @foreach(var note in review.Notes)
+            {
+                <div class="fj-line"><span>@Day(note.Date) · @note.Type</span><span><strong>@note.Name</strong><small>@note.Document</small></span><strong>@Cash(note.Amount)</strong></div>
+            }
+            <form method="post" asp-page-handler="Diario" asp-route-resource="notas-diario" class="fj-actions" data-fiscal-confirm>
+                <input type="hidden" name="company" value="@Model.Company"><input type="hidden" name="branch" value="@Model.Branch">
+                <input type="hidden" name="previa" value="@review.Ticket">
+                <button class="button primary" name="modo" value="confirmar">Confirmar lançamentos</button>
+                @foreach(var field in new[]{"empresa","mes","debito","credito","tipo","q","pagina","nota"})
+                {
+                    foreach(var value in Context.Request.Form[field]){<input type="hidden" name="@field" value="@value">}
+                }
+                <button class="button secondary" name="modo" value="voltar">Rever seleção</button>
+            </form>
+        </section>
+    }
+    else if(board!=null)
+    {
+        <form class="panel expansion-panel fj-controls" method="get" action="@path" data-notes-filter>
+            <label>Empresa cliente<select name="empresa" required><option value="">Escolha a empresa</option>
+                @foreach(var item in board.Firms){<option value="@item.Value" selected="@(item.Value==board.Firm?.ToString())">@item.Label</option>}
+            </select></label>
+            <label>Competência<input type="month" name="mes" value="@board.Month" required></label>
+            <label>Tipo<select name="tipo"><option value="">Todos</option>
+                @foreach(var type in new[]{"Entrada","Saída","Serviço"}){<option selected="@(board.Type==type)">@type</option>}
+            </select></label>
+            <label>Histórico ou documento<input name="q" value="@board.Search" maxlength="100" type="search"></label>
+            <button class="button primary">Consultar notas</button>
+        </form>
+        @if(board.Firm is Guid firm)
+        {
+            <div class="fj-head"><div><span class="eyebrow">@board.Month</span><h2>@board.Firms.First(c=>c.Value==firm.ToString()).Label</h2></div>
+                <div class="fj-actions">
+                    <a class="button secondary" data-book-open href="@Model.JournalUrl("diario",firm,board.Month)">Abrir Diário</a>
+                    <a class="button secondary" href="@root/fiscal/novo?empresa=@firm">Cadastrar nota</a>
+                </div>
+            </div>
+            <details class="panel expansion-panel" data-xml-box>
+                <summary>Importar XML de NF-e</summary>
+                <p>Selecione o XML processado modelo 55, versão 4.00, até 500 kB. O sistema confere chave, assinatura, protocolo e CNPJ no arquivo, sem consulta à SEFAZ. A competência vem da data de emissão.</p>
+                <form class="fj-controls" method="post" asp-page-handler="Diario" asp-route-resource="notas-diario" enctype="multipart/form-data" data-notes-upload>
+                    <input type="hidden" name="company" value="@Model.Company"><input type="hidden" name="branch" value="@Model.Branch">
+                    <input type="hidden" name="empresa" value="@firm"><input type="hidden" name="mes" value="@board.Month">
+                    <input type="hidden" name="operacao" value="@Guid.NewGuid()">
+                    <label>Arquivo XML<input type="file" required name="xml" accept=".xml"></label>
+                    <button class="button primary" name="modo" value="xml">Importar XML</button>
+                </form>
+            </details>
+            <form class="panel expansion-panel" method="post" asp-page-handler="Diario" asp-route-resource="notas-diario" data-fiscal-batch>
+                <input type="hidden" name="company" value="@Model.Company"><input type="hidden" name="branch" value="@Model.Branch">
+                <input type="hidden" name="empresa" value="@firm"><input type="hidden" name="mes" value="@board.Month">
+                <input type="hidden" name="tipo" value="@board.Type"><input type="hidden" name="q" value="@board.Search">
+                <input type="hidden" name="pagina" value="@board.Page">
+                <div class="fj-head"><h2>Notas da competência (@board.Total)</h2>
+                    @if(board.Notes.Any(n=>n.Journal==null))
+                    { <label class="fj-check"><input type="checkbox" data-notes-all> Selecionar pendentes desta página</label> }
+                </div>
+                @if(board.Notes.Length==0){<p>Nenhuma nota encontrada. Ajuste a busca ou importe um XML para esta empresa.</p>}
+                @foreach(var note in board.Notes)
+                {
+                    <div class="fj-line" data-note="@note.Id">
+                        <span>@Day(note.Date) · @note.Type</span>
+                        <span><a href="@root/fiscal/@note.Id">@note.Name</a><small>@(note.Xml?"XML · ":"")@note.Document</small></span>
+                        <strong>@Cash(note.Amount)</strong>
+                        @if(note.Journal is Guid journal)
+                        { <a data-journal-id="@journal" href="@root/lancamentos/@journal">Ver lançamento</a> }
+                        else
+                        { <label class="fj-check"><input type="checkbox" name="nota" value="@($"{note.Id}.{note.Version}")" data-cents="@decimal.ToInt64(note.Amount*100)" checked="@Model.FiscalSelected.Contains(note.Id)"> Incluir</label> }
+                    </div>
+                }
+                @if(board.Notes.Any(n=>n.Journal==null))
+                {
+                    <p>Revise até 100 notas por lote. A seleção vale para esta página. Agrupe apenas notas com o mesmo par de contas.</p>
+                    <div class="fj-controls">
+                        @foreach(var side in new[]{("debito","Conta de débito",Model.FiscalDebit),("credito","Conta de crédito",Model.FiscalCredit)})
+                        {
+                            <label>@side.Item2<select name="@side.Item1" required>
+                                <option value="">Escolha uma conta analítica</option>
+                                @foreach(var item in board.Accounts){<option value="@item.Value" selected="@(item.Value==side.Item3.ToString())">@item.Label</option>}
+                            </select></label>
+                        }
+                    </div>
+                    <div class="fj-head"><strong role="status" data-notes-total></strong>
+                        <button class="button primary" name="modo" value="revisar">Revisar lançamentos</button></div>
+                }
+            </form>
+        }
+        else { <div class="panel expansion-panel"><h2>Escolha uma empresa e um mês</h2><p>Confira notas já cadastradas ou importe uma NF-e para gerar lançamentos no Diário.</p></div> }
+    }
+    else if(portfolio!=null)
+    {
+        <form class="panel expansion-panel fj-controls" method="get" action="@path" data-fiscal-filter>
+            @if(!setup){<label>Competência<input type="month" name="mes" value="@portfolio.Month" required></label>}
+            <label>Nome ou CNPJ<input name="q" type="search" value="@portfolio.Search" maxlength="100"></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach(var label in setup?new[]{"Pendente","Conferido"}:new[]{"Crítico","Atenção","Em dia"})
+                { <option selected="@(label==portfolio.Filter)">@label</option> }
+            </select></label>
+            <button class="button primary">Atualizar carteira</button>
+        </form>
+        @if(setup)
+        {
+            <section class="panel expansion-panel"><h2>@portfolio.Ready empresa(s) com os cinco itens preenchidos</h2>
+                <p>Esta conferência usa o cadastro e a validade informada do certificado. A autorização de emissão e a validade do certificado precisam ser confirmadas no serviço fiscal.</p></section>
+        }
+        else
+        {
+            <div class="fj-metrics">
+                <div>Empresas<strong>@(portfolio.Critical+portfolio.Attention+portfolio.Current)</strong></div>
+                <div>Críticas<strong>@portfolio.Critical</strong></div>
+                <div>Atenção<strong>@portfolio.Attention</strong></div>
+                <div>Em dia<strong>@portfolio.Current</strong></div>
+            </div>
+            <details class="panel expansion-panel"><summary>Como interpretar a prioridade</summary>
+                <p>O indicador interno parte de 100 pontos. Cada obrigação vencida da competência desconta 20 e cada nota pendente desconta 5, até zero. Atrasos são críticos. Notas pendentes ou ausência de movimento pedem atenção. O resultado usa os lançamentos do mês, inclusive as contrapartidas de estorno.</p></details>
+        }
+        <div class="fj-list">
+        @foreach(var client in portfolio.Companies)
+        {
+            <article class="panel expansion-panel" data-firm="@client.Id">
+                <div class="fj-head"><h2>@client.Name</h2><strong class="fj-badge" data-priority="@client.Situation">@client.Situation</strong></div>
+                <p>@client.Document</p>
+                <progress max="100" value="@client.Score" aria-label="@(setup?"Preenchimento":"Indicador de atenção")"></progress>
+                <strong>@client.Score@(setup?"% do cadastro":"/100 pontos")</strong>
+                @if(setup)
+                {
+                    @if(client.Missing.Length==0){<p>Nenhum item em aberto na conferência local.</p>}
+                    else {<p>Revise os itens</p><ul>@foreach(var issue in client.Missing){<li>@issue</li>}</ul>}
+                    <a class="button secondary" href="@root/empresas/@client.Id/editar">Revisar empresa</a>
+                }
+                else
+                {
+                    <div class="fj-pair"><div>Lançamentos<strong>@client.Entries</strong></div><div>Resultado<strong>@Cash(client.Result)</strong></div></div>
+                    <p>@client.Late obrigação(ões) em atraso · @client.Pending nota(s) para lançar</p>
+                    <div class="fj-actions">
+                        <a class="button secondary" href="@Model.JournalUrl("balancete",client.Id,portfolio.Month)">Balancete</a>
+                        <a class="button secondary" data-portfolio-notes href="@root/notas-diario?empresa=@client.Id&mes=@portfolio.Month">Conferir notas</a>
+                    </div>
+                }
+            </article>
+        }
+        </div>
+        @if(total==0){<p>Nenhuma empresa atende a esses filtros.</p>}
+    }
+    @if(total>size)
+    {
+        <nav class="fj-actions" aria-label="Paginação">
+            @if(current>1){<a class="button secondary" href="@Target(current-1)">Anterior</a>}
+            <span>Página @current de @((total+size-1)/size)</span>
+            @if(current*size<total){<a class="button secondary" href="@Target(current+1)">Próxima</a>}
+        </nav>
+    }
+</div>

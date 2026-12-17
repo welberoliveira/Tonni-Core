@@ -1,0 +1,66 @@
+@page "/epis/kits/{id:guid?}"
+@model SstPpeKitsModel
+@{ ViewData["Title"] = "Kits de EPIs"; }
+<div class="page-heading"><div><h1>Kits de EPIs</h1><p>@(Model.TabletWorker is { } worker ? $"Entrega para {worker.Name} · {worker.Registration}" : "Composições de lotes e entrega em conjunto na filial em uso.")</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null)
+        {
+            @if (Model.TabletWorker is not null) { <a class="button secondary" href="@Model.TabletBack">Voltar à ficha no tablet</a> }
+            else
+            {
+                <a class="button secondary" href="@Request.PathBase/epis">Controle de EPIs</a>
+                <a class="button secondary" href="@Model.BasePath/entregas">Histórico de entregas</a>
+                @if (Model.Administrator && !Model.Archived) { <a class="button primary" href="@Model.Link("/novo")">Cadastrar kit</a> }
+            }
+        }
+        else { <a class="button secondary" href="@Model.Link()">Voltar aos kits</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } detail)
+{
+    var kit = detail.Record;
+    var itemPath = $"/{kit.Id:D}";
+    <section class="panel">
+        <div class="section-title"><h2>@SstPpeKitsModel.Code(kit.Number) · @kit.Name</h2><span class="pill">@(kit.Active ? "Ativo" : "Arquivado")</span></div>
+        <div class="row-actions">
+            @if (Model.TabletWorker?.CanReceive != false && kit.Active && detail.Items.Count > 0 && detail.Items.All(item => item.Available))
+            { <a class="button primary" href="@Model.Link(itemPath + "/entregar")">Entregar kit</a> }
+            <a class="button secondary" href="@Model.BasePath/entregas?kit=@kit.Id">Histórico do kit</a>
+            @if (Model.Administrator && Model.TabletWorker is null)
+            {
+                if (kit.Active) { <a class="button secondary" href="@Model.Link(itemPath + "/editar")">Editar kit</a> }
+                <form method="post" action="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.Link(itemPath), "handler", "Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@kit.Version"><input type="hidden" name="active" value="@(!kit.Active)">
+                    <button type="submit" class="button secondary">@(kit.Active ? "Arquivar" : "Restaurar")</button>
+                </form>
+            }
+        </div>
+    </section>
+    <section class="panel"><h2>Composição</h2><partial name="_SstPpeKitParts" model="detail.Items"/></section>
+}
+else
+{
+    <section class="panel">
+        <form class="form-grid" method="get" action="@Model.BasePath">
+            @if (Model.Worker.HasValue) { <input type="hidden" name="trabalhador" value="@Model.Worker"> }
+            <label>Buscar por código ou nome<input name="q" value="@Model.Search" maxlength="120"></label>
+            <label class="check"><input type="checkbox" name="arquivados" value="true" checked="@Model.Archived">Exibir arquivados</label>
+            <div class="row-actions wide"><button type="submit" class="button secondary">Buscar</button></div>
+        </form>
+        @if (Model.Rows.Count == 0) { <p>Nenhum kit neste recorte.</p> }
+        else
+        {
+            <ul class="record-list">@foreach (var kit in Model.Rows)
+                { <li><a href="@Model.Link($"/{kit.Id:D}")">@SstPpeKitsModel.Code(kit.Number) · @kit.Name</a></li> }
+            </ul>
+        }
+        @if (Model.Index > 1 || Model.Rows.Count == SstPpe.PageSize)
+        {
+            <nav class="row-actions" aria-label="Páginas de kits">
+                @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+                @if (Model.Rows.Count == SstPpe.PageSize) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

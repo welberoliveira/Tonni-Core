@@ -1,0 +1,169 @@
+@model ExpansionModel
+@using System.Globalization
+@{
+    var root=Context.Request.PathBase+"/gestao/";
+    var board=root+OfficeInvoices.Board;
+    var issuers=root+OfficeInvoices.Issuers;
+    var notes=root+OfficeInvoices.Notes;
+    var details=Model.Detail;
+    var accounting=Model.Accounting;
+    var br=CultureInfo.GetCultureInfo("pt-BR");
+    var emitter=Model.Resource!.Key==OfficeInvoices.Issuers;
+    var profile=details==null?new Dictionary<string,string>():emitter?details.Fields:ExpansionDirectory.FrozenIssuer(details.Fields);
+}
+<section class="panel oi-panel" data-office-invoices>
+    <nav class="oi-rail" aria-label="Emissão de notas">
+        <a href="@board">Caixa fiscal</a>
+        <a href="@notes">Notas e faturas</a>
+        <a href="@issuers">Configuração fiscal</a>
+        <a href="https://www.nfse.gov.br/EmissorNacional" target="_blank" rel="noopener noreferrer">Emissor Nacional ↗</a>
+        @if(profile.TryGetValue("prefeitura",out var portal))
+        {<a href="@portal" target="_blank" rel="noopener noreferrer">Portal da prefeitura ↗</a>}
+        @if(profile.GetValueOrDefault("modo")=="Gateway" && profile.TryGetValue("gateway",out var gateway))
+        {<a href="@gateway" target="_blank" rel="noopener noreferrer">Abrir gateway ↗</a>}
+    </nav>
+    @if (Model.InvoiceBoard is { } panel)
+    {
+        var posted=panel.Notes.Where(n=>n.State=="Emitida").ToArray();
+        var open=panel.Notes.Count(n=>n.State is not ("Emitida" or "Cancelada"));
+        var firms=panel.Choices.Companies.Where(c=>ExpansionDirectory.Match(c.Name,c.Document,panel.CompanySearch))
+            .Where(c=>panel.Company==""||panel.Company==c.Id.ToString()).ToArray();
+        var monthly=panel.Profile!="" && panel.Month!="" && panel.Notes.Any(n=>n.State is "Emitida" or "Cancelada");
+        <div class="oi-heading">
+            <div><p class="oi-kicker">Notas de saída</p><h2>Movimento fiscal</h2></div>
+            <div class="oi-links"><button type="button" class="button secondary" data-office-print>Imprimir ou salvar PDF</button>
+                <a class="button primary" href="@(notes+"/novo?emitente="+panel.Profile+"&empresa="+panel.Company)">Nova nota</a></div>
+        </div>
+        <form method="get" class="oi-filters" data-invoice-search>
+            @if(accounting)
+            {
+                <label>Filtrar empresas<input type="search" name="carteira" value="@panel.CompanySearch" placeholder="Empresa ou CNPJ" maxlength="120"></label>
+                <label>Empresa da carteira<select name="empresa">
+                    <option value="">Todas</option>
+                    @foreach(var firm in panel.Choices.Companies)
+                    {<option value="@firm.Id" selected="@(panel.Company==firm.Id.ToString())">@firm.Name · @firm.Document</option>}
+                </select></label>
+            }
+            <label>Estabelecimento<select name="emitente"><option value="">Todos</option>
+                @foreach(var owner in panel.Choices.Issuers)
+                {<option data-owner="@owner.Owner" value="@owner.Id" selected="@(panel.Profile==owner.Id.ToString())">@owner.Name · @owner.Environment · @owner.Series</option>}
+            </select></label>
+            <label>Mês da operação<input type="month" name="mes" value="@panel.Month"></label>
+            <label>Ambiente<select name="ambiente"><option value="">Ambos</option>
+                @foreach(var env in new[]{"Homologação","Produção"})
+                {<option selected="@(panel.Environment==env)">@env</option>}
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach(var state in OfficeInvoices.States)
+                {<option selected="@(panel.State==state)">@state</option>}
+            </select></label>
+            <label>Pesquisar notas<input type="search" name="q" maxlength="120" value="@panel.Query" placeholder="Nº, cliente ou protocolo"></label>
+            <label class="oi-box"><input type="checkbox" name="pendentes" value="1" checked="@panel.Pending"> Só pendências</label>
+            <div class="oi-links">
+                <button class="button primary" type="submit">Aplicar</button>
+                <a href="@board">Limpar</a>
+                <button class="button secondary" name="saida" value="csv">CSV</button>
+                @if(monthly){<button class="button secondary" name="saida" value="contador">Preparar envio ao contador</button>}
+            </div>
+        </form>
+        <div class="oi-stat" data-invoice-totals>
+            <div><span>Notas na seleção</span><strong>@panel.Notes.Length</strong></div>
+            <div><span>Pendentes de retorno</span><strong>@open</strong></div>
+            <div><span>Cancelamentos</span><strong>@panel.Notes.Count(n=>n.State=="Cancelada")</strong></div>
+            <div><span>Emitidas em produção</span><strong>@posted.Where(n=>n.Environment=="Produção").Sum(n=>n.Net).ToString("C",br)</strong></div>
+            <div><span>Emitidas em homologação</span><strong>@posted.Where(n=>n.Environment=="Homologação").Sum(n=>n.Net).ToString("C",br)</strong></div>
+        </div>
+        <p class="oi-caption">Emissões e cancelamentos informados pelo escritório. Selecione um mês e um estabelecimento para preparar o e-mail com o CSV das notas emitidas e canceladas. Revise o rascunho antes de enviá-lo.</p>
+        <h3>Notas da seleção</h3>
+        @if(panel.Notes.Length==0){<p>Nenhuma nota para os critérios escolhidos.</p>}
+        @foreach(var bill in panel.Notes)
+        {
+            <a class="oi-row" data-note-row href="@(notes+"/"+bill.Id)">
+                <span><b>@bill.Name</b><small>@bill.Client · @bill.Day</small></span>
+                <span>@bill.Type @(bill.Number==""?"":"nº "+bill.Number)<small>@bill.Environment · @bill.Issuer</small></span>
+                <span class="oi-status">@bill.State</span>
+                <b>@bill.Net.ToString("C",br)</b>
+            </a>
+        }
+        <div class="oi-heading"><h3>@(accounting?"Emissão rápida por empresa":"Estabelecimentos")</h3>
+            <a class="button secondary" href="@(issuers+"/novo")">Configurar emitente</a>
+        </div>
+        @if(accounting && firms.Length==0){<p>Nenhuma empresa localizada. <a href="@(root+"empresas/novo")">Cadastrar empresa</a></p>}
+        @if(accounting)
+        {
+            @foreach(var firm in firms)
+            {
+                @if(!panel.Choices.Issuers.Any(i=>i.Owner==firm.Id.ToString()))
+                {
+                    <div class="oi-quick"><div><b>@firm.Name</b><small>@firm.Document · Configuração pendente</small></div>
+                        <a class="button secondary" href="@(issuers+"/novo?empresa="+firm.Id)">Resolver agora</a></div>
+                }
+            }
+        }
+        @foreach(var item in panel.Choices.Issuers.Where(i=>(!accounting || firms.Any(c=>c.Id.ToString()==i.Owner)) &&
+            (panel.Profile=="" || i.Id.ToString()==panel.Profile) && (panel.Environment=="" || i.Environment==panel.Environment)))
+        {
+            var target=notes+"/novo?emitente="+item.Id+"&empresa="+item.Owner+"&tipo=";
+            <div class="oi-quick" data-quick-note>
+                <div><a href="@(issuers+"/"+item.Id)"><b>@item.Name</b></a>
+                    <small>@item.Document · @item.Environment · Série @(item.Series??"—")</small></div>
+                <div class="oi-links"><a class="button secondary" href="@(target+"NF-e")">NF-e</a>
+                    <a class="button primary" href="@(target+"NFS-e")">NFS-e rápida</a></div>
+            </div>
+        }
+    }
+    else if(details is {Record.Archived:false})
+    {
+        var id=details.Record.Id;
+        var values=details.Fields;
+        var certificate=emitter;
+        var xml=!emitter && details.Record.State=="Conferida" && values["ambiente"]=="Homologação" && values["tipo"] is "NF-e" or "NFS-e";
+        if(emitter)
+        {
+            <div class="oi-heading"><div><p class="oi-kicker">@values["ambiente"]</p><h2>@values["modo"]</h2></div>
+                <a class="button primary" href="@(notes+"/novo?emitente="+id+"&empresa="+values.GetValueOrDefault("empresa"))">Nova nota</a>
+            </div>
+            <p>O teste verifica a abertura, a validade e a chave privada em memória. Não instala o certificado, não comprova a titularidade nem transmite notas. Mantenha as credenciais do gateway no serviço de emissão.</p>
+        }
+        else
+        {
+            <div class="oi-heading"><div><p class="oi-kicker">@values["ambiente"] · @values["tipo"]</p>
+                <h2>@values["destinatario"]</h2></div>
+                <strong class="oi-amount">@(decimal.Parse(values["valor"],CultureInfo.InvariantCulture).ToString("C",br))</strong>
+            </div>
+            <p><a href="@(issuers+"/"+values["emitente"])">@values["emissor"]</a> · @values["cnpjEmissor"]</p>
+            <p class="oi-caption">A conferência é local. Registre a emissão ou o cancelamento apenas depois de receber o retorno do emissor externo.</p>
+            @if(details.Record.State is "Emitida" or "Cancelada")
+            {
+                <div class="oi-links">
+                    @if(profile.ContainsKey("contador")){<a class="button secondary" href="@(notes+"/"+id+"?handler=MensagemNota&destino=contador")">Preparar e-mail ao contador</a>}
+                    @if(profile.GetValueOrDefault("clienteEmail")=="true" && !string.IsNullOrWhiteSpace(values.GetValueOrDefault("emailConferido")))
+                    {<a class="button secondary" href="@(notes+"/"+id+"?handler=MensagemNota&destino=cliente")">Preparar e-mail ao cliente</a>}
+                    @if(profile.GetValueOrDefault("mensal")=="true")
+                    {<a href="@(board+"?mes="+values["data"][..7]+"&emitente="+values["emitente"])">Preparar fechamento mensal</a>}
+                </div>
+            }
+        }
+        @if(certificate || xml)
+        {
+            <details class="oi-verify">
+                <summary>@(certificate?"Testar certificado A1":"Conferir XML de homologação")</summary>
+                @if(xml && !Model.InvoiceXmlReady)
+                {<p>O servidor precisa do esquema de homologação e da configuração da filial para validar o XML. A prévia continua disponível.</p>}
+                <form method="post" asp-page-handler="TesteFiscal" asp-route-id="@id" asp-route-resource="@Model.Resource.Key"
+                      enctype="multipart/form-data" class="oi-filters" autocomplete="off">
+                    <input type="hidden" name="company" value="@Model.Company"><input type="hidden" name="branch" value="@Model.Branch">
+                    <input type="hidden" name="version" value="@details.Record.Version"><input type="hidden" name="operation" value="@Guid.NewGuid()">
+                    <label>@(certificate?"PFX ou P12 · até 256 KiB":values.GetValueOrDefault("tipo")=="NF-e"?"NF-e assinada de MG · até 500 KiB":"DPS assinada · até 1 MiB")
+                        <input required type="file" name="arquivo" accept="@(certificate?".pfx,.p12":".xml")"></label>
+                    @if(certificate)
+                    {
+                        <label>Senha do certificado<input name="senhaCertificado" type="password" maxlength="512" autocomplete="new-password"></label>
+                        <label class="oi-box"><input type="checkbox" data-show-certificate> Mostrar senha</label>
+                    }
+                    <button class="button primary" type="submit">@(certificate?"Testar sem instalar":"Conferir sem transmitir")</button>
+                </form>
+            </details>
+        }
+    }
+</section>

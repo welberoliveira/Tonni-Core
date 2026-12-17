@@ -1,0 +1,78 @@
+@model AccountingView
+@using System.Globalization
+@{
+    var root = Context.Request.PathBase + "/gestao";
+    var panel = Model.Panel!;
+    var f = Model.Filter;
+    var period = "?empresa=" + f.Company + "&inicio=" + f.Start + "&fim=" + f.End;
+    var highest = Math.Max(1m,panel.Periods.Max(m => Math.Max(Math.Abs(m.Income),Math.Abs(m.Expense))));
+    string Money(decimal amount) => ExpansionAccountingViews.Money(amount);
+    string Ratio(decimal amount) => (Math.Abs(amount)/highest).ToString(CultureInfo.InvariantCulture);
+}
+<div class="acc-overview" data-acc-panel>
+    <section class="panel expansion-panel">
+        <h2>Receitas e despesas</h2>
+        <p>Comprimento proporcional ao valor absoluto. Despesas incluem custos.</p>
+        @foreach (var month in panel.Periods)
+        {
+            <div class="acc-bars">
+                <strong>@month.Month</strong>
+                <div>
+                    <span>Receitas</span><meter value="@Ratio(month.Income)" aria-label="Receitas de @month.Month"></meter><span>@Money(month.Income)</span>
+                    <span>Despesas</span><meter value="@Ratio(month.Expense)" aria-label="Despesas de @month.Month"></meter><span>@Money(month.Expense)</span>
+                </div>
+            </div>
+        }
+        <a href="@(root + "/dre" + period)">Ver DRE do período</a>
+    </section>
+    <section class="panel expansion-panel">
+        <h2>Posição financeira</h2>
+        <dl class="acc-stats">
+            <div><dt>Saldo bancário até @f.Month</dt><dd>@Money(panel.Cash)</dd></div>
+            <div><dt><a href="@(root + "/financeiro" + period + "&tipo=A%20receber")">A receber em aberto</a></dt><dd>@Money(panel.Incoming)</dd></div>
+            <div><dt><a href="@(root + "/financeiro" + period + "&tipo=A%20pagar")">A pagar em aberto</a></dt><dd>@Money(panel.Outgoing)</dd></div>
+            <div><dt>Projeção com títulos em aberto</dt><dd>@Money(panel.Cash+panel.Incoming-panel.Outgoing)</dd></div>
+            <div><dt><a href="@(root + "/financeiro" + period + "&situacao=Vencido")">Títulos vencidos</a></dt><dd>@panel.Overdue</dd></div>
+        </dl>
+        <p>O saldo inclui os extratos lançados. A projeção soma recebimentos e desconta pagamentos ainda em aberto com vencimento no período. Confira os títulos antes de usar a projeção.</p>
+    </section>
+    <section class="panel expansion-panel">
+        <h2>Contas mais movimentadas</h2>
+        <p>Débitos mais créditos em @f.Month.</p>
+        <dl class="acc-stats">
+            @foreach (var account in panel.TopAccounts)
+            { <div><dt>@account.Label</dt><dd>@Money(account.Value)</dd></div> }
+        </dl>
+        @if (panel.TopAccounts.Count == 0) { <p>Sem movimento no mês final.</p> }
+        <a href="@(root + "/razao" + period)">Abrir razão</a>
+    </section>
+    <section class="panel expansion-panel">
+        <h2>Últimos lançamentos</h2>
+        <dl class="acc-stats">
+            @foreach (var entry in panel.Entries)
+            {
+                <div><dt><a href="@root/lancamentos/@entry.Id">@entry.Description</a><br><small>@entry.Company · @entry.Date</small></dt>
+                <dd>@Money(entry.Total)</dd></div>
+            }
+        </dl>
+        @if (panel.Entries.Count == 0) { <p>Sem lançamentos no período.</p> }
+        <a href="@(root + "/diario" + period)">Abrir diário</a>
+    </section>
+</div>
+<section class="panel expansion-panel">
+    <h2>Carteira do escritório</h2>
+    <div class="table-scroll">
+        <table class="acc-table" data-acc-companies>
+            <thead><tr><th>Empresa</th><th>CNPJ</th><th>Notas cadastradas</th><th>Obrigações em aberto</th><th>Movimentos a conciliar</th></tr></thead>
+            <tbody>
+                @foreach (var company in panel.Clients)
+                {
+                    <tr><td data-label="Empresa"><a href="@root/painel-contabil?empresa=@company.Id&mes=@f.Month&meses=@f.Months">@company.Company</a></td>
+                        <td data-label="CNPJ">@company.Document</td><td data-label="Notas">@company.Invoices</td>
+                        <td data-label="Obrigações">@company.OpenTasks</td>
+                        <td data-label="A conciliar"><a href="@root/conciliacao?empresa=@company.Id&inicio=@f.Start&fim=@f.End&situacao=Pendente">@company.PendingMovements</a></td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

@@ -1,0 +1,60 @@
+@page "/relatorios/curva-abc"
+@model WorkshopProductAbcModel
+@{ ViewData["Title"] = WorkshopManagementReports.AbcTitle; var report = Model.Report; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Classificação dos produtos de balcão pelo faturamento líquido da filial.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Request.PathBase/relatorios">Voltar aos relatórios</a>
+        <a class="button secondary" href="@Request.PathBase/balcao">Frente de caixa</a>
+    </div>
+</div>
+<section class="panel stack">
+    <form class="filters" method="get" action="@Model.Root">
+        <label>Início<input type="date" name="inicio" value="@WorkshopReceivablePage.Iso(report.From)" required></label>
+        <label>Fim<input type="date" name="fim" value="@WorkshopReceivablePage.Iso(report.To)" required></label>
+        <label>Produto ou código<input type="search" name="q" value="@report.Search" maxlength="120"></label>
+        <label>Classe<select name="classe">
+            <option value="">Todas</option>
+            @foreach (var grade in new[] { "A", "B", "C", WorkshopManagementReports.Unclassified })
+            { <option value="@grade" selected="@(grade == report.Class)">@grade</option> }
+        </select></label>
+        <button class="button primary">Consultar</button>
+        <button class="button secondary" name="formato" value="csv">Exportar CSV</button>
+        <button class="button secondary" name="formato" value="pdf">Exportar PDF</button>
+    </form>
+    <dl class="info">
+        <dt>Faturamento líquido da filial</dt><dd>@Ui.Money(report.Net)</dd>
+        <dt>Base das classes</dt><dd>@Ui.Money(report.PositiveNet)</dd>
+        <dt>Produtos no período</dt><dd>@report.Products</dd>
+        <dt>Produtos por classe</dt><dd>A · @report.ClassA | B · @report.ClassB | C · @report.ClassC</dd>
+    </dl>
+    <p>@WorkshopManagementReportFiles.AbcCriterion</p>
+    @if (report.Rows.Count == 0) { <p class="empty-state">Nenhum produto no recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Produto</th><th scope="col">Classe</th><th scope="col">Vendida</th><th scope="col">Estornada</th>
+                <th scope="col">Bruto</th><th scope="col">Desconto</th><th scope="col">Estorno</th><th scope="col">Líquido</th>
+                <th scope="col">Participação</th><th scope="col">Acumulada</th></tr></thead>
+            <tbody>
+            @foreach (var row in report.Rows)
+            {
+                <tr><th scope="row">
+                    @if (Model.CanReadStock) { <a href="@Request.PathBase/estoque/@row.Material">@row.Code</a> }
+                    else { @row.Code }
+                    <br><small>@row.Product</small></th><td><span class="pill">@row.Class</span></td>
+                    <td>@WorkshopManagementReportFiles.Quantity(row.Sold)</td><td>@WorkshopManagementReportFiles.Quantity(row.Returned)</td>
+                    <td>@Ui.Money(row.Gross)</td><td>@Ui.Money(row.Discount)</td><td>@Ui.Money(row.Refund)</td><td>@Ui.Money(row.Net)</td>
+                    <td>@WorkshopManagementReportFiles.Percent(row.Share)</td><td>@WorkshopManagementReportFiles.Percent(row.Cumulative)</td></tr>
+            }
+            </tbody>
+        </table></div>
+    }
+    @if (report.Page > 1 || report.Page * WorkshopManagementReports.PageSize < report.Matches)
+    {
+        <nav class="pagination" aria-label="Páginas de produtos">
+            @if (report.Page > 1) { <a href="@Model.PageLink(report.Page - 1)">Anterior</a> }
+            @if (report.Page * WorkshopManagementReports.PageSize < report.Matches) { <a href="@Model.PageLink(report.Page + 1)">Próxima</a> }
+        </nav>
+    }
+</section>

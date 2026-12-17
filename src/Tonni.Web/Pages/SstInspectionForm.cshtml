@@ -1,0 +1,77 @@
+@page
+@model SstInspectionFormModel
+@{
+    var detail = Model.Detail;
+    var fixedParent = detail is not null || Model.Parent.HasValue;
+    ViewData["Title"] = detail is null ? "Cadastrar inspeção" : "Editar inspeção";
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Inspeções e desvios da filial em uso.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" enctype="multipart/form-data" asp-antiforgery="true" class="form-grid" data-sst-structure>
+        <input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.Operation">
+        <input type="hidden" name="Input.UpdateDeviationContext" value="true">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Estabelecimento<select asp-for="Input.Establishment" data-sst-parent required disabled="@fixedParent"><option value="">Selecione</option>
+            @foreach (var item in Model.Establishments) { <option value="@item.Id">@item.Label</option> }
+        </select></label>
+        @if (fixedParent) { <input type="hidden" name="Input.Establishment" value="@(detail?.Record.EstablishmentId ?? Model.Parent)"> }
+        <label>Grupo de exposição<select asp-for="Input.Group" data-sst-choices><option value="">Sem grupo de exposição</option>
+            @foreach (var item in Model.Groups) { <option value="@item.Id" data-establishment="@item.Establishment">@item.Label</option> }
+        </select></label>
+        <label>Tipo<select asp-for="Input.Kind" required disabled="@(detail is not null)" data-sst-inspection-kind>
+            @foreach (var type in SstInspections.Kinds) { <option>@type</option> }
+        </select></label>
+        @if (detail is not null) { <input type="hidden" name="Input.Kind" value="@detail.Record.Kind"> }
+        <label>Modelo de checklist<select asp-for="Input.Checklist" disabled="@(detail is not null)" data-sst-inspection-template>
+            <option value="">Sem checklist</option>
+            @if (detail?.Checklist is { } pinned)
+            { <option value="@pinned.ChecklistId">@pinned.Name · revisão @pinned.Revision</option> }
+            else if (detail is null)
+            {
+                @foreach (var item in Model.Templates)
+                { <option value="@item.Id" data-kind="@item.Kind">@item.Name · @item.Kind · revisão @item.Revision</option> }
+            }
+        </select></label>
+        @if (detail?.Record.ChecklistId is Guid checklistId) { <input type="hidden" name="Input.Checklist" value="@checklistId"> }
+        @if (detail is null) { <p class="wide">O tipo Checklist exige um modelo de inspeção de campo. Salve para preencher as perguntas da revisão selecionada.</p> }
+        <label>Local<input asp-for="Input.Location" maxlength="150" required></label>
+        <label>Responsável<select asp-for="Input.Responsible" required><option value="">Selecione</option>
+            @foreach (var item in Model.People) { <option value="@item.Id">@item.Label</option> }
+        </select></label>
+        <label>Data da inspeção<input asp-for="Input.Day" type="date"></label>
+        @if (detail is not null && detail.Questions.Length > 0)
+        {
+            <fieldset class="wide stage-field-group"><legend>Checklist · revisão @detail.Record.ChecklistRevision</legend><div class="form-grid">
+                @for (var index = 0; index < detail.Questions.Length; index++)
+                {
+                    var number = index + 1;
+                    <label class="wide">@number. @detail.Questions[index]<select name="Input.Answers[@number]"><option value="">Pendente</option>
+                        @foreach (var answer in SstInspections.Answers) { <option selected="@(Model.Input.Answers?.GetValueOrDefault(number) == answer)">@answer</option> }
+                    </select></label>
+                }
+            </div></fieldset>
+        }
+        <label class="wide">Não conformidade<textarea asp-for="Input.Deviation" maxlength="1500" rows="4"></textarea></label>
+        <label>Categoria do desvio<select asp-for="Input.DeviationCategory"><option value="">Sem categoria</option>
+            @foreach (var category in Model.DeviationCategories) { <option value="@category.Record.Id">@category.Code · @category.Label</option> }
+        </select></label>
+        <label>Vínculo observado<select asp-for="Input.ObservedEmployment" data-sst-deviation-employment><option value="">Não informado</option>
+            @foreach (var employment in SstStructure.EmploymentKinds) { <option>@employment</option> }
+        </select></label>
+        <label>Empresa terceirizada<select asp-for="Input.ObservedContractor" data-sst-deviation-contractor><option value="">Não informada</option>
+            @foreach (var contractor in Model.Contractors) { <option value="@contractor.Id">@contractor.Name</option> }
+        </select></label>
+        <label class="wide">Evidência de até 3 MB<input asp-for="Evidence" type="file" accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,.csv" aria-describedby="sst-inspection-evidence"></label>
+        <p id="sst-inspection-evidence" class="wide">Uma foto é obrigatória para concluir a inspeção fotográfica. @if (detail?.Checklist?.EvidenceRequired == true) { <span>O checklist selecionado também exige evidência.</span> }</p>
+        @if (detail is null) { <partial name="_FormActions" model="Model.Back" /> }
+        else
+        {
+            <div class="record-form-actions wide">
+                <button type="submit" class="button primary">Salvar</button>
+                <a class="button secondary" href="@Model.Back">Cancelar</a>
+                <button type="submit" name="concluir" value="true" class="button secondary">Concluir inspeção</button>
+            </div>
+        }
+    </form>
+</section>
+@section Scripts { <script defer src="@Request.PathBase/js/sst-structure.js"></script> }

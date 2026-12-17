@@ -1,0 +1,121 @@
+@model ExpansionModel
+@using System.Globalization
+@{
+    var detail=Model.Detail!;
+    var root=Context.Request.PathBase + "/gestao";
+    var br=CultureInfo.GetCultureInfo("pt-BR");
+    string Money(decimal value)=>value.ToString("C2",br);
+    string Balance(string key)=>decimal.TryParse(detail.Fields.GetValueOrDefault(key),NumberStyles.Number,CultureInfo.InvariantCulture,out var value)?Money(value):"—";
+}
+@if(Model.OpticalSale is { } sheet)
+{
+    <section class="panel expansion-panel or-sale" data-sale-items>
+        <div class="or-top">
+            <h2>Itens da venda</h2>
+            <div class="expansion-actions">
+                @if(Guid.TryParse(detail.Fields.GetValueOrDefault("ultimaCopia"),out var copy))
+                { <a class="button secondary" href="@root/vendas/@copy" data-sale-copy>Abrir última cópia</a> }
+                @if(Model.Actions.Any(a=>a.Key=="devolver"))
+                { <a class="button primary" href="#acao-devolver">Devolver ou trocar</a> }
+            </div>
+        </div>
+        <dl class="or-totals">
+            <div><dt>Venda original</dt><dd>@Money(sheet.Total)</dd></div>
+            <div><dt>Valor revertido</dt><dd>@Money(sheet.Reversed)</dd></div>
+            <div><dt>Venda atual</dt><dd data-sale-net>@Money(sheet.Current)</dd></div>
+        </dl>
+        <div class="table-scroll">
+            <table>
+                <thead><tr><th>Linha e produto</th><th>Preço un.</th><th>Vendido</th><th>Retornado</th><th>Restante</th><th>Líquido restante</th></tr></thead>
+                <tbody>
+                @foreach(var item in sheet.Items)
+                {
+                    <tr data-sale-line="@item.Line">
+                        <td>@item.Line · @item.Name @if(!item.Tracked){<small>Sem controle de estoque</small>}</td>
+                        <td>@Money(item.Price)</td><td>@item.Quantity</td><td>@item.Returned</td><td>@item.Remaining</td><td>@Money(item.Portion(item.Remaining))</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="or-top or-print-controls">
+            <label>Formato do comprovante
+                <select data-receipt-size><option value="a4">Folha A4</option><option value="roll">Bobina de 80 mm</option></select>
+            </label>
+            <button class="button secondary" type="button" data-print-receipt>Imprimir comprovante</button>
+        </div>
+        <article class="or-receipt" data-receipt>
+            <h1>@Model.Store</h1>
+            <strong>Comprovante não fiscal</strong>
+            <p>@detail.Record.Name · @detail.Record.State<br>@ExpansionModel.ExchangeValue("data",detail.Fields.GetValueOrDefault("data")) · @detail.Record.Id.ToString("N")[..10]</p>
+            @foreach(var line in sheet.Items)
+            {
+                <div><span>@line.Line · @line.Name<br>@line.Quantity × @Money(line.Price)</span><strong>@Money(line.Subtotal)</strong></div>
+            }
+            <div><span>Desconto geral</span><strong>@Balance("descontoAplicado")</strong></div>
+            <div><span>Acréscimo geral</span><strong>@Balance("acrescimoAplicado")</strong></div>
+            <div><span>Venda original</span><strong>@Money(sheet.Total)</strong></div>
+            <div><span>Crédito aplicado</span><strong>@(detail.Fields.ContainsKey("credito")?Balance("credito"):Money(0))</strong></div>
+            <div><span>Cobrança original · @detail.Fields.GetValueOrDefault("meio")</span><strong>@Balance("recebivel")</strong></div>
+            <div><span>Cashback gerado</span><strong>@(detail.Fields.ContainsKey("novoCashback")?Balance("novoCashback"):Money(0))</strong></div>
+            @foreach(var refund in sheet.History)
+            {
+                <div><span>@refund.Type · @refund.Created.ToLocalTime().ToString("dd/MM/yyyy")</span><strong>− @Money(refund.Items.Sum(i=>i.Amount))</strong></div>
+                @if(refund.Cash>0){<div>Estorno @Money(refund.Cash)</div>}
+                @if(refund.Installments>0){<div>Parcelas canceladas @Money(refund.Installments)</div>}
+                @if(refund.Credit>0){<div>@(refund.Type=="Troca"?"Crédito de troca":"Crédito restituído") @Money(refund.Credit)</div>}
+                @if(refund.Bonus>0){<div>Cashback revertido @Money(refund.Bonus)</div>}
+            }
+            <div><strong>Valor atual da venda</strong><strong>@Money(sheet.Current)</strong></div>
+        </article>
+        @if(sheet.History.Length>0)
+        {
+            <h3>Histórico de devoluções e estornos</h3>
+            @foreach(var refund in sheet.History.Reverse())
+            {
+                <article class="or-entry" data-refund-history>
+                    <div class="or-top"><strong>@refund.Type · @Money(refund.Items.Sum(i=>i.Amount))</strong>
+                        <small>@refund.Created.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</small></div>
+                    <p>@refund.Reason</p>
+                    @foreach(var line in refund.Items)
+                    { <div>@line.Quantity × @sheet.Items[line.Line-1].Name · linha @line.Line · @Money(line.Amount)</div> }
+                    <div class="or-results">
+                        @if(refund.Cash>0){<span>Saída de caixa @Money(refund.Cash)</span>}
+                        @if(refund.Installments>0){<span>Parcelas canceladas @Money(refund.Installments)</span>}
+                        @if(refund.Credit>0){<span>@(refund.Type=="Troca"?"Crédito de troca":"Crédito restituído") @Money(refund.Credit)</span>}
+                        @if(refund.Bonus>0){<span>Cashback revertido @Money(refund.Bonus)</span>}
+                        @foreach(var exchange in refund.Exchanges){<a href="@root/trocas/@exchange" data-exchange>Ver troca</a>}
+                    </div>
+                </article>
+            }
+        }
+    </section>
+}
+else if(Model.OpticalExchange)
+{
+    <section class="panel expansion-panel or-sale">
+        <div class="or-top">
+            <h2>Origem da troca</h2>
+            @if(Guid.TryParse(detail.Fields.GetValueOrDefault("venda"),out var sale))
+            { <a class="button secondary" href="@root/vendas/@sale">Ver venda e linhas</a> }
+            @if(Guid.TryParse(detail.Fields.GetValueOrDefault("credito"),out var credit))
+            { <a class="button secondary" href="@root/cashback/@credit" data-credit-link>Ver crédito</a> }
+        </div>
+        @if(detail.Fields.ContainsKey("valor"))
+        {
+            <dl class="or-totals">
+                <div><dt>Linha da venda</dt><dd>@detail.Fields["linha"]</dd></div>
+                <div><dt>Crédito original</dt><dd>@Balance("valor")</dd></div>
+                <div><dt>Saldo</dt><dd data-exchange-balance>@Balance("saldo")</dd></div>
+            </dl>
+        }
+        @foreach(var use in OpticalExchangeUse.Read(detail.Fields).AsEnumerable().Reverse())
+        {
+            <div class="or-top">
+                <span>@ExpansionModel.ExchangeValue("data",use.Date) · @(use.Amount>0?"Utilização":"Restituição") · @Money(Math.Abs(use.Amount))</span>
+                <a href="@root/vendas/@use.Sale">Ver venda</a>
+            </div>
+        }
+        @if(detail.Fields.TryGetValue("motivoInutilizacao",out var reason)){<p>Motivo da inutilização · @reason</p>}
+    </section>
+}

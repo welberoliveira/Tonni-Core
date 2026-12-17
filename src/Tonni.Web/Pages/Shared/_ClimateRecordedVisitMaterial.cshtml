@@ -1,0 +1,27 @@
+@model ClimateRecordedVisitFormModel
+<section class="wide compact-card stack" data-visit-material data-address="@Model.MaterialAddress" hidden>
+    <h2>@(Model.MaterialMode == "folha" ? "Preencher com a folha" : "Preencher com foto ou áudio")</h2>
+    @if (Model.CanReadMaterialFile && Model.MaterialMode == "folha")
+    {
+        <p>Selecione a folha em <strong>Folha preenchida</strong> abaixo para ler o conteúdo e preservar o arquivo na visita.</p>
+    }
+    else if (Model.CanReadMaterialFile)
+    {
+        <label>Material para leitura<input type="file" accept="@Model.MaterialFormats" data-visit-material-file></label>
+    }
+    else
+    {
+        <p>A leitura automática está indisponível neste ambiente. Cole o conteúdo do material para preparar sugestões.</p>
+    }
+    <label>Texto do material ou transcrição<textarea data-visit-material-text rows="3" maxlength="120000"></textarea></label>
+    <div class="row-actions">
+        <button class="button secondary" type="button" data-visit-material-read>Preparar sugestões</button>
+        <button class="button secondary" type="button" data-visit-material-apply hidden>Aplicar sugestões ao formulário</button>
+    </div>
+    <p role="status" data-visit-material-status></p>
+    <div class="stack" data-visit-material-result hidden>
+        <ul data-visit-material-fields></ul>
+        <label>Texto reconhecido<textarea rows="5" data-visit-material-transcript readonly></textarea></label>
+    </div>
+</section>
+<noscript><p class="wide">O preenchimento assistido usa JavaScript. O formulário continua disponível para digitação.</p></noscript>

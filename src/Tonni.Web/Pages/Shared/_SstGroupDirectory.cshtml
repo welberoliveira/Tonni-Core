@@ -1,0 +1,67 @@
+@model SstStructureDirectoryModel
+<section class="panel">
+    <form method="get" class="filters">
+        <label>Busca<input type="search" name="q" maxlength="150" value="@Model.Search" placeholder="Grupo, código ou ambiente"></label>
+        <label>Estabelecimento<select name="pai">
+            <option value="">Todos</option>
+            @foreach (var site in Model.GroupSites) { <option value="@site.Id" selected="@(site.Id == Model.Parent)">@site.Label</option> }
+        </select></label>
+        <label>GHE<input name="nome" maxlength="150" value="@Model.DirectoryName"></label>
+        <label>Ambiente<input name="ambienteGhe" maxlength="150" value="@Model.GroupEnvironment"></label>
+        <label>Função ou setor<input name="funcao" maxlength="120" value="@Model.DirectoryRoleName"></label>
+        <label>Projeto<input name="projeto" maxlength="150" value="@Model.GroupProject" placeholder="Do estabelecimento ou empregador"></label>
+        <label>Situação<select name="arquivados">
+            <option value="false" selected="@(!Model.Archived)">Ativos</option>
+            <option value="true" selected="@Model.Archived">Arquivados</option>
+        </select></label>
+        <label>Linhas por página<select name="linhas">
+            @foreach (var limit in SstDirectoryPagination.Sizes)
+            { <option value="@limit" selected="@(limit == (Model.GroupPage?.Size ?? 25))">@limit</option> }
+        </select></label>
+        <input type="hidden" name="ordem" value="@Model.DirectoryOrder">
+        <button class="button primary">Consultar</button>
+    </form>
+    @if (Model.GroupPage is { } page)
+    {
+        if (page.Total == 0) { <p class="empty-state">Nenhum grupo encontrado para os filtros informados.</p> }
+        else
+        {
+            @if (!Model.Archived)
+            {
+                <form id="ghe-batch" method="get" asp-page="/SstGroupBatchForm" class="row-actions">
+                    <input type="hidden" name="voltar" value="@Model.Link()">
+                    <button class="button secondary">Ações em massa</button>
+                    <span class="muted">Selecione até @SstGroupBatches.MaxGroups grupos nesta página.</span>
+                </form>
+            }
+            <div class="table-scroll"><table><thead><tr>
+                @if (!Model.Archived) { <th scope="col">Selecionar</th> }
+                <th scope="col" aria-sort="@Model.DirectorySortDirection("nome")"><a href="@Model.DirectorySort("nome")">GHE</a></th>
+                <th scope="col" aria-sort="@Model.DirectorySortDirection("estabelecimento")"><a href="@Model.DirectorySort("estabelecimento")">Estabelecimento</a></th>
+                <th scope="col">Projetos</th><th scope="col">Ambientes</th><th scope="col">Funções</th><th scope="col">Trabalhadores ativos</th>
+            </tr></thead><tbody>
+                @foreach (var group in page.Items)
+                {
+                    <tr>
+                        @if (!Model.Archived)
+                        { <td><input type="checkbox" form="ghe-batch" name="grupos" value="@group.Id" aria-label="Selecionar @group.Name no estabelecimento @group.Site"></td> }
+                        <th scope="row"><a href="@Model.Link($"/{group.Id:D}")">@group.Code · @group.Name</a></th>
+                        <td>@group.Site</td>
+                        <td>@(group.Projects?.Count > 0 ? string.Join(", ", group.Projects) : "—")</td>
+                        <td>
+                            @group.Environment
+                            @if (group.Additional is { Length: > 0 }) { <span> · @group.Additional.Replace("\n", " · ")</span> }
+                            @if (group.External is { Length: > 0 }) { <span> · @group.External</span> }
+                        </td>
+                        <td>@group.Roles</td><td>@group.Workers</td>
+                    </tr>
+                }
+            </tbody></table></div>
+            <nav class="pagination" aria-label="Páginas de GHE">
+                @if (page.Page > 1) { <a href="@Model.Link(page: page.Page - 1)">Anterior</a> }
+                <span>@(page.First) a @(page.Last) de @(page.Total)</span>
+                @if (page.Page < page.Pages) { <a href="@Model.Link(page: page.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    }
+</section>

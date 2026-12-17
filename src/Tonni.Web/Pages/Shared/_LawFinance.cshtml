@@ -1,0 +1,59 @@
+@model LawFinanceReport
+@using System.Globalization
+@{
+    var root = Context.Request.PathBase + "/gestao";
+    var culture = CultureInfo.GetCultureInfo("pt-BR");
+    var month = Model.History[0];
+    string Money(decimal value) => value.ToString("C2", culture);
+}
+<div class="law-desk">
+    <form method="get" class="expansion-search">
+        <label>Mês do movimento<input type="month" min="0002-01" name="mes" value="@month.Label" required></label>
+        <button class="button primary" type="submit">Consultar</button>
+        <a class="button secondary" href="@root/honorarios">Honorários</a>
+        <a class="button secondary" href="@root/extrato-financeiro">Extrato do caixa</a>
+        <button type="button" class="button secondary" data-print-law>Imprimir</button>
+    </form>
+    <section class="panel expansion-panel">
+        <div class="law-heading"><h2>Honorários de @Model.Month.ToString("MMMM 'de' yyyy",culture)</h2>
+            <span>Por responsável do contrato</span></div>
+        <dl class="expansion-detail">
+            <div><dt>Recebimentos</dt><dd>@Money(month.Receipts)</dd></div>
+            <div><dt>Repasses pagos</dt><dd>@Money(month.Payouts)</dd></div>
+            <div><dt>Recebimentos menos repasses</dt><dd>@Money(month.Receipts - month.Payouts)</dd></div>
+        </dl>
+        <div class="table-scroll"><table class="law-ledger" data-law-owners>
+            <thead><tr><th>Responsável</th><th>Recebido</th><th>Repassado</th><th>Diferença</th></tr></thead>
+            <tbody>
+            @foreach (var entry in Model.Owners)
+            { <tr><td>@entry.Label</td><td>@Money(entry.Receipts)</td><td>@Money(entry.Payouts)</td><td>@Money(entry.Receipts - entry.Payouts)</td></tr> }
+            @if (Model.Owners.Length == 0) { <tr><td colspan="4">Nenhuma baixa de contrato neste mês.</td></tr> }
+            </tbody>
+        </table></div>
+        <small>O mês usa a data da baixa. Cada estorno reduz o total no mês em que foi registrado.</small>
+    </section>
+    <div class="law-overview">
+        <section class="panel expansion-panel">
+            <h2>Histórico mensal</h2>
+            <div class="table-scroll"><table class="law-ledger">
+                <thead><tr><th>Mês</th><th>Recebido</th><th>Repassado</th></tr></thead>
+                <tbody>
+                @foreach (var entry in Model.History)
+                { <tr><td><a href="?mes=@entry.Label">@entry.Label</a></td><td>@Money(entry.Receipts)</td><td>@Money(entry.Payouts)</td></tr> }
+                </tbody>
+            </table></div>
+        </section>
+        <section class="panel expansion-panel">
+            <div class="law-heading"><h2>Valores em aberto hoje</h2><strong>@Money(Model.Pending.Sum(x => x.Due))</strong></div>
+            <p>Contas a receber e cobranças de todos os vencimentos. O atraso já está incluído no saldo.</p>
+            <div class="table-scroll"><table class="law-ledger" data-law-pending>
+                <thead><tr><th>Cliente</th><th>Títulos</th><th>Em atraso</th><th>Saldo</th></tr></thead>
+                <tbody>
+                @foreach (var entry in Model.Pending)
+                { <tr><td>@entry.Client</td><td>@entry.Count</td><td>@Money(entry.Late)</td><td>@Money(entry.Due)</td></tr> }
+                @if (Model.Pending.Length == 0) { <tr><td colspan="4">Nenhum título em aberto.</td></tr> }
+                </tbody>
+            </table></div>
+        </section>
+    </div>
+</div>

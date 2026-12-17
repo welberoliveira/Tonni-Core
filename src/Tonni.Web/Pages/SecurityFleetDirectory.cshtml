@@ -1,0 +1,147 @@
+@page "/frota/{id:guid?}"
+@model SecurityFleetDirectoryModel
+@using System.Globalization
+@{
+    ViewData["Title"] = SecurityFleet.Title;
+    var fleet = Model.State;
+}
+<div class="page-heading">
+    <div><h1>Frota</h1><p>@Model.Branch · Segurança Eletrônica</p></div>
+    @if (Model.History is not null) { <a class="button secondary" href="@Model.List()">Voltar aos veículos</a> }
+    else if (fleet.Available && fleet.CanManage)
+    {
+        <a class="button primary" href="@RecordForm.Address(Request, "frota/veiculos", null, Model.Search, Model.PageNumber, Model.Archived)">Cadastrar veículo</a>
+    }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+
+@if (Model.Directory is { } directory)
+{
+    <section class="panel">
+        <div class="section-title">
+            <h2>Veículos da filial</h2>
+            @if (fleet.Available) { <a class="button secondary" href="@Model.StartUse()">Registrar uso</a> }
+        </div>
+        @if (!fleet.Enabled) { <p>A Frota está desativada para esta empresa.</p> }
+        @if (!fleet.Subscribed) { <p>Uma assinatura vigente libera novos lançamentos na Frota. @if (Model.MayOpenPlan) { <a asp-page="/SecuritySubscription">Consultar meu plano</a> }</p> }
+        @if (fleet.CanConfigure)
+        {
+            <form method="post" asp-page-handler="Configuracao" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber" asp-route-arquivados="@Model.Archived">
+                <input type="hidden" name="enabled" value="@(!fleet.Enabled ? "true" : "false")">
+                <input type="hidden" name="version" value="@fleet.Version">
+                <button class="button secondary" type="submit">@(fleet.Enabled ? "Desativar Frota" : "Ativar Frota")</button>
+            </form>
+        }
+        <form method="get" class="filters">
+            <label>Identificação, placa ou modelo<input type="search" name="q" value="@Model.Search" maxlength="100"></label>
+            <label>Situação<select name="arquivados">
+                <option value="false" selected="@(!Model.Archived)">Ativos</option>
+                <option value="true" selected="@Model.Archived">Arquivados</option>
+            </select></label>
+            <button class="button secondary" type="submit">Buscar</button>
+        </form>
+        @if (directory.Rows.Length == 0) { <p class="empty-state">Nenhum veículo neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Veículo</th><th scope="col">Placa</th><th scope="col">Modelo</th><th scope="col">KM atual</th></tr></thead>
+                <tbody>@foreach (var row in directory.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Detail(row.Id)">@row.Code · @row.Name</a></th>
+                        <td>@row.Plate</td><td>@row.Model</td><td>@row.Odometer</td></tr>
+                }</tbody>
+            </table></div>
+        }
+        @if (directory.More || directory.Page > 1)
+        {
+            <nav class="pagination" aria-label="Páginas de veículos">
+                @if (directory.Page > 1) { <a href="@Model.List(directory.Page - 1)">Anterior</a> }
+                @if (directory.More) { <a href="@Model.List(directory.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}
+
+@if (Model.History is { } history)
+{
+    var vehicle = history.Vehicle;
+    <section class="panel">
+        <div class="section-title"><h2>@vehicle.Code · @vehicle.Name</h2><span class="pill">@(vehicle.Active ? "Ativo" : "Arquivado")</span></div>
+        <dl class="info">
+            <dt>Placa</dt><dd>@vehicle.Plate</dd>
+            <dt>Modelo</dt><dd>@(vehicle.Model.Length == 0 ? "—" : vehicle.Model)</dd>
+            <dt>Hodômetro</dt><dd>@vehicle.Odometer km</dd>
+            @if (vehicle.LastReadingOn is { } day) { <dt>Última leitura</dt><dd>@day.ToString("dd/MM/yyyy")</dd> }
+            @if (vehicle.Note.Length != 0) { <dt>Observações</dt><dd>@vehicle.Note</dd> }
+        </dl>
+        @if (fleet.Available)
+        {
+            <div class="row-actions">
+                @if (vehicle.Active)
+                {
+                    <a class="button primary" href="@Model.StartUse(vehicle.Id)">Registrar uso</a>
+                    @if (fleet.CanManage)
+                    {
+                        <a class="button secondary" href="@Model.AddService(vehicle.Id)">Registrar abastecimento, manutenção ou revisão</a>
+                        <a class="button secondary" href="@RecordForm.Address(Request, "frota/veiculos", vehicle.Id, Model.Search, Model.PageNumber, Model.Archived)">Editar veículo</a>
+                    }
+                }
+                @if (fleet.CanManage)
+                {
+                    <form method="post" asp-page-handler="Situacao" asp-route-id="@vehicle.Id" asp-route-q="@Model.Search" asp-route-arquivados="@Model.Archived"
+                          asp-route-inicio="@Model.From?.ToString("yyyy-MM-dd")" asp-route-fim="@Model.To?.ToString("yyyy-MM-dd")">
+                        <input type="hidden" name="active" value="@(!vehicle.Active ? "true" : "false")">
+                        <input type="hidden" name="version" value="@vehicle.Version">
+                        <button class="button secondary" type="submit">@(vehicle.Active ? "Arquivar veículo" : "Restaurar veículo")</button>
+                    </form>
+                }
+            </div>
+        }
+        else { <p>Novos lançamentos dependem da ativação da Frota e de uma assinatura vigente.</p> }
+    </section>
+    <section class="panel">
+        <h2>Movimentação do veículo</h2>
+        <form method="get" class="filters">
+            <input type="hidden" name="q" value="@Model.Search">
+            <input type="hidden" name="arquivados" value="@(Model.Archived ? "true" : "false")">
+            <label>De<input type="date" name="inicio" value="@Model.From?.ToString("yyyy-MM-dd")"></label>
+            <label>Até<input type="date" name="fim" value="@Model.To?.ToString("yyyy-MM-dd")"></label>
+            <button class="button secondary" type="submit">Aplicar período</button>
+        </form>
+        <dl class="info">
+            <dt>Distância em usos encerrados</dt><dd>@history.TotalKm km</dd>
+            @if (fleet.CanManage) { <dt>Abastecimento no período</dt><dd>@history.TotalLiters.ToString("0.###", CultureInfo.GetCultureInfo("pt-BR")) L</dd> }
+            @if (fleet.CanSeeCosts) { <dt>Valor registrado</dt><dd>@Ui.Money(history.TotalCost)</dd> }
+        </dl>
+        <h3>Usos do veículo</h3>
+        <partial name="_SecurityFleetUses" model="history.Uses" />
+        @if (fleet.CanManage)
+        {
+            <h3>Abastecimentos, manutenções e revisões</h3>
+            @if (history.Services.Length == 0) { <p class="empty-state">Nenhum registro neste período.</p> }
+            else
+            {
+                <div class="table-scroll"><table>
+                    <thead><tr><th scope="col">Registro</th><th scope="col">Data</th><th scope="col">Descrição</th><th scope="col">KM</th><th scope="col">Litros</th>
+                        @if (fleet.CanSeeCosts) { <th scope="col">Valor</th> }<th scope="col">Situação</th></tr></thead>
+                    <tbody>@foreach (var row in history.Services)
+                    {
+                        <tr><th scope="row"><a href="@Model.EditService(vehicle.Id, row.Id)">@row.Code · @SecurityFleet.Kinds[row.Kind]</a></th>
+                            <td>@((row.CompletedOn ?? row.Day).ToString("dd/MM/yyyy"))</td><td>@row.Note</td>
+                            <td>@((row.CompletedOdometer ?? row.Odometer)?.ToString() ?? "—")</td><td>@(row.Liters?.ToString("0.###", CultureInfo.GetCultureInfo("pt-BR")) ?? "—")</td>
+                            @if (fleet.CanSeeCosts) { <td>@(row.Cost is null ? "—" : Ui.Money(row.Cost))</td> }
+                            <td>@row.Status</td></tr>
+                    }</tbody>
+                </table></div>
+            }
+        }
+        @if (history.More || history.Page > 1)
+        {
+            <nav class="pagination" aria-label="Páginas da movimentação">
+                @if (history.Page > 1) { <a href="@Model.Detail(vehicle.Id, history.Page - 1)">Anterior</a> }
+                @if (history.More) { <a href="@Model.Detail(vehicle.Id, history.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

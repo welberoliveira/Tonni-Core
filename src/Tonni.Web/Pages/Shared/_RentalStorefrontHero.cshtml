@@ -1,0 +1,32 @@
+@model RentalStorefrontChrome
+@{
+    var site = Model.Presentation;
+    var showImage = !Model.AboutPage && site.ShowBanner && site.HasBanner;
+}
+@if (site.ShowAbout)
+{
+    <nav class="row-actions rental-site-nav" aria-label="Navegação do catálogo">
+        <a href="@Model.Catalog" aria-current="@(!Model.AboutPage ? "page" : null)">Catálogo</a>
+        <a href="@Model.About" aria-current="@(Model.AboutPage ? "page" : null)">Sobre nós</a>
+    </nav>
+}
+<div class="rental-site-hero @(showImage ? "with-photo" : null)">
+    <div>
+        @if (Model.AboutPage)
+        { <h1>Sobre nós</h1><p class="preserve-lines">@site.About</p> }
+        else
+        { <h1>@site.Headline</h1><p>@site.Intro</p> }
+        @if (site.WhatsAppLink is not null || site.InstagramLink is not null || site.FacebookLink is not null)
+        {
+            <div class="row-actions rental-site-links">
+                @if (site.WhatsAppLink is { } whatsApp)
+                { <a class="button primary" href="@whatsApp" target="_blank" rel="noopener noreferrer">WhatsApp</a> }
+                @if (site.InstagramLink is { } instagram)
+                { <a class="button primary" href="@instagram" target="_blank" rel="noopener noreferrer">Instagram</a> }
+                @if (site.FacebookLink is { } facebook)
+                { <a class="button primary" href="@facebook" target="_blank" rel="noopener noreferrer">Facebook</a> }
+            </div>
+        }
+    </div>
+    @if (showImage) { <img class="rental-site-photo" src="@Model.Banner" alt="@site.BannerAlt"> }
+</div>

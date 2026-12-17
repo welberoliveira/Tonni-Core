@@ -1,0 +1,59 @@
+@page "/ajustes/importacoes"
+@model DirectoryImportFormModel
+@{ ViewData["Title"] = Model.Title; }
+<div class="page-heading"><div><h1>@Model.Title</h1><p>@Model.Branch</p></div>
+    <div class="row-actions">
+        <a class="button secondary" asp-page="/DirectoryImportHistory">Histórico de importações</a>
+        <a class="button secondary" asp-page="@Model.BackPage">@Model.BackLabel</a>
+    </div>
+</div>
+<section class="panel">
+    @if (!Model.AcceptsWorkbook)
+    {
+        <nav class="row-actions" aria-label="Tipos de cadastro">
+            @foreach (var kind in Model.Options)
+            {
+                <a class="button @(Model.Selected.Key == kind.Key ? "primary" : "secondary")" asp-page="/DirectoryImportForm"
+                    asp-route-tipo="@kind.Key" aria-current="@(Model.Selected.Key == kind.Key ? "page" : null)">@kind.Title</a>
+            }
+        </nav>
+    }
+    <div class="section-title"><h2>@Model.Selected.Title</h2>
+        <div class="row-actions">
+            <a class="button secondary" asp-page-handler="Modelo" asp-route-tipo="@Model.Selected.Key">Baixar modelo CSV</a>
+            @if (Model.AcceptsWorkbook)
+            { <a class="button secondary" asp-page-handler="Modelo" asp-route-tipo="@Model.Selected.Key" asp-route-formato="xlsx">Baixar modelo Excel</a> }
+        </div>
+    </div>
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    <form method="post" asp-page-handler="Verificar" asp-route-tipo="@Model.Selected.Key" enctype="multipart/form-data" class="form-grid">
+        <label class="wide">Arquivo @Model.FileTypes<input asp-for="Sheet" type="file" accept="@(Model.AcceptsWorkbook ? ".csv,.xlsx" : ".csv,text/csv")" required aria-describedby="import-help"></label>
+        <p class="wide" id="import-help">Use o modelo e envie até 200 linhas em um arquivo de até 1 MB. Cadastros já existentes conservam os dados registrados.</p>
+        @if (Model.AcceptsWorkbook)
+        { <p class="wide">No Excel, use a primeira aba visível e formate a coluna Documento como texto para preservar os zeros à esquerda. Salve arquivos CSV em UTF-8.</p> }
+        @if (Model.Selected.Key == DirectoryCsvImports.Equipment)
+        { <p class="wide">Informe um patrimônio por linha. Mantenha zeros à esquerda no código.</p> }
+        @if (Model.Selected.Key == DirectoryCsvImports.Clients)
+        { <p class="wide">Informe CPF ou CNPJ quando disponível. O cliente já cadastrado na empresa pode receber um vínculo com endereço e contato próprios desta filial.</p> }
+        <div class="record-form-actions wide"><button type="submit" class="button primary">Verificar arquivo</button></div>
+    </form>
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel">
+        <h2>Prévia da importação</h2>
+        <p role="status">@preview.Created novos · @preview.Linked vínculos · @preview.Kept mantidos · @preview.Errors com erro</p>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Linha</th><th scope="col">Identificação</th><th scope="col">Nome</th><th scope="col">Outros dados do arquivo</th><th scope="col">Resultado</th></tr></thead><tbody>
+            @foreach (var row in preview.Rows)
+            { <tr><th scope="row">@row.Line</th><td>@row.Reference</td><td>@row.Name</td><td>@row.Details</td><td>@(row.Error ?? row.Status)</td></tr> }
+        </tbody></table></div>
+        @if (preview.Token is { } token)
+        {
+            <form method="post" asp-page-handler="Confirmar" asp-route-tipo="@Model.Selected.Key" class="record-form-actions">
+                <input type="hidden" name="previa" value="@token">
+                <button type="submit" class="button primary">Confirmar importação</button>
+            </form>
+        }
+        else { <p>Corrija as linhas indicadas e envie o arquivo novamente.</p> }
+    </section>
+}

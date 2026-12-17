@@ -1,0 +1,52 @@
+@page "/planos-manutencao/{id:guid}/aplicar"
+@model ClimateMaintenanceApplyModel
+@{ ViewData["Title"] = "Aplicar plano de manutenção"; }
+<div class="page-heading">
+    <div><h1>Aplicar plano de manutenção</h1><p>@Model.Plan.Code · @Model.Plan.Name · revisão @Model.Plan.Revision</p></div>
+    <a class="button secondary" href="@Model.Back">@(Model.FromDocument ? "Voltar ao documento" : "Voltar ao plano")</a>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (!Model.Plan.Active || Model.Assets.Count == 0)
+{
+    <p class="empty-state">A aplicação depende de um plano ativo e de um equipamento ativo de tipo compatível.</p>
+}
+else
+{
+    <form method="post" class="panel record-form form-grid" asp-antiforgery="true">
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Revision" type="hidden">
+        @if (Model.FromDocument)
+        {
+            <input name="localOrigem" value="@Model.OriginPlace" type="hidden">
+            <input name="pmocOrigem" value="@Model.OriginPmoc" type="hidden">
+            <input name="equipamento" value="@Model.SelectedEquipment" type="hidden">
+        }
+        <label>Equipamento<select asp-for="Input.Equipment" required>
+            <option value="">Selecione</option>
+            @foreach (var asset in Model.Assets) { <option value="@asset.Id">@asset.Code · @asset.Model · @asset.Client · @asset.Place</option> }
+        </select></label>
+        <label>Técnico responsável<select asp-for="Input.Technician" required>
+            <option value="">Selecione</option>
+            @foreach (var technician in Model.Technicians) { <option value="@technician.Id">@technician.Label</option> }
+        </select></label>
+        <label>Primeira data<input asp-for="Input.FirstDay" type="date" required></label>
+        <label>Contrato<select asp-for="Input.Contract">
+            <option value="">Sem contrato</option>
+            @foreach (var contract in Model.Contracts) { <option value="@contract.Id">@contract.Label</option> }
+        </select></label>
+        @if (Model.HasMeterItems)
+        {
+            <p class="wide">
+                Os itens por horas precisam de uma leitura inicial. Use o horímetro da ficha do equipamento antes de aplicar o plano.
+                @if (Model.Input.Equipment is Guid equipment) { <a href="@($"{Request.PathBase}/equipamentos/{equipment:D}/horimetro")">Consultar horímetro deste equipamento</a> }
+            </p>
+        }
+        @if (!Model.FromDocument)
+        {
+            <label class="check wide"><input asp-for="Input.ReplaceCurrent"> Substituir a aplicação ativa deste plano no equipamento</label>
+        }
+        <div class="record-form-actions wide">
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+            <button class="button primary" type="submit">Confirmar aplicação</button>
+        </div>
+    </form>
+}

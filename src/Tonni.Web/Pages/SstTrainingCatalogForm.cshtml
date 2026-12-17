@@ -1,0 +1,35 @@
+@page
+@model SstTrainingCatalogFormModel
+@{ ViewData["Title"] = Model.Title; }
+<div class="page-heading"><div><h1>@Model.Title</h1><p>Catálogo de treinamentos da filial em uso.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid" data-sst-structure>
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.Course)
+        {
+            <input asp-for="CourseInput.Version" type="hidden">
+            <label>Grupo<select asp-for="CourseInput.Group" required><option value="">Selecione</option>
+                @foreach (var item in Model.Groups) { <option value="@item.Id">@item.Name · @Model.Sites.FirstOrDefault(site => site.Id == item.EstablishmentId)?.Label</option> }
+            </select></label>
+            <label>Sigla<input asp-for="CourseInput.Acronym" required maxlength="25"></label>
+            <label>Título<input asp-for="CourseInput.Title" required maxlength="150"></label>
+            <label>Carga horária em horas<input asp-for="CourseInput.Hours" required inputmode="decimal" maxlength="8"></label>
+            <label>Renovação em meses<input asp-for="CourseInput.RenewalMonths" type="number" min="1" max="120"></label>
+            <label class="wide">Conteúdo<textarea asp-for="CourseInput.Curriculum" rows="4" maxlength="2200"></textarea></label>
+        }
+        else
+        {
+            <input asp-for="GroupInput.Version" type="hidden">
+            <label>Estabelecimento<select asp-for="GroupInput.Site" data-sst-parent required disabled="@Model.FixedSite.HasValue"><option value="">Selecione</option>
+                @foreach (var site in Model.Sites) { <option value="@site.Id">@site.Label</option> }
+            </select></label>
+            @if (Model.FixedSite.HasValue) { <input type="hidden" name="GroupInput.Site" value="@Model.FixedSite"> }
+            <label>Nome do grupo<input asp-for="GroupInput.Name" required maxlength="120"></label>
+            <label>Função<select asp-for="GroupInput.Role" data-sst-choices><option value="">Todas as funções</option>
+                @foreach (var role in Model.Roles) { <option value="@role.Id" data-establishment="@role.Establishment">@role.Label</option> }
+            </select></label>
+        }
+        <partial name="_FormActions" model="Model.Link()" />
+    </form>
+</section>
+@section Scripts { <script defer src="@Request.PathBase/js/sst-structure.js"></script> }

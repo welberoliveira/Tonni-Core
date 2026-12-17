@@ -1,0 +1,134 @@
+@page "/propostas/{id:guid?}"
+@model SolarProposalsModel
+@{
+    ViewData["Title"] = "Propostas e versões";
+    var culture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    string Money(decimal amount) => amount.ToString("C", culture);
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div>
+    @if (Model.Detail is { } detail) { <a class="button secondary" href="@Model.List(order: detail.Order)">Voltar às propostas</a> }
+    else if (!Model.Archived && (!Model.Order.HasValue || Model.Proposals.Rows.Count == 0))
+    { <a class="button primary" href="@Model.NewLink">Cadastrar proposta</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } record)
+{
+    var address = $"{Model.Base}/{record.Id:D}";
+    var state = address + "?handler=Situacao";
+    var customerView = new Microsoft.AspNetCore.Mvc.ViewFeatures.ViewDataDictionary(ViewData) { ["ProposalCosts"] = false };
+    <div class="stack">
+    <section class="panel"><div class="section-title">
+        <div><h2>@record.Code · revisão @record.Number · @record.Title</h2>
+            <p>@record.Status · validade até @record.ValidUntil.ToString("dd/MM/yyyy")</p></div>
+        @if (record.Active && record.Published is null && Model.CanPrepare)
+        { <a class="button secondary" href="@address/editar">Editar proposta</a> }
+    </div>
+    <p><a href="@Request.PathBase/ordens/@record.Order">@record.Snapshot.Basis.OrderCode · @record.Snapshot.Basis.OrderTitle</a></p>
+    @if (record.Snapshot.Template is { Commercial: true } material)
+    { <p><a href="@Request.PathBase/marketing/@material.Id">@material.Name · revisão @material.Number do modelo comercial</a></p> }
+    <partial name="_SolarProposalValues" model="record.Snapshot" />
+    <div class="row-actions">
+        @if (record.Current && record.Published.HasValue && Model.CanPrepare && !record.History.Any(item => item.Active && !item.Published.HasValue))
+        { <a class="button primary" href="@(Model.Base + $"/novo?ordem={record.Order:D}&revisao={record.Id:D}")">Nova revisão</a> }
+        @if (record.Current && record.Published.HasValue && !record.Registered.HasValue)
+        { <a class="button primary" href="@Request.PathBase/operacao/propostas/@record.Order">Registrar revisão na operação</a> }
+        @if (record.Registered.HasValue)
+        { <a class="button secondary" href="@Request.PathBase/operacao/propostas/@record.Order/documentos">Emitir ou consultar PDF</a> }
+        @if (record.Published.HasValue && Model.MayShare)
+        { <a class="button secondary" href="@address/compartilhamento">Compartilhar proposta</a> }
+        @if (record.Current && record.Registered.HasValue)
+        { <a class="button secondary" href="@(Request.PathBase + $"/aceite?ordem={record.Order:D}&proposta={record.Id:D}")">Abrir aceite e conversão</a> }
+        @if (record.Published is null)
+        {
+            @if (record.Active && Model.CanPrepare)
+            {
+                <form method="post" action="@state" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@record.Version"><input type="hidden" name="action" value="publicar">
+                    <button class="button primary">Publicar revisão</button>
+                </form>
+            }
+            <form method="post" action="@state" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@record.Version"><input type="hidden" name="action" value="@(record.Active ? "arquivar" : "restaurar")">
+                <button class="button secondary">@(record.Active ? "Arquivar rascunho" : "Restaurar rascunho")</button>
+            </form>
+        }
+    </div>
+    </section>
+    <section class="panel"><details>
+        <summary>Prévia de envio</summary>
+        <p>Destinatário: @record.Snapshot.Basis.Client</p>
+        <p>Assunto: @record.Title · @record.Code revisão @record.Number</p>
+        <partial name="_SolarProposalValues" model="record.Snapshot" view-data="customerView" />
+        <p><a class="button secondary" href="@(address + "?handler=Pdf")">Baixar prévia em PDF</a></p>
+    </details></section>
+    <section class="panel"><h2>Revisões da proposta</h2>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Revisão</th><th scope="col">Validade</th><th scope="col">Investimento</th>
+            <th scope="col">Situação</th><th scope="col">Ação</th></tr></thead><tbody>
+            @foreach (var item in record.History)
+            {
+                <tr><th scope="row"><a href="@Model.Base/@item.Id">Revisão @item.Number</a></th>
+                    <td>@item.ValidUntil.ToString("dd/MM/yyyy")</td><td>@Money(item.Total)</td>
+                    <td>@(!item.Active ? "Arquivada" : item.Accepted.HasValue ? "Aceita" : item.Published is null ? "Rascunho" :
+                        item.Expired ? "Expirada" : item.Registered.HasValue ? "Registrada" : "Publicada")</td>
+                    <td>@if (item.Id != record.Id) { <a href="@(address + $"?comparar={item.Id:D}#comparacao")">Comparar com revisão @item.Number</a> }</td></tr>
+            }
+        </tbody></table></div>
+    </section>
+    @if (Model.Other is { } other)
+    {
+        var currentItems = record.Snapshot.Items.ToDictionary(line => line.Item);
+        var otherItems = other.Snapshot.Items.ToDictionary(line => line.Item);
+        <section class="panel" id="comparacao"><h2>Comparação de revisões</h2>
+            <div class="table-scroll"><table><thead><tr><th scope="col">Campo</th><th scope="col">Revisão @other.Number</th>
+                <th scope="col">Revisão @record.Number</th></tr></thead><tbody>
+                <tr><th scope="row">Investimento</th><td>@Money(other.Total)</td><td>@Money(record.Total)</td></tr>
+                <tr><th scope="row">Validade</th><td>@other.ValidUntil.ToString("dd/MM/yyyy")</td><td>@record.ValidUntil.ToString("dd/MM/yyyy")</td></tr>
+                <tr><th scope="row">Margem</th><td>@SolarNumber.Format(other.Snapshot.Margin)%</td><td>@SolarNumber.Format(record.Snapshot.Margin)%</td></tr>
+                <tr><th scope="row">Pagamento</th><td>@other.Snapshot.Payment</td><td>@record.Snapshot.Payment</td></tr>
+                @if (other.Snapshot.CommercialNotes != record.Snapshot.CommercialNotes)
+                { <tr><th scope="row">Observações comerciais</th><td>@other.Snapshot.CommercialNotes</td><td>@record.Snapshot.CommercialNotes</td></tr> }
+                @if (other.Snapshot.Terms != record.Snapshot.Terms)
+                { <tr><th scope="row">Termos</th><td>@other.Snapshot.Terms</td><td>@record.Snapshot.Terms</td></tr> }
+                <tr><th scope="row">Modelo</th><td>@(other.Snapshot.Template?.Name ?? "Padrão")</td><td>@(record.Snapshot.Template?.Name ?? "Padrão")</td></tr>
+                @foreach (var key in otherItems.Keys.Union(currentItems.Keys))
+                {
+                    var previous = otherItems.GetValueOrDefault(key);
+                    var current = currentItems.GetValueOrDefault(key);
+                    <tr><th scope="row">@((current ?? previous)!.Name)</th>
+                        <td>@(previous is null ? "—" : $"{SolarNumber.Format(previous.Quantity)} · {Money(previous.SellingTotal)}")</td>
+                        <td>@(current is null ? "—" : $"{SolarNumber.Format(current.Quantity)} · {Money(current.SellingTotal)}")</td></tr>
+                }
+            </tbody></table></div>
+        </section>
+    }
+    </div>
+}
+else
+{
+    <section class="panel">
+        <form method="get" action="@Model.Base" class="filters">
+            @if (Model.Order.HasValue) { <input type="hidden" name="ordem" value="@Model.Order"> }
+            <label>Buscar proposta ou operação<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativas</option>
+                <option value="true" selected="@Model.Archived">Arquivadas</option></select></label>
+            <button class="button secondary">Consultar</button>
+            @if (Model.Order.HasValue) { <a class="button secondary" href="@Model.Base">Todas as operações</a> }
+        </form>
+        @if (Model.Proposals.Rows.Count == 0) { <p>Nenhuma proposta neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Proposta</th><th>Cliente</th><th>Potência</th><th>Investimento</th><th>Situação</th></tr></thead><tbody>
+                @foreach (var row in Model.Proposals.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Base/@row.Id">@row.Code · revisão @row.Number · @row.Title</a></th><td>@row.Snapshot.Basis.Client</td>
+                        <td>@SolarNumber.Format(row.Snapshot.Basis.Sizing.PowerKwp) kWp</td><td>@Money(row.Total)</td><td>@row.Status</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="row-actions">
+            @if (Model.Index > 1) { <a href="@Model.List(Model.Index - 1)">Página anterior</a> }
+            @if (Model.Proposals.More) { <a href="@Model.List(Model.Index + 1)">Próxima página</a> }
+        </div>
+    </section>
+}

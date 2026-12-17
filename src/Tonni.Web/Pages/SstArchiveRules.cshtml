@@ -1,0 +1,105 @@
+@page
+@model SstArchiveRulesModel
+@{
+    var list = Model.Results;
+    var item = Model.Rule;
+    var title = list is not null ? "Regras de documentos" : item is null ? "Cadastrar regra" : "Editar regra";
+    ViewData["Title"] = title;
+}
+<div class="page-heading"><div><h1>@title</h1><p>Arquivo digital SST</p></div>
+    <div class="row-actions">
+        @if (list is null) { <a href="@Model.Address()" class="button secondary">Voltar às regras</a> }
+        else
+        {
+            <a href="@Request.PathBase/arquivo-digital" class="button secondary">Arquivo digital</a>
+            <a href="@Model.Address("/novo")" class="button primary">Cadastrar regra</a>
+        }
+        @if (item is not null) { <a href="@Model.CopyLink(item.Record.Id)" class="button secondary">Copiar regra</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (list is not null)
+{
+    <section class="panel">
+        <form method="get" action="@Model.BasePath" class="filters" aria-label="Filtros das regras">
+            <label>Buscar<input type="search" name="q" maxlength="150" value="@Model.Search" placeholder="Nome, empregador ou código"></label>
+            <label>Empregador<select name="empregador"><option value="">Todos</option>
+                @foreach (var employer in Model.Employers) { <option value="@employer.Id" selected="@(Model.Employer == employer.Id)">@employer.Name</option> }
+            </select></label>
+            <label>Vínculo<select name="vinculo"><option value="">Todos</option>
+                @foreach (var scope in SstArchive.RuleScopes) { <option selected="@(Model.Scope == scope)">@scope</option> }
+            </select></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativas</option>
+                <option value="true" selected="@Model.Archived">Arquivadas</option></select></label>
+            <button class="button secondary">Filtrar</button>
+        </form>
+        @if (list.Rows.Count == 0) { <p class="empty-state">Nenhuma regra neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Regra</th><th scope="col">Empregador</th><th scope="col">Categoria e vínculo</th>
+                    <th scope="col">Anexo</th><th scope="col">Vigência</th><th scope="col">Recorrência</th><th scope="col">Aprovação</th></tr></thead>
+                <tbody>@foreach (var row in list.Rows)
+                {
+                    var settings = row.Record;
+                    <tr><th scope="row"><a href="@Model.Address($"/{settings.Id:D}/editar")">@row.Code · @settings.Name</a></th>
+                        <td>@row.Employer</td><td>@settings.Category · @settings.Scope</td>
+                        <td>@(settings.AttachmentDays is int grace ? $"Em até {grace} dias" : settings.AttachmentRequired ? "Na abertura" : "Opcional")</td>
+                        <td>@(settings.ValidityDays is int days ? $"Até {days} dias" : settings.ValidityRequired ? "Obrigatória" : "Opcional")</td>
+                        <td>@(settings.RecurrenceMonths is int months ? $"A cada {months} mês(es)" : "Sem recorrência")</td>
+                        <td>@(settings.ApprovalRequired ? "Obrigatória" : "Opcional")</td></tr>
+                }</tbody>
+            </table></div>
+        }
+        <nav class="row-actions" aria-label="Páginas das regras">
+            @if (Model.Index > 1) { <a class="button secondary" href="@Model.Address(page: Model.Index - 1)">Anterior</a> }
+            @if (list.HasNext) { <a class="button secondary" href="@Model.Address(page: Model.Index + 1)">Próxima</a> }
+        </nav>
+    </section>
+}
+else
+{
+    <section class="panel">
+        @if (item is not null) { <p>@item.Code · Versão @item.Record.Version · @(item.Record.Active ? "Ativa" : "Arquivada")</p> }
+        <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+            <input asp-for="Input.Version" type="hidden">
+            <label class="wide">Nome da regra<input asp-for="Input.Name" maxlength="150" required></label>
+            <label>Empregador<select asp-for="Input.Employer" disabled="@(item is not null)" required><option value="">Selecione</option>
+                @foreach (var employer in Model.Employers) { <option value="@employer.Id">@employer.Name</option> }
+            </select></label>
+            <label>Categoria<select asp-for="Input.Category" disabled="@(item is not null)" required><option value="">Selecione</option>
+                @foreach (var category in Model.Categories) { <option>@category</option> }
+            </select></label>
+            <label>Vínculo<select asp-for="Input.Scope" disabled="@(item is not null)" required><option value="">Selecione</option>
+                @foreach (var scope in SstArchive.RuleScopes) { <option>@scope</option> }
+            </select></label>
+            @if (item is not null)
+            {
+                <input type="hidden" name="Input.Employer" value="@item.Record.EmployerId">
+                <input type="hidden" name="Input.Category" value="@item.Record.Category">
+                <input type="hidden" name="Input.Scope" value="@item.Record.Scope">
+            }
+            <label class="check"><input asp-for="Input.AttachmentRequired"> Exigir anexo</label>
+            <label>Prazo para anexar (dias)<input asp-for="Input.AttachmentDays" min="1" max="3650"><small>Sem prazo, o anexo exigido deve acompanhar o registro.</small></label>
+            <label class="check"><input asp-for="Input.ValidityRequired"> Exigir datas de vigência</label>
+            <label>Limite da vigência (dias)<input asp-for="Input.ValidityDays" min="1" max="3650"></label>
+            <label>Avisar com antecedência (dias)<input asp-for="Input.ReminderDays" min="0" max="3650"></label>
+            <label class="wide">Destinatários de e-mail<select asp-for="Input.Recipients" multiple size="4">
+                @foreach (var recipient in Model.Recipients) { <option value="@recipient.Id">@recipient.Label</option> }
+            </select><small>Selecione as contas da filial com acesso ao Arquivo digital e e-mail confirmado.</small></label>
+            <label class="check"><input asp-for="Input.ApprovalRequired"> Exigir aprovação de outro administrador</label>
+            <label>Início da recorrência<input asp-for="Input.RecurrenceStart" type="date"></label>
+            <label>Intervalo da recorrência (meses)<input asp-for="Input.RecurrenceMonths" min="1" max="120"></label>
+            @if (item?.Record.Active != false) { <partial name="_FormActions" model="Model.Address()" /> }
+        </form>
+        @if (item is not null)
+        {
+            <form method="post" action="@(Model.FormAddress + (Model.FormAddress.Contains('?') ? "&" : "?") + "handler=Situacao")" asp-antiforgery="true" class="row-actions">
+                <input type="hidden" name="version" value="@item.Record.Version">
+                <input type="hidden" name="active" value="@(!item.Record.Active ? "true" : "false")">
+                <button class="button secondary">@(item.Record.Active ? "Arquivar regra" : "Restaurar regra")</button>
+            </form>
+        }
+    </section>
+}

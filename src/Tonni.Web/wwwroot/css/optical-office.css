@@ -1,0 +1,33 @@
+.store-office { display:grid; gap:1rem; min-width:0; overflow-wrap:anywhere; grid-template-columns:minmax(0,1fr); }
+.store-office .panel, .store-office .page-heading, .store-office h2 { margin:0; }
+.store-office h2 { font-size:1.25rem; }
+.store-office .panel { padding:clamp(1rem,2vw,1.6rem); }
+.store-office summary { font-weight:700; cursor:pointer; }
+.store-office p, .store-office small { color:#4a6073; line-height:1.55; }
+.store-office small { display:block; font-weight:400; }
+.store-office summary small { display:inline; margin-left:.5rem; }
+.store-office details { margin-top:1rem; }
+.store-office [role=alert] { background:#fdf1ec; padding:1rem; color:#97391e; }
+.store-toolbar { display:flex; flex-wrap:wrap; gap:.75rem; align-items:end; }
+.store-toolbar > label { flex:1 0 14rem; min-width:0; }
+.store-toolbar > h2 { margin-right:auto; align-self:center; }
+.store-buttons { margin-block:1rem; align-items:center; }
+.store-office label { display:grid; min-width:0; gap:.45rem; }
+.store-office textarea { width:100%; resize:vertical; font-size:.93rem; line-height:1.4; }
+.store-fields, .store-checks, .store-summary { display:grid; gap:.9rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); margin-top:1rem; }
+.store-summary > div { display:flex; justify-content:space-between; align-items:center; gap:.75rem; background:#edf7f5; border-radius:.75rem; color:#175150; padding:.9rem 1rem; }
+.store-summary strong { font-size:1.25rem; }
+.store-checks label { display:flex; gap:.6rem; align-items:center; font-weight:500; }
+.store-checks input { width:1.1rem; height:1.1rem; flex-shrink:0; }
+.store-item, .store-preview { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,13rem) 11rem; gap:1rem; align-items:center; }
+.store-item { padding:1rem 0; border-bottom:1px solid #dce5ec; }
+.store-preview { grid-template-columns:minmax(0,1fr) minmax(15rem,32%); }
+.store-qr, .store-qr form { display:grid; justify-items:center; gap:.75rem; text-align:center; }
+.store-qr img { width:min(240px,100%); height:auto; }
+.store-office details form, .store-preview label { margin-top:1rem; }
+@media(max-width:760px) {
+    .store-item, .store-preview { grid-template-columns:minmax(0,1fr); gap:.7rem; }
+    .store-toolbar label, .store-toolbar form, .store-office button { width:100%; min-width:0; }
+    .store-toolbar > label { flex-basis:100%; }
+    .store-office summary small { display:block; margin-left:0; }
+}

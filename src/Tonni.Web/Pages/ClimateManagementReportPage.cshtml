@@ -1,0 +1,92 @@
+@page "/relatorios/gestao/{tipo}"
+@model ClimateManagementReportPageModel
+@{
+    var data = Model.Result;
+    var filter = data.Filter;
+    var month = new DateOnly(data.Today.Year, data.Today.Month, 1);
+    ViewData["Title"] = data.Report.Title;
+}
+<div class="page-heading">
+    <div><h1>@data.Report.Title</h1><p>@Model.ScopeText</p></div>
+    <a class="button secondary" href="@Model.Hub">Voltar aos relatórios</a>
+</div>
+<section class="panel stack">
+    <details><summary>Como calculamos</summary><p>@data.Report.Rule</p></details>
+    @if (Model.HasPeriods)
+    {
+        <nav class="row-actions" aria-label="Períodos de consulta">
+            <a class="button secondary" href="@Model.Link(from: month, to: month.AddMonths(1).AddDays(-1))">Este mês</a>
+            <a class="button secondary" href="@Model.Link(from: month.AddMonths(-1), to: month.AddDays(-1))">Mês anterior</a>
+        </nav>
+    }
+    <form class="filters" method="get" action="@Model.Address">
+        @if (filter.Client is { } client) { <input type="hidden" name="cliente" value="@client"> }
+        @if (Model.HasPeriods)
+        {
+            <label>Início<input type="date" name="inicio" value="@filter.From?.ToString("yyyy-MM-dd")" required></label>
+            <label>Fim<input type="date" name="fim" value="@filter.To?.ToString("yyyy-MM-dd")" required></label>
+        }
+        else if (filter.Days.HasValue)
+        {
+            <label>Janela<select name="dias">
+                @foreach (var days in Model.Windows)
+                { <option value="@days" selected="@(filter.Days == days)">@days dias</option> }
+            </select></label>
+        }
+        <label>Buscar<input type="search" name="q" value="@filter.Search" maxlength="150" placeholder="Cliente, nome ou código"></label>
+        @if (data.Statuses.Count != 0)
+        {
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var status in data.Statuses)
+                { <option value="@status" selected="@(status == filter.Status)">@status</option> }
+            </select></label>
+        }
+        @if (Model.IsInventory)
+        {
+            <label>Tipo de equipamento<input name="equipamento" value="@filter.EquipmentType" maxlength="80"></label>
+            <label>Refrigerante<input name="refrigerante" value="@filter.Refrigerant" maxlength="50" placeholder="R-410A"></label>
+            <label>Capacidade mínima (BTU/h)<input type="number" min="1" max="10000000" name="capacidadeMinima" value="@filter.MinimumCapacity"></label>
+            <label>Capacidade máxima (BTU/h)<input type="number" min="1" max="10000000" name="capacidadeMaxima" value="@filter.MaximumCapacity"></label>
+        }
+        <button type="submit" class="button primary">Consultar</button>
+        <a class="button secondary" href="@Model.Address">Limpar filtros</a>
+        @if (data.Total > 0)
+        {
+            <button type="submit" name="formato" value="csv" class="button secondary">Exportar CSV</button>
+            <button type="submit" name="formato" value="pdf" class="button secondary">Exportar PDF</button>
+        }
+    </form>
+    <dl class="info">
+        @foreach (var metric in data.Metrics)
+        { <dt>@metric.Label</dt><dd>@Model.Metric(metric)</dd> }
+    </dl>
+    @if (data.Rows.Count == 0) { <p class="empty-state">Nenhum registro encontrado neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr>
+                @foreach (var column in data.Columns) { <th scope="col">@column.Label</th> }
+                <th scope="col">Ficha</th>
+            </tr></thead>
+            <tbody>
+            @foreach (var row in data.Rows)
+            {
+                <tr>
+                    @for (var index = 0; index < data.Columns.Count; index++)
+                    {
+                        var shown = Model.Value(row.Cells[index], data.Columns[index].Kind);
+                        @if (index == 0) { <th scope="row">@shown</th> }
+                        else { <td>@shown</td> }
+                    }
+                    <td><a href="@(Request.PathBase + row.Path)">Abrir ficha</a></td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+        <nav class="pagination" aria-label="Páginas de resultados">
+            @if (filter.Page > 1) { <a href="@Model.Link(filter.Page - 1)">Anterior</a> }
+            <span>Página @filter.Page de @data.Pages · @data.Total resultado(s)</span>
+            @if (filter.Page < data.Pages) { <a href="@Model.Link(filter.Page + 1)">Próxima</a> }
+        </nav>
+    }
+</section>

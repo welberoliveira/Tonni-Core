@@ -1,0 +1,38 @@
+@page "/area-terceirizada/documentos/{id:guid}"
+@model SstThirdPartyDocumentModel
+@{
+    Layout = "_SstThirdPartyLayout";
+    var row = Model.Document.Record;
+    ViewData["Title"] = row.Title;
+}
+<div class="page-heading">
+    <div><h1>@row.Code · @row.Title</h1><p>@row.Category · @row.Status</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Model.Back">Voltar à lista</a>
+        @if (Model.Document.CanEdit) { <a class="button primary" href="@Model.Root/documentos/@row.Id/editar">Editar documento</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string message) { <p class="record-form-notice" role="status">@message</p> }
+<dl class="info">
+    <dt>Vínculo</dt><dd>@(row.ThirdPartyName ?? row.Worker)</dd>
+    <dt>Vigência</dt><dd>@SstPpePage.Display(row.StartsOn) a @SstPpePage.Display(row.EndsOn)</dd>
+</dl>
+<div class="table-scroll"><table>
+    <thead><tr><th scope="col">Revisão</th><th scope="col">Título</th><th scope="col">Autor</th><th scope="col">Arquivo</th></tr></thead>
+    <tbody>
+    @foreach (var version in Model.Document.Versions)
+    {
+        <tr><th scope="row">@version.Revision</th><td>@version.Title
+            @if (version.Rule?.Reason is { } reason) { <small class="block">@reason</small> }
+            </td><td>@version.Author · @Ui.Date(version.Created)</td><td>
+            @if (version.CanDownload)
+            {
+                <a href="@($"{Model.Root}/documentos/{row.Id:D}?handler=Arquivo&revisao={version.Revision}&previa=true")">Prévia</a>
+                <a href="@($"{Model.Root}/documentos/{row.Id:D}?handler=Arquivo&revisao={version.Revision}")">Baixar @version.Name</a>
+            }
+            else if (version.Name.Length > 0) { <span>Aguardando aprovação</span> }
+            else { <span>Anexo pendente</span> }
+        </td></tr>
+    }
+    </tbody>
+</table></div>

@@ -1,0 +1,21 @@
+@page "/clientes/{cliente:guid}/espaco/acessos/{id:guid}/editar"
+@model ClimateCustomerAccessFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar acesso do cliente" : "Convidar usuário"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@Model.Customer.Client · @Model.Customer.Branch</p></div></div>
+<section class="panel">
+    <form method="post" class="form-grid" asp-antiforgery="true">
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Nome<input asp-for="Input.Name" maxlength="150" required></label>
+        <label>E-mail<input asp-for="Input.Email" type="email" maxlength="254" required readonly="@Model.Id.HasValue"></label>
+        <label class="wide">Local permitido<select asp-for="Input.Place"><option value="">Todos os locais deste cliente na filial</option>
+            @if (Model.Input.Place is Guid selected && !Model.Locations.Any(item => item.Id == selected))
+            { <option value="@selected">Local indisponível</option> }
+            @foreach (var place in Model.Locations) { <option value="@place.Id">@place.Label</option> }
+        </select></label>
+        @if (Model.Id is null && Model.CanSend)
+        { <label class="check wide"><input asp-for="Input.Send">Enviar convite por e-mail</label> }
+        <p class="wide">A pessoa tem sete dias para ativar o acesso. A entrada usa um link de uso único enviado ao e-mail convidado.</p>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

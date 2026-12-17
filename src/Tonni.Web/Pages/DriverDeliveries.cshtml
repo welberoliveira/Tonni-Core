@@ -1,0 +1,56 @@
+@page
+@model DriverDeliveriesModel
+@{
+    Layout=null;
+    var title=Model.IsDriver?"Minhas entregas":"Acompanhe sua entrega";
+}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="robots" content="noindex,nofollow,noarchive">
+    <meta name="referrer" content="no-referrer">
+    <title>@title · Tonni Logística</title>
+    <link rel="stylesheet" href="@Url.Content("~/css/delivery-tracking.css")" asp-append-version="true">
+    <script src="@Url.Content("~/js/delivery-tracking.js")" asp-append-version="true" defer></script>
+</head>
+<body class="dt-public">
+<main class="dt-shell" data-delivery-portal="@(Model.IsDriver?"motorista":"cliente")" data-api="@Url.Content("~/api/v1")">
+    <header class="dt-brand"><strong>tonni<span>.</span></strong> Logística</header>
+    <section class="dt-card">
+        <h1>@title</h1>
+        <p data-identification></p>
+        <form data-login method="post" asp-antiforgery="false">
+            <label for="ticket">Link de acesso individual</label>
+            <input type="password" id="ticket" autocomplete="off" maxlength="1600" required>
+            <button class="dt-main" type="submit">Acessar</button>
+        </form>
+        <div data-controls hidden>
+            <div class="dt-row">
+                <button type="button" class="dt-main" data-refresh>Atualizar</button>
+                <button type="button" data-notify>@(Model.IsDriver?"Ativar avisos de novas entregas":"Ativar notificações")</button>
+                <button type="button" data-leave>Sair</button>
+            </div>
+            <p class="dt-note">Atualização a cada 30 segundos enquanto esta tela estiver aberta e visível. Use os controles somente com o veículo parado.</p>
+        </div>
+        <p class="dt-info" data-result role="status" aria-live="polite">Use o link de acesso recebido da transportadora.</p>
+    </section>
+    <div class="dt-stack" data-feed></div>
+    @if(!Model.IsDriver)
+    {
+        <form class="dt-card" data-rating hidden>
+            <h2>Avalie sua entrega</h2>
+            <label for="stars">Nota de 1 a 5</label>
+            <select id="stars" required>
+                <option value="">Escolha a nota</option>
+                @for(var i=1;i<=5;i++){<option value="@i">@i</option>}
+            </select>
+            <label for="feedback">Comentário opcional</label>
+            <textarea id="feedback" rows="3" maxlength="500"></textarea>
+            <button class="dt-main" type="submit">Enviar avaliação</button>
+        </form>
+    }
+</main>
+</body>
+</html>

@@ -1,0 +1,29 @@
+@page "/espaco-cliente/{cliente:guid}"
+@model ClimateCustomerDashboardPageModel
+@{
+    Layout = "_IdentityLayout";
+    ViewData["Title"] = "Espaço do Cliente";
+    ViewData["IdentityCardClass"] = "customer-space-card";
+    ViewData["IdentityBrandHref"] = Model.Root;
+    var dashboard = Model.Dashboard;
+}
+<div class="section-title">
+    <div><h1>@dashboard.Header.Client</h1><p>@dashboard.Header.Company · @dashboard.Header.Branch</p></div>
+    <form method="post" action="@(Model.Root + "?handler=Sair")" asp-antiforgery="true">
+        <button class="button secondary" type="submit">Sair do espaço</button>
+    </form>
+</div>
+<p>Acesso de @dashboard.Member</p>
+<nav class="row-actions customer-space-tabs" aria-label="Seções do Espaço do Cliente">
+    @foreach (var tab in new[] { (ClimateCustomerSpace.Overview, "Visão geral"), (ClimateCustomerSpace.Locations, "Locais e equipamentos"),
+        (ClimateCustomerSpace.Alerts, "Alertas") })
+    {
+        <a class="button @(dashboard.Area == tab.Item1 ? "primary" : "secondary")" href="@(Model.Root + "?aba=" + tab.Item1)"
+           aria-current="@(dashboard.Area == tab.Item1 ? "page" : null)">@tab.Item2</a>
+    }
+    @if (dashboard.CanReadBilling)
+    {
+        <a class="button secondary" href="@(Request.PathBase + ClimateMonitoringBilling.PortalPath(dashboard.Header.ClientId))">Cobranças de monitoramento</a>
+    }
+</nav>
+<partial name="_ClimateCustomerDashboard" model="dashboard" />

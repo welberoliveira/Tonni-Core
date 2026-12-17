@@ -1,0 +1,164 @@
+@model SstStructureDirectoryModel
+@{
+    var root = Context.Request.PathBase.Value ?? "";
+    var columns = new[] { (Key: "nome", Label: "Nome"), (Key: "estabelecimento", Label: "Estabelecimento"), (Key: "matricula", Label: "Matrícula"),
+        (Key: "funcao", Label: "Função"), (Key: "ghe", Label: "GHE") };
+}
+<partial name="_SstPeopleNavigation" model="new SstPeopleNavigation(Model.Supervisors ? SstPeopleNavigation.Supervisors : SstPeopleNavigation.Workers, Model.Parent)" />
+<section class="panel stack">
+    @if (Model.WorkerRoleOption is { } role)
+    {
+        <p>Função <a href="@($"{root}/setores/{role.Id:D}")">@role.Label</a>.
+            <a href="@($"{root}/trabalhadores?pai={role.Establishment:D}")">Ver todas as funções do estabelecimento</a></p>
+    }
+    <form method="get" class="filters">
+        @if (Model.Supervisors) { <input type="hidden" name="encarregados" value="true"> }
+        @if (Model.DirectoryOrder is { } order) { <input type="hidden" name="ordem" value="@order"> }
+        @if (Model.WorkerRole is Guid selectedRole)
+        {
+            <input type="hidden" name="funcaoId" value="@selectedRole">
+            <input type="hidden" name="pai" value="@Model.Parent">
+        }
+        @if (Model.WorkerCpfFilter is { } cpfFilter) { <input type="hidden" name="buscaCpf" value="@cpfFilter"> }
+        <label>Busca geral<input type="search" name="q" maxlength="150" value="@Model.Search"></label>
+        <label>Nome<input type="search" name="nome" maxlength="150" value="@Model.DirectoryName"></label>
+        <label>Matrícula<input type="search" name="matricula" maxlength="150" value="@Model.WorkerRegistration"></label>
+        <label>Estabelecimento<select name="pai" disabled="@(Model.WorkerRole.HasValue)">
+            <option value="">Todos</option>
+            @foreach (var site in Model.RoleSites)
+            { <option value="@site.Id" selected="@(Model.Parent == site.Id)">@site.Label</option> }
+        </select></label>
+        <label>Nome do estabelecimento<input type="search" name="estabelecimento" maxlength="150" value="@Model.DirectoryEstablishment"></label>
+        <label>Função<input type="search" name="funcao" maxlength="120" value="@Model.DirectoryRoleName"></label>
+        <label>GHE<select name="ghe">
+            <option value="">Todos</option>
+            @foreach (var group in Model.WorkerGroups)
+            { <option value="@group.Id" selected="@(Model.WorkerGroup == group.Id)">@group.Label</option> }
+        </select></label>
+        <label>Situação<select name="situacao">
+            <option value="ativos" selected="@(Model.DirectoryStateFilter == "ativos")">Ativos</option>
+            <option value="arquivados" selected="@(Model.DirectoryStateFilter == "arquivados")">Arquivados</option>
+            <option value="todos" selected="@(Model.DirectoryStateFilter == "todos")">Todos</option>
+        </select></label>
+        @if (Model.MayManageWorkerBiometrics)
+        {
+            <label>Situação biométrica<select name="biometria">
+                <option value="">Todas</option>
+                @foreach (var status in SstStructure.WorkerBiometricStatuses)
+                { <option value="@status.Key" selected="@(Model.WorkerBiometricStatus == status.Key)">@status.Value</option> }
+            </select></label>
+        }
+        <label>Tipo de vínculo<select name="vinculo">
+            <option value="">Todos</option>
+            @foreach (var employment in SstStructure.EmploymentKinds)
+            { <option value="@employment" selected="@(Model.Employment == employment)">@employment</option> }
+        </select></label>
+        <label>Prestador terceirizado<select name="terceiro">
+            <option value="">Todos</option>
+            @foreach (var party in Model.WorkerThirdParties)
+            { <option value="@party.Id" selected="@(Model.ThirdParty == party.Id)">@party.Label</option> }
+        </select></label>
+        <label>Linhas por página<select name="linhas">
+            @foreach (var size in SstStructure.WorkerDirectoryPageSizes)
+            { <option value="@size" selected="@(size == (Model.DirectoryLineLimit ?? SstStructure.PageSize))">@size</option> }
+        </select></label>
+        @if (Model.MayReadClinical)
+        { <label class="toggle-field"><input type="checkbox" name="afastados-hoje" value="true" checked="@Model.AbsentToday"> Afastados hoje</label> }
+        <label class="toggle-field"><input type="checkbox" name="exames-pendentes" value="true" checked="@Model.PendingExams"> Exames pendentes</label>
+        @if (Model.MayReviewExposure)
+        {
+            <label class="toggle-field"><input type="checkbox" name="s2240-desatualizado" value="true" checked="@Model.ReviewExposure"> S-2240 a conferir</label>
+            <label>Ambiente do S-2240<select name="ambiente">
+                @foreach (var environment in SstEsocialProfiles.Environments)
+                { <option value="@environment" selected="@(Model.ExposureEnvironment == environment)">@environment</option> }
+            </select></label>
+        }
+        <button class="button primary">Consultar</button>
+    </form>
+    <form method="post" action="@Model.Link(page: 1, handler: "BuscarCpf", clearWorkerCpf: true)" asp-antiforgery="true" class="filters">
+        <label>CPF do trabalhador<input type="password" name="cpf" inputmode="numeric" maxlength="20" autocomplete="off" required></label>
+        <button class="button secondary">Buscar por CPF</button>
+        @if (Model.WorkerCpfFilter is not null)
+        { <a class="button secondary" href="@Model.Link(page: 1, clearWorkerCpf: true)">Limpar busca por CPF</a> }
+    </form>
+    @if (Model.ReviewExposure)
+    { <p>Trabalhadores com revisão de PPP publicada sem aceite confirmado no ambiente @Model.ExposureEnvironment.</p> }
+    @if (Model.WorkerPage is { } list)
+    {
+        @if (list.Total == 0) { <p class="empty-state">Nenhum trabalhador neste recorte.</p> }
+        else
+        {
+            @if (Model.MayReadPpeSheets)
+            {
+                <form id="worker-ppe-selection" method="get" action="@($"{root}/epis/fichas")" class="row-actions" data-limit="@SstPpe.SheetWorkerLimit">
+                    <input type="hidden" name="acao" value="previa">
+                    @if (Model.Parent is Guid site) { <input type="hidden" name="pai" value="@site"> }
+                    @if (Model.DirectoryStateFilter != "ativos") { <input type="hidden" name="inativos" value="true"> }
+                    <button class="button secondary">Gerar fichas de EPI</button>
+                    <output aria-live="polite"></output>
+                </form>
+            }
+            <div class="table-scroll">
+                <table>
+                    <thead><tr>
+                        @if (Model.MayReadPpeSheets) { <th scope="col">Selecionar</th> }
+                        @foreach (var column in columns)
+                        {
+                            var direction = Model.DirectorySortDirection(column.Key);
+                            <th scope="col" aria-sort="@direction">
+                                <a href="@Model.DirectorySort(column.Key)">@column.Label@if (direction != "none") { <span aria-hidden="true"> @(direction == "ascending" ? "↑" : "↓")</span> }</a>
+                            </th>
+                        }
+                        <th scope="col">Busca por CPF</th><th scope="col">Tipo de vínculo</th>
+                        @if (!Model.Supervisors) { <th scope="col">Encarregado</th> }
+                        <th scope="col">Situação</th>
+                        @if (Model.MayManageWorkerBiometrics) { <th scope="col">Situação biométrica</th> }
+                        @if (Model.MayReadPpeSheets) { <th scope="col">Termo de EPI</th><th scope="col">Entregas de EPI</th> }
+                    </tr></thead>
+                    <tbody>
+                        @foreach (var entry in list.Items)
+                        {
+                            var worker = entry.Worker;
+                            <tr>
+                                @if (Model.MayReadPpeSheets)
+                                {
+                                    <td><input type="checkbox" name="trabalhador" value="@worker.Id" form="worker-ppe-selection"
+                                        aria-label="Selecionar @worker.Title para fichas de EPI"></td>
+                                }
+                                <th scope="row"><a href="@Model.Link($"/{worker.Id:D}")">@worker.Title</a></th>
+                                <td>@worker.EstablishmentName</td><td>@worker.Form.Code</td><td>@worker.WorkerRoleName</td>
+                                <td>
+                                    @if (entry.Groups.Count == 0) { <span>—</span> }
+                                    @foreach (var group in entry.Groups)
+                                    { <a class="block" href="@($"{root}/ghe/{group.Id:D}")">@group.Label</a> }
+                                </td>
+                                <td>@(worker.HasLookupCpf ? "Configurada" : "Sem cadastro")</td>
+                                <td>@worker.Form.Employment
+                                    @if (worker.Form.ThirdPartyId is Guid party)
+                                    { <a class="block" href="@($"{root}/terceiros/{party:D}")">@worker.ThirdPartyName</a> }
+                                </td>
+                                @if (!Model.Supervisors) { <td>@(worker.Form.Supervisor == true ? "Sim" : "Não")</td> }
+                                <td>@(worker.Active ? "Ativo" : "Arquivado")</td>
+                                @if (worker.Form.BiometricStatus is { } biometricStatus)
+                                { <td>@SstStructure.WorkerBiometricStatuses[biometricStatus]</td> }
+                                @if (Model.MayReadPpeSheets)
+                                {
+                                    var historical = worker.Active ? "" : "&inativos=true";
+                                    Model.WorkerTerms.TryGetValue(worker.Id, out var term);
+                                    var state = term is null ? "Sem termo" : term.SignedAt.HasValue ? "Assinado" : "Aguardando assinatura";
+                                    <td><a href="@Model.WorkerTermLink(worker.Id)" aria-label="@($"Termo de EPI de {worker.Title} · {state}")">@state</a></td>
+                                    <td><a href="@($"{root}/epis/fichas?pai={worker.Form.Parent:D}&trabalhador={worker.Id:D}{historical}")">Ficha de EPI</a></td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <nav class="pagination" aria-label="Paginação dos trabalhadores">
+                <span>@list.First–@list.Last de @list.Total @(list.Total == 1 ? "trabalhador" : "trabalhadores")</span>
+                @if (list.Page > 1) { <a class="button secondary" href="@Model.Link(page: list.Page - 1)">Anterior</a> }
+                @if (list.Page < list.Pages) { <a class="button secondary" href="@Model.Link(page: list.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    }
+</section>

@@ -1,0 +1,91 @@
+@page
+@model SstChecklistsModel
+@{ ViewData["Title"] = "Checklists de inspeção"; }
+<div class="page-heading"><div><h1>Checklists de inspeção</h1><p>Modelos e revisões disponíveis para as inspeções de SST.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+        else
+        {
+            @if (Model.Administrator && !Model.Archived) { <a class="button primary" href="@Model.Link("/novo")">Cadastrar checklist</a> }
+            <a class="button secondary" asp-page="/SstInspectionList">Inspeções e desvios</a>
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var template = detail.Template;
+    <section class="panel"><div class="section-title"><h2>@detail.Code · @detail.Revision.Name</h2><span class="pill">@(template.Active ? "Ativo" : "Arquivado")</span></div>
+        <dl class="info"><dt>Tipo</dt><dd>@template.Kind</dd><dt>Revisão</dt><dd>@detail.Revision.Revision de @template.Revision</dd>
+            <dt>Evidência obrigatória</dt><dd>@(detail.Revision.EvidenceRequired ? "Sim" : "Não")</dd>
+            <dt>Publicação</dt><dd>@detail.Revision.Author · @Ui.Date(detail.Revision.Created)</dd></dl>
+        <h3>Perguntas</h3><ol>@foreach (var question in detail.Questions) { <li>@question</li> }</ol>
+        <div class="row-actions">
+            @if (Model.Administrator && template.Active) { <a class="button primary" href="@Model.Link($"/{template.Id:D}/editar")">Editar checklist</a> }
+            @if (Model.Administrator)
+            {
+                <form method="post" action="@Model.Link($"/{template.Id:D}", handler: "Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@template.Version"><input type="hidden" name="active" value="@(!template.Active ? "true" : "false")">
+                    <button class="button secondary">@(template.Active ? "Arquivar" : "Restaurar")</button>
+                </form>
+            }
+        </div>
+    </section>
+    <section class="panel"><h2>Histórico de revisões</h2><ul>
+        @foreach (var revision in Model.Revisions)
+        { <li><a href="@Model.Link($"/{template.Id:D}", revision: revision)">Revisão @revision</a></li> }
+    </ul></section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            <label>Buscar por nome, código ou tipo<input type="search" name="q" maxlength="150" value="@Model.Search"></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option>
+                <option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum checklist neste recorte.</p> }
+        else
+        {
+            @if (Model.Administrator)
+            {
+                <form id="sst-checklist-batch" method="post" action="@Model.Link(handler: "SituacaoEmLote")" asp-antiforgery="true" class="row-actions">
+                    <partial name="_RecordFormContext" />
+                    <button type="submit" class="button secondary">@(Model.Archived ? "Restaurar selecionados" : "Arquivar selecionados")</button>
+                </form>
+            }
+            <div class="table-scroll"><table><thead><tr>
+                @if (Model.Administrator)
+                {
+                    <th scope="col"><input type="checkbox" form="sst-checklist-batch" data-select-all aria-label="Selecionar todos os checklists desta página"></th>
+                }
+                <th scope="col">Modelo</th><th scope="col">Tipo</th><th scope="col">Perguntas</th><th scope="col">Revisão</th>
+            </tr></thead>
+                <tbody>
+                @foreach (var entry in Model.Rows)
+                {
+                    <tr>
+                        @if (Model.Administrator)
+                        {
+                            <td><input type="checkbox" form="sst-checklist-batch" name="selecionados"
+                                       value="@($"{entry.Template.Id:D}:{entry.Template.Version}")" aria-label="@($"Selecionar {entry.Code}")"></td>
+                        }
+                        <th scope="row"><a href="@Model.Link($"/{entry.Template.Id:D}")">@entry.Code · @entry.Template.Name</a></th>
+                        <td>@entry.Template.Kind</td><td>@entry.Questions.Length</td><td>@entry.Template.Revision</td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <nav class="pagination" aria-label="Paginação">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (Model.Rows.Count == SstInspections.PageSize) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </nav>
+    </section>
+    @if (Model.Administrator && Model.Rows.Count > 0)
+    {
+        <script src="@Url.Content("~/js/sst-checklists.js")" asp-append-version="true" defer></script>
+    }
+}

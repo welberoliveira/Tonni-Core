@@ -1,0 +1,41 @@
+@page
+@model PestRecurringClosureFormModel
+@{ ViewData["Title"] = "Encerrar recorrência"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@Model.Record.Label · @Model.Record.Client</p></div></div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    @if (Model.Preview is { } preview)
+    {
+        <h2>Conferir encerramento</h2>
+        <dl class="info"><dt>Último dia de vigência</dt><dd>@preview.Through.ToString("dd/MM/yyyy")</dd>
+            <dt>Motivo</dt><dd class="preline">@preview.Reason</dd><dt>Visitas posteriores a cancelar</dt><dd>@preview.Visits.Count</dd></dl>
+        @if (preview.Visits.Count > 0)
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th>Visita</th><th>Horário</th><th>Local</th></tr></thead>
+                <tbody>@foreach (var visit in preview.Visits)
+                    { <tr><th scope="row"><a href="@Request.PathBase/visitas/@visit.Id">@visit.Code</a></th><td>@Ui.Date(visit.Starts)</td><td>@visit.Site</td></tr> }
+                </tbody>
+            </table></div>
+        }
+        <form method="post" action="@Model.FormAddress("Confirmar")" asp-antiforgery="true" class="row-actions">
+            <input type="hidden" name="Input.Operation" value="@Model.Input.Operation">
+            <input type="hidden" name="Input.Through" value="@PestRecurringClosureFormModel.Iso(preview.Through)">
+            <input type="hidden" name="Input.Reason" value="@preview.Reason">
+            <input type="hidden" name="Fingerprint" value="@preview.Fingerprint">
+            <button class="button primary">Confirmar encerramento</button>
+            <a class="button secondary" href="@Model.Back">Voltar ao contrato</a>
+        </form>
+    }
+    else
+    {
+        <form method="post" action="@Model.FormAddress("Previa")" asp-antiforgery="true" class="form-grid">
+            <input type="hidden" asp-for="Input.Operation">
+            <label>Último dia de vigência<input asp-for="Input.Through" type="date" min="@PestRecurringClosureFormModel.Iso(Model.Record.StartedOn)"
+                max="@PestRecurringClosureFormModel.Iso(PestMonitoring.Today)" required></label>
+            <label class="wide">Motivo do encerramento<textarea asp-for="Input.Reason" rows="4" maxlength="350" required></textarea></label>
+            <div class="record-form-actions wide"><button class="button primary">Conferir encerramento</button>
+                <a class="button secondary" href="@Model.Back">Voltar ao contrato</a></div>
+        </form>
+    }
+</section>

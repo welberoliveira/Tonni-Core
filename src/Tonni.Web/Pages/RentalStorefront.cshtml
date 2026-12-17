@@ -1,0 +1,76 @@
+@page "/meu-site"
+@model RentalStorefrontModel
+@{ ViewData["Title"] = "Meu site"; }
+<div class="page-heading"><h1>Meu site</h1><div class="row-actions">
+    <a class="button secondary" href="@Model.Catalog">Catálogo</a>
+    <a class="button secondary" href="@Model.Catalog/previa">Prévia da página</a>
+</div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<div class="stack">
+    <section class="panel stack" aria-labelledby="publicacao-site">
+        <div class="section-title"><div><h2 id="publicacao-site">Link público</h2>
+            <p>@(Model.Site.Publication.Active ? "No ar" : "Fora do ar")@(Model.HasDraftChanges ? " · Rascunho com alterações" : "")</p></div></div>
+        @if (Model.PublicAddress is { } address)
+        {
+            <label>Endereço do site<input type="url" value="@address" readonly data-rental-site-address></label>
+            <div class="row-actions">
+                <button type="button" class="button secondary" data-rental-site-copy>Copiar link</button>
+                <a class="button secondary" href="@address" target="_blank" rel="noopener noreferrer">Abrir site</a>
+                <span data-rental-site-copy-status role="status"></span>
+            </div>
+        }
+        @if (Model.Site.Publication.Key.HasValue)
+        {
+            <form method="post" asp-page-handler="Publicar" class="row-actions" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@Model.Site.Publication.Version">
+                <input type="hidden" name="storefrontVersion" value="@Model.Site.Version">
+                @if (!Model.Site.Publication.Active || Model.HasDraftChanges)
+                { <button type="submit" class="button primary" name="active" value="true">@(Model.Site.Publication.Active ? "Publicar alterações" : "Colocar meu site no ar")</button> }
+                @if (Model.Site.Publication.Active)
+                { <button type="submit" class="button secondary" name="active" value="false">Retirar do ar</button> }
+            </form>
+        }
+        else { <p>Cadastre pelo menos um equipamento visível no catálogo para publicar o site.</p> }
+    </section>
+
+    <form method="post" enctype="multipart/form-data" class="stack" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Version">
+        <section class="panel stack">
+            <h2>Cores da página</h2>
+            <div class="form-grid">
+                <label>Cor principal<input type="color" asp-for="Input.Primary"></label>
+                <label>Cor de destaque<input type="color" asp-for="Input.Accent"></label>
+            </div>
+        </section>
+        <section class="panel stack">
+            <h2>Página inicial</h2>
+            <div class="form-grid">
+                <label class="wide">Frase principal<input asp-for="Input.Headline" maxlength="80"></label>
+                <label class="wide">Texto de apoio<textarea asp-for="Input.Intro" maxlength="120" rows="2"></textarea></label>
+                <label class="check wide"><input asp-for="Input.ShowBanner"> Exibir foto do banner</label>
+                <label>Foto do banner<input asp-for="Banner" type="file" accept=".png,.jpg,.jpeg,.webp"><small>PNG, JPEG ou WebP de até 3 MB.</small></label>
+                <label>Descrição da foto<input asp-for="Input.BannerAlt" maxlength="120"></label>
+                @if (Model.Site.Draft.HasBanner)
+                { <label class="check wide"><input asp-for="RemoveBanner"> Remover a foto atual</label> }
+            </div>
+        </section>
+        <section class="panel stack">
+            <h2>Sobre a empresa</h2>
+            <div class="form-grid">
+                <label class="check wide"><input asp-for="Input.ShowAbout"> Exibir a página Sobre nós</label>
+                <label class="wide">Apresentação da empresa<textarea asp-for="Input.About" maxlength="1200" rows="5"></textarea></label>
+            </div>
+        </section>
+        <section class="panel stack">
+            <h2>Contato e redes sociais</h2>
+            <div class="form-grid">
+                <label>WhatsApp<input type="tel" asp-for="Input.WhatsApp" maxlength="30" placeholder="(31) 90000-0000"></label>
+                <label>Instagram<input asp-for="Input.Instagram" maxlength="160" placeholder="Nome do perfil ou link"></label>
+                <label>Facebook<input asp-for="Input.Facebook" maxlength="160" placeholder="Nome do perfil ou link"></label>
+            </div>
+        </section>
+        <div class="row-actions"><button type="submit" class="button primary">Salvar página</button></div>
+    </form>
+</div>
+@if (Model.PublicAddress is not null) { <script src="~/js/rental-storefront.js" asp-append-version="true" defer></script> }

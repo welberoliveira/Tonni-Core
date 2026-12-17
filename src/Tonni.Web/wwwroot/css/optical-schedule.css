@@ -1,0 +1,18 @@
+.optical-day form{display:flex;flex-wrap:wrap;align-items:end;gap:14px;margin-bottom:24px}
+.optical-day label{display:grid;gap:6px;flex:1 1 108px;min-width:0}
+.optical-day label:nth-child(1){flex-basis:158px}
+.optical-day label:nth-child(2){flex-basis:208px}
+.optical-day :is(input,select){width:100%;min-width:0;min-height:43px}
+.optical-day h2{margin-bottom:6px}
+.optical-day p{color:#486078;margin:8px 0 16px}
+.optical-day .day-slots{display:flex;gap:8px;flex-wrap:wrap}
+.optical-day .day-slots a,.optical-day small{background:#e1f5f1;border-radius:9px;color:#075854;font-weight:650;padding:8px 12px}
+.optical-day .day-slots a{min-height:40px;display:grid;place-items:center;text-decoration:none;border:1px solid #addad6}
+.optical-day .day-slots a:is(:hover,:focus-visible){background:#075854;color:white}
+.optical-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:16px;align-items:start}
+.optical-day ol{list-style:none;margin:18px 0 0;padding:0}
+.optical-day li a{border-top:1px solid #dae5ee;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:15px 4px;color:inherit;text-decoration:none}
+.optical-day li a:is(:hover,:focus-visible){background:#f1f8fa}
+.optical-day li span{flex:1 1 110px;min-width:0;overflow-wrap:anywhere;font-size:.94rem}
+.optical-day li strong{color:#08665f;font-variant-numeric:tabular-nums}
+@media(max-width:560px){.optical-day form>*{flex-basis:100% !important}.optical-day li strong{width:100%}}

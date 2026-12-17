@@ -1,0 +1,13 @@
+@model string
+@{
+    var path=Context.Request.PathBase + "/consulta";
+}
+<nav class="expansion-actions" aria-label="Tipos de publicação">
+    @foreach (var (key,title,suffix) in new[]{
+        ("editais","Editais e avisos",""),("oportunidades","Filtros especiais","/oportunidades"),
+        ("atas","Atas de registro de preços","?tipo=atas"),("sessao","Ata de sessão pública","/ata-sessao"),
+        ("contratos","Contratos e empenhos","?tipo=contratos")})
+    {
+        <a class="button secondary" href="@(path+suffix)" aria-current="@(Model==key ? "page" : null)">@title</a>
+    }
+</nav>

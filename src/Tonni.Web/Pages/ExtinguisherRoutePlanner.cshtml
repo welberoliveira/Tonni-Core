@@ -1,0 +1,73 @@
+@page "/rota-coleta/planejamento"
+@model ExtinguisherRoutePlannerModel
+@{ ViewData["Title"] = "Planejar rotas de coleta e entrega"; }
+<div class="page-heading">
+    <div><h1>Planejar rotas de coleta e entrega</h1><p>Distribua as ordens entre os veículos que saem da base da filial.</p></div>
+    <a class="button secondary" href="@Request.PathBase/rota-coleta">Voltar às rotas</a>
+</div>
+<section class="panel">
+    @if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+    <form method="post" asp-page-handler="Planejar" class="form-grid">
+        <label>Vencimento da ordem<input asp-for="Input.Day" type="date" asp-format="{0:yyyy-MM-dd}">
+            <small>Deixe em branco para listar todas as ordens em aberto que podem ser programadas.</small></label>
+        <label>Endereço da base<input asp-for="Input.BaseAddress" maxlength="300" required></label>
+        <label>Veículos disponíveis<input asp-for="Input.Vehicles" type="number" min="1" max="@ExtinguisherRoutePlanning.MaxVehicles" required></label>
+        <label>Provedor<select asp-for="Input.Provider" required>
+            <option value="@ExtinguisherRoutePlanning.Simulation">Simulação local</option>
+            <option value="@ExtinguisherRoutePlanning.Google" disabled="@(!Model.GoogleConfigured)">Google Maps</option>
+        </select></label>
+        <label>Otimizador<select asp-for="Input.Optimizer" required>
+            <option value="@ExtinguisherRoutePlanning.Heuristic">Heurístico</option>
+            <option value="@ExtinguisherRoutePlanning.Provider" disabled="@(!Model.GoogleConfigured)">Ordem sugerida pelo Google Maps</option>
+        </select></label>
+        @if (!Model.GoogleConfigured)
+        { <p class="wide muted">O provedor Google Maps depende da chave configurada no servidor. A simulação está disponível.</p> }
+        <h2 class="wide">Ordens disponíveis</h2>
+        <p class="wide">Sem seleção, todas as ordens elegíveis entram no planejamento até a capacidade da frota. Cada veículo pode receber até @ExtinguisherRoutePlanning.StopsPerVehicle paradas.</p>
+        @if (Model.Candidates.More) { <p class="wide">Há outras ordens em aberto. Use a data para refinar o recorte ou selecione as ordens desta lista.</p> }
+        @if (Model.Candidates.Items.Count == 0) { <p class="empty-state wide">Nenhuma ordem elegível para o recorte informado.</p> }
+        else
+        {
+            <div class="table-scroll wide"><table><thead><tr><th scope="col">Selecionar</th><th scope="col">Ordem</th><th scope="col">Tipo</th>
+                <th scope="col">Cliente</th><th scope="col">Endereço</th><th scope="col">Vencimento</th></tr></thead><tbody>
+                @foreach (var item in Model.Candidates.Items)
+                {
+                    <tr>
+                        <td><input type="checkbox" name="Input.Orders" value="@item.OrderId" checked="@(Model.Input.Orders?.Contains(item.OrderId) == true)"
+                                   disabled="@(string.IsNullOrWhiteSpace(item.Address))" aria-label="Incluir @item.Order"></td>
+                        <th scope="row">@item.Order</th><td>@item.Stage</td><td>@item.Client</td>
+                        <td>@(string.IsNullOrWhiteSpace(item.Address) ? "Endereço não cadastrado" : item.Address)</td>
+                        <td>@item.Due.ToString("dd/MM/yyyy")</td>
+                    </tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="row-actions wide">
+            <button type="submit" asp-page-handler="Atualizar" formnovalidate class="button secondary">Atualizar ordens</button>
+            <button type="submit" class="button primary">Planejar rotas</button>
+        </div>
+    </form>
+</section>
+@if (Model.Plan is { } plan)
+{
+    <section class="panel">
+        <h2>Prévia dos roteiros</h2>
+        <p role="status">@plan.Vehicles.Count roteiro(s) para @plan.Vehicles.Sum(vehicle => vehicle.Stops.Count) ordem(ns).</p>
+        <p>@plan.Source · Partida e retorno em @plan.BaseAddress</p>
+        @if (plan.Simulated) { <p>O modo de simulação usa coordenadas fictícias. Ao aproveitar a sequência, confira o trajeto antes de preencher a quilometragem.</p> }
+        @if (plan.Vehicles.Count < plan.VehiclesRequested) { <p>@(plan.VehiclesRequested - plan.Vehicles.Count) veículo(s) ficaram disponíveis.</p> }
+        @foreach (var vehicle in plan.Vehicles)
+        {
+            <h3>Veículo @vehicle.Number</h3>
+            <p>@vehicle.Kilometres.ToString("0.###") km · @vehicle.Minutes min de deslocamento estimado</p>
+            <ol>
+                @foreach (var item in vehicle.Stops)
+                { <li><strong>@item.Order · @item.Stage</strong> · @item.Client · @item.Address</li> }
+            </ol>
+            <form method="post" action="@($"{Request.PathBase}/rota-coleta/nova?handler=Planejamento")" asp-antiforgery="true" class="row-actions">
+                <input type="hidden" name="roteiro" value="@vehicle.UseToken">
+                <button type="submit" class="button secondary" aria-label="Usar sequência do veículo @vehicle.Number">Usar sequência</button>
+            </form>
+        }
+    </section>
+}

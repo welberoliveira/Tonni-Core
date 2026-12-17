@@ -1,0 +1,26 @@
+@model IReadOnlyList<ExtinguisherAssetVisit>
+<section class="panel">
+    <h2>Histórico do extintor</h2>
+    @if (Model.Count == 0) { <p class="empty-state">Nenhum recebimento disponível para consulta.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th>Ordem</th><th>Cliente e local no recebimento</th><th>Entrada e entrega</th><th>Inspeção</th><th>Serviço e selo</th></tr></thead>
+            <tbody>
+            @foreach (var visit in Model)
+            {
+                <tr><th scope="row"><a asp-page="/Orders" asp-route-id="@visit.OrderId">@visit.Number</a></th>
+                    <td>@visit.Client<br><small>@visit.Site</small></td>
+                    <td>Entrada @ExtinguisherValidityModel.Day(visit.ReceivedOn)<br>
+                        @if (visit.BatchedOn.HasValue) { <small>Lote @ExtinguisherValidityModel.Day(visit.BatchedOn)</small><br> }
+                        <small>@(visit.ReleasedOn.HasValue ? $"Entregue em {ExtinguisherValidityModel.Day(visit.ReleasedOn)}" : "Entrega pendente")</small></td>
+                    <td>@(visit.Inspection ?? "—")
+                        @if (visit.NextReview.HasValue) { <br><small>Revisão @ExtinguisherValidityModel.Day(visit.NextReview)</small> }</td>
+                    <td>@(visit.Service ?? "—")
+                        @if (visit.Seal is not null) { <br><small>Selo @visit.Seal</small> }</td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+</section>

@@ -1,0 +1,41 @@
+@page "/lembretes/avisos-diarios"
+@model RentalDailyReminderSettingsModel
+@{ ViewData["Title"] = RentalReminders.DailyTitle; }
+<div class="page-heading">
+    <div><h1>@RentalReminders.DailyTitle</h1><p>Programe a conferência de locações e pagamentos que vencem no dia, na filial atual.</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar aos lembretes</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+<section class="panel">
+    <h2>Programação da filial</h2>
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    <form method="post" class="record-form stack" asp-antiforgery="true">
+        <input asp-for="Input.Company" type="hidden"><input asp-for="Input.Branch" type="hidden"><input asp-for="Input.Version" type="hidden">
+        <div class="form-grid">
+            <label class="wide check"><input asp-for="Input.Enabled"> Ativar avisos diários</label>
+            <label class="check"><input asp-for="Input.Rentals"> Fim de locações com equipamentos pendentes de devolução</label>
+            <label class="check"><input asp-for="Input.Payments"> Vencimento de parcelas em aberto</label>
+            <label>Horário de Brasília<input asp-for="Input.Time" type="time" asp-format="{0:HH:mm}" step="60" required></label>
+            <label>Canal de aviso<select asp-for="Input.Channel" required>
+                @foreach (var channel in Model.Status.Channels)
+                { <option value="@channel.Channel">@channel.Channel@(channel.Available ? "" : " · requer configuração")</option> }
+            </select></label>
+        </div>
+        <p>O aviso aparece no painel quando o canal externo ou o destinatário estiver indisponível. Para programar avisos de parcelas, é necessário acesso financeiro.</p>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+<section class="panel">
+    <h2>Acompanhamento da programação</h2>
+    <dl class="info">
+        <dt>Situação</dt><dd>@(Model.Status.Input.Enabled ? "Ativa" : "Pausada")</dd>
+        <dt>Próxima conferência</dt><dd>@(Model.Status.Next is DateTimeOffset next ? Ui.Date(next) : "Pausada")</dd>
+        @if (Model.Status.LastDay is DateOnly last)
+        {
+            <dt>Última conferência</dt><dd>@last.ToString("dd/MM/yyyy")</dd>
+            <dt>Avisos gerados</dt><dd>@Model.Status.Created</dd>
+            <dt>Encaminhados ao painel por indisponibilidade</dt><dd>@Model.Status.Fallbacks</dd>
+        }
+    </dl>
+    @if (Model.Status.LastResult is { } result) { <p>@result</p> }
+</section>

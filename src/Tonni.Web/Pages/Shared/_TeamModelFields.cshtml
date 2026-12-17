@@ -1,0 +1,15 @@
+@model TeamModelFields
+<label class="wide">@Model.Label<select name="modelo">
+    <option value="">@Model.ManualLabel</option>
+    @foreach (var profile in Model.Models)
+    {
+        var value = TeamModelFields.Value(profile);
+        <option value="@value" selected="@(value == Model.Selected)">@profile.Name · @profile.Role · @profile.BranchName</option>
+    }
+    @if (Model.Selected is { Length: > 0 } selected && !Model.Models.Any(profile => TeamModelFields.Value(profile) == selected))
+    {
+        <option value="@selected" selected>Revisão indisponível</option>
+    }
+</select>
+<small>A revisão selecionada define o perfil e as permissões.</small>
+</label>

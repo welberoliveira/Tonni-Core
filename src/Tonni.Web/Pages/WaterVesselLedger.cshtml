@@ -1,0 +1,88 @@
+@page
+@model WaterVesselLedgerModel
+@{ ViewData["Title"] = "Vasilhames e cascos"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Consulte trocas, retornos e saldos por cliente da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar aos movimentos</a> }
+        else
+        {
+            @if (Model.MayOpenLoan) { <a class="button secondary" href="@Request.PathBase/comodato">Comodatos</a> }
+            @if (Model.MayManage)
+            {
+                <a class="button secondary" href="@Model.Root/tipos">Tipos de vasilhame</a>
+                @if (!Model.Loan.HasValue) { <a class="button primary" href="@Model.Link("/novo")">Registrar movimento</a> }
+            }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } detail)
+{
+    var item = detail.Movement;
+    <section class="panel"><h2>@detail.Code · @item.Kind</h2>
+        <dl class="info">
+            <dt>Cliente</dt><dd>@detail.ClientName</dd><dt>Vasilhame</dt><dd>@detail.TypeName</dd>
+            <dt>Quantidade</dt><dd>@item.Quantity un.</dd><dt>Variação de cascos pendentes</dt><dd>@item.PendingDelta un.</dd>
+            <dt>Variação em comodato</dt><dd>@item.LoanDelta un.</dd><dt>Registrado por</dt><dd>@detail.Actor · @Ui.Date(item.Recorded)</dd>
+            @if (item.Condition.Length > 0) { <dt>Condição</dt><dd>@item.Condition</dd> }
+            @if (detail.OrderCode is not null) { <dt>Pedido de origem</dt><dd><a href="@Request.PathBase/ordens/@item.OrderId">@detail.OrderCode</a></dd> }
+            @if (detail.LoanCode is not null) { <dt>Comodato</dt><dd><a href="@Request.PathBase/comodato/@item.LoanId">@detail.LoanCode</a></dd> }
+        </dl>
+        @if (Model.MayManage && item.PendingDelta > 0)
+        {
+            <a class="button secondary" href="@Model.Root/novo?cliente=@item.ClientUnitId&vasilhame=@item.TypeId&ordem=@item.OrderId&tipo=Retorno">Registrar retorno</a>
+        }
+    </section>
+}
+else if (Model.Results is { } results)
+{
+    <section class="panel">
+        <form method="get" action="@Model.Root" class="filters">
+            <input type="hidden" name="ordem" value="@Model.Order"><input type="hidden" name="comodato" value="@Model.Loan">
+            @if (Model.MayManage)
+            {
+                <label>Cliente<select name="cliente"><option value="">Todos</option>
+                    @foreach (var client in Model.Clients) { <option value="@client.Id" selected="@(Model.Client == client.Id)">@client.Name</option> }
+                </select></label>
+            }
+            <label>Vasilhame<select name="vasilhame"><option value="">Todos</option>
+                @foreach (var type in Model.Types) { <option value="@type.Id" selected="@(Model.Vessel == type.Id)">@type.Name</option> }
+            </select></label>
+            <label>Tipo de movimento<select name="tipo"><option value="">Todos</option>
+                @foreach (var kind in WaterVessels.Kinds) { <option selected="@(Model.Kind == kind)">@kind</option> }
+            </select></label>
+            <button class="button secondary">Consultar</button>
+        </form>
+        @if (Model.Order.HasValue || Model.Loan.HasValue)
+        { <p>Movimentos vinculados ao registro de origem. <a href="@Model.Root">Consultar todos os movimentos</a></p> }
+        @if (Model.Balances.Count > 0)
+        {
+            <details class="panel" open><summary>Saldos por cliente e vasilhame</summary>
+                <div class="table-scroll"><table><thead><tr><th scope="col">Cliente</th><th scope="col">Vasilhame</th>
+                    <th scope="col">Cascos pendentes</th><th scope="col">Em comodato</th></tr></thead>
+                    <tbody>@foreach (var row in Model.Balances)
+                    {
+                        <tr><th scope="row"><a href="@Model.Root?cliente=@row.Client&vasilhame=@row.Type">@row.ClientName</a></th>
+                            <td>@row.TypeName</td><td>@row.Pending un.</td><td>@row.Loaned un.</td></tr>
+                    }</tbody>
+                </table></div>
+            </details>
+        }
+        @if (results.Items.Count == 0) { <p class="empty-state">Nenhum movimento neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Movimento</th><th scope="col">Cliente</th><th scope="col">Vasilhame</th>
+                <th scope="col">Tipo</th><th scope="col">Quantidade</th><th scope="col">Origem</th></tr></thead>
+                <tbody>@foreach (var row in results.Items)
+                {
+                    <tr><th scope="row"><a href="@Model.Link($"/{row.Movement.Id:D}")">@row.Code</a></th><td>@row.ClientName</td><td>@row.TypeName</td>
+                        <td>@row.Movement.Kind</td><td>@row.Movement.Quantity un.</td><td>@(row.OrderCode ?? row.LoanCode ?? "—")</td></tr>
+                }</tbody>
+            </table></div>
+        }
+        <div class="pagination">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (results.More) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </div>
+    </section>
+}

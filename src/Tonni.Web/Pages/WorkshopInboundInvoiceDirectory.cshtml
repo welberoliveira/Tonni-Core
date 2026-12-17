@@ -1,0 +1,90 @@
+@page
+@using Microsoft.AspNetCore.WebUtilities
+@model WorkshopInboundInvoiceDirectoryModel
+@{ ViewData["Title"] = WorkshopInboundInvoices.Title; }
+<div class="page-heading">
+    <div><h1>@WorkshopInboundInvoices.Title</h1><p>Consulte as NF-e recebidas pela filial e vincule a conferência à compra correspondente.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is { } selected)
+        {
+            <a class="button secondary" href="@Model.Link()">Voltar às importações</a>
+            <a class="button secondary" href="@QueryHelpers.AddQueryString(Model.Link($"/{selected.Note.Id:D}"), "handler", "Xml")">Baixar XML</a>
+            @if (!selected.Note.Archived)
+            { <a class="button primary" href="@Model.Link($"/{selected.Note.Id:D}/editar")">@(selected.Note.ReviewedAt.HasValue ? "Editar conferência" : "Conferir NF-e")</a> }
+        }
+        else
+        {
+            <a class="button secondary" href="@Request.PathBase/fiscal">Documentos fiscais</a>
+            <a class="button primary" href="@Model.Link("/nova")">Importar XML</a>
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    <partial name="_WorkshopInboundInvoice" model="detail" />
+    <section class="panel">
+        <h2>Conferência</h2>
+        @if (detail.Note.ReviewedAt is { } reviewed)
+        {
+            <dl class="info">
+                <dt>Responsável</dt><dd>@(detail.ReviewedByName ?? "Usuário da filial")</dd>
+                <dt>Data da conferência</dt><dd>@Ui.Date(reviewed)</dd>
+                <dt>Observação</dt><dd>@(detail.Note.Note ?? "—")</dd>
+                <dt>Compra</dt>
+                <dd>
+                    @if (detail.Note.PurchaseId is Guid purchase)
+                    { <a asp-page="/WorkshopPurchases" asp-route-id="@purchase">Abrir compra vinculada</a> }
+                    else { <span>Sem vínculo</span> }
+                </dd>
+            </dl>
+        }
+        else { <p>Conferência pendente.</p> }
+        <form method="post" asp-antiforgery="true" action="@QueryHelpers.AddQueryString(Model.Link($"/{detail.Note.Id:D}"), "handler", "Situacao")" class="row-actions">
+            <input type="hidden" name="version" value="@detail.Note.Version">
+            <input type="hidden" name="archived" value="@(!detail.Note.Archived ? "true" : "false")">
+            <button class="button secondary" type="submit">@(detail.Note.Archived ? "Restaurar importação" : "Arquivar importação")</button>
+        </form>
+    </section>
+}
+else
+{
+    <section class="panel stack">
+        <form method="get" class="filters" action="@(Request.PathBase + WorkshopInboundInvoices.Path)">
+            <label>Buscar NF-e<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Emitente, CNPJ, código ou chave"></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var status in WorkshopInboundInvoices.Statuses)
+                { <option selected="@(Model.Status == status)">@status</option> }
+            </select></label>
+            <label>Ambiente<select name="ambiente">
+                <option value="">Todos</option>
+                <option value="1" selected="@(Model.Environment == "1")">Produção</option>
+                <option value="2" selected="@(Model.Environment == "2")">Homologação</option>
+            </select></label>
+            <label>Emissão inicial<input type="date" name="inicio" value="@(Model.From?.ToString("yyyy-MM-dd"))"></label>
+            <label>Emissão final<input type="date" name="fim" value="@(Model.To?.ToString("yyyy-MM-dd"))"></label>
+            <button class="button primary" type="submit">Filtrar</button>
+        </form>
+        @if (Model.Listing.Rows.Count == 0) { <p class="empty-state">Nenhuma NF-e recebida neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Código</th><th scope="col">Emitente</th><th scope="col">CNPJ</th><th scope="col">Emissão</th>
+                    <th scope="col">Valor</th><th scope="col">Origem</th><th scope="col">Ambiente</th><th scope="col">Situação</th></tr></thead>
+                <tbody>
+                @foreach (var row in Model.Listing.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@row.Code</a></th>
+                        <td>@row.SenderName</td><td>@row.SenderCnpj</td><td>@ExtinguisherValidityModel.Day(row.IssuedOn)</td>
+                        <td>@Ui.Money(row.Total)</td><td>@row.Origin</td><td>@row.EnvironmentName</td><td>@row.Status</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <div class="pagination">
+            @if (Model.PageNumber > 1) { <a href="@Model.Link(page: Model.PageNumber - 1)">Anterior</a> }
+            @if (Model.Listing.More) { <a href="@Model.Link(page: Model.PageNumber + 1)">Próxima</a> }
+        </div>
+    </section>
+}

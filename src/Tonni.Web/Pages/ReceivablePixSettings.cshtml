@@ -1,0 +1,21 @@
+@page
+@model ReceivablePixSettingsModel
+@{ ViewData["Title"] = "Configurar Pix"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Defina a chave usada para as cobranças desta filial.</p></div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p role="status" class="record-form-notice">@notice</p> }
+<section class="panel">
+    <form method="post" asp-antiforgery="true" class="form-grid">
+        <input asp-for="Input.Version" type="hidden">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Tipo da chave<select asp-for="Input.KeyType" required><option value="">Selecione</option>
+            @foreach (var kind in ReceivablePix.KeyTypes) { <option value="@kind.Key">@kind.Value</option> }
+        </select></label>
+        <label>Chave Pix<input name="Input.Key" maxlength="77" autocomplete="off" spellcheck="false" required="@(!Model.HasKey)"
+            aria-describedby="chave-pix-ajuda"></label>
+        <p class="wide" id="chave-pix-ajuda">@(Model.HasKey ? "Deixe vazio para manter a chave do tipo cadastrado." : "Informe a chave já cadastrada na conta de recebimento.")</p>
+        <label>Nome do recebedor<input asp-for="Input.Receiver" maxlength="25" required></label>
+        <label>Cidade<input asp-for="Input.City" maxlength="15" required></label>
+        <label class="check"><input asp-for="Input.Enabled"> Ativar cobrança Pix na filial</label>
+        <partial name="_FormActions" model='@(Request.PathBase + "/contas-a-receber")' />
+    </form>
+</section>

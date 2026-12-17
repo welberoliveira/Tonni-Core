@@ -1,0 +1,68 @@
+@page "/relatorios/dre"
+@model WorkshopIncomeStatementModel
+@{ ViewData["Title"] = WorkshopManagementReports.DreTitle; var report = Model.Report; var total = WorkshopManagementReportFiles.DreAmounts(report.Total); }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Demonstração do resultado por competência da filial.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Request.PathBase/relatorios">Voltar aos relatórios</a>
+        <a class="button secondary" href="@Request.PathBase/caixa">Fluxo de caixa</a>
+    </div>
+</div>
+<section class="panel stack">
+    <nav class="row-actions" aria-label="Modo do DRE">
+        <a class="button @(Model.IsMonthly ? "primary" : "secondary")" aria-current="@(Model.IsMonthly ? "page" : null)" href="@Model.Root?modo=mensal">Mensal</a>
+        <a class="button @(!Model.IsMonthly ? "primary" : "secondary")" aria-current="@(!Model.IsMonthly ? "page" : null)" href="@Model.Root?modo=periodo">Período</a>
+    </nav>
+    <form class="filters" method="get" action="@Model.Root">
+        <input type="hidden" name="modo" value="@report.Mode">
+        @if (Model.IsMonthly)
+        { <label>Ano<input type="number" name="ano" min="1000" max="9998" value="@report.Year" required></label> }
+        else
+        {
+            <label>Início<input type="date" name="inicio" value="@WorkshopReceivablePage.Iso(report.From)" required></label>
+            <label>Fim<input type="date" name="fim" value="@WorkshopReceivablePage.Iso(report.To)" required></label>
+        }
+        <button class="button primary">Consultar</button>
+        <button class="button secondary" name="formato" value="csv">Exportar CSV</button>
+        <button class="button secondary" name="formato" value="pdf">Exportar PDF</button>
+    </form>
+    <p>@WorkshopManagementReportFiles.DreCriterion</p>
+    <dl class="info">
+        <dt>Receita operacional líquida</dt><dd>@Ui.Money(report.Total.NetRevenue)</dd>
+        <dt>Custo líquido de materiais</dt><dd>@Ui.Money(report.Total.NetMaterialCost)</dd>
+        <dt>Margem após materiais</dt><dd>@WorkshopManagementReportFiles.DisplayAmount(report.Total.MarginAfterMaterials)</dd>
+        <dt>Despesas registradas</dt><dd>@Ui.Money(report.Total.Expenses)</dd>
+        <dt>Resultado gerencial apurado</dt><dd>@Ui.Money(report.Total.RecordedResult)</dd>
+        <dt>Saídas de estoque sem custo</dt><dd>@report.Total.StockIssues</dd>
+        <dt>Estornos de estoque sem custo</dt><dd>@report.Total.StockReturns</dd>
+    </dl>
+    <p>@WorkshopManagementReportFiles.DreStockCriterion</p>
+</section>
+<section class="panel stack">
+    <h2>@(Model.IsMonthly ? "Composição mensal" : "Composição do período")</h2>
+    @if (Model.IsMonthly)
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Competência</th>
+                @foreach (var amount in total) { <th scope="col">@amount.Title</th> }
+                <th scope="col">Saídas de estoque sem custo</th><th scope="col">Estornos de estoque sem custo</th></tr></thead>
+            <tbody>
+                @foreach (var row in report.Months)
+                {
+                    <tr><th scope="row">@WorkshopManagementReportFiles.Month(row.Month)</th>
+                        @foreach (var amount in WorkshopManagementReportFiles.DreAmounts(row)) { <td>@WorkshopManagementReportFiles.DisplayAmount(amount.Value)</td> }
+                        <td>@row.StockIssues</td><td>@row.StockReturns</td></tr>
+                }
+            </tbody>
+            <tfoot><tr><th scope="row">Total do período</th>
+                @foreach (var amount in total) { <td>@WorkshopManagementReportFiles.DisplayAmount(amount.Value)</td> }
+                <td>@report.Total.StockIssues</td><td>@report.Total.StockReturns</td></tr></tfoot>
+        </table></div>
+    }
+    else
+    {
+        <dl class="info">
+            @foreach (var amount in total) { <dt>@amount.Title</dt><dd>@WorkshopManagementReportFiles.DisplayAmount(amount.Value)</dd> }
+        </dl>
+    }
+</section>

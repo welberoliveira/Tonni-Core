@@ -1,0 +1,60 @@
+@model SstCertificateDirectoryModel
+@{ var detail = Model.Detail!; var row = detail.Record; var path = $"/{row.Id:D}"; var root = Context.Request.PathBase; }
+<section class="panel">
+    <div class="section-title"><h2>@detail.Code · @row.Kind</h2><span class="pill">@row.Status</span></div>
+    <dl class="info">
+        <dt>Trabalhador</dt><dd><a href="@root/trabalhadores/@row.WorkerId">@row.Worker · @row.Registration</a></dd>
+        <dt>Empregador e estabelecimento</dt><dd>@row.Employer · @row.Establishment</dd>
+        @if (detail.Occupation is { } occupation)
+        {
+            <dt>Função registrada</dt><dd>@occupation.Role</dd>
+            <dt>GHE no cadastro do atestado</dt><dd>@(occupation.Groups.Count > 0 ? string.Join(", ", occupation.Groups.Select(group => $"{group.Code} · {group.Name}")) : "Sem GHE vinculado")</dd>
+        }
+        <dt>Período</dt><dd>@SstAgendaPage.Display(row.StartsOn) a @SstAgendaPage.Display(row.EndsOn)</dd>
+        <dt>Contabilizar como afastamento</dt><dd>@(row.CountsAsAbsence ? "Sim" : "Não")</dd>
+        @if (row.IssuedOn.HasValue) { <dt>Data de emissão do documento</dt><dd>@SstAgendaPage.Display(row.IssuedOn)</dd> }
+        @if (row.Issuer.Length > 0) { <dt>Emissor informado</dt><dd>@row.Issuer</dd> }
+        @if (row.Classification.Length > 0) { <dt>CID informado</dt><dd>@row.Classification</dd> }
+        @if (row.ClassificationGroup.Length > 0) { <dt>Grupo de CID informado</dt><dd>@row.ClassificationGroup</dd> }
+        @if (detail.Origin is { } origin) { <dt>Prontuário de origem</dt><dd><a href="@root/clinica/@origin.Id">@origin.Code</a></dd> }
+        @if (row.ConfirmedAt is DateTimeOffset confirmed) { <dt>Registro confirmado em</dt><dd>@Ui.Date(confirmed)</dd> }
+        @if (row.CancellationReason.Length > 0) { <dt>Motivo do cancelamento</dt><dd>@row.CancellationReason</dd> }
+    </dl>
+    <div class="row-actions">
+        @if (row.Status == SstCertificates.Draft) { <a class="button secondary" href="@Model.Link(path + "/editar")">Editar atestado</a> }
+        @if (Model.MayReport) { <a class="button secondary" href="@Model.Link(path, handler: "Previa")">Prévia do registro em PDF</a> }
+    </div>
+</section>
+<section class="panel">
+    <h2>Documentos anexados</h2>
+    @if (detail.Files.Count == 0) { <p class="empty-state">Nenhum documento anexado.</p> }
+    else
+    {
+        <ul>@foreach (var file in detail.Files)
+        { <li><a href="@Model.Link(path, handler: "Arquivo", file: file.Id)">@file.Name</a> · @file.Author · @Ui.Date(file.Created)</li> }</ul>
+    }
+</section>
+@if (row.Status != SstCertificates.Canceled)
+{
+    <section class="panel">
+        <h2>Situação do atestado</h2>
+        @if (row.Status == SstCertificates.Draft)
+        {
+            <form method="post" action="@Model.Link(path, handler: "Situacao")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@row.Version">
+                <button class="button primary" name="destino" value="@SstCertificates.Registered">Confirmar registro</button>
+            </form>
+        }
+        <form method="post" action="@Model.Link(path, handler: "Situacao")" class="form-grid" asp-antiforgery="true">
+            <input type="hidden" name="version" value="@row.Version">
+            <label class="wide">Motivo do cancelamento<textarea name="motivo" maxlength="400" rows="2" required>@Model.Reason</textarea></label>
+            <div class="row-actions wide"><button class="button secondary" name="destino" value="@SstCertificates.Canceled">Cancelar registro</button></div>
+        </form>
+    </section>
+}
+<section class="panel">
+    <h2>Histórico do atestado</h2>
+    <ul>@foreach (var item in detail.History)
+    { <li>@Ui.AuditAction(Products.Find("sst")!, item.Action) · @item.Actor · @Ui.Date(item.At)
+        @if (item.Detail is not null) { <span>· @item.Detail</span> }</li> }</ul>
+</section>

@@ -1,0 +1,30 @@
+@page "/contas-a-receber/{id:guid}/parcelar"
+@model WorkshopReceivableScheduleModel
+@{ ViewData["Title"] = "Parcelar cobrança"; }
+<div class="page-heading"><div><h1>Parcelar cobrança</h1><p>@Model.Detail.Header.Number · @Model.Detail.Header.Client</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.ScheduleAddress" asp-antiforgery="true" class="form-grid">
+        <partial name="_ReceivableFilters" model="Model" />
+        <input type="hidden" asp-for="Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <p class="wide">Valor total de @Ui.Money(Model.Detail.Header.Amount). Informe uma parcela por linha, no formato AAAA-MM-DD: valor.</p>
+        <label class="wide">Vencimentos e valores<textarea asp-for="Schedule" maxlength="1800" rows="5" required></textarea></label>
+        <div class="record-form-actions wide">
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+            <button class="button secondary" type="submit" formaction="@(Model.ScheduleAddress + (Model.ScheduleAddress.Contains('?') ? "&" : "?") + "handler=Prever")">Prévia das parcelas</button>
+            <button class="button primary" type="submit">Salvar parcelas</button>
+        </div>
+    </form>
+</section>
+@if (Model.Preview.Count > 0)
+{
+    <section class="panel" aria-labelledby="previa-parcelas">
+        <h2 id="previa-parcelas">Prévia das parcelas</h2>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Parcela</th><th scope="col">Vencimento</th><th scope="col">Valor</th></tr></thead><tbody>
+            @for (var i = 0; i < Model.Preview.Count; i++)
+            {
+                <tr><th scope="row">@(i + 1)/@Model.Preview.Count</th><td>@ExtinguisherValidityModel.Day(Model.Preview[i].DueOn)</td><td>@Ui.Money(Model.Preview[i].Amount)</td></tr>
+            }
+        </tbody></table></div>
+    </section>
+}

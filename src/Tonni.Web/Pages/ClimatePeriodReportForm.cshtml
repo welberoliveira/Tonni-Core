@@ -1,0 +1,68 @@
+@page "/relatorios/consolidados/novo"
+@model ClimatePeriodReportFormModel
+@{
+    ViewData["Title"] = Model.ReportId.HasValue ? "Editar relatório do período" : "Novo relatório do período";
+    var cancel = Model.ReportId is Guid key ? $"{Model.ReportPath}/{key:D}" : Model.ReportPath;
+    var target = Model.ReportId.HasValue ? cancel + "/editar" : Model.ReportPath + "/novo";
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Selecione as ordens e as seções que devem constar no relatório.</p></div></div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <form method="post" action="@target" asp-antiforgery="true" class="form-grid" data-climate-period-selection>
+        <input type="hidden" asp-for="Input.Operation">
+        <input type="hidden" asp-for="Input.Version">
+        <fieldset class="form-grid wide">
+            <legend>Cliente e período</legend>
+            <label class="wide">Cliente
+                <select asp-for="Input.Client" required>
+                    <option value="">Selecione um cliente</option>
+                    @foreach (var client in Model.Clients) { <option value="@client.LocalId">@client.Name</option> }
+                </select>
+            </label>
+            <label>Início do período<input asp-for="Input.From" asp-format="{0:yyyy-MM-dd}" type="date" required></label>
+            <label>Fim do período<input asp-for="Input.To" asp-format="{0:yyyy-MM-dd}" type="date" required></label>
+            <div class="row-actions wide"><button class="button secondary" formaction="@(target + "?handler=Buscar")" formnovalidate type="submit">Buscar OS</button></div>
+        </fieldset>
+        <fieldset class="stack wide">
+            <legend>Ordens de serviço</legend>
+            @if (Model.Candidates is null) { <p>Informe o cliente e o período e clique em <strong>Buscar OS</strong>.</p> }
+            else if (Model.Candidates.Rows.Count == 0) { <p>Nenhuma ordem concluída neste período.</p> }
+            else
+            {
+                @if (Model.Candidates.More) { <p>Exibindo as primeiras @ClimatePeriodReports.OrderLimit OS. Ajuste o período para localizar as demais.</p> }
+                <label class="check"><input type="checkbox" data-select-all> Selecionar todas as ordens exibidas</label>
+                <div class="table-scroll">
+                    <table>
+                        <thead><tr><th>Selecionar</th><th>Ordem</th><th>Serviço</th><th>Conclusão</th></tr></thead>
+                        <tbody>
+                        @foreach (var order in Model.Candidates.Rows)
+                        {
+                            <tr>
+                                <td><input type="checkbox" name="Input.Orders" value="@order.Id" checked="@Model.Input.Orders.Contains(order.Id)"
+                                    aria-label="@($"Selecionar {order.Code}")"></td>
+                                <td>@order.Code</td><td>@order.Title</td><td>@ClimateOrderTiming.Stamp(order.Closed)</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </fieldset>
+        <fieldset class="form-grid wide">
+            <legend>Título do relatório</legend>
+            <label class="wide">Título<input asp-for="Input.Title" maxlength="150" required></label>
+        </fieldset>
+        <fieldset class="form-grid wide">
+            <legend>O que aparece no relatório</legend>
+            @foreach (var (key, name) in ClimateReportLayout.Labels)
+            {
+                <label class="check"><input type="checkbox" name="Input.Sections" value="@key" checked="@Model.Input.Sections.Contains(key)"
+                    disabled="@(key == ClimateReportLayout.Value && !Model.MayValue)"> @name</label>
+            }
+        </fieldset>
+        <div class="row-actions wide">
+            <button class="button primary" type="submit">Salvar rascunho</button><a class="button secondary" href="@cancel">Cancelar</a>
+        </div>
+    </form>
+</section>
+<script src="@Url.Content("~/js/climate-period-report.js")" asp-append-version="true" defer></script>

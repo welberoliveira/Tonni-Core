@@ -1,0 +1,94 @@
+@page
+@model SstPpeStockModel
+@{ ViewData["Title"] = "Estoque de EPIs"; }
+<div class="page-heading"><div><h1>Estoque de EPIs</h1><p>Lotes de EPIs e outros materiais, com validade e movimentações da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar ao estoque</a> }
+        else
+        {
+            <a class="button secondary" href="@Model.BasePath">Entregas de EPI</a>
+            <a class="button secondary" href="@Model.BasePath/kits">Kits de EPIs</a>
+            @if (Model.MayManagePurchases) { <a class="button secondary" href="@Model.BasePath/compras">Compras de EPIs</a> }
+            @if (Model.Administrator && !Model.Archived) { <a class="button primary" href="@Model.Link("/novo")">Cadastrar lote</a> }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var row = detail.Record;
+    <section class="panel">
+        <div class="section-title"><h2>@SstPpePage.Code(row) · @row.Name</h2><span class="pill">@(row.Active ? "Ativo" : "Arquivado")</span></div>
+        <dl class="info">
+            <dt>Identificação do lote</dt><dd>@row.Batch</dd><dt>Classificação na ficha</dt><dd>@SstPpe.MaterialName(row.IsPpe)</dd><dt>Certificado de Aprovação</dt><dd>@SstPpe.ApprovalLabel(row.Approval)</dd>
+            <dt>Validade</dt><dd>@SstPpePage.Display(row.Expiry)</dd><dt>Saldo em estoque</dt><dd>@row.Balance unidades</dd>
+        </dl>
+        @if (Model.Administrator)
+        {
+            <div class="row-actions">
+                @if (row.Active)
+                {
+                    <a class="button primary" href="@Model.Link($"/{row.Id:D}/movimentar")">Movimentar estoque</a>
+                    <a class="button secondary" href="@Model.Link($"/{row.Id:D}/editar")">Editar lote</a>
+                }
+                <form method="post" action="@Model.Link($"/{row.Id:D}", handler: "Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version">
+                    <input type="hidden" name="active" value="@(!row.Active ? "true" : "false")">
+                    <button class="button secondary">@(row.Active ? "Arquivar" : "Restaurar")</button>
+                </form>
+            </div>
+        }
+    </section>
+    <section class="panel"><h2>Últimas movimentações</h2>
+        @if (detail.Movements.Count == 0) { <p class="empty-state">O lote ainda não tem movimentações.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Data e hora</th><th scope="col">Movimento</th><th scope="col">Quantidade</th><th scope="col">Saldo</th><th scope="col">Responsável</th><th scope="col">Motivo ou referência</th></tr></thead>
+                <tbody>@foreach (var move in detail.Movements)
+                {
+                    <tr><th scope="row">@Ui.Date(move.Created)</th><td>@move.Kind</td><td>@move.Quantity</td><td>@move.BalanceAfter</td>
+                        <td>@move.Author</td><td>
+                            @move.Note
+                            @if (move.DeliveryId is Guid delivery) { <a href="@Model.BasePath/@delivery">Ver entrega</a> }
+                            @if (detail.ReceiptOrigins.TryGetValue(move.Id, out var origin))
+                            { <a href="@Model.BasePath/compras/@origin.PurchaseId/recebimentos/@origin.ReceiptId">Ver recebimento</a> }
+                        </td></tr>
+                }</tbody>
+            </table></div>
+        }
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            <label>Busca por código, equipamento, lote ou CA<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option>
+                <option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+            <label>Materiais<select name="material">
+                <option value="@SstPpe.AllMaterials" selected="@(Model.Material is null or "" or SstPpe.AllMaterials)">Todos</option>
+                <option value="@SstPpe.PpeMaterials" selected="@(Model.Material == SstPpe.PpeMaterials)">Apenas EPI</option>
+                <option value="@SstPpe.OtherMaterials" selected="@(Model.Material == SstPpe.OtherMaterials)">Apenas Outros</option>
+            </select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum lote neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Lote</th><th scope="col">Equipamento</th><th scope="col">CA</th><th scope="col">Identificação do lote</th><th scope="col">Validade</th><th scope="col">Saldo</th></tr></thead>
+                <tbody>@foreach (var row in Model.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@SstPpePage.Code(row)</a></th><td>@row.Name <small class="block">@SstPpe.MaterialName(row.IsPpe)</small></td><td>@SstPpe.ApprovalLabel(row.Approval)</td>
+                        <td>@row.Batch</td><td>@SstPpePage.Display(row.Expiry)</td><td>@row.Balance</td></tr>
+                }</tbody>
+            </table></div>
+        }
+        <nav class="pagination" aria-label="Paginação">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (Model.Rows.Count == SstPpe.PageSize) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </nav>
+    </section>
+}

@@ -1,0 +1,100 @@
+@model WorkshopStockModel
+@{
+    var control = Model.Control!;
+    var filter = control.Filter;
+    string Money(decimal? value) => value.HasValue ? Ui.Money(value) : "A informar";
+    string Lots(int count) => count == 1 ? "1 lote" : $"{count} lotes";
+    string SaleLots(int count) => count == 1 ? "1 lote vendável" : $"{count} lotes vendáveis";
+}
+@if (control.Valuation is { } valuation)
+{
+    <section class="metrics" aria-label="Valoração do recorte de estoque" data-stock-valuation>
+        <article>
+            <span>Valor de custo em estoque</span><strong>@Money(valuation.RecordedCost)</strong>
+            @if (valuation.MissingCosts > 0) { <small>@Lots(valuation.MissingCosts) com saldo e custo a informar</small> }
+        </article>
+        <article>
+            <span>Valor de venda esperado</span><strong>@Money(valuation.ExpectedSales)</strong>
+            @if (valuation.MissingPrices > 0) { <small>@SaleLots(valuation.MissingPrices) com preço a informar</small> }
+        </article>
+        <article>
+            <span>Margem potencial</span><strong>@Money(valuation.PotentialMargin)</strong>
+            @if (valuation.MissingMarginData > 0) { <small>@SaleLots(valuation.MissingMarginData) com cálculo pendente</small> }
+        </article>
+    </section>
+    <p><small>A margem usa os lotes que têm preço de venda e custo registrados.</small></p>
+}
+<section class="panel" data-stock-control>
+    <form method="get" class="filters" action="@(Context.Request.PathBase + "/estoque")">
+        <label>Nome, código ou lote<input type="search" name="q" maxlength="150" value="@filter.Search"></label>
+        <label>Quantidade<select name="quantidade">
+            <option value="" selected="@(filter.Quantity == "")">Todas</option>
+            <option value="@WorkshopInventory.NoStock" selected="@(filter.Quantity == WorkshopInventory.NoStock)">Negativos ou zerados</option>
+            <option value="@WorkshopInventory.PositiveStock" selected="@(filter.Quantity == WorkshopInventory.PositiveStock)">Positivos</option>
+        </select></label>
+        <label>Categoria<select name="categoria"><option value="">Todas</option>
+            @foreach (var category in WorkshopInventory.Categories) { <option value="@category" selected="@(filter.Category == category)">@category</option> }
+        </select></label>
+        <label>Marca<select name="marca"><option value="">Todas as marcas</option>
+            @foreach (var brand in Model.Brands)
+            { <option value="@brand" selected="@(string.Equals(filter.Brand, brand, StringComparison.OrdinalIgnoreCase))">@brand</option> }
+        </select></label>
+        <label>Tipo de produto<select name="tipo"><option value="">Todos os tipos</option>
+            @foreach (var type in Model.ProductTypes)
+            { <option value="@type" selected="@(string.Equals(filter.ProductType, type, StringComparison.OrdinalIgnoreCase))">@type</option> }
+        </select></label>
+        <label>Situação<select name="arquivados"><option value="false" selected="@(!filter.Archived)">Ativos</option>
+            <option value="true" selected="@filter.Archived">Arquivados</option></select></label>
+        <label>Ordenar por<select name="ordenar">
+            @foreach (var (key, label) in WorkshopInventory.ControlSorts)
+            { <option value="@key" selected="@(filter.Sort == key)">@label</option> }
+        </select></label>
+        <button class="button primary">Consultar</button>
+        <a class="button secondary" href="@(Context.Request.PathBase + "/estoque")">Limpar filtros</a>
+    </form>
+
+    <div class="section-title">
+        <h2>Lotes da filial</h2><span class="pill">@control.Count no recorte</span>
+    </div>
+    @if (control.Rows.Count > 0)
+    {
+        <p><small>Chegando mostra compras pendentes. Saindo mostra quantidades em rascunhos de balcão. O saldo muda na confirmação da venda.</small></p>
+        <div class="table-scroll">
+            <table aria-label="Saldos e previsões por lote" class="workshop-stock-control">
+                <thead><tr><th scope="col">Código</th><th scope="col">Material</th><th scope="col">Categoria e tipo</th>
+                    <th scope="col">Lote</th><th scope="col">Marca</th><th scope="col">Estoque atual</th>
+                    <th scope="col">Chegando</th><th scope="col">Saindo</th>
+                    @if (Model.Finance) { <th scope="col">Preço de venda</th><th scope="col">Preço de compra</th> }
+                    <th scope="col">Local</th></tr></thead>
+                <tbody>
+                @foreach (var row in control.Rows)
+                {
+                    var material = row.Material;
+                    <tr>
+                        <th scope="row"><a href="@Model.Link($"/{material.Id:D}")">@material.Code</a></th>
+                        <td>@material.Name</td><td>@material.Category@if (material.ProductType is not null) { <small class="block">@material.ProductType</small> }</td>
+                        <td>@material.Batch</td><td>@(material.Brand ?? "—")</td>
+                        <td class="stock-quantity">@WorkshopStockModel.Quantity(material.Balance) @material.Unit</td>
+                        <td class="stock-quantity" data-stock-incoming>@WorkshopStockModel.Quantity(row.Incoming) @material.Unit</td>
+                        <td class="stock-quantity" data-stock-outgoing>@WorkshopStockModel.Quantity(row.Outgoing) @material.Unit</td>
+                        @if (Model.Finance)
+                        {
+                            <td>@Money(material.Prices?.SalePrice)</td><td>@WorkshopStockModel.Cost(material.Prices?.PurchasePrice)</td>
+                        }
+                        <td>@material.Location</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    else { <p class="empty-state">Nenhum material neste recorte.</p> }
+    @if (control.Pages > 1)
+    {
+        <nav class="pagination" aria-label="Páginas do estoque">
+            @if (filter.Page > 1) { <a href="@Model.Link(page: filter.Page - 1)">Anterior</a> }
+            <span>Página @filter.Page de @control.Pages</span>
+            @if (filter.Page < control.Pages) { <a href="@Model.Link(page: filter.Page + 1)">Próxima</a> }
+        </nav>
+    }
+</section>

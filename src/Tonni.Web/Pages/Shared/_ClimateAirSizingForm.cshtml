@@ -1,0 +1,16 @@
+@model ClimateCalculatorsPageModel
+<p class="wide">Informe a área ou as duas dimensões. A estimativa preliminar usa um pé-direito de até 3 m.</p>
+<label>Área (m²)<input name="Values[area]" value="@Model.Values.GetValueOrDefault("area")" inputmode="decimal" maxlength="18"></label>
+<label>Pé-direito (m)<input name="Values[peDireito]" value="@Model.Values.GetValueOrDefault("peDireito")" inputmode="decimal" maxlength="18" placeholder="2,70"></label>
+<label>Comprimento (m)<input name="Values[comprimento]" value="@Model.Values.GetValueOrDefault("comprimento")" inputmode="decimal" maxlength="18"></label>
+<label>Largura (m)<input name="Values[largura]" value="@Model.Values.GetValueOrDefault("largura")" inputmode="decimal" maxlength="18"></label>
+<label>Exposição ao sol<select name="Values[sol]">
+    <option value="sombra">Sombra ou sem sol direto</option>
+    <option value="direto" selected="@(Model.Values.GetValueOrDefault("sol") == "direto")">Sol direto</option>
+</select></label>
+<label>Ocupação simultânea<input name="Values[ocupacao]" value="@Model.Values.GetValueOrDefault("ocupacao")" inputmode="numeric" maxlength="6" placeholder="1"></label>
+<label>Quantidade de equipamentos eletrônicos<input name="Values[equipamentos]" value="@Model.Values.GetValueOrDefault("equipamentos")" inputmode="numeric" maxlength="5"></label>
+<label>Potência por equipamento (W)<input name="Values[potenciaUnitaria]" value="@Model.Values.GetValueOrDefault("potenciaUnitaria")" inputmode="decimal" maxlength="18"></label>
+<label class="wide">Outras fontes de calor (W)<input name="Values[outroCalor]" value="@Model.Values.GetValueOrDefault("outroCalor")" inputmode="decimal" maxlength="18">
+    <small>Para aparelhos de potências diferentes, informe a soma em uma unidade ou neste campo.</small>
+</label>

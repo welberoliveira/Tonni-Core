@@ -1,0 +1,30 @@
+@page
+@model SolarPremiseFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar premissas de consumo" : "Cadastrar premissas de consumo"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel"><form class="form-grid" method="post" enctype="multipart/form-data" action="@Model.FormAddress" asp-antiforgery="true">
+    <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+    @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+    @if (Model.FixedUnit) { <input type="hidden" asp-for="Input.Unit"> }
+    <label class="wide">Unidade consumidora<select asp-for="Input.Unit" disabled="@Model.FixedUnit" required>
+        <option value="">Selecione</option>
+        @foreach (var unit in Model.Units) { <option value="@unit.Id">@unit.Label</option> }
+        @if (Model.Existing is { } row && Model.Units.All(unit => unit.Id != row.Record.UnitId))
+        { <option value="@row.Record.UnitId">@row.UnitCode · @row.UnitName (inativa)</option> }
+    </select></label>
+    <label class="wide">Nome do cenário<input asp-for="Input.Name" maxlength="120" required></label>
+    <label>Consumo médio mensal (kWh)<input asp-for="Input.MonthlyUsage" inputmode="decimal" maxlength="16" required></label>
+    <label>Tarifa por kWh (R$)<input asp-for="Input.Tariff" inputmode="decimal" maxlength="16" required></label>
+    <label>Início do período de referência<input asp-for="Input.ReferenceFrom" asp-format="{0:yyyy-MM-dd}" type="date" required></label>
+    <label>Fim do período de referência<input asp-for="Input.ReferenceUntil" asp-format="{0:yyyy-MM-dd}" type="date" required></label>
+    <label>Data da tarifa<input asp-for="Input.TariffDay" asp-format="{0:yyyy-MM-dd}" type="date" required></label>
+    <label>Meta de compensação (%)<input asp-for="Input.TargetPercent" inputmode="decimal" maxlength="7" required></label>
+    @if (Model.Preview is { } values) { <partial name="_SolarPremiseValues" model="values" /> }
+    <label class="wide">Conta de referência<input asp-for="Bill" type="file" accept="application/pdf,image/png,image/jpeg,image/webp"></label>
+    @if (Model.Existing?.BillName is string previous) { <p class="wide">Conta atual · @previous</p> }
+    <div class="record-form-actions wide">
+        <button class="button primary">Salvar</button>
+        <button class="button secondary" formaction="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.FormAddress, "handler", "Prever")">Prévia de premissas</button>
+        <a class="button secondary" href="@Model.Back">Cancelar</a>
+    </div>
+</form></section>

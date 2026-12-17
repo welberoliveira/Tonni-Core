@@ -1,0 +1,93 @@
+@page
+@model WaterStockLedgerModel
+@inject Access StockAccess
+@{ ViewData["Title"] = "Movimentos de estoque"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Consulte saldos e entradas e saídas da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar aos movimentos</a> }
+        else
+        {
+            @if (Model.MayReadPurchases)
+            {
+                <a class="button secondary" href="@Request.PathBase/cadastros?abaixoDoMinimo=true">Produtos abaixo do mínimo</a>
+                <a class="button secondary" href="@Request.PathBase/compras">Compras e fornecedores</a>
+            }
+            @if (WaterStockCosts.CanRead(StockAccess.Unit))
+            { <a class="button secondary" asp-page="/WaterStockCosts">@WaterStockCosts.Title</a> }
+            @if (Model.MayAdjust) { <a class="button primary" href="@Model.Link("/ajustar")">Ajustar estoque</a> }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } row)
+{
+    var move = row.Movement;
+    <section class="panel">
+        <h2>@row.Code · @move.Kind</h2>
+        <dl class="info">
+            <dt>Produto</dt><dd>@row.ProductCode · @row.ProductName</dd>
+            <dt>Data</dt><dd>@move.Day.ToString("dd/MM/yyyy")</dd>
+            <dt>Quantidade</dt><dd>@move.Quantity un.</dd>
+            <dt>Variação do saldo</dt><dd>@move.Delta un.</dd>
+            <dt>Saldo anterior</dt><dd>@move.Before un.</dd>
+            <dt>Saldo após movimento</dt><dd>@move.After un.</dd>
+            <dt>Registrado por</dt><dd>@row.Actor · @Ui.Date(move.Recorded)</dd>
+            @if (move.Note.Length > 0) { <dt>Motivo</dt><dd>@move.Note</dd> }
+            @if (row.OrderCode is not null) { <dt>Pedido</dt><dd><a href="@Request.PathBase/ordens/@move.OrderId">@row.OrderCode</a></dd> }
+            @if (row.PurchaseCode is not null) { <dt>Compra</dt><dd><a href="@Request.PathBase/compras/@move.PurchaseId">@row.PurchaseCode</a></dd> }
+            @if (row.CounterSale is { } sale) { <dt>Venda</dt><dd><a href="@Request.PathBase/balcao/@sale.Id">@sale.Code</a></dd> }
+        </dl>
+    </section>
+}
+else if (Model.Results is { } results)
+{
+    <section class="panel">
+        <form method="get" action="@Model.Root" class="filters">
+            <input type="hidden" name="ordem" value="@Model.OrderFilter"><input type="hidden" name="compra" value="@Model.PurchaseFilter">
+            <label>Código, produto ou origem<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Produto<select name="produto"><option value="">Todos</option>
+                @foreach (var option in Model.Products)
+                { <option value="@option.Id" selected="@(option.Id == Model.ProductFilter)">@option.Code · @option.Name</option> }
+            </select></label>
+            <label>Tipo<select name="tipo"><option value="">Todos</option>
+                @foreach (var kind in WaterInventory.Kinds) { <option selected="@(Model.Kind == kind)">@kind</option> }
+            </select></label>
+            <label>De<input type="date" name="inicio" value="@WaterStockPage.Iso(Model.From)"></label>
+            <label>Até<input type="date" name="fim" value="@WaterStockPage.Iso(Model.To)"></label>
+            <button class="button secondary">Consultar</button>
+        </form>
+        @if (Model.OrderFilter.HasValue || Model.PurchaseFilter.HasValue)
+        { <p>Movimentos vinculados ao registro de origem. <a href="@Model.Root">Consultar todo o estoque</a></p> }
+        @if (Model.Products.Count > 0)
+        {
+            <details class="panel">
+                <summary>Conferir saldo disponível por produto</summary>
+                <div class="table-scroll"><table><thead><tr><th scope="col">Produto</th><th scope="col">Saldo atual</th><th scope="col">Situação</th></tr></thead>
+                    <tbody>@foreach (var option in Model.Products.Where(item => Model.ProductFilter is null || item.Id == Model.ProductFilter))
+                    {
+                        <tr><th scope="row"><a href="@Model.Root?produto=@option.Id">@option.Code · @option.Name</a></th>
+                            <td>@option.Balance un.</td><td>@(option.Active ? "Ativo" : "Arquivado")</td></tr>
+                    }</tbody>
+                </table></div>
+            </details>
+        }
+        @if (results.Items.Count == 0) { <p class="empty-state">Nenhum movimento neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Movimento</th><th scope="col">Produto</th><th scope="col">Data</th>
+                <th scope="col">Tipo</th><th scope="col">Quantidade</th><th scope="col">Saldo após movimento</th><th scope="col">Origem</th></tr></thead>
+                <tbody>@foreach (var item in results.Items)
+                {
+                    var move = item.Movement;
+                    <tr><th scope="row"><a href="@Model.Link($"/{move.Id:D}")">@item.Code</a></th>
+                        <td>@item.ProductCode · @item.ProductName</td><td>@move.Day.ToString("dd/MM/yyyy")</td><td>@move.Kind</td>
+                        <td>@move.Quantity un.</td><td>@move.After un.</td><td>@(item.OrderCode ?? item.PurchaseCode ?? item.CounterSale?.Code ?? "—")</td></tr>
+                }</tbody>
+            </table></div>
+        }
+        <div class="pagination">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (results.More) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </div>
+    </section>
+}

@@ -1,0 +1,84 @@
+@page "/ajustes/relatorios-agendados/{id:guid}/editar"
+@model RentalReportScheduleFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar relatório agendado" : "Novo relatório agendado"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Programe o envio de um relatório desta filial.</p></div></div>
+<section class="panel">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    <form method="post" action="@Model.Submit" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Version"><input type="hidden" asp-for="Operation"><input type="hidden" asp-for="Search" name="q">
+        <input type="hidden" asp-for="PageNumber" name="p"><input type="hidden" asp-for="Paused" name="pausados">
+        <label>Nome do agendamento<input asp-for="Name" maxlength="120" required></label>
+        <label>Relatório<select asp-for="View" data-rental-report-view required>
+            @foreach (var report in Model.Options.Reports) { <option value="@report.Key">@report.Label</option> }
+        </select></label>
+        <label>Destinatário<select asp-for="Recipient" required><option value="">Selecione</option>
+            @foreach (var person in Model.Options.Recipients)
+            { <option value="@person.Id">@person.Name · @person.Address</option> }
+        </select></label>
+        <label>Formato<select asp-for="Format" required><option value="pdf">PDF</option><option value="csv">CSV</option></select></label>
+        <label>Frequência<select asp-for="Frequency" required>
+            <option value="@RentalReportSchedules.Daily">Diária</option><option value="@RentalReportSchedules.Weekly">Semanal</option>
+            <option value="@RentalReportSchedules.Monthly">Mensal</option>
+        </select></label>
+        <label>Horário de Brasília<input asp-for="Time" type="time" step="60" required></label>
+        <label>Dia da semana para envio semanal<select asp-for="WeekDay"><option value="">Selecione</option>
+            @for (var day = 0; day < Model.WeekDays.Count; day++) { <option value="@day">@Model.WeekDays[day]</option> }
+        </select></label>
+        <label>Dia do mês para envio mensal<input asp-for="MonthDay" type="number" min="1" max="31"></label>
+        @if (Model.Options.Reports.Any(tab => tab.Key == RentalManagementReports.Equipment))
+        {
+            <label data-rental-report-filter="equipamento">Equipamento para o histórico<select asp-for="Equipment"><option value="">Selecione</option>
+                @foreach (var asset in Model.Options.Equipment) { <option value="@asset.Id">@asset.Label</option> }
+            </select></label>
+            <label data-rental-report-filter="locacoes">Situação das locações<select asp-for="BookingStatus"><option value="">Todas</option>
+                @foreach (var status in RentalBookings.States) { <option>@status</option> }
+            </select></label>
+        }
+        @if (Model.Options.Reports.Any(tab => tab.Key == RentalManagementReports.CashJournal || RentalManagementReports.IsCustomerReport(tab.Key)))
+        {
+            <label data-rental-report-filter="extrato-financeiro parcelas-receber parcelas-pagar receitas-detalhadas despesas-detalhadas clientes-mais-ativos receita-por-cliente clientes-inativos curva-abc-clientes receita-por-produto receita-por-categoria">
+                Buscar no relatório<input asp-for="ReportSearch" maxlength="150"></label>
+        }
+        @if (Model.Options.Reports.Any(tab => tab.Key == RentalManagementReports.CustomerAbc))
+        {
+            <label data-rental-report-filter="curva-abc-clientes">Classe do cliente<select asp-for="CustomerClass"><option value="">Todas</option>
+                @foreach (var customerClass in RentalManagementReports.CustomerClasses) { <option>@customerClass</option> }
+            </select></label>
+        }
+        @if (Model.Options.Reports.Any(tab => tab.Key == RentalManagementReports.CashJournal))
+        {
+            <label data-rental-report-filter="extrato-financeiro receitas-detalhadas">Tipo de movimento<select asp-for="Movement"><option value="">Todos</option>
+                @foreach (var kind in WorkshopCash.Kinds)
+                { <option data-rental-report-filter="@(RentalManagementReports.RevenueMovements.Contains(kind) ? "extrato-financeiro receitas-detalhadas" : "extrato-financeiro")">@kind</option> }
+            </select></label>
+            <label data-rental-report-filter="extrato-financeiro receitas-detalhadas">Categoria<select asp-for="Category"><option value="">Todas</option>
+                @foreach (var choice in Model.Options.Filters.Categories)
+                { <option data-rental-report-filter="@(RentalManagementReports.IsRevenueCategory(choice) ? "extrato-financeiro receitas-detalhadas" : "extrato-financeiro")" value="@choice.Value">@choice.Label</option> }
+            </select></label>
+            <label data-rental-report-filter="extrato-financeiro receitas-detalhadas">Conta de caixa<select asp-for="CashAccount"><option value="">Todas</option>
+                @foreach (var choice in Model.Options.Filters.Accounts) { <option value="@choice.Id">@choice.Label</option> }
+            </select></label>
+            <label data-rental-report-filter="parcelas-receber parcelas-pagar despesas-detalhadas">Situação das parcelas<select asp-for="TitleStatus"><option value="">Todas</option>
+                <option data-rental-report-filter="parcelas-receber">@WorkshopReceivables.Open</option>
+                <option data-rental-report-filter="parcelas-pagar despesas-detalhadas">@WorkshopPayables.Open</option>
+                @foreach (var status in WorkshopPayables.Statuses.Where(status => status != WorkshopPayables.Open)) { <option>@status</option> }
+            </select></label>
+            <label data-rental-report-filter="parcelas-receber receitas-detalhadas">Cliente<select asp-for="Client"><option value="">Todos</option>
+                @foreach (var choice in Model.Options.Filters.Clients) { <option value="@choice.LocalId">@choice.Name</option> }
+            </select></label>
+        }
+        <p class="wide">O envio diário cobre o dia anterior, o semanal os sete dias anteriores e o mensal o mês anterior. Em meses com menos dias, o envio mensal ocorre no último dia.</p>
+        <div class="wide"><button class="button secondary" type="submit" formaction="@Model.PreviewAddress">Prévia do agendamento</button></div>
+        @if (Model.Preview is { } preview)
+        {
+            <dl class="info wide" role="status">
+                <dt>Próximo envio</dt><dd>@Ui.Date(preview.Next)</dd>
+                <dt>Período</dt><dd>@preview.From.ToString("dd/MM/yyyy") a @preview.To.ToString("dd/MM/yyyy")</dd>
+                <dt>Destinatário</dt><dd>@preview.Recipient</dd>
+                @if (preview.IncludesAmounts) { <dt>Valores financeiros</dt><dd>Incluídos</dd> }
+            </dl>
+        }
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@section Scripts { <script src="@Request.PathBase/js/rental-report-schedule.js" defer></script> }

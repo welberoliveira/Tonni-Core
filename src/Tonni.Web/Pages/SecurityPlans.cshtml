@@ -1,0 +1,65 @@
+@page "/preventivas"
+@model SecurityPlansModel
+@inject Tonni.Application.Access Access
+@{ ViewData["Title"] = "Planos de manutenção"; }
+<div class="page-heading"><div><h1>Planos de manutenção</h1><p>Programe visitas preventivas por unidade e periodicidade.</p></div>
+    <a class="button primary" href="@RecordForm.Address(Request,"preventivas",null,Model.Search,Model.PageNumber,Model.Archived)">Cadastrar plano</a></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } row)
+{
+    var plan = row.Plan;
+    <section class="panel"><div class="section-title"><h2>@plan.Name</h2>
+        <a class="button secondary" asp-page="/SecurityPlans" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber" asp-route-arquivados="@Model.Archived">Voltar à lista</a></div>
+        <dl class="info"><dt>Unidade</dt><dd>@row.Site</dd><dt>Sistema</dt><dd>@row.System</dd>
+            @if (plan.AssetId is Guid asset)
+            { <dt>Equipamento</dt><dd><a href="@SecurityAssetDirectoryModel.Address(Request, $"/{asset:D}")">@row.Asset @row.AssetSerial</a></dd> }
+            <dt>Checklist</dt><dd><a asp-page="/SecurityChecklists" asp-route-id="@plan.ChecklistId">@row.Checklist</a></dd>
+            <dt>Responsável</dt><dd>@row.Technician</dd><dt>Periodicidade</dt><dd>@SecurityScheduling.Periodicity(plan.Months)</dd>
+            <dt>Próxima data</dt><dd>@plan.NextDate.ToString("dd/MM/yyyy") às @plan.StartTime.ToString("HH:mm")</dd>
+            <dt>Duração</dt><dd>@plan.Duration min</dd><dt>Situação</dt><dd>@(plan.Active ? "Ativo" : "Arquivado")</dd>
+            @if (row.Contract is { } contract)
+            {
+                <dt>Contrato de origem</dt><dd>
+                    @if (SecurityQuotes.CanManage(Access.Unit)) { <a href="@Request.PathBase/contratos/@contract.Id">@contract.Code</a> }
+                    else { @contract.Code }
+                </dd>
+            }
+        </dl>
+        <div class="row-actions">
+            @if (plan.Active)
+            {
+                <a class="button secondary" href="@RecordForm.Address(Request,"preventivas",plan.Id,Model.Search,Model.PageNumber,Model.Archived)">Editar</a>
+                @if (row.Contract is null || row.Contract.Covers(plan.NextDate))
+                {
+                    <form method="post" asp-page-handler="Gerar"><input type="hidden" name="id" value="@plan.Id"><input type="hidden" name="version" value="@plan.Version">
+                        <button class="button primary">Programar próxima visita</button></form>
+                }
+                else { <p>A próxima visita está fora da vigência de um contrato ativo.</p> }
+            }
+            @if (Model.ShowPmoc) { <a class="button secondary" href="@SecurityPmocPlanModel.Address(Request, plan.Id)">PMOC</a> }
+            <a class="button secondary" asp-page="/SecurityAgenda" asp-route-plano="@plan.Id">Visitas na agenda</a>
+            <form method="post" asp-page-handler="Situacao"><input type="hidden" name="id" value="@plan.Id"><input type="hidden" name="version" value="@plan.Version">
+                <input type="hidden" name="active" value="@(!plan.Active ? "true" : "false")"><button class="button secondary">@(plan.Active ? "Arquivar" : "Restaurar")</button></form>
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel"><form method="get" class="filters"><label>Nome, unidade ou sistema<input type="search" name="q" value="@Model.Search"></label>
+        <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option><option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+        <button class="button secondary">Buscar</button></form>
+        <div class="table-scroll"><table><thead><tr><th>Plano</th><th>Unidade</th><th>Sistema</th><th>Periodicidade</th><th>Próxima data</th><th>Responsável</th></tr></thead><tbody>
+        @foreach (var item in Model.Rows)
+        {
+            <tr><th scope="row"><a asp-page="/SecurityPlans" asp-route-id="@item.Plan.Id" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber" asp-route-arquivados="@Model.Archived">@item.Plan.Name</a></th>
+                <td>@item.Site</td><td>@item.System</td><td>@SecurityScheduling.Periodicity(item.Plan.Months)</td><td>@item.Plan.NextDate.ToString("dd/MM/yyyy")</td><td>@item.Technician</td></tr>
+        }
+        </tbody></table></div>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum plano neste recorte.</p> }
+        <div class="pagination">
+            @if (Model.PageNumber > 1) { <a asp-page="/SecurityPlans" asp-route-q="@Model.Search" asp-route-arquivados="@Model.Archived" asp-route-p="@(Model.PageNumber-1)">Anterior</a> }
+            @if (Model.Rows.Count == SecurityPlansModel.PageSize) { <a asp-page="/SecurityPlans" asp-route-q="@Model.Search" asp-route-arquivados="@Model.Archived" asp-route-p="@(Model.PageNumber+1)">Próxima</a> }
+        </div>
+    </section>
+}

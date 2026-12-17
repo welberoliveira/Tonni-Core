@@ -1,0 +1,73 @@
+@page
+@model ReceivablePixTitleModel
+@{
+    ViewData["Title"] = "Cobrar Pix";
+    var info = Model.Data;
+    var part = info.Parts.SingleOrDefault(row => row.Number == info.PartNumber);
+}
+<div class="page-heading"><div><h1>Cobrar Pix</h1><p>@info.Title.Number · @info.Title.Client</p></div>
+    <a class="button secondary" href="@Model.TitlePath">Voltar à cobrança</a>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <h2>Parcelas da cobrança</h2>
+    <div class="table-scroll"><table><thead><tr><th>Parcela</th><th>Vencimento</th><th>Saldo</th><th>Situação</th></tr></thead><tbody>
+    @foreach (var row in info.Parts)
+    {
+        <tr><th scope="row"><a href="@Model.ChargePath(row.Number)" aria-current="@(row.Number == info.PartNumber ? "page" : null)">@row.Number</a></th>
+            <td>@row.DueOn.ToString("dd/MM/yyyy")</td><td>@Ui.Money(row.Balance)</td><td>@row.Status</td></tr>
+    }
+    </tbody></table></div>
+    @if (!info.Settings.Enabled)
+    {
+        <p>Ative a cobrança Pix antes de gerar um código.</p>
+        <a class="button secondary" href="@Request.PathBase/contas-a-receber/pix">Configurar Pix</a>
+    }
+    else if (!info.Title.Cancelled && part is { Balance: > 0 })
+    {
+        <form method="post" asp-antiforgery="true">
+            <input type="hidden" name="partNumber" value="@part.Number">
+            <input type="hidden" name="receivableVersion" value="@info.Title.Version">
+            <input type="hidden" name="settingsVersion" value="@info.Settings.Version">
+            <button class="button primary">Gerar Pix da parcela @part.Number</button>
+        </form>
+    }
+</section>
+@if (info.Selected is { } charge)
+{
+    <section class="panel">
+        <h2>Pix da parcela @charge.PartNumber</h2>
+        <dl class="info">
+            <dt>Recebedor</dt><dd>@charge.Receiver</dd>
+            <dt>Valor</dt><dd>@Ui.Money(charge.Amount)</dd>
+            <dt>Situação</dt><dd>@charge.Status</dd>
+        </dl>
+        @if (charge.Payload is { } payload)
+        {
+            <img src="@QrLabel.Render(payload)" width="240" height="240" alt="QR Code Pix da parcela @charge.PartNumber">
+            <div class="stack">
+                <label>Pix Copia e Cola<textarea rows="3" readonly data-pix-payload>@payload</textarea></label>
+                <div class="row-actions">
+                    <button type="button" class="button secondary" data-copy-pix>Copiar código Pix</button>
+                    <a class="button secondary" href="@Model.ReceivePath(charge)">Registrar recebimento</a>
+                </div>
+                <p role="status" data-pix-status></p>
+            </div>
+            <p>Confira o crédito no banco antes de registrar o recebimento. Se o valor mudar, envie o código atualizado ao cliente.</p>
+        }
+    </section>
+}
+@if (info.History.Count > 0)
+{
+    <section class="panel">
+        <h2>Códigos recentes da parcela @info.PartNumber</h2>
+        <div class="table-scroll"><table><thead><tr><th>Data e hora</th><th>Valor</th><th>Situação</th><th>Ação</th></tr></thead><tbody>
+        @foreach (var row in info.History)
+        {
+            <tr><th scope="row">@Ui.Date(row.Created)</th><td>@Ui.Money(row.Amount)</td><td>@row.Status</td>
+                <td><a href="@Model.ChargePath(row.PartNumber, row.Id)">Consultar código</a></td></tr>
+        }
+        </tbody></table></div>
+    </section>
+}
+@section Scripts { <script defer src="@Request.PathBase/js/receivable-pix.js"></script> }

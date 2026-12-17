@@ -1,0 +1,72 @@
+@page
+@model OpticalTrackingModel
+@using System.Globalization
+@{
+    Layout=null;
+    var br=CultureInfo.GetCultureInfo("pt-BR");
+    string DateLabel(string value)=>DateOnly.ParseExact(value,"yyyy-MM-dd",CultureInfo.InvariantCulture).ToString("dd/MM/yyyy",br);
+}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="robots" content="noindex,nofollow,noarchive">
+    <meta name="referrer" content="no-referrer">
+    <title>Acompanhe seus óculos · Tonni</title>
+    <link rel="stylesheet" href="@Url.Content("~/css/optical-tracking.css")" asp-append-version="true">
+    <script src="@Url.Content("~/js/optical-tracking.js")" asp-append-version="true" defer></script>
+</head>
+<body class="ot-public">
+<main>
+    <header><svg width="46" height="27" viewBox="0 0 54 28" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+        <circle cx="14" cy="15" r="10"/><circle cx="40" cy="15" r="10"/>
+        <path d="M24 13Q27 10 30 13 M5 11L1 9 M49 11L53 9"/></svg>
+        <b>tonni<span>.</span></b> Óticas
+    </header>
+    @if(Model.Order is { } order)
+    {
+        var active=OpticalTracking.Steps.ToList().IndexOf(order.Stage);
+        <article data-public-order>
+            <p class="ot-kicker">Pedido @order.Code</p>
+            @if(order.FirstName!=null){ <p>Olá, @order.FirstName!</p> }
+            <h1>@order.Glasses</h1>
+            <div class="ot-stage">
+                <strong data-public-stage>@order.Stage</strong>
+                @if(order.Expected!=null){ <span>Previsão de retirada em @DateLabel(order.Expected)</span> }
+                @if(order.Balance is decimal balance)
+                { <span data-public-balance>@(balance>0?"A pagar na retirada · "+balance.ToString("C2",br):"Sem saldo na retirada")</span> }
+            </div>
+            <ol aria-label="Etapas do pedido">
+                @for(var i=0;i<OpticalTracking.Steps.Count;i++)
+                {
+                    <li class="@(i<active?"done":i==active?"current":"")" aria-current="@(i==active?"step":null)">
+                        <span aria-hidden="true">@(i<active?"✓":(i+1).ToString())</span>@OpticalTracking.Steps[i]
+                    </li>
+                }
+            </ol>
+            @if(order.Message!=null){ <p class="ot-message">@order.Message</p> }
+            <footer>Link individual válido até @DateLabel(order.Until). Abra o link original para consultar de novo.</footer>
+        </article>
+    }
+    else if(Model.Unavailable)
+    {
+        <article data-public-unavailable>
+            <h1>Consulta indisponível</h1>
+            <p>Este link é inválido, venceu ou foi desativado. Solicite um novo link à ótica.</p>
+        </article>
+    }
+    else
+    {
+        <article>
+            <h1>Acompanhe seus óculos</h1>
+            <form method="post" action="@Request.PathBase/acompanhar" asp-antiforgery="true" data-lookup>
+                <p>Abra o link recebido da ótica, leia o QR ou cole aqui o link completo.</p>
+                <label>Link individual<input type="text" autocomplete="off" name="pedido" maxlength="600" required></label>
+                <button type="submit">Consultar pedido</button>
+            </form>
+        </article>
+    }
+</main>
+</body>
+</html>

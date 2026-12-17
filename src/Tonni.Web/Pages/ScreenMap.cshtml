@@ -1,0 +1,22 @@
+@page "/mapa"
+@model ScreenMapModel
+@{ ViewData["Title"] = "Mapa de telas"; }
+<div class="page-heading"><div><h1>Mapa de telas</h1><p>Acesse as páginas da empresa e da filial em uso.</p></div></div>
+<div class="detail-grid">
+@foreach (var group in Model.Groups)
+{
+    <section class="panel"><h2>@group.Label</h2><nav class="stack">
+        @foreach (var link in group.Links.Where(link => link.Path != "/mapa"))
+        {
+            if (Model.Pins is { } pins)
+            {
+                <div class="screen-map-row">
+                    <a href="@(Model.Prefix + link.Path)">@link.Label</a>
+                    <partial name="_ClimateScreenPin" model="@(new ClimateScreenPinControl(link, pins.Paths.Contains(link.Path), pins.Version, Model.Prefix + "/mapa", Compact: true))" />
+                </div>
+            }
+            else { <a href="@(Model.Prefix + link.Path)">@link.Label</a> }
+        }
+    </nav></section>
+}
+</div>

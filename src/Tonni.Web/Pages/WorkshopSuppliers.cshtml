@@ -1,0 +1,104 @@
+@page "/fornecedores/{id:guid?}"
+@model WorkshopSuppliersModel
+@{ ViewData["Title"] = "Fornecedores"; }
+<div class="page-heading"><div><h1>Fornecedores</h1><p>Consulte os fornecedores de materiais da filial.</p></div>
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar aos fornecedores</a> }
+    else if (Model.MayManage)
+    {
+        <div class="row-actions">
+            @if (Model.ShowRentalImport) { <a class="button secondary" asp-page="/DirectoryImportForm" asp-route-tipo="@DirectoryCsvImports.Suppliers">Importar CSV</a> }
+            <a class="button primary" href="@Model.Form()">Novo fornecedor</a>
+        </div>
+    }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } supplier)
+{
+    <section class="panel">
+        <div class="section-title"><h2>@supplier.Name</h2><span class="pill">@(supplier.Active ? "Ativo" : "Arquivado")</span></div>
+        <dl class="info">
+            <dt>CPF ou CNPJ</dt><dd>@(supplier.TaxId ?? "—")</dd><dt>Categoria</dt><dd>@supplier.Category</dd>
+            <dt>Telefone</dt><dd>@supplier.Phone</dd><dt>WhatsApp</dt><dd>@supplier.WhatsApp</dd>
+            <dt>E-mail</dt><dd>@supplier.Email</dd><dt>Cidade</dt><dd>@supplier.City</dd><dt>Endereço</dt><dd>@supplier.Address</dd>
+            <dt>Observações</dt><dd>@supplier.Note</dd>
+        </dl>
+        <div class="row-actions">
+            @if (!Model.IsRental) { <a class="button secondary" asp-page="/WorkshopPurchases" asp-route-fornecedor="@supplier.Id">Compras do fornecedor</a> }
+            @if (Model.MayViewRentalPurchases) { <a class="button secondary" href="@Request.PathBase/compras?fornecedor=@supplier.Id">Compras do fornecedor</a> }
+            @if (Model.HasOpenPurchase) { <a class="button secondary" href="@Model.OpenPurchases(supplier.Id)">Ordens de compra abertas</a> }
+            @if (Model.MayManage)
+            {
+                @if (supplier.Active)
+                {
+                    @if (!Model.IsRental) { <a class="button primary" asp-page="/WorkshopPurchaseForm" asp-route-fornecedor="@supplier.Id">Nova compra</a> }
+                    @if (Model.MayCreateRentalPurchase)
+                    { <a class="button primary" asp-page="/RentalPurchaseForm" asp-route-fornecedor="@supplier.Id" asp-route-voltar="@Model.Link(supplier.Id)">Nova compra</a> }
+                    <a class="button secondary" href="@Model.Form(supplier.Id)">Editar fornecedor</a>
+                }
+                <form method="post" asp-page-handler="Situacao" asp-route-id="@supplier.Id" asp-route-q="@Model.Search" asp-route-p="@Model.ListPage"
+                    asp-route-arquivados="@Model.Archived" asp-route-situacao="@(Model.IsRental ? Model.Selection : null)">
+                    <input type="hidden" name="version" value="@supplier.Version"><input type="hidden" name="active" value="@(!supplier.Active ? "true" : "false")">
+                    <button class="button secondary">@(supplier.Active ? "Arquivar" : "Restaurar")</button>
+                </form>
+            }
+        </div>
+    </section>
+}
+else
+{
+    var indicators = Model.Counts is { } counts ? new (string Status, string Label, int? Count)[]
+    {
+        (WorkshopSuppliers.All, "Total", counts.Total),
+        (WorkshopSuppliers.Active, "Ativos", counts.Active),
+        (WorkshopSuppliers.Inactive, "Inativos", counts.Inactive),
+        (WorkshopSuppliers.WithOpenPurchase, "Com ordem de compra aberta", counts.WithOpenPurchase)
+    }.Where(item => item.Count.HasValue).ToArray() : [];
+    @if (Model.IsRental)
+    {
+        <nav class="metrics filter-metrics" aria-label="Indicadores de fornecedores" data-supplier-metrics>
+            @foreach (var item in indicators)
+            {
+                <a class="product-card" aria-current="@(Model.Selection == item.Status ? "true" : null)" href="@Model.Filter(item.Status)">
+                    <strong>@item.Count</strong><span>@item.Label</span>
+                </a>
+            }
+        </nav>
+    }
+    <section class="panel">
+        <form method="get" class="filters">
+            <label>Nome, documento, categoria ou cidade<input type="search" name="q" maxlength="150" value="@Model.Search"></label>
+            @if (Model.IsRental)
+            {
+                <label>Situação<select name="situacao">
+                    @foreach (var item in indicators)
+                    { <option value="@item.Status" selected="@(Model.Selection == item.Status)">@(item.Status == WorkshopSuppliers.All ? "Todos" : item.Label)</option> }
+                </select></label>
+            }
+            else
+            {
+                <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option>
+                    <option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+            }
+            <button class="button primary">Consultar</button>
+            @if (Model.IsRental && !string.IsNullOrWhiteSpace(Model.Search))
+            { <a class="button secondary" href="@Model.ClearSearch">Limpar busca</a> }
+        </form>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Nome ou razão social</th><th scope="col">Categoria</th><th scope="col">CPF ou CNPJ</th>
+            <th scope="col">Cidade</th><th scope="col">Endereço</th><th scope="col">Telefone e WhatsApp</th>
+            @if (Model.IsRental) { <th scope="col">Situação</th> }
+            </tr></thead>
+            <tbody>@foreach (var row in Model.Rows)
+            {
+                <tr><th scope="row"><a href="@Model.Link(row.Id)">@row.Name</a></th><td>@row.Category</td><td>@row.TaxId</td>
+                    <td>@row.City</td><td>@row.Address</td><td>@row.Phone @row.WhatsApp</td>
+                    @if (Model.IsRental) { <td>@(row.Active ? "Ativo" : "Inativo")</td> }
+                </tr>
+            }</tbody></table></div>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum fornecedor neste recorte.</p> }
+        <div class="pagination">
+            @if (Model.PageNumber > 1) { <a href="@Model.Link(page: Model.PageNumber - 1)">Anterior</a> }
+            @if (Model.HasNext) { <a href="@Model.Link(page: Model.PageNumber + 1)">Próxima</a> }
+        </div>
+    </section>
+}

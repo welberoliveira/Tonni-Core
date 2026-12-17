@@ -1,0 +1,151 @@
+@model SolarCommercialDashboard
+@using System.Globalization
+@inject Access CurrentAccess
+@{
+    var culture = CultureInfo.GetCultureInfo("pt-BR");
+    var root = ViewContext.HttpContext.Request.PathBase + "/";
+    var month = Model.From.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    string Period(DateOnly start, DateOnly end) => $"{start:dd/MM/yyyy} a {end:dd/MM/yyyy}";
+    string Percentage(decimal? value) => value.HasValue ? value.Value.ToString("0.#", culture) + "%" : "—";
+    string Money(decimal? value) => SolarRadarOutput.Money(value);
+    var proposalScale = Math.Max(1, Model.Days.Max(day => day.Proposals));
+    var revenueScale = Math.Max(1m, Model.Days.Max(day => day.Revenue ?? 0));
+}
+<section class="stack solar-commercial-dashboard" aria-labelledby="solar-commercial-title">
+    <section class="panel">
+        <div class="section-title">
+            <div>
+                <h2 id="solar-commercial-title">Painel comercial</h2>
+                <p>@Period(Model.From, Model.Through)</p>
+            </div>
+            <a class="button secondary" href="@ViewContext.HttpContext.Request.PathBase/relatorios/comercial">Abrir Radar</a>
+        </div>
+        <form class="filters" method="get" action="@root">
+            <label>Mês<input type="month" name="mes" value="@month" min="2000-01" required></label>
+            @if (Model.CanViewTeam)
+            {
+                <label>Visão<select name="visao">
+                    <option value="meus" selected="@(Model.Scope == "meus")">Meus</option>
+                    <option value="equipe" selected="@(Model.Scope == "equipe")">Equipe</option>
+                </select></label>
+            }
+            <button class="button primary">Atualizar painel</button>
+        </form>
+    </section>
+    <section class="metrics obligation-metrics" aria-label="Indicadores do mês">
+        <article><span>Propostas registradas</span><strong>@Model.Period.Proposals</strong><small>@Model.Prior.Proposals no período anterior</small>
+            @if (Model.Finance) { <a href="@ViewContext.HttpContext.Request.PathBase/propostas">Consultar propostas</a> }</article>
+        <article><span>Novos clientes no funil</span><strong>@Model.Period.NewClients</strong><small>@Model.Prior.NewClients no período anterior</small>
+            @if (CurrentAccess.Unit.Can(Permission.Clients)) { <a href="@ViewContext.HttpContext.Request.PathBase/clientes">Abrir cadastro de clientes</a> }</article>
+        @if (Model.Finance)
+        {
+            <article><span>Receita aprovada</span><strong>@Money(Model.Period.ApprovedRevenue)</strong><small>@Money(Model.Prior.ApprovedRevenue) no período anterior</small></article>
+        }
+        <article><span>Taxa de conversão</span><strong>@Percentage(Model.Period.Conversion)</strong>
+            <small>Propostas do mês com aceite · @Model.Period.Converted de @Model.Period.Proposals</small></article>
+    </section>
+    <p class="muted">Período anterior de @Period(Model.PreviousFrom, Model.PreviousThrough).</p>
+    <section class="panel">
+        <div class="section-title"><div><h2>Pipeline comercial</h2><p>Situação atual da carteira</p></div></div>
+        <div class="metrics obligation-metrics">
+            <article><span>Em negociação</span><strong>@Model.Pipeline.Negotiations</strong>
+                @if (Model.Finance) { <small>@Money(Model.Pipeline.NegotiationAmount)</small> }</article>
+            @if (Model.Finance)
+            {
+                <article><span>Ticket médio aprovado</span><strong>@Money(Model.Period.MeanSale)</strong><small>@Model.Period.Accepted propostas aceitas no período</small></article>
+            }
+            <article><span>Aguardando resposta</span><strong>@Model.Pipeline.AwaitingResponse</strong></article>
+            <article><span>A expirar nos próximos 7 dias</span><strong>@Model.Pipeline.ExpiringSoon</strong></article>
+        </div>
+    </section>
+    <div class="detail-grid">
+        <section class="panel">
+            <h2>Propostas por dia</h2>
+            @if (Model.Period.Proposals == 0) { <p>Nenhuma proposta registrada no período.</p> }
+            else
+            {
+                <ul class="solar-commercial-chart">
+                    @foreach (var day in Model.Days)
+                    {
+                        <li><time datetime="@SolarRadarOutput.Iso(day.Day)">@day.Day.ToString("dd/MM", culture)</time>
+                            <progress value="@day.Proposals" max="@proposalScale" aria-label="Propostas em @SolarRadarOutput.Date(day.Day)"></progress>
+                            <strong>@day.Proposals</strong>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+        @if (Model.Finance)
+        {
+            <section class="panel">
+                <h2>Receita por dia de confirmação</h2>
+                @if (Model.Period.Accepted == 0) { <p>Nenhum aceite confirmado no período.</p> }
+                else
+                {
+                    <ul class="solar-commercial-chart">
+                    @foreach (var day in Model.Days.Where(row => row.Approved > 0))
+                    {
+                        <li><time datetime="@SolarRadarOutput.Iso(day.Day)">@day.Day.ToString("dd/MM", culture)</time>
+                            <progress value="@((day.Revenue ?? 0).ToString(CultureInfo.InvariantCulture))"
+                                max="@revenueScale.ToString(CultureInfo.InvariantCulture)" aria-label="Receita em @SolarRadarOutput.Date(day.Day)"></progress>
+                            <strong>@Money(day.Revenue)</strong>
+                        </li>
+                    }
+                    </ul>
+                }
+            </section>
+        }
+    </div>
+    <div class="products solar-commercial-breakdown">
+        @foreach (var item in new[] { (Title: "Funil de oportunidades", Rows: Model.ByState),
+            (Title: "Origem das oportunidades", Rows: Model.ByOrigin), (Title: "Situação atual das propostas publicadas", Rows: Model.ByProposalStatus) })
+        {
+            <section class="panel">
+                <h2>@item.Title</h2>
+                @if (item.Rows.Count == 0) { <p>Nenhum registro no período.</p> }
+                else
+                {
+                    <dl class="info">
+                        @foreach (var count in item.Rows) { <dt>@count.Name</dt><dd>@count.Count</dd> }
+                    </dl>
+                }
+            </section>
+        }
+    </div>
+    <div class="detail-grid">
+        <section class="panel">
+            <h2>Ranking por responsável da oportunidade</h2>
+            @if (Model.Sellers.Count == 0) { <p>Nenhuma proposta ou aceite no período.</p> }
+            else
+            {
+                <div class="table-scroll"><table>
+                    <thead><tr><th scope="col">Responsável</th><th scope="col">Propostas</th><th scope="col">Aceites</th>
+                        @if (Model.Finance) { <th scope="col">Receita aprovada</th> }
+                    </tr></thead>
+                    <tbody>
+                    @foreach (var seller in Model.Sellers)
+                    {
+                        <tr><th scope="row">@seller.Name</th><td>@seller.Proposals</td><td>@seller.Accepted</td>
+                            @if (Model.Finance) { <td>@Money(seller.Revenue)</td> }
+                        </tr>
+                    }
+                    </tbody>
+                </table></div>
+            }
+        </section>
+        <section class="panel">
+            <h2>Atividade recente</h2>
+            @if (Model.Activity.Count == 0) { <p>Nenhuma atividade no período.</p> }
+            else
+            {
+                <ol class="messages">
+                    @foreach (var record in Model.Activity)
+                    {
+                        <li class="message"><a href="@ViewContext.HttpContext.Request.PathBase/oportunidades/@record.Opportunity">@record.Title</a>
+                            <span class="table-note">@record.State · <time datetime="@record.At.ToString("O")">@Ui.Date(record.At)</time></span></li>
+                    }
+                </ol>
+            }
+        </section>
+    </div>
+</section>

@@ -1,0 +1,243 @@
+{
+  "escopo": "Homologação técnica local com dados fictícios e integrações externas fora do ensaio.",
+  "data": "2026-12-14",
+  "regressaoDotNet": {
+    "inicio": "2026-12-14T09:58:08.0869492-03:00",
+    "fim": "2026-12-14T10:03:32.3753108-03:00",
+    "total": 469,
+    "aprovados": 469,
+    "falhas": 0,
+    "ignorados": 0,
+    "ondas": "Tonni.Tests.MySqlTests.ExpansionLogisticsAllocatesAndReconcilesPickingWavesBeforeDispatch",
+    "sha256Trx": "863A6D9D70C6E70DC906AA010DEA4C2B8DC41EECA8CD5443985B8812F6C10E6C"
+  },
+  "navegador": [
+    "Seleção em lote, busca, edição, reserva e consolidação por endereço passaram.",
+    "Divergência, bloqueio da conclusão precoce, recontagem e histórico da onda concluída passaram.",
+    "Cancelamento em tela estreita devolveu o pedido à fila e preservou a reserva dos demais.",
+    "Três páginas, seleção vazia, limite de 50 entre 51 pedidos e recusa sem reserva parcial passaram."
+  ],
+  "verificacaoHttp": [
+    {
+      "modulo": "editais",
+      "rotinas": 5,
+      "formularios": 1,
+      "controles": 4,
+      "crud": "Aprovado"
+    },
+    {
+      "modulo": "logistica",
+      "rotinas": 20,
+      "formularios": 16,
+      "controles": 91,
+      "crud": "Aprovado"
+    },
+    {
+      "modulo": "oticas",
+      "rotinas": 111,
+      "formularios": 84,
+      "controles": 1176,
+      "crud": "Aprovado"
+    },
+    {
+      "modulo": "advocacia",
+      "rotinas": 11,
+      "formularios": 10,
+      "controles": 55,
+      "crud": "Aprovado"
+    },
+    {
+      "modulo": "contabilidade",
+      "rotinas": 17,
+      "formularios": 13,
+      "controles": 69,
+      "crud": "Aprovado"
+    },
+    {
+      "modulo": "recarga",
+      "rotinas": 13,
+      "formularios": 9,
+      "controles": 38,
+      "crud": "Aprovado"
+    },
+    {
+      "modulo": "videoconferencia",
+      "rotinas": 3,
+      "formularios": 1,
+      "controles": 6,
+      "crud": "Aprovado"
+    }
+  ],
+  "proxy": {
+    "conjunto": {
+      "servicos": {
+        "Catalogo": 15,
+        "Workers": 15,
+        "Filas": "Sem erros detectados",
+        "Em": "2026-12-14T10:09:55.3754424-03:00"
+      },
+      "rotas": [
+        {
+          "Modulo": "extintores",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "sst",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "climatizacao",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "seguranca",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "dedetizacao",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "agua-e-gas",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "energia-solar",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "locacao",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "editais",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "logistica",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "oticas",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "advocacia",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "contabilidade",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "recarga",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "videoconferencia",
+          "Saude": 200,
+          "Login": 200
+        }
+      ]
+    },
+    "reversao": {
+      "servicos": {
+        "Catalogo": 8,
+        "Workers": 8,
+        "Filas": "Sem erros detectados",
+        "Em": "2026-12-14T10:10:17.7464913-03:00"
+      },
+      "rotas": [
+        {
+          "Modulo": "extintores",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "sst",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "climatizacao",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "seguranca",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "dedetizacao",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "agua-e-gas",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "energia-solar",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "locacao",
+          "Saude": 200,
+          "Login": 200
+        },
+        {
+          "Modulo": "editais",
+          "Saude": 404,
+          "Login": 404
+        },
+        {
+          "Modulo": "logistica",
+          "Saude": 404,
+          "Login": 404
+        },
+        {
+          "Modulo": "oticas",
+          "Saude": 404,
+          "Login": 404
+        },
+        {
+          "Modulo": "advocacia",
+          "Saude": 404,
+          "Login": 404
+        },
+        {
+          "Modulo": "contabilidade",
+          "Saude": 404,
+          "Login": 404
+        },
+        {
+          "Modulo": "recarga",
+          "Saude": 404,
+          "Login": 404
+        },
+        {
+          "Modulo": "videoconferencia",
+          "Saude": 404,
+          "Login": 404
+        }
+      ]
+    }
+  }
+}

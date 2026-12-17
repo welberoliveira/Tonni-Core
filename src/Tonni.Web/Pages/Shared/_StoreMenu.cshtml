@@ -1,0 +1,42 @@
+@model Tonni.Web.Pages.ExpansionModel
+@{
+    var menu = Model.MenuSetup!;
+    var path = Context.Request.PathBase + "/gestao/" + StoreMenu.Key;
+}
+<section class="store-office" data-store-menu>
+    <div class="page-heading"><div><div class="eyebrow">@Model.Store</div><h1>Menu da loja</h1></div></div>
+    @if (Model.StoreError != null) { <p role="alert">@Model.StoreError</p> }
+    <form method="get" action="@path" class="panel expansion-panel store-toolbar">
+        <label>Configurar para
+            <select name="alvo">
+                @foreach (var person in menu.Operators)
+                { <option value="@person.Value" selected="@(person.Value==menu.Target)">@person.Label</option> }
+            </select>
+        </label>
+        <button class="button secondary">Abrir preferências</button>
+    </form>
+    <form method="post" asp-page-handler="Loja" asp-route-resource="@StoreMenu.Key" asp-route-alvo="@menu.Target" data-menu-edit>
+        <partial name="_StoreOfficeScope" model="Model" />
+        <h2>@menu.Operators.Single(item => item.Value == menu.Target).Label</h2>
+        <p>Marque as rotinas que deseja ocultar no menu e na visão geral. As permissões continuam definidas na equipe. As escolhas da loja valem para todos e as preferências individuais podem ocultar outros itens.</p>
+        @foreach (var group in menu.Groups)
+        {
+            <details class="panel expansion-panel" open="@(group == menu.Groups[0])">
+                <summary>@group.Label <small>@group.Keys.Count(k => menu.Hidden.Contains(k) || menu.Locked.Contains(k)) de @group.Keys.Length ocultos</small></summary>
+                <div class="store-checks">
+                @foreach (var key in group.Keys)
+                {
+                    var locked = menu.Locked.Contains(key);
+                    <label><input type="checkbox" name="f.@key" value="ocultar" checked="@(locked || menu.Hidden.Contains(key))" disabled="@locked">
+                        @menu.Labels[key] @if(locked){<small>Oculto na loja</small>}</label>
+                }
+                </div>
+            </details>
+        }
+        <div class="store-toolbar store-buttons">
+            <button class="button primary" name="modo" value="salvar">Salvar preferências</button>
+            <button class="button secondary" name="modo" value="restaurar">Restaurar este menu</button>
+            <a href="@(path + QueryString.Create("alvo",menu.Target))">Cancelar</a>
+        </div>
+    </form>
+</section>

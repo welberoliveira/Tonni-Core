@@ -1,0 +1,15 @@
+@model SolarSizingSnapshot
+<dl class="info">
+    <dt>Unidade e premissas</dt><dd>@Model.UnitCode · @Model.PremiseCode, revisão @Model.PremiseRevision</dd>
+    <dt>Consumo e meta</dt><dd>@SolarNumber.Format(Model.MonthlyUsage) kWh/mês · @SolarNumber.Format(Model.TargetPercent)%</dd>
+    <dt>Módulo do catálogo</dt><dd>@Model.Module.Code · @Model.Module.Name · @SolarNumber.Format(Model.Module.PowerWatts) W · revisão @Model.Module.Version</dd>
+    <dt>Fonte de geração</dt><dd>@Model.Source.Code · @Model.Source.Values.SourceVersion · revisão @Model.Source.Version</dd>
+    <dt>Inclinação, azimute e perdas</dt><dd>@SolarNumber.Format(Model.Source.Values.Tilt)° · @SolarNumber.Format(Model.Source.Values.Azimuth)° · @SolarNumber.Format(Model.Source.Values.Loss)%</dd>
+    <dt>Módulos calculados para a meta</dt><dd>@Model.RequiredModules</dd>
+    <dt>Limite do cenário</dt><dd>@Model.AreaLimit módulo(s)</dd>
+    <dt>Módulos no cenário</dt><dd>@Model.ModuleCount · @SolarNumber.Format(Model.AreaUsed) m² ocupados</dd>
+    <dt>Potência instalada</dt><dd>@SolarNumber.Format(Model.PowerKwp) kWp</dd>
+    <dt>Geração estimada</dt><dd>@SolarNumber.Format(Model.AnnualKwh) kWh/ano · @SolarNumber.Format(Model.MonthlyKwh) kWh/mês</dd>
+    <dt>Geração em relação ao consumo</dt><dd>@SolarNumber.Format(Model.CoveredPercent)%</dd>
+</dl>
+@if (Model.ModuleCount < Model.RequiredModules) { <p>A quantidade deste cenário atende parte da meta informada.</p> }

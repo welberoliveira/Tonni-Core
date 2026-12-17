@@ -1,0 +1,194 @@
+@page
+@model SstPortalDirectoryModel
+@{
+    ViewData["Title"] = "Portal de cursos";
+    var path = Model.BasePath;
+    var enrollmentPath = path + "/matriculas";
+}
+<div class="page-heading"><div><h1>Portal de cursos</h1><p>Publique cursos e acompanhe as matrículas da filial em uso.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@(Request.PathBase + "/treinamentos")">Treinamentos</a>
+        <a class="button secondary" href="@(path + "/matricular")">Matricular</a>
+        <a class="button primary" href="@(path + "/novo")">Novo curso</a>
+    </div>
+</div>
+<nav class="row-actions" aria-label="Portal de cursos">
+    <a href="@path" aria-current="@(Model.ViewKind == "" ? "page" : null)">Cursos</a>
+    <a href="@enrollmentPath" aria-current="@(Model.ViewKind == "matriculas" ? "page" : null)">Matrículas</a>
+    <a href="@(path + "/acesso")" aria-current="@(Model.ViewKind == "acesso" ? "page" : null)">Portal do aluno</a>
+    <a href="@(path + "/integracoes")" aria-current="@(Model.ViewKind == "integracoes" ? "page" : null)">Integrações e API</a>
+    <a href="@(path + "/orientacoes")" aria-current="@(Model.ViewKind == "orientacoes" ? "page" : null)">Como funciona</a>
+</nav>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Enrollment is { } row)
+{
+    var detailPath = Model.DetailLink(row.Id);
+    <section class="panel stack">
+        <div><h2>@RecordCode.Format(row.Number, "MT") · @row.Worker</h2>
+            <p>@row.Registration · @row.Course · Versão @row.Revision</p>
+        </div>
+        @if (Model.NewCode is { } code) { <partial name="_SstPortalCode" model="(code, Model.StudentPath)" /> }
+        <dl class="sst-portal-details">
+            <div><dt>Situação</dt><dd>@row.Status</dd></div>
+            <div><dt>Matrícula</dt><dd>@SstPortalPage.Date(row.CreatedAt)</dd></div>
+            <div><dt>Acesso até</dt><dd>@SstPortalPage.Date(row.ExpiresAt)</dd></div>
+            <div><dt>Aulas</dt><dd>@row.LessonsDone de @row.LessonCount</dd></div>
+            <div><dt>Tentativas</dt><dd>@row.Attempts</dd></div>
+            <div><dt>Última nota</dt><dd>@(row.LastScore is int score ? score + "%" : "Aguardando avaliação")</dd></div>
+            @if (row.TheoryAt is { } theory) { <div><dt>Teoria aprovada</dt><dd>@SstPortalPage.Date(theory)</dd></div> }
+            @if (row.PracticeAt is { } practice)
+            {
+                <div><dt>Prática confirmada</dt><dd>@SstPortalPage.Date(practice) · @row.PracticeBy</dd></div>
+                <div><dt>Evidência da prática</dt><dd class="sst-portal-text">@row.PracticeNote</dd></div>
+            }
+            @if (row.CompletedAt is { } completed) { <div><dt>Conclusão</dt><dd>@SstPortalPage.Date(completed)</dd></div> }
+            @if (row.CanceledAt is { } canceled) { <div><dt>Cancelamento</dt><dd>@SstPortalPage.Date(canceled)</dd></div> }
+        </dl>
+        @if (row.Training is Guid training)
+        {
+            <div class="row-actions">
+                <a class="button secondary" href="@(Request.PathBase + $"/treinamentos/{training:D}")">Consultar turma realizada</a>
+                @if (Model.CanReport) { <a class="button primary" href="@(detailPath + "?handler=Certificado")">Baixar certificado</a> }
+            </div>
+        }
+    </section>
+    @if (row.CanceledAt is null)
+    {
+        @if (row.RequiresPractice && row.TheoryAt.HasValue && row.CompletedAt is null)
+        {
+            <section class="panel stack">
+                <h2>Confirmar prática</h2>
+                <form method="post" action="@(detailPath + "?handler=Pratica")" asp-antiforgery="true" class="stack">
+                    <input type="hidden" name="versao" value="@row.Version">
+                    <label>Evidência ou observação da prática<textarea name="observacao" rows="3" maxlength="600" required></textarea></label>
+                    <div><button class="button primary">Registrar prática e concluir</button></div>
+                </form>
+            </section>
+        }
+        <section class="panel stack">
+            <h2>Acesso do aluno</h2><p>Ao renovar o código, compartilhe o novo acesso com o trabalhador.</p>
+            <form method="post" action="@(detailPath + "?handler=Renovar")" asp-antiforgery="true" class="filters">
+                <input type="hidden" name="versao" value="@row.Version">
+                <label>Validade em dias<input type="number" name="dias" value="30" min="1" max="365" required></label>
+                <button class="button secondary">Gerar novo código</button>
+            </form>
+            @if (row.CompletedAt is null)
+            {
+                <form method="post" action="@(detailPath + "?handler=Cancelar")" asp-antiforgery="true">
+                    <input type="hidden" name="versao" value="@row.Version">
+                    <button class="button secondary">Cancelar matrícula</button>
+                </form>
+            }
+        </section>
+    }
+    <a href="@enrollmentPath">Voltar às matrículas</a>
+}
+else if (Model.ViewKind == "acesso")
+{
+    <section class="panel stack">
+        <h2>Endereço do portal do aluno</h2>
+        <p>Compartilhe o endereço com os trabalhadores. Cada matrícula tem código e validade próprios.</p>
+        <label>Endereço<input value="@Model.PublicStudentAddress" readonly></label>
+        <div><a class="button primary" href="@Model.StudentPath" target="_blank" rel="noopener noreferrer">Abrir portal do aluno (nova aba)</a></div>
+    </section>
+}
+else if (Model.ViewKind == "integracoes")
+{
+    <section class="panel stack">
+        <h2>API de cursos e matrículas</h2>
+        <p>A API da filial permite consultar cursos e matrículas, publicar versões, renovar acessos e confirmar a prática.</p>
+        <p>As operações usam a sessão de um administrador com permissão de operações na filial. O catálogo de treinamento e o trabalhador devem estar cadastrados em SST.</p>
+        <div class="row-actions">
+            <a class="button secondary" href="@(Request.PathBase + "/api/v1/openapi.json")">Consultar contrato da API</a>
+            <a class="button secondary" href="@(Request.PathBase + "/api/v1" + SstPortal.Path)">Consultar cursos em JSON</a>
+        </div>
+    </section>
+}
+else if (Model.ViewKind == "orientacoes")
+{
+    <section class="panel stack">
+        <h2>Da publicação à conclusão</h2>
+        <ol>
+            <li>Cadastre o modelo no catálogo de treinamentos com estabelecimento, carga horária e renovação.</li>
+            <li>Crie o curso ligado ao modelo, monte as aulas e a avaliação e publique o rascunho.</li>
+            <li>Matricule um trabalhador elegível e compartilhe o código individual e o endereço do portal.</li>
+            <li>O aluno conclui as aulas e responde à avaliação. Se houver prática, registre a confirmação na matrícula após a aprovação.</li>
+            <li>Consulte a turma realizada e emita o certificado pelo histórico do treinamento.</li>
+        </ol>
+        <div><a class="button secondary" href="@(Request.PathBase + "/treinamentos/catalogo")">Abrir catálogo de treinamentos</a></div>
+    </section>
+}
+else
+{
+    @if (Model.Totals is { } totals)
+    {
+        <dl class="sst-portal-metrics" aria-label="Indicadores do portal">
+            <div class="panel"><dt>Cursos publicados</dt><dd>@totals.Published</dd></div>
+            <div class="panel"><dt>Cursando</dt><dd>@totals.Studying</dd></div>
+            <div class="panel"><dt>Falta a prática</dt><dd>@totals.Practice</dd></div>
+            <div class="panel"><dt>Concluíram</dt><dd>@totals.Completed</dd></div>
+        </dl>
+    }
+    @if (Model.ViewKind == "matriculas")
+    {
+        <section class="panel stack">
+            <h2>Matrículas</h2>
+            <form method="get" action="@enrollmentPath" class="filters">
+                <label>Busca por código, trabalhador ou curso<input name="q" value="@Model.Search" maxlength="150"></label>
+                <label>Situação<select name="situacao"><option value="">Todas</option>
+                    @foreach (var item in SstPortal.Statuses) { <option selected="@(item == Model.Situation)">@item</option> }
+                </select></label>
+                <label>Curso<select name="curso"><option value="">Todos</option>
+                    @foreach (var item in Model.Published) { <option value="@item.Id" selected="@(item.Id == Model.Course)">@item.Label</option> }
+                </select></label>
+                <button class="button secondary">Filtrar</button>
+            </form>
+            @if (Model.Enrollments.Length == 0) { <p>Nenhuma matrícula encontrada.</p> }
+            else
+            {
+                <div class="table-wrap"><table>
+                    <thead><tr><th>Matrícula</th><th>Trabalhador</th><th>Curso</th><th>Aulas</th><th>Situação</th></tr></thead>
+                    <tbody>@foreach (var item in Model.Enrollments.Take(SstPortal.PageSize))
+                    {
+                        <tr><td><a href="@Model.DetailLink(item.Id)">@RecordCode.Format(item.Number, "MT")</a></td>
+                            <td>@item.Worker · @item.Registration</td><td>@item.Course · v. @item.Revision</td><td>@item.LessonsDone/@item.LessonCount</td><td>@item.Status</td></tr>
+                    }</tbody>
+                </table></div>
+            }
+        </section>
+    }
+    else
+    {
+        <section class="panel stack">
+            <h2>Cursos</h2>
+            <form method="get" action="@path" class="filters">
+                <label>Busca por código ou título<input name="q" value="@Model.Search" maxlength="150"></label>
+                <label class="check"><input type="checkbox" name="arquivados" value="true" checked="@Model.Archived"> Arquivados</label>
+                <button class="button secondary">Filtrar</button>
+            </form>
+            @if (Model.Courses.Length == 0) { <p>Nenhum curso encontrado. Crie um curso com aulas e avaliação e vincule-o ao catálogo de treinamentos.</p> }
+            else
+            {
+                <div class="table-wrap"><table>
+                    <thead><tr><th>Código</th><th>Curso</th><th>Instrutor</th><th>Situação</th></tr></thead>
+                    <tbody>@foreach (var item in Model.Courses.Take(SstPortal.PageSize))
+                    {
+                        <tr><td>@RecordCode.Format(item.Number, "CU")</td><td><a href="@(path + $"/{item.Id:D}/editar")">@item.Title</a></td><td>@item.Instructor</td>
+                            <td>@(item.Archived ? "Arquivado" : item.PublishedRevision == 0 ? "Rascunho" : $"Versão {item.PublishedRevision} publicada")
+                                @if (!item.Archived && item.PublishedRevision > 0 && item.UnpublishedChanges) { <span> · Rascunho em edição</span> }</td>
+                        </tr>
+                    }</tbody>
+                </table></div>
+            }
+        </section>
+    }
+    @if (Model.CurrentPage > 1 || Model.HasNext)
+    {
+        <nav class="row-actions" aria-label="Paginação">
+            @if (Model.CurrentPage > 1) { <a href="@Model.PageLink(Model.CurrentPage - 1)">Anterior</a> }
+            <span>Página @Model.CurrentPage</span>
+            @if (Model.HasNext) { <a href="@Model.PageLink(Model.CurrentPage + 1)">Próxima</a> }
+        </nav>
+    }
+}

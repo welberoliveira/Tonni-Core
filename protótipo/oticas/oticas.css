@@ -1,0 +1,274 @@
+@charset "UTF-8";
+
+[data-produto="oticas"] {
+  --canvas: #f7f9f8;
+  --ink: #152746;
+  --muted: #536684;
+  --line: #dce5e5;
+  --soft: #edf4f2;
+  --optical: #0f766e;
+  --optical-soft: #e6f4f1;
+  --ot-border-control: #688097;
+  --ot-shadow: 0 10px 30px #0e244814;
+  color: var(--ink);
+  background: var(--canvas);
+}
+
+[data-produto="oticas"] body { min-width: 0; background: var(--canvas); }
+[data-produto="oticas"] .tn-shell { background: var(--canvas); }
+[data-produto="oticas"] .tn-sidebar { background: #0e2448; }
+[data-produto="oticas"] .tn-sidebar-symbol { width: 40px; height: 40px; }
+[data-produto="oticas"] .tn-brand { margin-bottom: 25px; }
+[data-produto="oticas"] .tn-brand small { font-size: .8rem; }
+[data-produto="oticas"] .tn-navigation { padding-inline: 12px; }
+[data-produto="oticas"] .tn-nav-group > p { color: #becce2; font-size: .75rem; }
+[data-produto="oticas"] .tn-nav-link { font-size: .875rem; padding: 9px 12px; border-radius: 8px; }
+[data-produto="oticas"] .tn-nav-link.active { background: #29486c; box-shadow: inset 3px 0 #ff9650; }
+.ot-nav-group { margin-top: 8px; }
+.ot-nav-group summary { display: flex; align-items: center; justify-content: space-between; min-height: 38px; gap: 6px;
+  padding: 6px 10px; color: #c9d6e9; font-size: .85rem; font-weight: 700; cursor: pointer; }
+.ot-nav-group summary::marker { content: ""; }
+.ot-nav-group summary::after { content: ""; width: 7px; height: 7px; border: solid #b3c6e3; border-width: 0 1px 1px 0; transform: rotate(45deg); }
+.ot-nav-group[open] summary::after { transform: rotate(225deg); }
+.ot-nav-group a { margin-left: 8px; }
+[data-produto="oticas"] .tn-top { min-height: 64px; }
+[data-produto="oticas"] .tn-main { padding-block: 32px 48px; }
+[data-produto="oticas"] .tn-heading { gap: 16px; margin-bottom: 24px; align-items: center; }
+[data-produto="oticas"] .tn-heading h1 { font-size: clamp(1.75rem,2.5vw,2rem); font-weight: 750; letter-spacing: -.042em; line-height: 1.12; }
+[data-produto="oticas"] .tn-heading p { font-size: .9rem; }
+[data-produto="oticas"] .tn-panel { padding: 20px; border-radius: 12px; margin-top: 16px; box-shadow: none; }
+[data-produto="oticas"] .tn-panel > h2, .ot-head-inline h2 { font-size: 1.125rem; letter-spacing: -.01em; font-weight: 730; }
+[data-produto="oticas"] .tn-form-grid, [data-produto="oticas"] .tn-detail-grid { gap: 16px; }
+[data-produto="oticas"] .tn-detail-grid > div { border-radius: 8px; background: #f5f8f8; min-width: 0; overflow-wrap: anywhere; }
+[data-produto="oticas"] .tn-field { gap: 6px; color: var(--ink); font-size: .875rem; }
+[data-produto="oticas"] .tn-field :is(input,select,textarea), [data-produto="oticas"] .tn-role select { min-height: 44px; border-color: var(--ot-border-control); border-radius: 8px; font-size: .95rem; }
+[data-produto="oticas"] #tonni-novo .button { min-height: 44px; font-size: .875rem; padding: 8px 13px; border-radius: 8px; }
+[data-produto="oticas"] #tonni-novo .button.primary { background: #174b87; color: #fff; border-color: #174b87; }
+[data-produto="oticas"] #tonni-novo .button.primary:hover { background: #103863; }
+[data-produto="oticas"] #tonni-novo :focus-visible { outline: 3px solid #174b87; outline-offset: 3px; }
+[data-produto="oticas"] #tonni-novo .tn-sidebar :focus-visible { outline-color: #ffbc8b; }
+[data-produto="oticas"] .tn-table, .ot-rx, .ot-kpi strong, .ot-amount-summary, .ot-grand-total { font-variant-numeric: tabular-nums; }
+[data-produto="oticas"] .tn-table { font-size: .875rem; }
+[data-produto="oticas"] .tn-table th { background: #f1f6f5; color: #39566b; }
+[data-produto="oticas"] .tn-table td { padding-block: 11px; border-color: #e7eded; }
+[data-produto="oticas"] .tn-table td:is([data-column="Valor"],[data-column="Saldo"],[data-column="Total"],[data-column="Físico"],[data-column="Reservado"],[data-column="Disponível"],[data-column="Quantidade"]) { text-align: right; }
+[data-produto="oticas"] .tn-table tbody tr:hover { background: #f6f9fa; }
+[data-produto="oticas"] .tn-table .tn-row-management { min-width: 165px; }
+[data-produto="oticas"] .tn-table .tn-row-management .button { justify-content: center; }
+[data-produto="oticas"] .tn-table .tn-row-management .tn-actions { flex-wrap: nowrap; }
+[data-produto="oticas"] .tn-dialog { border-radius: 14px; box-shadow: var(--ot-shadow); }
+
+.ot-entry {
+  width: min(1136px, calc(100% - 64px));
+  margin: clamp(28px,7vh,84px) auto;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: var(--ot-shadow);
+}
+.ot-entry-form { padding: clamp(24px,5vw,64px); align-self: center; min-width: 0; }
+.ot-entry-form .ot-wordmark { display: block; margin: 28px 0 22px; }
+.ot-wordmark { width: 174px; max-width: 100%; height: auto; object-fit: contain; }
+.ot-entry-form h1 { color: var(--ink); font-size: clamp(1.75rem,3vw,2.25rem); line-height: 1.15; letter-spacing: -.04em; }
+.ot-entry-form p { margin: 8px 0 22px; color: var(--muted); }
+.ot-entry-form .tn-form-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.ot-entry-form .tn-form-grid .tn-field:first-child { grid-column: 1 / -1; }
+.ot-entry-form .tn-form-footer { margin-top: 20px; }
+.ot-entry-form .tn-form-footer button { width: 100%; }
+.ot-entry-links { display: flex; flex-wrap: wrap; gap: 10px 16px; justify-content: space-between; margin-top: 23px; color: var(--muted); font-size: .82rem; }
+.ot-entry-photo { margin: 0; min-height: 636px; background: #e6efec; position: relative; }
+.ot-entry-photo img { position: absolute; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.ot-kpis { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; }
+.ot-kpi { display: grid; align-content: start; gap: 8px; min-height: 132px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.ot-kpi:hover { border-color: #7ca8a2; background: #f6fbfa; }
+.ot-kpi span { color: var(--muted); font-size: .875rem; font-weight: 650; }
+.ot-kpi strong { color: #152746; font-size: clamp(1.38rem,2.3vw,1.9rem); font-weight: 760; letter-spacing: -.025em; white-space: nowrap; }
+.ot-kpi small { color: var(--muted); font-size: .8rem; }
+.ot-kpi-2 { border-color: #badbd3; background: #e6f4f1; }
+.ot-kpi-2 strong { color: var(--optical); }
+.ot-dashboard-grid { display: grid; grid-template-columns: repeat(12,minmax(0,1fr)); gap: 16px; align-items: start; }
+.ot-fila { grid-column: span 8; }
+.ot-agenda-panel { grid-column: span 4; }
+.ot-head-inline { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.ot-agenda { list-style: none; padding: 0; margin: 0; }
+.ot-agenda li { display: grid; grid-template-columns: 48px minmax(0,1fr); align-items: start; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.ot-agenda li:last-child { border-bottom: 0; }
+.ot-agenda small, .ot-job small { display: block; margin-top: 3px; color: var(--muted); }
+.ot-agenda time { font-size: .82rem; color: var(--optical); font-weight: 750; }
+.ot-home-nav, .ot-record-actions { margin-top: 16px; }
+.ot-home-nav, .ot-amount-summary { display: flex; flex-wrap: wrap; gap: 12px; }
+.ot-amount-summary { margin-block: 12px 16px; }
+.ot-amount-summary span { padding: 9px 12px; border-radius: 8px; background: var(--optical-soft); color: var(--optical); }
+.ot-amount-summary strong { margin-left: 7px; }
+.ot-stage { display: inline-flex; align-items: center; max-width: 100%; padding: 4px 8px; border-radius: 6px; background: #edf1f3; color: #344d64; font-size: .78rem; font-weight: 690; white-space: nowrap; }
+.ot-stage.ot-green { background: #e7f6ef; color: #156b51; }
+.ot-stage.ot-rose { background: #fdeef1; color: #a6293d; }
+.ot-stage.ot-blue { background: #eaf2ff; color: #254f82; }
+.ot-detail-title .ot-stage { margin-top: 10px; }
+.ot-detail-title .ot-context-label { margin: 0 0 6px; }
+.ot-tabs { margin: -4px 0 18px; }
+.ot-tabs .tn-tab { min-height: 44px; display: inline-flex; align-items: center; border-radius: 7px 7px 0 0; }
+.ot-tabs .tn-tab.active { color: #0f665f; background: #e6f4f1; border-color: #0f766e; }
+.ot-record-form { display: grid; grid-template-columns: minmax(0,1fr); gap: 19px; min-width: 0; }
+.ot-section { min-width: 0; padding: 14px 20px 20px; margin: 0; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.ot-section legend { padding: 0 8px; color: var(--ink); font-size: 1rem; font-weight: 730; }
+.ot-form-actions { position: sticky; bottom: 0; z-index: 4; padding: 10px 0; background: var(--canvas); margin-top: 0; }
+.ot-form-note { color: var(--muted); font-size: .9rem; }
+.ot-rx-wrap { position: relative; overflow-x: auto; max-width: 100%; min-width: 0; contain: inline-size; border: 1px solid var(--line); border-radius: 9px; }
+.ot-rx { border-collapse: separate; border-spacing: 0; min-width: max-content; }
+.ot-rx :is(th,td) { padding: 7px 8px; border-bottom: 1px solid var(--line); }
+.ot-rx thead th { background: #ebf3f1; color: #254d59; font-size: .79rem; text-align: left; }
+.ot-rx tbody th { background: #f7fbfa; color: #0f665f; font-size: .875rem; }
+.ot-rx tr > th:first-child { position: sticky; left: 0; z-index: 1; }
+.ot-rx td label { position: relative; }
+.ot-rx td label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ot-rx td :is(input,select) { width: 88px; }
+.ot-rx-tools { margin-top: 12px; }
+.ot-quote-total { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; padding: 14px; border-radius: 9px; background: var(--optical-soft); color: var(--optical); }
+.ot-quote-total div { display: grid; gap: 4px; }
+.ot-quote-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.ot-quote-options article { display: grid; gap: 7px; padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
+.ot-quote-options h3 { font-size: 1rem; }
+.ot-quote-options p { color: var(--muted); font-size: .85rem; }
+.ot-quote-options strong { color: var(--optical); font-variant-numeric: tabular-nums; }
+.ot-steps { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 6px 0 20px; list-style: none; }
+.ot-steps li { padding: 6px 10px; background: #edf1f4; color: #42576f; border-radius: 6px; font-size: .85rem; }
+.ot-steps .is-done { background: var(--optical-soft); color: var(--optical); }
+.ot-steps [aria-current] { outline: 2px solid #0f766e; outline-offset: -2px; font-weight: 720; }
+.ot-week, .ot-board { display: grid; grid-auto-flow: column; gap: 10px; overflow-x: auto; }
+.ot-week { grid-auto-columns: minmax(125px,1fr); }
+.ot-agenda-filters { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)) auto; gap: 10px; align-items: end; margin-bottom: 18px; }
+.ot-week.ot-view-mes { grid-auto-flow: row; grid-template-columns: repeat(7,minmax(105px,1fr)); }
+.ot-week.ot-view-dia { grid-auto-columns: 1fr; }
+.ot-week section, .ot-board section { padding: 12px; background: #edf4f2; border: 1px solid var(--line); border-radius: 10px; min-height: 105px; }
+.ot-week h3 { margin-bottom: 6px; font-size: .9rem; }
+.ot-appointment { background: #fff; border-left: 3px solid #0f766e; border-radius: 4px; margin-top: 7px; padding: 7px; font-size: .82rem; }
+.ot-appointment time { display: block; color: var(--muted); }
+.ot-board { grid-auto-columns: minmax(178px,1fr); align-items: start; padding: 1px 0 12px; }
+.ot-board section h2 { display: flex; justify-content: space-between; gap: 5px; font-size: .95rem; margin-bottom: 12px; }
+.ot-board section h2 span { color: var(--muted); }
+.ot-job { display: grid; gap: 5px; padding: 10px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 7px; background: #fff; font-size: .88rem; }
+.ot-sale { display: grid; grid-template-columns: minmax(0, 2fr) minmax(250px, 1fr); gap: 16px; align-items: start; }
+.ot-sale-aside { position: sticky; top: 76px; display: grid; gap: 12px; }
+.ot-sale-strip { display: none; }
+.ot-sale-aside > h2 { margin-bottom: 0 !important; }
+.ot-sale-breakdown div, .ot-grand-total { display: flex; flex-wrap: wrap; gap: 3px 10px; justify-content: space-between; }
+.ot-sale-breakdown div { margin-bottom: 7px; color: var(--muted); }
+.ot-grand-total { align-items: center; padding: 12px 9px; border-radius: 7px; background: var(--optical-soft); color: var(--optical); }
+.ot-grand-total strong { font-size: 1.25rem; }
+.ot-pdv-select { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 10px; align-items: end; }
+.ot-pdv-select .tn-field:first-child { grid-column: 1/-1; }
+.ot-split { border-top: 1px solid var(--line); padding-top: 10px; color: var(--ink); }
+.ot-split .tn-field { margin-top: 10px; }
+.ot-cart { display: grid; gap: 6px; padding: 0; margin: 14px 0 0; list-style: none; }
+.ot-cart li { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.ot-cart li > div { flex: 1 1 170px; }
+.ot-cart small { display: block; color: var(--muted); margin-top: 5px; }
+.ot-cart .tn-field { max-width: 104px; }
+.ot-cart .tn-check { align-self: center; }
+.ot-portal { max-width: 740px; }
+.ot-portal .ot-wordmark { margin-bottom: 22px; }
+.ot-portal > .text-link { display: inline-block; margin-top: 15px; }
+.ot-product-photo { width: min(220px,100%); margin-bottom: 16px; }
+.ot-product-photo img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 8px; background: #edf4f2; }
+.ot-bulk > summary { cursor: pointer; font-weight: 680; }
+.ot-bulk > form { margin-top: 14px; }
+.ot-comparison { display: grid; gap: 12px; max-width: 720px; }
+.ot-comparison > div { display: grid; grid-template-columns: 66px minmax(45px,1fr) minmax(72px,auto); gap: 12px; align-items: center; }
+.ot-comparison meter { width: 100%; height: 15px; }
+.ot-comparison meter::-webkit-meter-bar { border: 0; background: #edf4f2; }
+.ot-comparison meter::-webkit-meter-optimum-value { background: #0f766e; }
+.ot-comparison > div:nth-child(2) meter::-webkit-meter-optimum-value { background: #174b87; }
+.ot-comparison strong { text-align: right; font-variant-numeric: tabular-nums; }
+.ot-print dl { display: grid; gap: 8px; margin: 14px 0; }
+.ot-print dl div { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); }
+.ot-grid { display: block; }
+.ot-grid > summary { cursor: pointer; font-weight: 650; }
+.ot-grid [data-grid-count] { margin-left: .45em; color: var(--muted); font-weight: 500; }
+.ot-grid-row { min-width: 0; padding: 12px; margin: 12px 0; border: 1px solid var(--line); border-radius: 8px; }
+.ot-grid-row legend { padding: 0 6px; font-size: .85rem; color: var(--muted); }
+.ot-grid-row .button { margin-top: 8px; }
+.ot-grid > .button { margin-top: 10px; }
+.ot-coverage-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr)); gap: 14px; }
+.ot-photo-preview { display: block; max-width: 100%; max-height: 70vh; margin-inline: auto; object-fit: contain; }
+.ot-print-via { break-inside: avoid; border-block-start: 1px solid var(--line); margin-block: 18px; padding-block: 8px; }
+.ot-document-copy { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ot-label-sheet { display: flex; flex-wrap: wrap; gap: 2mm; }
+.ot-label-sheet article { display: grid; align-content: center; text-align: center; width: 40mm; min-height: 25mm; padding: 2mm; border: 1px solid var(--line); break-inside: avoid; font-size: 9pt; overflow-wrap: anywhere; }
+.ot-label-50 article { width: 50mm; min-height: 30mm; }
+.ot-label-60 article { width: 60mm; min-height: 40mm; }
+.ot-barcode { height: 8mm; display: grid; grid-template-columns: repeat(95,1fr); padding-inline: 1.5mm; }
+.ot-barcode .ot-bit-1 { background: #000; print-color-adjust: exact; }
+.ot-capture-code { display: block; max-width: 100%; margin: 16px auto; }
+.ot-period-comparison { display: grid; gap: .55rem; margin-bottom: 1rem; }
+.ot-period-comparison > div { display: grid; align-items: center; gap: .5rem; grid-template-columns: minmax(82px,1fr) minmax(48px,1fr) auto; }
+.ot-period-comparison meter { width: 100%; }
+
+@media (max-width:1023px) {
+  [data-produto="oticas"] .tn-shell { display: block; }
+  [data-produto="oticas"] .tn-sidebar { display: none; }
+  [data-produto="oticas"] .tn-sidebar.is-open { position: fixed; display: flex; top: 64px; bottom: 0; left: 0; z-index: 18; width: min(290px,92vw); height: auto; box-shadow: var(--ot-shadow); }
+  [data-produto="oticas"] .tn-mobile-menu { display: inline-flex !important; }
+  [data-produto="oticas"] .tn-main { padding-inline: 22px; }
+  .ot-entry-photo { min-height: 565px; }
+}
+
+@media (max-width:767px) {
+  [data-produto="oticas"] .tn-top { column-gap: 5px; row-gap: 4px; flex-wrap: wrap; min-height: 64px; padding-inline: 10px; }
+  [data-produto="oticas"] .tn-top .tn-context { display: block; order: 3; font-size: .82rem; flex: 0 0 100%; }
+  [data-produto="oticas"] .tn-top .tn-top-tools { margin-left: auto; gap: 4px; }
+  [data-produto="oticas"] .tn-top .tn-search kbd { display: none; }
+  [data-produto="oticas"] #tonni-novo .tn-top .tn-search { min-width: 44px; font-size: 0; gap: 0; justify-content: center; }
+  [data-produto="oticas"] .tn-search .icon { font-size: 1rem; }
+  [data-produto="oticas"] .tn-top .tn-role select { max-width: 113px; font-size: .8rem; }
+  [data-produto="oticas"] #tonni-novo .tn-top .button { padding-inline: 8px; }
+  [data-produto="oticas"] .tn-sidebar.is-open { top: 76px; }
+  [data-produto="oticas"] .tn-main { padding: 20px 14px 48px; }
+  [data-produto="oticas"] .tn-main .tn-form-grid, [data-produto="oticas"] .tn-detail-grid { grid-template-columns: 1fr; }
+  [data-produto="oticas"] .tn-field-wide { grid-column: auto; }
+  [data-produto="oticas"] .tn-panel { padding: 13px; }
+  .ot-entry { width: calc(100% - 24px); grid-template-columns: 1fr; margin-block: 14px; border-radius: 16px; }
+  .ot-entry-photo { order: -1; min-height: clamp(170px, 58vw, 330px); }
+  .ot-entry-photo img { object-position: center 43%; }
+  .ot-entry-form .ot-wordmark { margin-top: 16px; }
+  .ot-entry-form .tn-form-grid { grid-template-columns: 1fr; }
+  .ot-kpis { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .ot-kpi { padding: 12px; min-height: 108px; min-width: 0; }
+  .ot-kpi strong { font-size: clamp(1.18rem,5.3vw,1.55rem); }
+  .ot-dashboard-grid, .ot-sale { grid-template-columns: 1fr; gap: 10px; }
+  .ot-fila, .ot-agenda-panel { grid-column: auto; }
+  .ot-sale-aside { position: static; }
+  .ot-sale { padding-bottom: 72px; }
+  .ot-sale-strip {
+    display: flex; position: fixed; inset: auto 0 0; z-index: 7; gap: 12px; align-items: center;
+    justify-content: space-between; padding: 8px 14px calc(8px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line); background: #fff; box-shadow: 0 -3px 14px #0e244812;
+  }
+  .ot-section { padding-inline: 12px; }
+  .ot-quote-total { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .ot-quote-options { grid-template-columns: 1fr; }
+  .ot-agenda-filters { grid-template-columns: 1fr; }
+  .ot-form-actions { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .ot-form-actions .button { flex: 1 1 auto; }
+  .ot-list .tn-table, .ot-list .tn-table :is(tbody,tr,td) { display: block; }
+  .ot-list .tn-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ot-list .tn-table tr { border: 1px solid var(--line); border-radius: 9px; padding: 5px 10px; margin-bottom: 8px; }
+  .ot-list .tn-table td { min-width: 0; max-width: 100%; padding: 6px 0; }
+  .ot-list .tn-table td:not(:first-child)::before { content: attr(data-column); display: inline-block; color: var(--muted); margin-right: 8px; font-size: .78rem; }
+  .ot-list .tn-table td:last-child { border-bottom: 0; }
+  .ot-list .tn-table td[data-column="Ações"]::before { display: none; }
+}
+
+@media (prefers-reduced-motion:reduce) {
+  [data-produto="oticas"] * { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+@media print {
+  [data-produto="oticas"] body:has(.ot-print-dialog[open]) .tn-shell { display: none; }
+  [data-produto="oticas"] .ot-print-dialog[open] { position: static; display: block; border: 0; box-shadow: none; width: 100%; max-width: none; max-height: none; }
+  [data-produto="oticas"] .ot-print-dialog[open] button { display: none; }
+  [data-produto="oticas"] .ot-print-dialog::backdrop { background: transparent; }
+}

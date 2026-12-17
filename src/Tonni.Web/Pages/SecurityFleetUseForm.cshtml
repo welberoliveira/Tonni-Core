@@ -1,0 +1,88 @@
+@page
+@model SecurityFleetUseFormModel
+@{
+    var row = Model.Use;
+    ViewData["Title"] = row is null ? "Registrar uso do veículo" : Model.CanEdit ? "Editar uso do veículo" : "Uso do veículo";
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>@(row is not null ? row.Code + " · " + row.Vehicle : "Frota de Segurança Eletrônica")</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.CanEdit)
+{
+    <section class="panel">
+        <form method="post" class="form-grid">
+            <input type="hidden" name="voltar" value="@Model.ReturnUrl">
+            <input asp-for="Input.OperationId" type="hidden"><input asp-for="Input.Version" type="hidden">
+            @if (row is null)
+            {
+                <label>Veículo<select asp-for="Input.VehicleId" required><option value="">Selecione</option>
+                    @foreach (var item in Model.Choices.Vehicles) { <option value="@item.Id">@item.Label</option> }
+                </select></label>
+                @if (Model.State.CanManage)
+                {
+                    <label>Condutor<select asp-for="Input.DriverId" required><option value="">Selecione</option>
+                        @foreach (var item in Model.Choices.Drivers) { <option value="@item.Id">@item.Label</option> }
+                    </select></label>
+                }
+                else { <input asp-for="Input.DriverId" type="hidden"> }
+                <label>Data inicial<input asp-for="Input.Day" type="date" required></label>
+                <label>Quilometragem inicial<input asp-for="Input.InitialOdometer" type="number" min="0" required></label>
+            }
+            else
+            {
+                <label>Veículo<input readonly value="@row.Vehicle"></label>
+                <label>Condutor<input readonly value="@row.Driver"></label>
+                <label>Data inicial<input readonly value="@row.Day.ToString("dd/MM/yyyy")"></label>
+                <label>Quilometragem inicial<input readonly value="@row.InitialOdometer"></label>
+            }
+            <label class="wide">Ordem de serviço<select asp-for="Input.OrderId">
+                <option value="">Uso sem ordem vinculada</option>
+                @foreach (var item in Model.Choices.Orders) { <option value="@item.Id">@item.Label</option> }
+            </select></label>
+            <label class="wide">Observações<textarea asp-for="Input.Note" maxlength="600"></textarea></label>
+            <partial name="_FormActions" model="Model.Back" />
+        </form>
+    </section>
+}
+@if (row is not null && !Model.CanEdit)
+{
+    <section class="panel">
+        <dl class="info">
+            <dt>Situação</dt><dd>@row.Status</dd>
+            <dt>Condutor</dt><dd>@row.Driver</dd>
+            <dt>Data inicial</dt><dd>@row.Day.ToString("dd/MM/yyyy")</dd>
+            <dt>Quilometragem inicial</dt><dd>@row.InitialOdometer km</dd>
+            @if (row.OrderId.HasValue) { <dt>Ordem</dt><dd><a asp-page="/Orders" asp-route-id="@row.OrderId">@row.OrderCode</a></dd> }
+            @if (row.EndedOn is { } day) { <dt>Encerrado em</dt><dd>@day.ToString("dd/MM/yyyy") · @(row.FinalOdometer) km</dd> }
+            @if (row.Distance is int km) { <dt>Distância</dt><dd>@km km</dd> }
+            @if (row.Note.Length != 0) { <dt>Observações</dt><dd>@row.Note</dd> }
+            @if (row.Cancelled) { <dt>Motivo do cancelamento</dt><dd>@row.CancellationReason</dd> }
+        </dl>
+    </section>
+}
+@if (row?.Open == true)
+{
+    <section class="panel">
+        <h2>Encerrar uso</h2>
+        <form method="post" asp-page-handler="Encerrar" asp-route-id="@row.Id" class="form-grid">
+            <input type="hidden" name="voltar" value="@Model.ReturnUrl"><input name="Closing.Version" type="hidden" value="@row.Version">
+            <label>Data final<input asp-for="Closing.Day" type="date" required></label>
+            <label>Quilometragem final<input asp-for="Closing.FinalOdometer" type="number" min="0" required></label>
+            <div class="record-form-actions wide"><button class="button primary" type="submit">Encerrar uso</button></div>
+        </form>
+    </section>
+}
+@if (row is { Cancelled: false } && Model.State.CanManage)
+{
+    <section class="panel">
+        <h2>Cancelar uso</h2>
+        <form method="post" asp-page-handler="Cancelar" asp-route-id="@row.Id" class="form-grid">
+            <input type="hidden" name="voltar" value="@Model.ReturnUrl"><input name="Voiding.Version" type="hidden" value="@row.Version">
+            <label class="wide">Motivo<textarea asp-for="Voiding.Reason" maxlength="300" required></textarea></label>
+            <div class="record-form-actions wide"><button class="button secondary" type="submit">Cancelar uso</button></div>
+        </form>
+    </section>
+}

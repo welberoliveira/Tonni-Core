@@ -1,0 +1,14 @@
+@model SolarResourceValues
+<dl class="info">
+    <dt>Localidade</dt><dd>@Model.Location</dd>
+    <dt>Fonte e versão</dt><dd>@Model.SourceVersion</dd>
+    @if (Model.DataFromYear.HasValue && Model.DataUntilYear.HasValue)
+    { <dt>Período da base</dt><dd>@Model.DataFromYear a @Model.DataUntilYear</dd> }
+    <dt>Coordenadas</dt><dd>@SolarNumber.Format(Model.Latitude) · @SolarNumber.Format(Model.Longitude)</dd>
+    <dt>Inclinação e azimute a partir do norte</dt><dd>@SolarNumber.Format(Model.Tilt)° · @SolarNumber.Format(Model.Azimuth)°</dd>
+    <dt>Perdas consideradas</dt><dd>@SolarNumber.Format(Model.Loss)%</dd>
+    <dt>Geração anual líquida por kWp</dt><dd>@SolarNumber.Format(Model.SpecificYield) kWh/kWp</dd>
+    <dt>Irradiação anual no plano</dt><dd>@SolarNumber.Format(Model.Irradiation) kWh/m²</dd>
+    <dt>Data de referência</dt><dd>@Model.ReferenceDay.ToString("dd/MM/yyyy")</dd>
+    @if (Model.Note.Length > 0) { <dt>Observação</dt><dd style="white-space: pre-wrap">@Model.Note</dd> }
+</dl>

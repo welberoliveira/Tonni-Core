@@ -1,0 +1,71 @@
+@page
+@model WorkshopQuoteFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Novo orçamento" : "Editar orçamento"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Orçamentos e aprovações da oficina.</p></div></div>
+<section class="panel">
+    @if (Model.Source is not { } source)
+    {
+        <form method="get" action="@Model.Link("/novo")" class="filters">
+            <input type="hidden" name="q" value="@Model.Search"><input type="hidden" name="situacao" value="@Model.State">
+            <input type="hidden" name="criacao_de" value="@WorkshopCommercialPageModel.Iso(Model.CreatedFrom)">
+            <input type="hidden" name="criacao_ate" value="@WorkshopCommercialPageModel.Iso(Model.CreatedTo)">
+            <input type="hidden" name="periodo_de" value="@WorkshopCommercialPageModel.Iso(Model.BusinessFrom)">
+            <input type="hidden" name="periodo_ate" value="@WorkshopCommercialPageModel.Iso(Model.BusinessTo)">
+            <input type="hidden" name="cidade" value="@Model.City"><input type="hidden" name="ordenar" value="@Model.Sort">
+            <input type="hidden" name="p" value="@Model.PageIndex">
+            @if (Model.FromList) { <input type="hidden" name="daLista" value="true"> }
+            <label>Localizar ordem<input name="buscarOrdem" type="search" value="@Model.OrderSearch" maxlength="150" placeholder="Ordem, cliente ou assunto"></label>
+            <button class="button secondary">Buscar</button>
+        </form>
+        @if (Model.Choices.Count == 0) { <p class="empty-state">Nenhuma ordem inspecionada disponível para novo orçamento neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Ordem</th><th scope="col">Cliente</th><th scope="col">Serviço</th></tr></thead>
+                <tbody>@foreach (var order in Model.Choices)
+                { <tr><th scope="row"><a href="@Model.Choice(order.Id)">@order.Number</a></th>
+                    <td>@order.Client</td><td>@order.Title</td></tr> }</tbody>
+            </table></div>
+        }
+        <a class="button secondary" href="@Model.Back">Cancelar</a>
+    }
+    else
+    {
+        var items = Model.Input.Items ?? [];
+        <form method="post" action="@Model.FormLink" asp-antiforgery="true" class="form-grid">
+            <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.Order">
+            @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+            <label>Cliente<input value="@source.Client" readonly></label>
+            <label>Ordem<input value="@source.Code" readonly></label>
+            @if (source.Batch.Length > 0) { <label>Lote<input value="@source.Batch" readonly></label> }
+            <label>Validade<input asp-for="Input.ValidUntil" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+            @if (source.SuggestedPrice is decimal suggested) { <p class="wide">Valor previsto na recarga programada · @Ui.Money(suggested)</p> }
+            @for (var i = 0; i < items.Count; i++)
+            {
+                var item = items[i];
+                var equipment = source.Items.FirstOrDefault(row => row.AssetId == item.Asset);
+                var choices = equipment is null ? Model.Services : Model.Services.Where(entry => entry.Kind != WorkshopServiceCatalog.Other).ToArray();
+                var prior = (Model.Detail ?? Model.Previous)?.Items.FirstOrDefault(row => row.Asset == item.Asset)?.Catalog;
+                <fieldset class="form-grid wide">
+                    <legend>@(equipment is null ? "Serviço da ordem" : $"Extintor {equipment.Serial}")</legend>
+                    <input name="Input.Items[@i].Asset" type="hidden" value="@item.Asset">
+                    <partial name="_WorkshopCatalogServiceOption" model="@((choices, $"Input.Items[{i}].CatalogServiceId", item.CatalogServiceId, prior))" />
+                    @if (equipment is not null)
+                    {
+                        <p class="wide">@equipment.Description · @equipment.Inspection?.Result</p>
+                        <label>Tipo de serviço<select name="Input.Items[@i].Service" data-workshop-kind required>
+                            @foreach (var service in WorkshopQuotes.Services)
+                            { <option selected="@(service == item.Service)">@service</option> }
+                        </select></label>
+                    }
+                    <label>Valor em reais<input name="Input.Items[@i].Amount" data-workshop-price inputmode="decimal" maxlength="16" value="@item.Amount" required="@(!item.CatalogServiceId.HasValue)"></label>
+                    <label class="wide">Serviços e itens<textarea name="Input.Items[@i].Description" data-workshop-description rows="3" maxlength="500" required="@(!item.CatalogServiceId.HasValue)">@item.Description</textarea></label>
+                </fieldset>
+            }
+            <partial name="_FormActions" model="Model.Back" />
+        </form>
+    }
+</section>
+@section Scripts {
+    <script src="~/js/workshop-catalog-selection.js" asp-append-version="true" defer></script>
+}

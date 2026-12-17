@@ -1,0 +1,83 @@
+@model ClientsModel
+@{
+    var filter = Model.RentalFilter;
+    var directory = Model.RentalDirectory;
+    var root = $"{Context.Request.PathBase}/clientes";
+}
+@if (directory is { Counts: var counts })
+{
+    var metrics = new (string? Indicator, string Label, int? Count)[]
+    {
+        (null, "Total de clientes", counts.Total),
+        (CompanyService.RentalClientsRented, "Com locação ativa", counts.Rented),
+        (CompanyService.RentalClientsNoPhone, "Sem telefone", counts.NoPhone),
+        (CompanyService.RentalClientsThisMonth, "Cadastrados no mês", counts.ThisMonth)
+    };
+    <nav class="metrics filter-metrics" aria-label="Indicadores de clientes">
+        @foreach (var metric in metrics.Where(item => item.Count.HasValue))
+        {
+            <a class="product-card" aria-current="@(metric.Indicator == filter.Indicator ? "true" : null)" href="@Model.RentalIndicator(metric.Indicator)">
+                <strong>@metric.Count</strong><span>@metric.Label</span>
+            </a>
+        }
+    </nav>
+}
+<section class="panel stack">
+    @if (Model.Error is string error) { <p class="record-form-error" role="alert">@error</p> }
+    <form method="get" action="@root" class="filters">
+        @if (!string.IsNullOrEmpty(filter.Indicator)) { <input type="hidden" name="indicador" value="@filter.Indicator"> }
+        <label>Nome, CPF/CNPJ, telefone ou e-mail<input type="search" name="q" maxlength="150" value="@filter.Search"></label>
+        <label>Situação<select name="situacao">
+            <option value="ativos" selected="@(filter.State == "ativos")">Ativos</option>
+            <option value="arquivados" selected="@(filter.State == "arquivados")">Arquivados</option>
+            <option value="todos" selected="@(filter.State == "todos")">Todos</option>
+        </select></label>
+        <button class="button primary">Consultar</button>
+        @if (!string.IsNullOrWhiteSpace(filter.Search) || filter.Indicator is not null || filter.State != "ativos" || Model.Error is not null)
+        { <a class="button secondary" href="@root">Limpar filtros</a> }
+    </form>
+    @if (directory is { Rows.Count: 0 })
+    {
+        <p class="empty-state">Nenhum cliente neste recorte.</p>
+    }
+    else if (directory is not null)
+    {
+        <div class="table-scroll">
+            <table>
+                <thead><tr><th scope="col">Nome</th><th scope="col">CPF ou CNPJ</th><th scope="col">E-mail</th>
+                    <th scope="col">Telefone</th><th scope="col">Cidade/UF</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
+                <tbody>
+                    @foreach (var client in directory.Rows)
+                    {
+                        <tr>
+                            <th scope="row"><a href="@Model.RentalAddress(client.Id)">@client.Name</a></th>
+                            <td>@(client.Document ?? "—")</td><td>@(client.Email ?? "—")</td>
+                            <td>@(client.Phone ?? "—")</td><td>@(client.CityState ?? "—")</td>
+                            <td><span class="pill">@(client.Active ? "Ativo" : "Arquivado")</span></td>
+                            <td>
+                                <div class="row-actions">
+                                    @if (client.Active) { <a class="button secondary" href="@Model.FormAddress(client.Id)">Editar</a> }
+                                    <form method="post" asp-page="/Clients" asp-page-handler="Situacao">
+                                        <input type="hidden" name="id" value="@client.Id">
+                                        <input type="hidden" name="version" value="@client.Version">
+                                        <input type="hidden" name="active" value="@(client.Active ? "false" : "true")">
+                                        <input type="hidden" name="@RentalClientRoutes.ReturnParameter" value="@Model.RentalAddress()">
+                                        <button class="button secondary">@(client.Active ? "Arquivar" : "Restaurar")</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (directory.Pages > 1)
+        {
+            <nav class="pagination" aria-label="Páginas de clientes">
+                @if (directory.Page > 1) { <a class="button secondary" href="@Model.RentalAddress(page: directory.Page - 1)">Anterior</a> }
+                <span>Página @directory.Page de @directory.Pages</span>
+                @if (directory.Page < directory.Pages) { <a class="button secondary" href="@Model.RentalAddress(page: directory.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    }
+</section>

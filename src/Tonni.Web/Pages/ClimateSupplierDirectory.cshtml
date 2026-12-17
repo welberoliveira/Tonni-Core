@@ -1,0 +1,108 @@
+@page
+@model ClimateSupplierDirectoryModel
+@{ ViewData["Title"] = Model.Detail?.Name ?? ClimateSuppliers.Title; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1></div>
+    <div class="row-actions">
+        @if (Model.Detail is null)
+        {
+            <a class="button secondary" href="@Request.PathBase/recebimentos">Lançamentos</a>
+            @if (Model.MayManage) { <a class="button primary" href="@Model.Link("/novo")">Novo fornecedor</a> }
+        }
+        else { <a class="button secondary" href="@Model.Link()">Voltar aos fornecedores</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Detail is { } row)
+{
+    <section class="panel">
+        <dl class="info">
+            <dt>Documento</dt><dd>@(row.TaxId ?? "Não informado")</dd>
+            <dt>Telefone</dt><dd>@(row.Phone.Length == 0 ? "Não informado" : row.Phone)</dd>
+            <dt>Situação</dt><dd>@(row.Active ? "Ativo" : "Inativo")</dd>
+            <dt>Total pago após estornos</dt><dd>@Ui.Money(row.TotalPaid)</dd>
+            <dt>Saldo das despesas</dt><dd>@Ui.Money(row.Pending)</dd>
+            <dt>Lançamentos</dt><dd>@row.Expenses</dd>
+        </dl>
+        <div class="row-actions">
+            <a class="button secondary" href="@Request.PathBase/recebimentos?fornecedor=@row.Id">Ver despesas do fornecedor</a>
+            @if (Model.MayManage)
+            {
+                @if (row.Active)
+                { <a class="button primary" href="@Request.PathBase/recebimentos/novo?tipo=Despesa&fornecedor=@row.Id">Nova despesa</a> }
+                <a class="button secondary" href="@Model.Link($"/{row.Id:D}/editar")">Editar fornecedor</a>
+                <form method="post" asp-antiforgery="true" action="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.Link($"/{row.Id:D}"), "handler", "Situacao")">
+                    <input type="hidden" name="version" value="@row.Version">
+                    <input type="hidden" name="active" value="@(row.Active ? "false" : "true")">
+                    <button class="button secondary">@(row.Active ? "Arquivar fornecedor" : "Restaurar fornecedor")</button>
+                </form>
+            }
+        </div>
+    </section>
+}
+else if (Model.Directory is { } directory)
+{
+    var statuses = new[] { (ClimateSuppliers.All, "Todos", directory.Total), (ClimateSuppliers.Active, "Ativos", directory.Active),
+        (ClimateSuppliers.Inactive, "Inativos", directory.Inactive) };
+    <section class="panel">
+        <nav class="row-actions" aria-label="Situação dos fornecedores">
+            @foreach (var (key, label, count) in statuses)
+            {
+                <a class="button @(directory.State == key ? "primary" : "secondary")" href="@Model.Link(state: key, page: 1)"
+                   aria-current="@(directory.State == key ? "true" : null)">@label @count</a>
+            }
+        </nav>
+        <form method="get" action="@Model.Root" class="filters">
+            <input type="hidden" name="situacao" value="@directory.State">
+            <label>Buscar fornecedor<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Nome, documento ou telefone"></label>
+            <label>Itens por página<select name="tamanho">
+                @foreach (var size in ClimateAssets.ReferencePageSizes)
+                { <option value="@size" selected="@(size == directory.Size)">@size</option> }
+            </select></label>
+            <button class="button secondary" type="submit">Buscar</button>
+        </form>
+        @if (directory.Rows.Count == 0) { <p class="empty-state">Nenhum fornecedor neste recorte.</p> }
+        else
+        {
+            <form method="post" asp-antiforgery="true" data-supplier-batch action="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.Link(), "handler", "Lote")">
+                <div class="table-scroll">
+                    <table>
+                        <thead><tr>
+                            @if (Model.MayManage)
+                            { <th scope="col"><input type="checkbox" data-supplier-select-all aria-label="Selecionar todos da página"></th> }
+                            <th scope="col">Nome</th><th scope="col">Documento</th><th scope="col">Telefone</th>
+                            <th scope="col">Total pago</th><th scope="col">Situação</th><th scope="col">Ações</th>
+                        </tr></thead>
+                        <tbody>
+                        @foreach (var supplier in directory.Rows)
+                        {
+                            <tr>
+                                @if (Model.MayManage)
+                                { <td><input type="checkbox" name="selected" value="@($"{supplier.Id:D}:{supplier.Version}")" aria-label="@($"Selecionar {supplier.Name}")"></td> }
+                                <th scope="row">@supplier.Name</th><td>@(supplier.TaxId ?? "—")</td>
+                                <td>@(supplier.Phone.Length == 0 ? "—" : supplier.Phone)</td>
+                                <td>@Ui.Money(supplier.TotalPaid)</td><td>@(supplier.Active ? "Ativo" : "Inativo")</td>
+                                <td><a href="@Model.Link($"/{supplier.Id:D}")" aria-label="@($"Abrir {supplier.Name}")">Abrir</a></td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+                @if (Model.MayManage)
+                {
+                    <div class="row-actions">
+                        <button type="submit" class="button secondary" name="active" value="false">Arquivar selecionados</button>
+                        <button type="submit" class="button secondary" name="active" value="true">Restaurar selecionados</button>
+                    </div>
+                }
+            </form>
+        }
+        <nav class="pagination" aria-label="Páginas de fornecedores">
+            @if (directory.Page > 1) { <a href="@Model.Link(page: directory.Page - 1)">Anterior</a> }
+            <span>Página @directory.Page de @directory.Pages</span>
+            @if (directory.Page < directory.Pages) { <a href="@Model.Link(page: directory.Page + 1)">Próxima</a> }
+        </nav>
+    </section>
+}
+@section Scripts { <script src="~/js/climate-supplier-directory.js" asp-append-version="true" type="module"></script> }

@@ -1,0 +1,48 @@
+@page
+@model SecurityHistoryModel
+@{ ViewData["Title"] = "Histórico da unidade e dos ativos"; }
+<div class="page-heading"><div><h1>Histórico da unidade e dos ativos</h1><p>Acompanhe ocorrências e visitas de instalação ou manutenção.</p></div></div>
+<section class="panel">
+    <form method="get" class="filters" data-security-sites>
+        <label>Unidade<select name="unidade" data-site><option value="">Todas autorizadas</option>
+            @foreach (var unit in Model.Sites) { <option value="@unit.Id" selected="@(unit.Id == Model.Site)">@unit.Name</option> }
+        </select></label>
+        <label>Sistema instalado<select name="sistema" data-system><option value="">Todos</option>
+            @foreach (var item in Model.Systems) { <option value="@item.Id" data-unit="@item.ParentId" selected="@(item.Id == Model.System)">@item.Name</option> }
+        </select></label>
+        <label>Equipamento ou série<select name="equipamento" data-asset data-assets-all><option value="">Todos</option>
+            @foreach (var item in Model.Assets)
+            {
+                <option value="@item.Id" data-unit="@item.SiteId" data-system="@item.SystemId" selected="@(item.Id == Model.Asset)">@item.Label</option>
+            }
+        </select></label>
+        <label>Tipo de evento<select name="tipo">
+            <option value="todos" selected="@(Model.Type == "todos")">Todos</option>
+            <option value="ocorrencias" selected="@(Model.Type == "ocorrencias")">Ocorrências</option>
+            <option value="visitas" selected="@(Model.Type == "visitas")">Visitas</option>
+        </select></label>
+        <label>De<input type="date" name="inicio" value="@Model.Start.ToString("yyyy-MM-dd")" required></label>
+        <label>Até<input type="date" name="fim" value="@Model.End.ToString("yyyy-MM-dd")" required></label>
+        <button class="button secondary">Consultar</button>
+    </form>
+    <div class="table-scroll"><table><thead><tr><th>Data</th><th>Evento</th><th>Unidade</th><th>Sistema</th><th>Equipamento</th><th>Usuário ou técnico</th><th>Registro</th><th>Ordem</th><th>Situação atual</th></tr></thead><tbody>
+        @foreach (var row in Model.Rows)
+        {
+            <tr><td>@Ui.Date(row.Date)</td><th scope="row">@row.Action @if (row.VisitKind is not null) { <span>· @row.VisitKind</span> }</th>
+                <td>@row.Site</td><td>@row.System</td>
+                <td>@if (row.AssetId is Guid asset) { <a href="@SecurityAssetDirectoryModel.Address(Request, $"/{asset:D}")">@row.Asset @row.AssetSerial</a> }</td>
+                <td>@row.Actor</td>
+                <td>
+                    @if (row.OccurrenceId.HasValue) { <a asp-page="/SecurityOccurrences" asp-route-id="@row.OccurrenceId">@row.Number</a> }
+                    @if (row.VisitId.HasValue) { <a asp-page="/SecurityAgenda" asp-route-id="@row.VisitId">Abrir visita</a> }
+                </td>
+                <td>@if (row.OrderId.HasValue) { <a asp-page="/Orders" asp-route-id="@row.OrderId">Abrir ordem</a> }</td>
+                <td><span class="pill">@row.Status</span></td></tr>
+        }
+    </tbody></table></div>
+    @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum evento neste recorte.</p> }
+    <div class="pagination">
+        @if (Model.PageNumber > 1) { <a asp-page="/SecurityHistory" asp-route-unidade="@Model.Site" asp-route-sistema="@Model.System" asp-route-equipamento="@Model.Asset" asp-route-tipo="@Model.Type" asp-route-inicio="@Model.Start.ToString("yyyy-MM-dd")" asp-route-fim="@Model.End.ToString("yyyy-MM-dd")" asp-route-p="@(Model.PageNumber - 1)">Anterior</a> }
+        @if (Model.Rows.Count == SecurityHistoryModel.PageSize) { <a asp-page="/SecurityHistory" asp-route-unidade="@Model.Site" asp-route-sistema="@Model.System" asp-route-equipamento="@Model.Asset" asp-route-tipo="@Model.Type" asp-route-inicio="@Model.Start.ToString("yyyy-MM-dd")" asp-route-fim="@Model.End.ToString("yyyy-MM-dd")" asp-route-p="@(Model.PageNumber + 1)">Próxima</a> }
+    </div>
+</section>

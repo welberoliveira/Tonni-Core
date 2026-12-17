@@ -1,0 +1,107 @@
+@page "/reservas/{id:guid?}"
+@model RentalBookingsModel
+@using Microsoft.AspNetCore.WebUtilities
+@{ ViewData["Title"] = RentalBookings.Title; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div><div class="row-actions">
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Back">Voltar</a> }
+    else
+    {
+        <a class="button secondary" href="@Request.PathBase/disponibilidade">Consultar calendário</a>
+        @if (Model.CanPrepare) { <a class="button primary" href="@Model.NewLink">Nova reserva</a> }
+    }
+</div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<div class="stack">
+@if (Model.Detail is { Summary: var row } detail)
+{
+    var address = Model.Open(row.Id);
+    var next = QueryHelpers.AddQueryString(address, "handler", "Situacao");
+    var canConfirm = Model.CanPrepare && !detail.Confirmed.HasValue && !detail.Cancelled.HasValue && !detail.Pending;
+    var canHold = canConfirm && row.Status == RentalBookings.Draft && row.ValidUntil >= RentalAvailability.Today;
+    <section class="panel">
+        <div class="section-title"><div><h2>@row.Code · @row.Client</h2><p>@row.Status</p></div>
+            @if (Model.CanPrepare && RentalBookingFormModel.MayEdit(detail))
+            { <a class="button secondary" href="@Model.Edit(row.Id)">Editar reserva</a> }
+        </div>
+        <dl class="info"><dt>Cliente</dt><dd>@row.Client</dd><dt>Início</dt><dd>@row.Starts.ToString("dd/MM/yyyy")</dd>
+            <dt>Devolução</dt><dd>@row.Ends.ToString("dd/MM/yyyy")</dd><dt>Quantidade</dt><dd>@row.Quantity</dd>
+            <dt>Validade do bloqueio</dt><dd>@(row.ValidUntil?.ToString("dd/MM/yyyy") ?? "Sem bloqueio com validade")</dd>
+            @if (detail.AgreedAmount.HasValue) { <dt>Valor acordado</dt><dd>@Ui.Money(detail.AgreedAmount)</dd> }
+            @if (detail.Quote is Guid quote) { <dt>Orçamento</dt><dd><a href="@Request.PathBase/orcamentos/@quote">@detail.QuoteCode</a></dd> }
+            @if (row.Order is Guid id) { <dt>Operação</dt><dd><a href="@Request.PathBase/ordens/@id">Ver operação</a></dd> }
+            <dt>Criação</dt><dd>@Ui.Date(detail.Created)</dd>
+            @if (detail.HeldSince.HasValue) { <dt>Bloqueio registrado</dt><dd>@Ui.Date(detail.HeldSince.Value)</dd> }
+            @if (detail.Confirmed.HasValue) { <dt>Confirmação</dt><dd>@Ui.Date(detail.Confirmed.Value)</dd> }
+            @if (detail.Cancelled.HasValue) { <dt>Cancelamento</dt><dd>@detail.CancelledBy · @Ui.Date(detail.Cancelled.Value) · @detail.Reason</dd> }
+        </dl>
+        <h3>Equipamentos da reserva</h3>
+        <ul>@foreach (var asset in detail.Assets) { <li>@asset.Code @if (asset.Name.Length > 0) { <text>· @asset.Name</text> }</li> }</ul>
+        <div class="row-actions">
+            <a class="button secondary" href="@QueryHelpers.AddQueryString(address, "previa", "disponibilidade")#disponibilidade-reserva">Ver disponibilidade</a>
+            @if (canHold)
+            {
+                <form method="post" action="@next" asp-antiforgery="true"><input type="hidden" name="version" value="@detail.Version">
+                    <button class="button secondary" name="acao" value="bloquear">Bloquear até a validade</button></form>
+            }
+            @if (canConfirm)
+            {
+                <form method="post" action="@next" asp-antiforgery="true"><input type="hidden" name="version" value="@detail.Version">
+                    <button class="button primary" name="acao" value="confirmar">Confirmar reserva</button></form>
+            }
+            @if (row.Status == RentalBookings.Confirmed && row.Order is Guid order && !detail.HasContract)
+            { <a class="button primary" href="@Request.PathBase/operacao/contratos/@order">Abrir etapa do contrato</a> }
+            @if (detail.HasContract && row.Order is Guid contractOrder)
+            { <a class="button secondary" href="@Request.PathBase/prorrogacoes?contrato=@contractOrder">Prorrogações e cancelamentos do contrato</a> }
+            @if (Model.CanCancel && detail.Cancelled is null && !detail.HasContract && Model.Cancellation is null)
+            { <a class="button secondary" href="@QueryHelpers.AddQueryString(address, "previa", "cancelamento")#cancelamento">Prévia de cancelamento</a> }
+        </div>
+    </section>
+    @if (Model.Preview is { } preview) { <partial name="_RentalBookingPreview" model="preview" /> }
+    @if (Model.Cancellation is { } cancellation)
+    {
+        <section class="panel" id="cancelamento"><h2>Prévia de cancelamento</h2>
+            @if (cancellation.Problem is string problem) { <p>@problem</p> }
+            else
+            {
+                <p>Unidades a liberar no calendário · @cancellation.Released</p>
+                <form method="post" action="@next" class="form-grid" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@detail.Version">
+                    <label class="wide">Motivo do cancelamento<textarea name="motivo" maxlength="500" rows="3" required>@Model.Reason</textarea></label>
+                    <button class="button secondary" name="acao" value="cancelar">Cancelar reserva</button>
+                </form>
+            }
+        </section>
+    }
+}
+else
+{
+    <section class="panel"><form method="get" action="@Model.Base" class="filters">
+        <label>Buscar código, cliente ou equipamento<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+        <label>Situação<select name="situacao"><option value="">Todas</option>
+            @foreach (var state in RentalBookings.States) { <option selected="@(state == Model.State)">@state</option> }
+        </select></label>
+        <button class="button secondary">Consultar</button><a class="button secondary" href="@Model.Base">Limpar filtros</a>
+    </form></section>
+    <section class="panel"><h2>Carteira de reservas</h2>
+        @if (Model.Bookings.Rows.Count == 0) { <p>Nenhuma reserva encontrada neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Reserva</th><th scope="col">Cliente</th><th scope="col">Equipamento</th>
+                <th scope="col">Período</th><th scope="col">Validade</th><th scope="col">Situação</th></tr></thead><tbody>
+                @foreach (var item in Model.Bookings.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Open(item.Id)">@item.Code</a></th><td>@item.Client</td>
+                        <td>@item.Equipment @if (item.Quantity > 1) { <small>e mais @(item.Quantity - 1)</small> }</td>
+                        <td>@item.Starts.ToString("dd/MM/yyyy") a @item.Ends.ToString("dd/MM/yyyy")</td>
+                        <td>@(item.ValidUntil?.ToString("dd/MM/yyyy") ?? "—")</td><td>@item.Status</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="pagination">
+            @if (Model.Bookings.Page > 1) { <a href="@Model.List(Model.Bookings.Page - 1)">Página anterior</a> }
+            @if (Model.Bookings.More) { <a href="@Model.List(Model.Bookings.Page + 1)">Próxima página</a> }
+        </div>
+    </section>
+}
+</div>

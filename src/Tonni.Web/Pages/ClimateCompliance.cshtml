@@ -1,0 +1,70 @@
+@page
+@model ClimateComplianceModel
+@{ ViewData["Title"] = Model.Pmoc ? "Conformidade do PMOC" : "Carteira de ordens"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div><div class="row-actions">
+    <a class="button secondary" href="@Model.Link(format: "csv")">Exportar CSV</a>
+    <a class="button secondary" href="@Model.Link(format: "pdf")">Prévia de PDF</a>
+</div></div>
+<nav class="row-actions" aria-label="Relatórios de climatização">
+    <a class="button @(Model.Pmoc ? "primary" : "secondary")" href="@($"{Request.PathBase}/relatorio-pmoc?modo=pmoc")" aria-current="@(Model.Pmoc ? "page" : null)">Conformidade do PMOC</a>
+    <a class="button @(!Model.Pmoc ? "primary" : "secondary")" href="@($"{Request.PathBase}/relatorio-pmoc?modo=carteira")" aria-current="@(!Model.Pmoc ? "page" : null)">Carteira de ordens</a>
+</nav>
+<section class="panel">
+    <form method="get" class="filters">
+        <input type="hidden" name="modo" value="@Model.Filter.Mode">
+        <label>Data inicial<input type="date" name="inicio" value="@Model.Filter.From.ToString("yyyy-MM-dd")" required></label>
+        <label>Data final<input type="date" name="fim" value="@Model.Filter.To.ToString("yyyy-MM-dd")" required></label>
+        <label>Local<input type="search" name="local" value="@Model.Filter.Place" maxlength="150"></label>
+        <label>Equipamento<input type="search" name="equipamento" value="@Model.Filter.Equipment" maxlength="150"></label>
+        <label>Situação<select name="status"><option value="">Todas</option>
+            @foreach (var state in Model.Pmoc ? ClimateReport.PmocStates : ClimateReport.OrderStates)
+            { <option value="@state" selected="@(Model.Filter.Status == state)">@state</option> }
+        </select></label>
+        <button class="button primary">Aplicar filtros</button>
+    </form>
+    <dl class="info">
+        @foreach (var cell in Model.Report.Counts) { <dt>@cell.Status</dt><dd>@cell.Total</dd> }
+        <dt>Equipamentos no recorte</dt><dd>@Model.Report.EquipmentCount</dd>
+    </dl>
+    @if (Model.Pmoc)
+    {
+        <details><summary>Como calculamos</summary><p>A data prevista vem do ciclo da rotina. Para ordens sem rotina, vale o prazo de atendimento. A data de execução vem do registro definitivo de manutenção. Uma execução registrada após a data prevista conta como executada com atraso. Uma previsão pode aparecer antes que a ordem seja gerada.</p></details>
+    }
+</section>
+@if (Model.Report.Months.Count > 0)
+{
+    <section class="panel"><h2>Conformidade por mês</h2><div class="table-scroll"><table><thead>
+        <tr><th scope="col">Mês</th><th scope="col">Total</th><th scope="col">Executadas no prazo</th><th scope="col">Executadas com atraso</th><th scope="col">Atrasadas</th><th scope="col">Previstas</th><th scope="col">Arquivadas</th></tr>
+    </thead><tbody>
+    @foreach (var month in Model.Report.Months)
+    {
+        <tr><th scope="row">@month.Month.ToString("MMMM/yyyy", ClimateComplianceModel.Portuguese)</th><td>@month.Expected</td><td>@month.Completed</td>
+            <td>@month.LateCompleted</td><td>@month.Late</td><td>@month.Upcoming</td><td>@month.Archived</td></tr>
+    }
+    </tbody></table></div></section>
+}
+<section class="panel">
+    <h2>@(Model.Pmoc ? "Ciclos e execuções" : "Ordens no período")</h2>
+    @if (Model.Report.Rows.Count == 0) { <p class="empty-state">Nenhum registro neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr><th scope="col">Data prevista</th><th scope="col">Ordem ou rotina</th><th scope="col">Cliente e local</th>
+            <th scope="col">Equipamento</th><th scope="col">Situação</th><th scope="col">Execução e resultado</th></tr></thead><tbody>
+        @foreach (var row in Model.Report.Rows)
+        {
+            <tr><th scope="row">@row.Due.ToString("dd/MM/yyyy")</th><td>
+                @if (row.OrderId.HasValue && Model.MayOpenOrders) { <a asp-page="/Orders" asp-route-id="@row.OrderId">@row.Number · @row.Title</a> }
+                else if (row.OrderId.HasValue) { <span>@row.Number · @row.Title</span> }
+                else { <span>@row.Title</span><br><small>Sem ordem</small> }
+            </td><td>@row.Client @if (row.Place is not null) { <small>· @row.Place</small> }</td><td>@(row.Equipment ?? "—")</td><td>@row.Status</td>
+            <td>@(row.Performed?.ToString("dd/MM/yyyy") ?? "—") @if (row.Result is not null) { <span>· @row.Result</span> }
+                @if (row.Temperature is not null) { <small>· @row.Temperature.Replace('.', ',') °C</small> }
+                @if (row.Reviewer is { } reviewer) { <br><small>Aprovada por @reviewer</small> }</td></tr>
+        }
+        </tbody></table></div>
+    }
+    <div class="pagination">
+        @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+        @if (Model.Report.Total > Model.Index * ClimateReport.PageSize) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+    </div>
+</section>

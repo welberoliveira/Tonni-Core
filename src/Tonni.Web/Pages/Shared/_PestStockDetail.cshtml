@@ -1,0 +1,100 @@
+@model PestStockDirectoryModel
+@{
+    var detail = Model.Detail!;
+    var item = detail.Item;
+    var row = item.Record;
+    var suffix = $"/{row.Id:D}";
+    var historyPage = Math.Clamp(Model.HistoryPage ?? 1, 1, 10000);
+}
+<section class="panel">
+    <div class="section-title"><h2>@item.Code · @item.Product</h2><span class="pill">@(!row.Active ? "Arquivado" : row.ExpiresOn < PestMonitoring.Today ? "Vencido" : "Ativo")</span></div>
+    <dl class="info">
+        <dt>Lote do produto</dt><dd>@row.Batch</dd><dt>Depósito</dt><dd>@row.Depot</dd>
+        <dt>Saldo disponível</dt><dd>@PestStockPageModel.Quantity(row.Balance) @row.Unit</dd>
+        <dt>Validade</dt><dd>@(row.ExpiresOn?.ToString("dd/MM/yyyy") ?? "Sem validade registrada")</dd>
+        @if (row.Supplier.Length > 0) { <dt>Fornecedor</dt><dd>@row.Supplier</dd> }
+    </dl>
+    @if (Model.MayManage)
+    {
+        <div class="row-actions">
+            @if (row.Active) { <a class="button secondary" href="@Model.Link(suffix + "/editar")">Editar lote</a> }
+            @if (row.Active && Model.MayPurchase)
+            { <a class="button secondary" href="@Context.Request.PathBase/produtos/@row.Id/compras/nova">Registrar compra</a> }
+            <form method="post" action="@Model.Link(suffix, handler: "Situacao")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@row.Version">
+                <button class="button secondary" name="active" value="@(row.Active ? "false" : "true")">@(row.Active ? "Arquivar lote" : "Restaurar lote")</button>
+            </form>
+        </div>
+    }
+</section>
+@if (row.Active && Model.MayManage)
+{
+    <section class="panel">
+        <h2>Movimentar lote</h2>
+        <form method="post" action="@Model.Link(suffix, handler: "Movimentar")" class="form-grid" asp-antiforgery="true">
+            <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="operation" value="@Model.Operation">
+            <label>Movimentação<select asp-for="Kind" required>
+                @foreach (var kind in PestInventory.ManualKinds) { <option value="@kind">@kind</option> }
+            </select></label>
+            <label>Quantidade<input asp-for="QuantityText" inputmode="decimal" maxlength="20" required></label>
+            <label class="wide">Motivo<textarea asp-for="Reason" maxlength="400" rows="2" required></textarea></label>
+            <p class="wide">Para um ajuste, informe o novo saldo contado. Entradas e saídas usam a quantidade movimentada.</p>
+            @if (Model.Preview is { } preview)
+            {
+                <p class="record-form-notice wide" role="status">Saldo atual @PestStockPageModel.Quantity(preview.Before) @row.Unit · Alteração @PestStockPageModel.Quantity(preview.Change) @row.Unit · Saldo previsto @PestStockPageModel.Quantity(preview.After) @row.Unit</p>
+            }
+            <div class="row-actions wide">
+                <button class="button secondary" type="submit" formaction="@Model.Link(suffix, handler: "Prever")">Prévia da movimentação</button>
+                <button class="button primary">Confirmar movimentação</button>
+            </div>
+        </form>
+    </section>
+}
+<section class="panel">
+    <h2>Fichas de referência</h2>
+    @if (detail.Files.Count == 0) { <p class="empty-state">Nenhuma ficha anexada.</p> }
+    else
+    {
+        <ul>@foreach (var file in detail.Files)
+            { <li><a href="@Model.Link(suffix, handler: "Arquivo", file: file.Id)">@file.Name</a> · @Ui.Date(file.Created)</li> }
+        </ul>
+    }
+    @if (row.Active && Model.MayManage)
+    {
+        <form method="post" action="@Model.Link(suffix, handler: "Anexar")" asp-antiforgery="true" enctype="multipart/form-data" class="form-grid">
+            <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="operation" value="@Guid.NewGuid()">
+            <label class="wide">Ficha de referência PDF ou imagem de até 3 MB
+                <input type="file" asp-for="ReferenceFile" accept=".pdf,.png,.jpg,.jpeg,.webp" required></label>
+            <div class="row-actions wide"><button class="button secondary">Anexar ficha</button></div>
+        </form>
+    }
+</section>
+<section class="panel">
+    <h2>Histórico do lote</h2>
+    @if (detail.History.Count == 0) { <p class="empty-state">Nenhuma movimentação no recorte autorizado.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Data</th><th scope="col">Movimentação e motivo</th><th scope="col">Autor</th>
+                <th scope="col">Quantidade</th><th scope="col">Saldo</th><th scope="col">Ordem</th></tr></thead>
+            <tbody>@foreach (var entry in detail.History)
+            {
+                var move = entry.Movement;
+                <tr><td>@Ui.Date(move.Created)</td><th scope="row">
+                    @if (Model.MayPurchase && move.Kind == PestInventory.PurchaseReceipt)
+                    { <a href="@Context.Request.PathBase/produtos/@row.Id/compras/@move.Id">@move.Kind</a> }
+                    else { @move.Kind }
+                    · @move.Reason</th><td>@entry.Author</td>
+                    <td>@PestStockPageModel.Quantity(move.Quantity) @move.Unit</td><td>@PestStockPageModel.Quantity(move.Balance) @move.Unit</td>
+                    <td>@if (move.OrderId is Guid order) { <a href="@Context.Request.PathBase/operacao/aplicacoes/@order">@entry.Order</a> } else { <span>Sem ordem</span> }</td></tr>
+            }</tbody>
+        </table></div>
+    }
+    @if (historyPage > 1 || detail.HasMore)
+    {
+        <nav class="row-actions" aria-label="Páginas do histórico">
+            @if (historyPage > 1) { <a class="button secondary" href="@Model.Link(suffix, history: historyPage - 1)">Anteriores</a> }
+            @if (detail.HasMore) { <a class="button secondary" href="@Model.Link(suffix, history: historyPage + 1)">Mais antigas</a> }
+        </nav>
+    }
+</section>

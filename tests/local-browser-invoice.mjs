@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+export async function verifyWarehouseInvoice({admin,counter,root,create,switchUser,read,js,click,until,set,action,fits,call,screenshot}) {
+    const fixture=await readFile(join(process.env.TONNI_TEST_WORK,"logistica-nfe.xml"));
+    const xml=fixture.toString("utf8");
+    const code=xml.match(/<cProd>(NFE[a-f0-9]{10})<\/cProd>/)?.[1];
+    const recipient=xml.match(/<dest><CNPJ>(\d{14})<\/CNPJ>/)?.[1];
+    const key=xml.match(/Id="NFe(\d{44})"/)?.[1];
+    assert.ok(code && recipient && key,"XML de teste assinado da suíte ExpansionInvoice");
+    const route=root+"/importacoes-nfe";
+    const suffix=code.slice(3);
+    const owner=(await create("depositantes",{"f.nome":"Depositante XML "+suffix,"f.documento":recipient})).split("/").at(-1);
+    const sku=(await create("produtos",{"f.nome":"Produto XML "+suffix,"f.sku":code,"f.unidade":"UN","f.ordem":"FIFO","f.status":"Ativo"})).split("/").at(-1);
+    async function submit(selector,condition,purpose) {
+        await js("document.documentElement.dataset.posting='true'");
+        await click(selector);
+        await until("!document.documentElement.dataset.posting && document.readyState==='complete' && ("+condition+")",purpose);
+    }
+    const quote=JSON.stringify;
+    const review="!!document.querySelector('[data-nfe-review]')";
+    const mobile=async width=>call("Emulation.setDeviceMetricsOverride",{width,height:width<600?844:1020,deviceScaleFactor:1,mobile:width<600});
+    async function upload() {
+        await set("f.depositante",owner);
+        await js(`(()=>{
+            const data=new DataTransfer();
+            data.items.add(new File([Uint8Array.from(atob("${fixture.toString("base64")}"),c=>c.charCodeAt(0))],"entrada-${suffix}.xml",{type:"application/xml"}));
+            document.getElementsByName("f.xml")[0].files=data.files;
+            return true;
+        })()`);
+    }
+    await switchUser(admin,root+"/recebimento");
+    await submit("a[href$='/importacoes-nfe']","!!document.querySelector('[data-nfe-upload]')","Importações a partir do recebimento");
+    await upload();
+    await screenshot("nfe-importar");
+    await submit("[value=importar]",review,"Revisar XML de NF-e");
+    const note=await js("location.pathname");
+    assert.ok(note.startsWith(route+"/"),"Abrir a nota importada");
+    assert.equal(await js("document.getElementsByName('g.itens.0.produto')[0].value"),sku,"Sugestão por SKU");
+    const attachment=await js("document.querySelector('[data-nfe-download]').pathname");
+    assert.equal((await counter.request(attachment)).status,403);
+    assert.equal((await counter.request(note)).status,403);
+    const bytes=await js("(async()=>{const r=await fetch(document.querySelector('[data-nfe-download]').href);return btoa(String.fromCharCode(...new Uint8Array(await r.arrayBuffer())));})()");
+    assert.equal(bytes===fixture.toString("base64"),true,"Preservar o XML assinado");
+    await submit("[value=reprocessar]",review,"Reprocessar sem gerar outra nota");
+    assert.equal(await js("location.pathname"),note);
+    await switchUser(admin,route);
+    await upload();
+    await submit("[value=importar]","!!document.querySelector('[data-nfe-error]')","Recusar chave duplicada");
+    assert.match(await js("document.querySelector('[data-nfe-error]').innerText"),/já foi importada/);
+    await set("chave",key);
+    await submit("[data-nfe-find] button",review,"Abrir pela chave local");
+    assert.equal(await js("location.pathname"),note);
+    await set("g.itens.0.lote","LT-"+suffix);
+    await set("g.itens.0.palete","PL-"+suffix);
+    await submit("[value=conferir]","!!document.querySelector('[data-nfe-error]')","Recusar palete sem endereço");
+    assert.equal(await js("document.getElementsByName('g.itens.0.lote')[0].value"),"LT-"+suffix);
+    await set("g.itens.0.local","Doca 2 · A-10");
+    await js("document.querySelector('[data-nfe-bind]').scrollIntoView({block:'center'})");
+    await screenshot("nfe-vinculos");
+    assert.equal((await read(admin,root+"/estoque?q="+suffix)).total,0);
+    await submit("[value=conferir]","!!document.querySelector('[data-nfe-receipt]')","Liberar para conferência");
+    assert.equal(await js("document.querySelectorAll('button[value=conferir],button[value=descartar]').length"),0);
+    const receipt=await js("document.querySelector('[data-nfe-receipt]').pathname");
+    assert.equal((await read(admin,root+"/estoque?q="+suffix)).total,0);
+    console.log("NF-e no Chrome · XML assinado, download idêntico, reprocessamento, consulta por chave, duplicidade recusada, vínculo de SKU e correção do palete sem alterar o estoque.");
+    await switchUser(counter,receipt);
+    const details=await read(counter,receipt);
+    assert.ok(!JSON.stringify(details.fields).includes(key));
+    assert.ok(!await js("document.querySelector('main').innerText.includes("+quote(key)+")"));
+    assert.ok(await fits(),"Contagem da NF-e a 390 px");
+    await set("g.contagens.0.contado","1");
+    await screenshot("nfe-contagem-celular");
+    await action("contar-entrada","Em análise","Uma unidade descarregada");
+    await switchUser(admin,receipt);
+    assert.equal(await js("document.querySelector('.receipt-difference').innerText"),"-1");
+    await action("aprovar-entrada","Recebida","Uma unidade faltante, conforme conferência");
+    const lines=JSON.parse((await read(admin,receipt)).fields.itensEntrada);
+    const lot=await read(admin,root+"/estoque/"+lines[0].loteRecebido);
+    assert.deepEqual([lot.fields.produto,lot.fields.fisico,Number(lot.fields.custo),lot.fields.documento===key],[sku,"1",20,true]);
+    await switchUser(admin,note);
+    assert.equal(await js("document.querySelector('[data-nfe-review]').dataset.state"),"Recebida");
+    assert.ok(await js("!document.querySelector('button[value=reprocessar]')"));
+    await screenshot("nfe-recebida");
+    await switchUser(admin,route);
+    await set("q",key);
+    await set("limite","100");
+    await set("situacao","Recebida");
+    await submit(".wh-filters button","!!document.querySelector('.nfe-table')","Filtrar entradas recebidas");
+    assert.equal(await js("document.querySelectorAll('.nfe-table tbody a').length"),2);
+    await mobile(390);
+    assert.ok(await fits(),"Lista de NF-e a 390 px");
+    await mobile(1360);
+    console.log("Recebimento de NF-e no Chrome · acesso ao XML negado ao conferente, contagem a 390 px, divergência de uma unidade e saldo físico de uma unidade após aprovação.");
+}

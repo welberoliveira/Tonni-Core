@@ -1,0 +1,30 @@
+@page "/area-terceirizada/trabalhadores/{id:guid}/editar"
+@model SstThirdPartyWorkerFormModel
+@{
+    Layout = "_SstThirdPartyLayout";
+    ViewData["Title"] = Model.Worker is null ? "Cadastrar trabalhador" : "Editar trabalhador";
+}
+<div class="page-heading"><h1>@ViewData["Title"]</h1></div>
+<form class="form-grid" method="post" action="@Model.FormAddress" asp-antiforgery="true">
+    <input asp-for="Input.Version" type="hidden">
+    @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+    <label>Nome do trabalhador<input asp-for="Input.Name" maxlength="150" required></label>
+    <label>Matrícula<input asp-for="Input.Registration" maxlength="150" readonly="@(Model.Worker is not null)" required></label>
+    <label>Estabelecimento<select asp-for="Input.Site" required disabled="@(Model.Worker is not null)">
+        <option value="">Selecione</option>
+        @foreach (var site in Model.Options.Sites) { <option value="@site.Id">@site.Label</option> }
+    </select></label>
+    @if (Model.Worker is { } worker) { <input type="hidden" name="Input.Site" value="@worker.Site"> }
+    <label>Função<select asp-for="Input.Role" required>
+        <option value="">Selecione</option>
+        @foreach (var site in Model.Options.Sites)
+        {
+            <optgroup label="@site.Label">
+                @foreach (var role in Model.Options.Roles.Where(role => role.Establishment == site.Id))
+                { <option value="@role.Id">@role.Label</option> }
+            </optgroup>
+        }
+    </select></label>
+    <label>Data de admissão<input asp-for="Input.Admission" type="date" asp-format="{0:yyyy-MM-dd}"></label>
+    <partial name="_FormActions" model="Model.Root" />
+</form>

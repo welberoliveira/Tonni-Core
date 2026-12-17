@@ -1,0 +1,32 @@
+@page
+@model SecurityContractFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Novo contrato de manutenção" : "Editar contrato de manutenção"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Defina os serviços, a cobertura e a vigência da manutenção.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true" data-security-sites>
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.QuoteId">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.FixedSite)
+        {
+            <input type="hidden" asp-for="Input.ClientUnitId"><input type="hidden" asp-for="Input.SiteId">
+            <label>Cliente<input value="@Model.Client" readonly></label>
+            <label>Unidade monitorada<input value="@Model.Site" readonly></label>
+        }
+        else
+        {
+            <label>Cliente<select asp-for="Input.ClientUnitId" data-client-filter required><option value="">Selecione</option>
+                @foreach (var item in Model.Sites.DistinctBy(row => row.ClientUnitId)) { <option value="@item.ClientUnitId">@item.Client</option> }
+            </select></label>
+            <label>Unidade monitorada<select asp-for="Input.SiteId" data-site required><option value="">Selecione</option>
+                @foreach (var item in Model.Sites) { <option value="@item.Id" data-customer="@item.ClientUnitId">@item.Name</option> }
+            </select></label>
+        }
+        @if ((Model.Source?.Code ?? Model.Detail?.QuoteCode) is string quote) { <p class="wide">Orçamento de origem · @quote</p> }
+        <label class="wide">Serviço contratado<textarea asp-for="Input.Service" rows="3" maxlength="2400" required></textarea></label>
+        <label class="wide">Cobertura<textarea asp-for="Input.Coverage" rows="3" maxlength="2400"></textarea></label>
+        <label>Periodicidade<select asp-for="Input.Months"><option value="1">Mensal</option><option value="3">Trimestral</option><option value="12">Anual</option></select></label>
+        <label>Início<input asp-for="Input.StartsOn" type="date" required></label>
+        <label>Fim<input asp-for="Input.EndsOn" type="date"><small>Em branco, o contrato tem prazo indeterminado.</small></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

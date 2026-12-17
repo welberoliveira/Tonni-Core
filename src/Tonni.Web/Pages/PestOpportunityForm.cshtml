@@ -1,0 +1,41 @@
+@page
+@model PestOpportunityFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Nova oportunidade" : "Editar oportunidade"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Registre o contato, o local e a próxima ação comercial da filial.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.Detail is { } detail)
+        {
+            <input type="hidden" asp-for="Input.Client"><label>Cliente<input value="@detail.Record.Client" readonly></label>
+        }
+        else
+        {
+            <label>Cliente<select asp-for="Input.Client" required><option value="">Selecione</option>
+                @foreach (var client in Model.Clients) { <option value="@client.Id">@client.Name</option> }
+            </select></label>
+        }
+        <label>Contato local<input asp-for="Input.Contact" maxlength="150"></label>
+        <label>Telefone de contato<input asp-for="Input.Phone" type="tel" maxlength="35"></label>
+        @if (Model.Detail?.Captured == true)
+        {
+            <label>Origem<input asp-for="Input.Origin" readonly></label>
+        }
+        else
+        {
+            <label>Origem<select asp-for="Input.Origin" required><option value="">Selecione</option>
+                @foreach (var origin in PestCommercial.Origins) { <option>@origin</option> }
+            </select></label>
+        }
+        <label>Vendedor<select asp-for="Input.SellerId"><option value="@Guid.Empty">Sem vendedor informado</option>
+            @foreach (var seller in Model.Sellers) { <option value="@seller.Id">@seller.Name</option> }
+        </select></label>
+        <partial name="_PestServicePlace" model="new PestPlaceEditor(Model.Addresses, Model.Input.AddressId, Model.Input.Site, 240)" />
+        <label>Praga-alvo<input asp-for="Input.Target" maxlength="160"></label>
+        <label>Próxima ação<input asp-for="Input.FollowUp" type="date"></label>
+        <label class="wide">Demanda<textarea asp-for="Input.Demand" rows="4" maxlength="2400"></textarea></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@section Scripts { <script defer src="@Request.PathBase/js/pest-place.js"></script> }

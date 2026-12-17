@@ -1,0 +1,134 @@
+@page
+@model PestFinanceAnalysisPageModel
+@{
+    ViewData["Title"] = PestReports.FinanceAnalysisTitle;
+    var report = Model.Data;
+    var filter = report.Filter;
+    var filters = new[]
+    {
+        ("servico", "Serviço", filter.Service, report.Options.Services), ("regiao", "Região", filter.Region, report.Options.Regions),
+        ("frequencia", "Frequência", filter.Frequency, report.Options.Frequencies), ("tipoLocal", "Tipo de local", filter.SiteType, report.Options.SiteTypes),
+        ("pagamento", "Pagamento", filter.Method, report.Options.Methods)
+    };
+    var scale = Math.Max(1m, report.History.SelectMany(row => new[] { row.Income, row.Outgoing, row.PriorIncome }).Max(value => Math.Abs(value)));
+    string Width(decimal value) => (Math.Abs(value) / scale * 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
+    string Money(decimal? value) => value.HasValue ? Ui.Money(value) : "—";
+    string Percent(decimal? value) => value.HasValue ? PestFinanceAnalysisOutput.Percent(value.Value) : "—";
+    var portuguese = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    var months = portuguese.DateTimeFormat.AbbreviatedMonthNames.Take(12);
+    var maxSeason = Math.Max(1m, report.Seasonality.SelectMany(row => row.Months).Max(value => Math.Abs(value ?? 0)));
+    string Heat(decimal amount) => (Math.Abs(amount) / maxSeason * 65).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
+}
+<div class="page-heading">
+    <div><h1>@PestReports.FinanceAnalysisTitle</h1><p>@Model.Branch · @report.Month.ToString("MMMM 'de' yyyy", portuguese)</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@(Request.PathBase + PestReports.FinanceDashboardPath)">@PestReports.FinanceDashboardTitle</a>
+        <a class="button secondary" href="@Model.Link("csv")">Exportar CSV</a>
+    </div>
+</div>
+<section class="panel">
+    <form method="get" action="@Model.Address" class="filters">
+        <label>Mês de referência<input type="month" name="mes" value="@filter.Month" min="2000-01" max="2100-12"></label>
+        @foreach (var (name, label, value, options) in filters)
+        {
+            <label>@label<select name="@name">
+                <option value="">Todos</option>
+                @foreach (var option in options) { <option selected="@(option == value)">@option</option> }
+                @if (!string.IsNullOrEmpty(value) && !options.Contains(value)) { <option selected>@value</option> }
+            </select></label>
+        }
+        <button class="button primary">Consultar</button>
+    </form>
+</section>
+<section class="metrics" aria-label="Valor médio dos recebimentos ativos do mês">
+    @foreach (var item in report.Tickets)
+    {
+        <article><span>Valor médio · @item.Name</span><strong>@Money(item.Average)</strong>
+            <small>@item.Payments baixas · @Ui.Money(item.Income)</small></article>
+    }
+</section>
+<section class="panel">
+    <h2>Evolução mensal</h2>
+    <div class="table-scroll"><table><caption>Últimos 12 meses e comparação com o ano anterior</caption>
+        <thead><tr><th>Mês</th><th>Receita líquida</th><th>Despesa paga líquida</th><th>Receita no ano anterior</th></tr></thead>
+        <tbody>
+            @foreach (var item in report.History)
+            {
+                <tr><th scope="row">@PestFinanceAnalysisOutput.Month(item.Month)</th>
+                    <td class="pest-analysis-series pest-analysis-income" style="--series-width:@Width(item.Income)">@Ui.Money(item.Income)</td>
+                    <td class="pest-analysis-series pest-analysis-outgoing" style="--series-width:@Width(item.Outgoing)">@Ui.Money(item.Outgoing)</td>
+                    <td class="pest-analysis-series pest-analysis-prior" style="--series-width:@Width(item.PriorIncome)">@Ui.Money(item.PriorIncome)</td></tr>
+            }
+        </tbody>
+    </table></div>
+</section>
+<section class="panel">
+    <h2>Rentabilidade por serviço</h2>
+    <p>O custo previsto entra no primeiro recebimento da ordem. Serviços com custo pendente exibem apenas a receita e os custos conhecidos do mês.</p>
+    @if (report.Services.Count == 0) { <p class="empty-state">Nenhum serviço neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th>Serviço</th><th>Baixas ativas</th><th>Receita líquida</th><th>Custo previsto</th><th>Orçamentos sem custo</th><th>Resultado estimado</th><th>Margem estimada</th></tr></thead>
+            <tbody>
+                @foreach (var item in report.Services)
+                {
+                    <tr><th scope="row">@item.Name</th><td>@item.Payments</td><td>@Ui.Money(item.Income)</td><td>@Ui.Money(item.Cost)</td>
+                        <td>@item.UnknownCosts</td><td>@Money(item.Profit)</td><td>@Percent(item.Margin)</td></tr>
+                }
+            </tbody>
+        </table></div>
+    }
+</section>
+<section class="panel">
+    <h2>Sazonalidade da receita</h2>
+    <div class="table-scroll"><table>
+        <thead><tr><th>Ano</th>@foreach (var name in months) { <th scope="col">@name</th> }</tr></thead>
+        <tbody>
+            @foreach (var year in report.Seasonality)
+            {
+                <tr><th scope="row">@year.Year</th>
+                    @foreach (var amount in year.Months)
+                    {
+                        <td class="pest-analysis-season @(amount < 0 ? "pest-analysis-outgoing" : "pest-analysis-income")"
+                            style="--season-heat:@Heat(amount ?? 0)">@Money(amount)</td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table></div>
+</section>
+<section class="panel">
+    <h2>Retenção por safra trimestral</h2>
+    <p>A safra começa no primeiro pagamento ativo dentro do recorte de serviço, região, frequência, local e forma de pagamento.</p>
+    <div class="table-scroll"><table>
+        <thead><tr><th>Safra</th><th>Clientes</th>@for (var index = 0; index < 6; index++) { <th scope="col">T+@index</th> }</tr></thead>
+        <tbody>
+            @foreach (var row in report.Cohorts)
+            {
+                <tr><th scope="row">@PestFinanceAnalysisOutput.Quarter(row.Quarter)</th><td>@row.Clients</td>
+                    @foreach (var active in row.Returning)
+                    { <td>@Percent(PestFinanceAnalysisOutput.Rate(active, row.Clients))</td> }</tr>
+            }
+        </tbody>
+    </table></div>
+</section>
+<section class="panel">
+    <div class="section-title"><div><h2>Indicadores por serviço</h2>
+        <p>Saldo atual de parcelas que venceram no mês selecionado · posição em @report.PositionDate.ToString("dd/MM/yyyy")</p></div>
+        <a class="button secondary" href="@Request.PathBase/inadimplencia">Consultar inadimplência</a></div>
+    @if (report.Services.Count == 0) { <p class="empty-state">Nenhum serviço neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th>Serviço</th><th>Baixas ativas</th><th>Receita líquida</th><th>Valor médio</th><th>Participação da receita</th><th>Saldo em atraso</th></tr></thead>
+            <tbody>
+                @foreach (var item in report.Services)
+                {
+                    <tr><th scope="row">@item.Name</th><td>@item.Payments</td><td>@Ui.Money(item.Income)</td><td>@Money(item.Average)</td>
+                        <td>@Percent(item.Share)</td><td>@Ui.Money(item.Overdue)</td></tr>
+                }
+            </tbody>
+        </table></div>
+    }
+</section>

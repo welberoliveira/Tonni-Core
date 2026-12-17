@@ -1,0 +1,86 @@
+@page
+@using Microsoft.AspNetCore.WebUtilities
+@model ClimateWarrantiesModel
+@{ ViewData["Title"] = Model.Detail is { } row ? $"{row.Number} · Garantia de serviço" : "Garantias de serviço"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div><div class="row-actions">
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+    else if (Model.Manage)
+    {
+        <a class="button primary" href="@($"{Request.PathBase}/visitas")">Selecionar visita para nova garantia</a>
+        <a class="button secondary" href="@Request.PathBase/garantias/regras">Regras de emissão</a>
+    }
+</div></div>
+@if (TempData["RegistroSalvo"] is string message) { <p class="record-form-notice" role="status">@message</p> }
+@if (Model.Detail is { } detail)
+{
+    <section class="panel">
+        @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+        <dl class="info">
+            <dt>Situação</dt><dd><span class="pill">@detail.State</span></dd>
+            <dt>Cliente</dt><dd>@detail.Client</dd>
+            <dt>Origem</dt><dd><a href="@($"{Request.PathBase}/visitas/{detail.OrderId:D}")">@detail.OrderNumber · Visita realizada</a></dd>
+            <dt>Tipo de serviço</dt><dd>@detail.Service</dd>
+            <dt>Vigência</dt><dd>@detail.StartsOn.ToString("dd/MM/yyyy") a @detail.EndsOn.ToString("dd/MM/yyyy")</dd>
+            <dt>Condições</dt><dd class="climate-warranty-conditions">@detail.Conditions</dd>
+            @if (detail.Issued.HasValue)
+            { <dt>Emissão</dt><dd>@ClimateExecutionsModel.Date(detail.Issued.Value) · @detail.Issuer</dd> }
+            @if (detail.Automatic) { <dt>Origem da emissão</dt><dd>Automática no fechamento da ordem</dd> }
+            @if (detail.Archived.HasValue)
+            { <dt>Arquivamento</dt><dd>@ClimateExecutionsModel.Date(detail.Archived.Value) · @detail.ArchiveReason</dd> }
+        </dl>
+        <div class="row-actions">
+            <a class="button secondary" href="@QueryHelpers.AddQueryString(Model.Link($"/{detail.Id:D}"), "formato", "pdf")">@(detail.Issued.HasValue ? "Termo de garantia em PDF" : "Prévia do termo em PDF")</a>
+            @if (Model.MayShare)
+            { <a class="button secondary" href="@($"{Request.PathBase}{ClimatePortal.Path}/novo?origem={ClimatePortal.WarrantyOrigin}&documento={detail.Id:D}")">Compartilhar termo com cliente</a> }
+            @if (Model.Manage && !detail.OrderArchived && !detail.Issued.HasValue && !detail.Archived.HasValue)
+            {
+                <a class="button secondary" href="@Model.Link($"/{detail.Id:D}/editar")">Editar</a>
+                <form method="post" asp-page-handler="Emitir">
+                    <input type="hidden" name="version" value="@detail.Version">
+                    <button class="button primary" type="submit">Emitir termo</button>
+                </form>
+            }
+        </div>
+    </section>
+    @if (Model.Manage)
+    {
+        <section class="panel">
+            <h2>@(detail.Archived.HasValue ? "Restaurar garantia" : "Arquivar garantia")</h2>
+            <form method="post" asp-page-handler="Situacao">
+                <input type="hidden" name="version" value="@detail.Version">
+                <input type="hidden" name="arquivar" value="@(detail.Archived.HasValue ? "false" : "true")">
+                @if (!detail.Archived.HasValue) { <label>Motivo<input name="motivo" maxlength="350" required></label> }
+                <button class="button secondary" type="submit">@(detail.Archived.HasValue ? "Restaurar" : "Arquivar")</button>
+            </form>
+        </section>
+    }
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            <label>Termo, ordem, serviço ou cliente<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Situação<select name="situacao"><option value="">Em acompanhamento</option>
+                @foreach (var state in ClimateWarrantiesModel.States) { <option selected="@(Model.State == state)">@state</option> }
+            </select></label>
+            <button class="button primary" type="submit">Filtrar</button>
+        </form>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma garantia neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Termo</th><th scope="col">Cliente</th><th scope="col">Serviço</th>
+                <th scope="col">Vigência</th><th scope="col">Situação</th></tr></thead><tbody>
+            @foreach (var warranty in Model.Rows.Take(ClimateAftercare.PageSize))
+            {
+                <tr><th scope="row"><a href="@Model.Link($"/{warranty.Id:D}")">@warranty.Number</a></th><td>@warranty.Client</td>
+                    <td>@warranty.Service</td><td>@warranty.StartsOn.ToString("dd/MM/yyyy") a @warranty.EndsOn.ToString("dd/MM/yyyy")</td>
+                    <td><span class="pill">@warranty.State</span></td></tr>
+            }
+            </tbody></table></div>
+        }
+        <div class="pagination">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (Model.Rows.Count > ClimateAftercare.PageSize) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </div>
+    </section>
+}

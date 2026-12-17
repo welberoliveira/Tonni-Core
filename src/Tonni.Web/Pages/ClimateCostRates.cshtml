@@ -1,0 +1,14 @@
+@page
+@model ClimateCostRatesModel
+@{ ViewData["Title"] = "Tarifas de custos da filial"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel">
+    <form method="post" action="@Model.Link("/tarifas")" asp-antiforgery="true" class="form-grid">
+        @if (Model.Error is not null) { <p role="alert" class="record-form-error wide">@Model.Error</p> }
+        <input asp-for="Version" type="hidden">
+        <label>Valor por hora de mão de obra (R$)<input asp-for="Hourly" inputmode="decimal" maxlength="18"></label>
+        <label>Valor por quilômetro rodado (R$)<input asp-for="Kilometer" inputmode="decimal" maxlength="18"></label>
+        <p class="wide">Deixe um valor em branco para retirar a tarifa padrão da filial.</p>
+        <partial name="_FormActions" model="@Model.Link()" />
+    </form>
+</section>

@@ -1,0 +1,29 @@
+@model ExpansionEditModel
+@{
+    var issuer=Model.Resource.Key==OfficeInvoices.Issuers;
+    var root=Context.Request.PathBase+"/gestao/";
+}
+<section data-notes-wizard="@(issuer?"emitente":"nota")" class="oi-assist">
+    <p class="oi-kicker">@(issuer?"Perfil fiscal":"Assistente de emissão")</p>
+    <div class="oi-heading">
+        <h2>@(issuer?"Identifique o estabelecimento":"O que falta para conferir")</h2>
+        <a href="@(root+OfficeInvoices.Board)">Caixa fiscal</a>
+    </div>
+    <p class="oi-caption">@(issuer?"Informe a configuração do emissor. O teste do certificado fica disponível após salvar. Nunca inclua senhas ou chaves nas URLs.":"Salve o rascunho para revisar os dados na ficha. Conferir uma prévia não envia o documento nem gera autorização.")</p>
+    <script type="application/json" data-office-choices>@Json.Serialize(Model.InvoiceOptions)</script>
+    @if(!issuer)
+    {
+        <div class="oi-links"><a href="@(root+OfficeInvoices.Issuers+"/novo")">Novo emitente</a>
+            <a href="@(root+(Context.Request.PathBase.Value=="/contabilidade"?"terceiros":"clientes")+"/novo")">Novo destinatário</a>
+            <a hidden data-edit-issuer href="@(root+OfficeInvoices.Issuers)">Conferir emitente</a></div>
+        <div class="oi-progress" data-steps aria-live="polite"></div>
+        <label class="expansion-control">Pesquisar destinatário
+            <input type="search" data-find-customer maxlength="120" placeholder="Nome, CPF ou CNPJ"></label>
+        <p class="oi-caption" data-customer-result></p>
+        <output class="oi-summary" data-invoice-preview aria-live="polite"></output>
+    }
+    else
+    {
+        <p class="oi-caption">Guarde as credenciais no servidor configurado pelo administrador. Selecione o modo MEI para acessar o Emissor Nacional pela ficha.</p>
+    }
+</section>

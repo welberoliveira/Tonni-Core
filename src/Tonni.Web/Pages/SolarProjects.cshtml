@@ -1,0 +1,73 @@
+@page "/projetos/{id:guid?}"
+@model SolarProjectsModel
+@{ ViewData["Title"] = "Projetos fotovoltaicos"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div>
+    @if (Model.Detail is { } detail) { <a class="button secondary" href="@Model.List(order: detail.Plan.Scope.Order)">Voltar aos projetos</a> }
+    else if (Model.Finance && !Model.Archived) { <a class="button primary" href="@Model.Base/novo">Novo projeto</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } record)
+{
+    var plan = record.Plan;
+    <section class="panel">
+        <div class="section-title"><div><h2>@record.Code · @plan.Title</h2><p>@record.Stage</p></div>
+            @if (record.CanEdit) { <a class="button secondary" href="@Model.Base/@record.Id/editar">Editar projeto</a> }
+        </div>
+        <dl class="info">
+            <dt>Responsável técnico</dt><dd>@plan.Responsible</dd>
+            <dt>Início e previsão de entrega</dt><dd>@plan.Start.ToString("dd/MM/yyyy") a @plan.Due.ToString("dd/MM/yyyy")</dd>
+        </dl>
+        <h3>Escopo aceito</h3><partial name="_SolarProjectScope" model="plan.Scope" />
+        @if (plan.Tasks.Count > 0)
+        {
+            <h3>Tarefas previstas</h3><ul>@foreach (var task in plan.Tasks) { <li>@task</li> }</ul>
+        }
+        <div class="row-actions">
+            <a class="button secondary" href="@Request.PathBase/ordens/@plan.Scope.Order">Abrir operação</a>
+            @if (Model.Finance) { <a class="button secondary" href="@Request.PathBase/aceite/@record.Acceptance">Consultar aceite</a> }
+            @if (!record.Registered && record.Stage == "Projeto")
+            { <a class="button primary" href="@Request.PathBase/operacao/projetos/@plan.Scope.Order">Abrir etapa de projeto técnico</a> }
+            @if (record.Registered)
+            {
+                <a class="button secondary" href="@Request.PathBase/instalacao?projeto=@record.Id">Agenda de instalação</a>
+                <a class="button secondary" href="@Request.PathBase/documentos?projeto=@record.Id">Documentação técnica do projeto</a>
+                <a class="button secondary" href="@Request.PathBase/homologacao?projeto=@record.Id">Homologação de conexão</a>
+                <a class="button secondary" href="@Request.PathBase/operacao/entrega/@plan.Scope.Order">Entrega técnica e histórico</a>
+                <a class="button secondary" href="@Request.PathBase/operacao/instalacao/@plan.Scope.Order">Abrir etapa de instalação</a>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel"><form method="get" action="@Model.Base" class="filters">
+        @if (Model.Order.HasValue) { <input type="hidden" name="ordem" value="@Model.Order"> }
+        <label>Buscar projeto ou responsável<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+        <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option>
+            <option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+        <button class="button secondary">Consultar</button>
+        @if (Model.Order.HasValue) { <a class="button secondary" href="@Model.Base">Todas as operações</a> }
+    </form></section>
+    @if (Model.Projects.Rows.Count == 0) { <p>Nenhum projeto neste recorte.</p> }
+    else
+    {
+        <div class="solar-pipeline">
+            @foreach (var group in Model.Projects.Rows.GroupBy(row => row.Stage))
+            {
+                <section class="panel"><h2>@group.Key</h2><div class="stack">
+                    @foreach (var row in group)
+                    {
+                        <article class="compact-card"><h3><a href="@Model.Base/@row.Id">@row.Code · @row.Plan.Title</a></h3>
+                            <p>@row.Plan.Scope.Client · @row.Plan.Scope.ProposalCode revisão @row.Plan.Scope.Revision</p>
+                            <p>@row.Plan.Responsible · @row.Plan.Due.ToString("dd/MM/yyyy")</p>
+                        </article>
+                    }
+                </div></section>
+            }
+        </div>
+    }
+    <div class="row-actions">
+        @if (Model.Index > 1) { <a href="@Model.List(Model.Index - 1)">Página anterior</a> }
+        @if (Model.Projects.More) { <a href="@Model.List(Model.Index + 1)">Próxima página</a> }
+    </div>
+}

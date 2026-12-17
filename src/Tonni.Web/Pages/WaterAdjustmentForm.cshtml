@@ -1,0 +1,24 @@
+@page
+@model WaterAdjustmentFormModel
+@{ ViewData["Title"] = "Ajustar estoque"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Registre uma correção de saldo na filial atual.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.Link("/ajustar")" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Confirmation">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Produto<select asp-for="Input.ProductId" required><option value="">Selecione</option>
+            @foreach (var option in Model.Products)
+            { <option value="@option.Id">@option.Code · @option.Name (@option.Balance un.)</option> }
+        </select></label>
+        <label>Tipo de ajuste<select asp-for="Input.Direction" required><option>Entrada</option><option>Saída</option></select></label>
+        <label>Quantidade<input asp-for="Input.Quantity" type="number" min="1" step="1" required></label>
+        <label>Data do ajuste<input asp-for="Input.Day" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+        <label class="wide">Motivo<textarea asp-for="Input.Reason" maxlength="300" rows="3" required></textarea></label>
+        @if (Model.Preview is { } preview) { <partial name="_WaterStockPreview" model="preview" /> }
+        <div class="record-form-actions wide">
+            <button type="submit" class="button primary" formaction="@Model.Link("/ajustar", handler: "Previa")">Calcular prévia</button>
+            @if (Model.Preview is not null) { <button type="submit" class="button secondary">Confirmar ajuste</button> }
+            <a class="button secondary" href="@Model.Link()">Cancelar</a>
+        </div>
+    </form>
+</section>

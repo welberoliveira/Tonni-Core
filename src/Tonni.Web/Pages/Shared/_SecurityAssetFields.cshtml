@@ -1,0 +1,43 @@
+@model SecurityAssetFormFields
+@{
+    var active = Model.Input.Active ?? true;
+    var communicationOptions = Html.Id("Input.Communication") + "_opcoes";
+}
+    <fieldset class="form-grid stage-field-group wide">
+        <legend>Identificação</legend>
+        <label>Equipamento<input asp-for="Input.Name" maxlength="150" required></label>
+        <label>Situação<select name="@Html.NameFor(field => field.Input.Active)" required>
+            <option value="true" selected="@active">Ativo</option>
+            <option value="false" selected="@(!active)">Inativo</option>
+        </select></label>
+        <label>Número de série<input asp-for="Input.Serial" maxlength="100" required="@(Model.Fields.IsRequired("serial"))"></label>
+        <label>Fabricante<input asp-for="Input.Specifications!.Manufacturer" maxlength="100" required="@(Model.Fields.IsRequired("manufacturer"))"></label>
+        <label>Marca<input asp-for="Input.Specifications!.Brand" maxlength="100" required="@(Model.Fields.IsRequired("brand"))"></label>
+        <label>Modelo<input asp-for="Input.Specifications!.Model" maxlength="100" required="@(Model.Fields.IsRequired("model"))"></label>
+        <label>Propriedade do equipamento<select asp-for="Input.Specifications!.Ownership" required="@(Model.Fields.IsRequired("ownership"))">
+            <option value="">Selecione</option>
+            @foreach (var option in SecurityAssetFields.OwnershipOptions) { <option>@option</option> }
+        </select></label>
+    </fieldset>
+    <fieldset class="form-grid stage-field-group wide">
+        <legend>Dados técnicos</legend>
+        <label>Pontos ligados<input asp-for="Input.Specifications!.ConnectedPoints" type="number" min="0" max="100000" required="@(Model.Fields.IsRequired("connectedPoints"))"></label>
+        <label>Capacidade em canais ou zonas<input asp-for="Input.Channels" type="number" min="1" max="100000" required="@(Model.Fields.IsRequired("channels"))"></label>
+        <label>Comunicação<input asp-for="Input.Communication" maxlength="120" list="@communicationOptions" required="@(Model.Fields.IsRequired("communication"))"></label>
+        <datalist id="@communicationOptions">@foreach (var option in SecurityAssetFields.CommunicationOptions) { <option value="@option"></option> }</datalist>
+        <label>IP ou identificador do acesso remoto<input asp-for="Input.TechnicalReference" maxlength="160" required="@(Model.Fields.IsRequired("technicalReference"))"><small>Informe somente o identificador do equipamento.</small></label>
+        <label>Tecnologia do CFTV<select asp-for="Input.Specifications!.CctvTechnology" required="@(Model.Fields.IsRequired("cctvTechnology"))">
+            <option value="">Selecione</option>
+            @foreach (var option in SecurityAssetFields.CctvTechnologies) { <option>@option</option> }
+        </select></label>
+        <label>Armazenamento<input asp-for="Input.Storage" maxlength="120" required="@(Model.Fields.IsRequired("storage"))"></label>
+        <label>Retenção de imagens<input asp-for="Input.Retention" maxlength="120" required="@(Model.Fields.IsRequired("retention"))"></label>
+        <label>Bateria<input asp-for="Input.Specifications!.Battery" maxlength="160" required="@(Model.Fields.IsRequired("battery"))"></label>
+    </fieldset>
+    <fieldset class="form-grid stage-field-group wide">
+        <legend>Instalação</legend>
+        <label>Local de instalação<input asp-for="Input.Specifications!.InstallationSpot" maxlength="100" required="@(Model.Fields.IsRequired("installationSpot"))"></label>
+        <label>Data de instalação<input asp-for="Input.Specifications!.InstalledOn" type="date" required="@(Model.Fields.IsRequired("installedOn"))"></label>
+        <label>Garantia até<input asp-for="Input.WarrantyUntil" type="date" required="@(Model.Fields.IsRequired("warrantyUntil"))"></label>
+        <label class="wide">Descrição do equipamento<textarea asp-for="Input.Specifications!.Description" rows="3" maxlength="2000" required="@(Model.Fields.IsRequired("description"))"></textarea></label>
+    </fieldset>

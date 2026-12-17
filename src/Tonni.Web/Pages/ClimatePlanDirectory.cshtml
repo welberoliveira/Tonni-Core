@@ -1,0 +1,183 @@
+@page "/{recurso:regex(^(contratos|rotinas)$)}/{id:guid?}"
+@model ClimatePlanDirectoryModel
+@{ ViewData["Title"] = Model.Title; }
+<div class="page-heading"><div><h1>@Model.Title</h1></div>
+    <div class="row-actions">
+        @if (Model.Contract is not null || Model.Routine is not null)
+        { <a href="@Model.Link()" class="button secondary">Voltar à lista</a> }
+        else if (Model.Manage)
+        { <a href="@Model.Link("/novo")" class="button primary">Cadastrar @Model.RecordName</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string message) { <p class="record-form-notice" role="status">@message</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Contract is { } contract)
+{
+    <section class="panel">
+        <div class="section-title"><h2>@contract.Name</h2><span class="pill">@(contract.Active ? "Ativo" : "Arquivado")</span></div>
+        <dl class="info">
+            <dt>Cliente</dt><dd>@contract.Client</dd>
+            <dt>Vigência</dt><dd>@contract.StartsOn.ToString("dd/MM/yyyy") a @contract.EndsOn.ToString("dd/MM/yyyy")</dd>
+            <dt>Periodicidade</dt><dd>@ClimatePlans.Interval(contract.Months)</dd>
+            @if (contract.MonthlyValue is decimal value) { <dt>@(contract.HasRenewals ? "Valor mensal original" : "Valor mensal")</dt><dd>@Ui.Money(value)</dd> }
+            @if (contract.QuoteOrigin is { } quote)
+            {
+                <dt>Orçamento de origem</dt>
+                @if (Model.MayReadQuotes) { <dd><a href="@Request.PathBase/orcamentos/@quote.Id">@quote.Code · @quote.Title</a></dd> }
+                else { <dd>@quote.Code · @quote.Title</dd> }
+            }
+            @if (Model.Billing is { } billing)
+            {
+                <dt>Geração de mensalidade</dt><dd>@billing.State @if (billing.RetryAt.HasValue) { <small>· @Ui.Date(billing.RetryAt.Value)</small> }</dd>
+                @if (billing.Next.HasValue) { <dt>Próximo vencimento</dt><dd>@billing.Next.Value.ToString("dd/MM/yyyy") · @Ui.Money(billing.NextAmount)</dd> }
+            }
+            <dt>Escopo da manutenção</dt><dd>@contract.Scope</dd>
+        </dl>
+        <div class="row-actions">
+            @if (Model.Billing is not null)
+            {
+                <a class="button secondary" href="@($"{Request.PathBase}/recebimentos?contrato={contract.Id:D}")">Consultar lançamentos do contrato</a>
+                @if (Model.MayManageFinance && Model.Billing.Next is DateOnly due)
+                {
+                    <form method="post" action="@($"{Request.PathBase}/contratos/{contract.Id:D}?handler=Mensalidade")">
+                        @Html.AntiForgeryToken()<input type="hidden" name="due" value="@due.ToString("yyyy-MM-dd")">
+                        <button class="button secondary">Gerar mensalidade</button>
+                    </form>
+                }
+            }
+            @if (contract.Active)
+            {
+                <a class="button secondary" href="@Model.Link($"/{contract.Id:D}/editar")">Editar contrato</a>
+                @if (contract.MayChangeTerm && contract.EndsOn < new DateOnly(2100, 12, 31))
+                { <a class="button secondary" href="@($"{Request.PathBase}/contratos/{contract.Id:D}/renovar")">Renovar contrato</a> }
+                <a class="button primary" href="@($"{Request.PathBase}/rotinas/novo?contrato={contract.Id:D}&origem=contrato")">Cadastrar rotina deste contrato</a>
+            }
+            <a class="button secondary" href="@($"{Request.PathBase}/rotinas?contrato={contract.Id:D}")">Rotinas vinculadas</a>
+            @if (contract.MayChangeTerm)
+            { <partial name="_ClimatePlanStatus" model="@(new ClimatePlanStatus(contract.Id, contract.Active, contract.Version, Model))" /> }
+        </div>
+    </section>
+    @if (Model.Renewals.Count > 0)
+    {
+        <section class="panel"><h2>Histórico de renovações</h2>
+            @foreach (var row in Model.Renewals)
+            {
+                <article class="message" id="renovacao-@row.Id">
+                    <header><strong>@row.Code · @row.StartsOn.ToString("dd/MM/yyyy") a @row.EndsOn.ToString("dd/MM/yyyy")</strong></header>
+                    <p>@row.Author · @Ui.Date(row.Confirmed)</p><p>@row.Reason</p>
+                    @if (Model.Finance)
+                    {
+                        <p>@(row.MonthlyValue is decimal monthly ? Ui.Money(monthly) + " por mês" : "Sem valor mensal")</p>
+                        <a class="button secondary" href="@($"{Request.PathBase}/api/v1/contratos/{contract.Id:D}/renovacoes/{row.Id:D}/pdf")">Baixar termo @row.Code</a>
+                        @if (Model.Manage)
+                        { <a class="button secondary" href="@($"{Request.PathBase}/contratos/{contract.Id:D}/renovacoes/{row.Id:D}/assinatura")">Assinatura do termo</a> }
+                    }
+                </article>
+            }
+        </section>
+    }
+    <section class="panel"><h2>Locais e equipamentos cobertos</h2>
+        @foreach (var group in Model.Assets.GroupBy(asset => asset.Place).OrderBy(group => group.Key))
+        {
+            <h3>@group.Key</h3>
+            <ul>@foreach (var asset in group.OrderBy(asset => asset.Code))
+                { <li><a href="@($"{Request.PathBase}/equipamentos/{asset.Id:D}")">@asset.Code · @asset.Model</a> · @asset.Room</li> }
+            </ul>
+        }
+    </section>
+}
+else if (Model.Routine is { } routine)
+{
+    <section class="panel">
+        <div class="section-title"><h2>@routine.Name</h2><span class="pill">@(routine.Active ? "Ativa" : "Arquivada")</span></div>
+        <dl class="info">
+            <dt>Cliente</dt><dd>@routine.Client</dd>
+            <dt>Equipamento</dt><dd><a href="@($"{Request.PathBase}/equipamentos/{routine.EquipmentId:D}")">@routine.Equipment</a></dd>
+            <dt>Contrato</dt><dd>
+                @if (routine.ContractId.HasValue && Model.Manage) { <a href="@($"{Request.PathBase}/contratos/{routine.ContractId:D}")">@routine.Contract</a> }
+                else { @(routine.Contract ?? "Sem contrato") }
+            </dd>
+            <dt>Técnico responsável</dt><dd>@routine.Technician</dd>
+            <dt>Periodicidade</dt><dd>@routine.Frequency</dd>
+            <dt>Próxima execução</dt><dd>@(routine.AwaitingMeter ? "Aguardando nova leitura" : routine.NextDay.ToString("dd/MM/yyyy"))
+                @if (routine.MeterTarget.HasValue) { <span>· Meta de @routine.MeterTarget.Value.ToString("N2") h</span> }
+                @if (!routine.WithinTerm) { <span>· Fora da vigência do contrato</span> }</dd>
+            <dt>Geração da ordem</dt><dd>@routine.AutomaticState
+                @if (routine.Active && routine.AutomaticAvailable.HasValue && routine.AutomaticAttempts > 0)
+                { <span>· @Ui.Date(routine.AutomaticAvailable.Value)</span> }
+            </dd>
+            <dt>Procedimento</dt><dd>
+                @if (routine.ProcedureId is Guid procedureId)
+                { <a asp-page="/ClimateProcedures" asp-route-id="@procedureId">Consultar procedimento preventivo</a> }
+                @if (routine.Procedure.Length > 0) { <div style="white-space: pre-wrap">@routine.Procedure</div> }
+            </dd>
+        </dl>
+        @if (Model.Manage && routine.Active && routine.AutomaticMessage is string issue)
+        { <p role="status">@issue</p> }
+        @if (Model.Manage)
+        {
+            <div class="row-actions">
+                @if (routine.Active)
+                {
+                    @if (!routine.PlanApplicationId.HasValue)
+                    { <a class="button secondary" href="@Model.Link($"/{routine.Id:D}/editar")">Editar rotina</a> }
+                    @if (routine.UsageIntervalHours.HasValue)
+                    { <a class="button secondary" href="@($"{Request.PathBase}/equipamentos/{routine.EquipmentId:D}/horimetro")">Consultar horímetro</a> }
+                    @if (routine.WithinTerm && !routine.AwaitingMeter)
+                    {
+                        <form method="post" action="@($"{Request.PathBase}/rotinas/{routine.Id:D}?handler=Gerar")">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="operation" value="@Model.Operation"><input type="hidden" name="version" value="@routine.Version">
+                            <button class="button primary">Gerar ordem deste ciclo</button>
+                        </form>
+                    }
+                }
+                <partial name="_ClimatePlanStatus" model="@(new ClimatePlanStatus(routine.Id, routine.Active, routine.Version, Model))" />
+            </div>
+        }
+    </section>
+    <section class="panel"><h2>Histórico de ciclos</h2>
+        @if (Model.History.Count == 0) { <p class="empty-state">Nenhuma ordem gerada neste recorte.</p> }
+        @foreach (var run in Model.History)
+        {
+            <p>@run.PlannedDay.ToString("dd/MM/yyyy") · <a asp-page="/Orders" asp-route-id="@run.OrderId">@RecordCode.Format(run.Number, RecordCode.OrderPrefix) · @run.Name</a>
+                · @(run.Automatic ? "Automática" : "Manual") · @(run.Archived ? "Arquivada" : run.CompletedOn.HasValue ? "Concluída" : "Em andamento")</p>
+        }
+        <div class="pagination">
+            @if (Model.Index > 1) { <a href="@Model.Link($"/{routine.Id:D}", Model.Index - 1)">Anterior</a> }
+            @if (Model.History.Count == 30) { <a href="@Model.Link($"/{routine.Id:D}", Model.Index + 1)">Próxima</a> }
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            <input type="hidden" name="contrato" value="@Model.ContractFilter"><input type="hidden" name="equipamento" value="@Model.EquipmentFilter">
+            <label>Nome ou cliente<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option><option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+            <button class="button primary">Consultar</button>
+            @if (Model.ContractFilter.HasValue || Model.EquipmentFilter.HasValue)
+            { <a class="button secondary" href="@($"{Request.PathBase}/{Model.Resource}")">Limpar vínculo</a> }
+        </form>
+        @if (Model.IsContract && Model.Contracts.Count > 0)
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Contrato</th><th scope="col">Cliente</th><th scope="col">Vigência</th><th scope="col">Periodicidade</th></tr></thead><tbody>
+                @foreach (var row in Model.Contracts)
+                { <tr><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@row.Name</a></th><td>@row.Client</td><td>@row.StartsOn.ToString("dd/MM/yyyy") a @row.EndsOn.ToString("dd/MM/yyyy")</td><td>@ClimatePlans.Interval(row.Months)</td></tr> }
+            </tbody></table></div>
+        }
+        else if (!Model.IsContract && Model.Routines.Count > 0)
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Rotina</th><th scope="col">Equipamento</th><th scope="col">Responsável</th><th scope="col">Próxima execução</th></tr></thead><tbody>
+                @foreach (var row in Model.Routines)
+                { <tr><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@row.Name</a></th><td>@row.Equipment</td><td>@row.Technician</td><td>@row.NextDay.ToString("dd/MM/yyyy") @(!row.WithinTerm ? "· Fora da vigência" : "")</td></tr> }
+            </tbody></table></div>
+        }
+        else { <p class="empty-state">Nenhum registro neste recorte.</p> }
+        <div class="pagination">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (Model.Contracts.Count == 30 || Model.Routines.Count == 30) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </div>
+    </section>
+}

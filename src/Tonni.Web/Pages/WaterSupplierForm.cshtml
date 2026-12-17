@@ -1,0 +1,16 @@
+@page
+@model WaterSupplierFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Novo fornecedor" : "Editar fornecedor"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Cadastre a identificação e os contatos do fornecedor da filial.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.Form" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Nome ou razão social<input asp-for="Input.Name" required maxlength="150"></label>
+        <label>CPF ou CNPJ<input asp-for="Input.TaxId" maxlength="18" autocomplete="off"></label>
+        <label>Telefone<input asp-for="Input.Phone" type="tel" maxlength="30"></label>
+        <label>WhatsApp<input asp-for="Input.WhatsApp" type="tel" maxlength="30"><small>Inclua o DDD ou o código do país.</small></label>
+        <label class="wide">Ramo de atuação<input asp-for="Input.BusinessArea" maxlength="150"></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

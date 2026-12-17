@@ -1,0 +1,41 @@
+@model SupportModel
+@{
+    var result = Model.WorkshopSummary!;
+    var count = result.Total == 1 ? "1 chamado encontrado" : $"{result.Total} chamados encontrados";
+}
+<div class="section-title"><p class="muted" data-support-total="@result.Total">@count</p></div>
+@if (result.Tickets.Count == 0)
+{
+    <p class="empty-state">Nenhum chamado neste recorte.</p>
+}
+else
+{
+    <ul class="workshop-support-results">
+        @foreach (var entry in result.Tickets)
+        {
+            var ticket = entry.Ticket;
+            <li class="workshop-support-result">
+                <div class="workshop-support-result-head">
+                    <strong><a href="@Model.Route/@ticket.Id">@ticket.Protocol · @ticket.Subject</a></strong>
+                    <span class="pill">@ticket.Status</span>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(entry.LastMessage))
+                { <p class="workshop-support-excerpt">@entry.LastMessage</p> }
+                <div class="workshop-support-result-meta muted">
+                    <small>@ticket.Category</small><small>Prioridade @ticket.Priority.ToLowerInvariant()</small>
+                    <small>Atualizado em @Ui.Date(ticket.Updated)</small>
+                </div>
+            </li>
+        }
+    </ul>
+    @if (result.Pages > 1)
+    {
+        <nav class="pagination" aria-label="Páginas de chamados">
+            @if (result.Page > 1)
+            { <a class="button secondary" href="@Model.WorkshopPageLink(result.Page - 1)">Anterior</a> }
+            <span>Página @result.Page de @result.Pages</span>
+            @if (result.Page < result.Pages)
+            { <a class="button secondary" href="@Model.WorkshopPageLink(result.Page + 1)">Próxima</a> }
+        </nav>
+    }
+}

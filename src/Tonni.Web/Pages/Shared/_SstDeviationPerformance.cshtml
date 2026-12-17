@@ -1,0 +1,25 @@
+@model SstDeviationPerformance[]
+@{
+    var culture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+}
+@if (Model.Length == 0) { <p class="empty-state">Nenhum indicador neste recorte.</p> }
+else
+{
+    <div class="table-scroll"><table>
+        <thead><tr><th scope="col">Competência</th><th scope="col">Responsável</th><th scope="col">Inspeções concluídas</th>
+            <th scope="col">Meta de inspeções</th><th scope="col">Cumprimento</th><th scope="col">Desvios registrados</th>
+            <th scope="col">Meta de desvios</th><th scope="col">Cumprimento</th></tr></thead>
+        <tbody>@foreach (var row in Model)
+        {
+            <tr><td>@row.Month.ToString("MM/yyyy", culture)</td><th scope="row">@row.Name
+                @if (!string.IsNullOrEmpty(row.Route)) { <small>· @row.Route</small> }
+                @if (row.Leader is not null) { <div>Líder · @row.Leader</div> }
+                @if (row.PrincipalSite is not null) { <div>@row.PrincipalSite</div> }
+            </th>
+            <td>@row.Inspections.Realized</td><td>@(row.Inspections.Target?.ToString() ?? "—")</td>
+            <td>@(row.Inspections.Percent is decimal inspections ? inspections.ToString("0.0", culture) + "%" : "—")</td>
+            <td>@row.Deviations.Realized</td><td>@(row.Deviations.Target?.ToString() ?? "—")</td>
+            <td>@(row.Deviations.Percent is decimal deviations ? deviations.ToString("0.0", culture) + "%" : "—")</td></tr>
+        }</tbody>
+    </table></div>
+}

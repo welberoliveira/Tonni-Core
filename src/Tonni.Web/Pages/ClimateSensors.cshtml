@@ -1,0 +1,112 @@
+@page "/sensores/{id:guid?}"
+@model ClimateSensorsModel
+@{ ViewData["Title"] = "Sensores e conexões"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Vincule medições a ambientes ou equipamentos da filial.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Request.PathBase/monitoramento">Monitoramento de temperatura</a>
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Base">Voltar aos sensores</a> }
+        else if (Model.Manage) { <a class="button primary" href="@Model.CreateLink">Cadastrar sensor</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var sensor = detail.Sensor;
+    var address = $"{Model.Base}/{sensor.Id:D}";
+    <section class="panel">
+        <div class="section-title"><h2>@sensor.Name</h2><div class="row-actions">
+            <a class="button primary" href="@Request.PathBase/monitoramento/@sensor.Id">Ver leituras</a>
+            @if (Model.Manage) { <a class="button secondary" href="@address/editar">Editar sensor</a> }
+            @if (Model.Retire)
+            {
+                <form method="post" action="@address?handler=Situacao" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@sensor.Version">
+                    <button class="button secondary" name="active" value="@((!sensor.Active).ToString().ToLowerInvariant())">@(sensor.Active ? "Desativar sensor" : "Reativar sensor")</button>
+                </form>
+            }
+        </div></div>
+        <dl class="info">
+            <dt>Local</dt><dd>@detail.Client · @detail.Place · @detail.Room</dd>
+            @if (sensor.EquipmentId.HasValue) { <dt>Equipamento</dt><dd><a href="@Request.PathBase/equipamentos/@sensor.EquipmentId">@detail.Asset</a></dd> }
+            <dt>Conexão</dt><dd>@sensor.Connection</dd>
+            <dt>Hardware</dt><dd>@(string.IsNullOrWhiteSpace(sensor.Hardware) ? "Sem referência" : sensor.Hardware)</dd>
+            <dt>Faixa de monitoramento</dt><dd>@ClimateMonitoringFields.Number(sensor.Minimum) a @ClimateMonitoringFields.Number(sensor.Maximum) @sensor.Unit</dd>
+            @if (sensor.Setpoint.HasValue) { <dt>Temperatura de referência</dt><dd>@ClimateMonitoringFields.Number(sensor.Setpoint) @sensor.Unit</dd> }
+            <dt>Correção de calibração</dt><dd>@ClimateMonitoringFields.Number(sensor.Offset) @sensor.Unit</dd>
+            <dt>Precisão</dt><dd>@sensor.Precision casa(s) decimal(is)</dd>
+            <dt>Intervalo de leitura</dt><dd>@sensor.SampleMinutes min</dd>
+            <dt>Situação</dt><dd>@detail.Status(DateTimeOffset.UtcNow)</dd>
+        </dl>
+        @if (ClimateMonitoring.IsGateway(sensor.Connection) && Model.ReadModules)
+        {
+            <h3>Entrada autenticada</h3>
+            @if (Model.BoardId is Guid board)
+            {
+                <p><a href="@Request.PathBase/placas/@board">Consultar a placa vinculada</a></p>
+            }
+            else
+            {
+                <p>@(Model.GatewayConfigured ? "Credencial de entrada configurada no servidor." : "Aguardando credencial autorizada no servidor.")</p>
+                @if (Model.PairModules && sensor.Active && sensor.EquipmentId.HasValue)
+                {
+                    <p><a href="@Request.PathBase/placas/novo?sensor=@sensor.Id">Instalar placa para este sensor</a></p>
+                }
+            }
+            <p><code>@Request.PathBase/api/v1/telemetria/@sensor.Id</code></p>
+        }
+    </section>
+    @if (Model.ReadAlarms)
+    {
+    <section class="panel" id="regras">
+        <div class="section-title"><h2>Regras de alarme</h2><div class="row-actions">
+            <a class="button secondary" href="@Request.PathBase/alarmes?sensor=@sensor.Id">Histórico de alarmes</a>
+            @if (Model.ManageAlarms && sensor.Active) { <a class="button primary" href="@address/regras/nova">Cadastrar regra</a> }
+        </div></div>
+        @if (Model.Rules.Count == 0) { <p>Nenhuma regra cadastrada.</p> }
+        @foreach (var rule in Model.Rules)
+        {
+            <article class="compact-card">
+                <h3>@rule.Name</h3>
+                <p>@ClimateAlarmScenarios.Label(rule.Scenario) · @rule.DelayMinutes min · @(rule.Active ? "Ativa" : "Inativa")</p>
+                @if (rule.Scenario == ClimateAlarmScenarios.Outside)
+                { <p>Faixa de @ClimateMonitoringFields.Number(rule.Minimum) a @ClimateMonitoringFields.Number(rule.Maximum) @sensor.Unit.</p> }
+                else if (rule.Variation.HasValue) { <p>Variação de @ClimateMonitoringFields.Number(rule.Variation) @sensor.Unit.</p> }
+                <p>@(rule.AutomaticOrder ? "Ordem automática habilitada" : "Registra somente o alarme")</p>
+                @if (Model.ManageAlarms) { <a href="@address/regras/@rule.Id/editar">Editar regra</a> }
+            </article>
+        }
+    </section>
+    }
+}
+else
+{
+    <section class="panel">
+        <form class="filters" method="get">
+            @if (Model.Room.HasValue) { <input type="hidden" name="ambiente" value="@Model.Room"> }
+            @if (Model.Equipment.HasValue) { <input type="hidden" name="equipamento" value="@Model.Equipment"> }
+            <label>Buscar sensor ou ambiente<input type="search" name="q" value="@Model.Search"></label>
+            <label>Conexão<select name="conexao"><option value="">Todas</option>
+                @foreach (var connection in ClimateMonitoring.Connections) { <option selected="@(Model.Connection == connection)">@connection</option> }
+            </select></label>
+            <label class="check"><input type="checkbox" name="inativos" value="true" checked="@Model.Inactive"> Incluir inativos</label>
+            <button class="button secondary">Consultar</button>
+            @if (Model.Equipment.HasValue || Model.Room.HasValue) { <a class="button secondary" href="@Model.Base">Todos os sensores</a> }
+        </form>
+        @if (Model.Result.Rows.Count == 0) { <p>Nenhum sensor encontrado.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Sensor</th><th>Local e equipamento</th><th>Conexão</th><th>Situação</th></tr></thead><tbody>
+                @foreach (var row in Model.Result.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Base/@row.Sensor.Id">@row.Sensor.Name</a></th><td>@row.Place · @row.Room<br>@row.Asset</td>
+                        <td>@row.Sensor.Connection<br>@row.Sensor.Hardware</td><td>@row.Status(DateTimeOffset.UtcNow)</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="row-actions">
+            @if (Model.Index > 1) { <a href="@Model.PageLink(Model.Index - 1)">Página anterior</a> }
+            @if (Model.Result.More) { <a href="@Model.PageLink(Model.Index + 1)">Próxima página</a> }
+        </div>
+    </section>
+}

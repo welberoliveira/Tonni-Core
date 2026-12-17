@@ -1,0 +1,31 @@
+@model ClimateQuotePaymentView
+@{
+    var pt = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+}
+@if (Model.Pix is not null || Model.Card.Count > 0)
+{
+    <section class="panel stack" aria-label="Pagamento do orçamento">
+        <h2>Pagamento do orçamento</h2>
+        @if (Model.Pix is { } option)
+        {
+            <p>Pix de <strong>@option.Amount.ToString("C", pt)</strong> para @option.Receiver. Confira o recebedor no seu banco.</p>
+            <img src="@QrLabel.Render(option.Payload)" width="216" height="216" alt="QR Code Pix do orçamento">
+            <label>Pix Copia e Cola<textarea rows="3" readonly data-pix-payload>@option.Payload</textarea></label>
+            <button class="button secondary" type="button" data-copy-pix>Copiar código Pix</button>
+            <span role="status" data-pix-status></span>
+            <script type="module" src="~/js/receivable-pix.js" asp-append-version="true"></script>
+        }
+        @if (Model.Card.Count > 0)
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Parcelamento</th><th scope="col">Acréscimo</th><th scope="col">Total</th></tr></thead>
+                <tbody>
+                @foreach (var plan in Model.Card)
+                {
+                    <tr><td>@plan.Display(pt)</td><td>@plan.Rate.ToString("0.##", pt)%</td><td>@plan.Total.ToString("C", pt)</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    </section>
+}

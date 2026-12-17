@@ -1,0 +1,64 @@
+@page
+@model SolarComparisonFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar comparativo" : "Cadastrar comparativo"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    @if (!Model.Order.HasValue)
+    {
+        @if (Model.Orders.Count > 0)
+        {
+            <form method="get" action="@Model.FormAddress" class="form-grid">
+                <label class="wide">Operação fotovoltaica<select name="ordem" required><option value="">Selecione</option>
+                    @foreach (var order in Model.Orders) { <option value="@order.Id">@order.Label</option> }
+                </select></label>
+                <div class="record-form-actions wide"><button class="button primary">Carregar cenários</button><a class="button secondary" href="@Model.Back">Cancelar</a></div>
+            </form>
+        }
+        else { <p><a href="@Request.PathBase/dimensionamento">Confira dois dimensionamentos</a> da mesma operação para comparar alternativas.</p> }
+    }
+    else if (Model.Origin is { } origin)
+    {
+        <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true" data-solar-comparison>
+            <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Order" type="hidden"><input asp-for="Input.Version" type="hidden">
+            <p class="wide"><a href="@Request.PathBase/ordens/@origin.Order">@origin.Code · @origin.Title</a> · Unidade @origin.UnitCode · @origin.PremiseCode, revisão @origin.PremiseRevision</p>
+            <label class="wide">Nome do comparativo<input asp-for="Input.Name" maxlength="120" required></label>
+            <label>Horizonte (anos)<input asp-for="Input.Years" type="number" min="1" max="35" required></label>
+            <label>Tarifa simulada (R$/kWh)<input asp-for="Input.Tariff" inputmode="decimal" maxlength="14" placeholder="@SolarNumber.Format(origin.Tariff)"></label>
+            <label>Variação anual da tarifa (%)<input asp-for="Input.TariffChange" inputmode="decimal" maxlength="8" placeholder="0"></label>
+            <label>Redução anual da geração (%)<input asp-for="Input.Degradation" inputmode="decimal" maxlength="8" placeholder="0"></label>
+            <label class="wide">Premissas adicionais<textarea asp-for="Input.Note" maxlength="800" rows="3"></textarea></label>
+            <div class="wide comparison-options">
+                @for (var i = 0; i < Model.Input.Options.Count; i++)
+                {
+                    var current = Model.Input.Options[i];
+                    <fieldset class="comparison-option" data-comparison-option data-optional="@(i >= 2 ? "sim" : "não")">
+                        <legend>Alternativa @(i + 1)</legend>
+                        <label>Cenário<select asp-for="Input.Options[i].Scenario"><option value="">Selecione</option>
+                            @foreach (var item in Model.Options) { <option value="@item.Id">@item.Label</option> }
+                            @if (current.Scenario is Guid previous && Model.Options.All(item => item.Id != previous))
+                            { <option value="@previous">Cenário indisponível · selecione outro</option> }
+                        </select></label>
+                        <label>Investimento (R$)<input asp-for="Input.Options[i].Investment" inputmode="decimal" maxlength="15"></label>
+                        <label>Custo anual (R$)<input asp-for="Input.Options[i].AnnualCost" inputmode="decimal" maxlength="15" placeholder="0"></label>
+                        @if (i >= 2) { <button type="button" class="button secondary" data-remove-comparison>Limpar alternativa @(i + 1)</button> }
+                    </fieldset>
+                }
+                <button type="button" class="button secondary" data-add-comparison hidden>Incluir alternativa</button>
+            </div>
+            @if (Model.Preview is { } preview)
+            {
+                <section class="wide" role="status">
+                    <h2>Prévia do comparativo</h2>
+                    <partial name="_SolarComparisonResults" model="preview" />
+                </section>
+            }
+            <div class="record-form-actions wide"><button class="button primary">Salvar</button>
+                <button class="button secondary" formaction="@Model.PreviewAddress">Calcular prévia</button>
+                <a class="button secondary" href="@Model.Back">Cancelar</a>
+            </div>
+        </form>
+    }
+    else { <a class="button secondary" href="@Request.PathBase/dimensionamento?ordem=@Model.Order">Voltar ao dimensionamento</a> }
+</section>
+@section Scripts { <script src="@Request.PathBase/js/solar-comparison.js" defer></script> }

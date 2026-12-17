@@ -1,0 +1,64 @@
+@model ExpansionModel
+@{
+    var detail = Model.Detail!;
+    var key = Model.Resource!.Key;
+    var fields = detail.Fields;
+    var root = Context.Request.PathBase + "/gestao";
+    var links = new[] { ("conciliacao","conciliacao","Movimento conciliado"), ("titulo","financeiro","Título liquidado"),
+        ("importacao","importacoes","Extrato de origem"), ("lancamento","lancamentos","Lançamento da provisão"),
+        ("provisao","provisoes","Provisão de origem"), ("obrigacao","obrigacoes","Obrigação gerada"),
+        ("imposto","impostos","Apuração vinculada"), ("estorno","lancamentos","Contrapartida"), ("estornoDe","lancamentos","Lançamento original") };
+}
+<div class="acc-links">
+    @foreach (var (field,route,label) in links)
+    {
+        @if (fields.TryGetValue(field,out var value) && Guid.TryParse(value,out var id))
+        { <a class="button secondary" data-related="@route" href="@root/@route/@id">@label</a> }
+    }
+    @if (key is "contas-bancarias" or "conciliacao" or "importacoes")
+    {
+        var bank = key == "contas-bancarias" ? detail.Record.Id.ToString() : fields.GetValueOrDefault("contaBancaria");
+        <a class="button secondary" href="@root/conciliacao?banco=@bank">Consultar extrato da conta</a>
+    }
+    @if (key is "lancamentos" or "provisoes")
+    { <a class="button secondary" href="@root/diario?empresa=@fields["empresa"]">Abrir diário da empresa</a> }
+</div>
+@if (key == "lancamentos" && fields.TryGetValue("partidas",out var extra))
+{
+    var rows = System.Text.Json.JsonSerializer.Deserialize<List<Dictionary<string,string>>>(extra)!;
+    <section class="panel expansion-panel">
+        <h2>Partidas adicionais</h2>
+        <div class="table-scroll"><table class="acc-table" data-acc-split>
+            <thead><tr><th>Conta</th><th>Tipo</th><th>Valor</th></tr></thead>
+            <tbody>
+                @foreach (var part in rows)
+                {
+                    var label = Model.Options["debito"].FirstOrDefault(x => x.Value == part["conta"])?.Label;
+                    <tr><td data-label="Conta">@label</td><td data-label="Tipo">@part["tipo"]</td>
+                    <td data-label="Valor">@ExpansionAccountingViews.Money(decimal.Parse(part["valor"],System.Globalization.CultureInfo.InvariantCulture))</td></tr>
+                }
+            </tbody>
+        </table></div>
+    </section>
+}
+@if (key == "importacoes")
+{
+    <section class="panel expansion-panel">
+        <h2>@(detail.Record.State == "Em revisão" ? "Prévia do arquivo" : "Movimentos do arquivo")</h2>
+        @if (detail.Record.State == "Em revisão")
+        { <p>Confira a conta e as linhas abaixo. Use <strong>Confirmar importação</strong> para lançar o extrato.</p> }
+        <div class="table-scroll">
+            <table class="acc-table" data-statement>
+                <thead><tr><th>Data</th><th>Descrição</th><th>Tipo</th><th>Valor</th><th>Identificador</th></tr></thead>
+                <tbody>
+                @foreach (var item in AccountingStatementLine.Preview(fields))
+                {
+                    <tr><td data-label="Data">@DateOnly.ParseExact(item.Date,"yyyy-MM-dd").ToString("dd/MM/yyyy")</td>
+                        <td data-label="Descrição">@item.Description</td><td data-label="Tipo">@item.Direction</td>
+                        <td data-label="Valor">@ExpansionAccountingViews.Money(item.Amount)</td><td data-label="Identificador">@item.Identifier</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}

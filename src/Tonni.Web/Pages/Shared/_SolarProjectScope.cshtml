@@ -1,0 +1,15 @@
+@model SolarProjectScope
+<dl class="info">
+    <dt>Cliente e unidade</dt><dd>@Model.Client · @Model.Unit</dd>
+    <dt>Proposta aceita</dt><dd>@Model.ProposalCode · revisão @Model.Revision · @Model.AcceptedOn.ToString("dd/MM/yyyy")</dd>
+    <dt>Dimensionamento</dt><dd>@Model.Sizing.Code · @SolarNumber.Format(Model.Sizing.PowerKwp) kWp · @SolarNumber.Format(Model.Sizing.AnnualKwh) kWh/ano</dd>
+    <dt>Arranjo</dt><dd>@Model.Layout.Reference</dd>
+</dl>
+<div class="table-scroll"><table><thead><tr><th>Item do escopo aceito</th><th>Categoria</th><th>Quantidade</th></tr></thead>
+    <tbody>
+    @foreach (var item in Model.Items)
+    {
+        <tr><th scope="row">@item.Code · @item.Name</th><td>@item.Category</td><td>@SolarNumber.Format(item.Quantity)</td></tr>
+    }
+    </tbody>
+</table></div>

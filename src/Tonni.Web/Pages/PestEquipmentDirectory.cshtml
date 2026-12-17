@@ -1,0 +1,113 @@
+@page
+@model PestEquipmentDirectoryModel
+@{ ViewData["Title"] = Model.Detail is { Item.Code: var code } ? $"Equipamento ou EPI {code}" : "Equipamentos e EPIs"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Acompanhe os itens de campo, as revisões e as retiradas.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is { Item: var current })
+        {
+            <a class="button secondary" href="@Model.Link()">Voltar à lista</a>
+            @if (Model.MayManage && current.Record.Active) { <a class="button primary" href="@Model.Link($"/{current.Record.Id:D}/editar")">Editar</a> }
+        }
+        else if (Model.MayManage) { <a class="button primary" href="@Model.Link("/novo")">Novo equipamento ou EPI</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { Item: var item } detail)
+{
+    var record = item.Record;
+    var suffix = $"/{record.Id:D}";
+    <section class="panel">
+        <div class="section-title"><h2>@record.Identification</h2><span class="pill">@item.Status</span></div>
+        <dl class="info">
+            <dt>Tipo</dt><dd>@record.Kind</dd><dt>Responsável</dt><dd>@item.Responsible</dd>
+            <dt>Próxima revisão</dt><dd>@PestEquipmentPageModel.Day(record.NextReview)</dd>
+            <dt>Condição</dt><dd>@(record.Ready ? "Apto" : PestEquipmentService.Blocked)</dd>
+            @if (record.Notes.Length > 0) { <dt>Observações</dt><dd class="preline">@record.Notes</dd> }
+        </dl>
+        @if (Model.MayManage && !item.Issued)
+        {
+            <form method="post" action="@Model.Link(suffix, handler: "Situacao")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@record.Version"><input type="hidden" name="active" value="@(record.Active ? "false" : "true")">
+                <button class="button secondary">@(record.Active ? "Arquivar item" : "Restaurar item")</button>
+            </form>
+        }
+    </section>
+    @if (Model.MayManage && record.Active)
+    {
+        <section class="panel"><h2>Registrar revisão</h2>
+            <form method="post" action="@Model.Link(suffix, handler: "Revisar")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" asp-for="Review.Operation"><input type="hidden" name="Review.Version" value="@record.Version">
+                <label>Data da revisão<input asp-for="Review.Day" type="date" required></label>
+                <label>Resultado<select asp-for="Review.Ready"><option value="true">Apto</option><option value="false">Bloqueado</option></select></label>
+                <label>Próxima revisão<input asp-for="Review.NextReview" type="date"></label>
+                <label class="wide">Observações da revisão<textarea asp-for="Review.Notes" maxlength="800" rows="3"></textarea></label>
+                <div class="row-actions wide"><button class="button primary">Registrar revisão</button></div>
+            </form>
+        </section>
+    }
+    <section class="panel"><h2>Histórico de revisões</h2>
+        @if (detail.Reviews.Count == 0) { <p class="empty-state">Nenhuma revisão registrada.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Data</th><th>Resultado</th><th>Próxima revisão</th><th>Registrada por</th><th>Observações</th></tr></thead><tbody>
+                @foreach (var review in detail.Reviews)
+                {
+                    <tr><td>@PestEquipmentPageModel.Day(review.ReviewedOn)</td><td>@(review.Ready ? "Apto" : PestEquipmentService.Blocked)</td>
+                        <td>@PestEquipmentPageModel.Day(review.NextReview)</td><td>@review.Actor</td><td>@review.Notes</td></tr>
+                }
+            </tbody></table></div>
+        }
+    </section>
+    <section class="panel"><h2>Retiradas e devoluções</h2>
+        @if (detail.History.Count == 0) { <p class="empty-state">Nenhuma retirada registrada nas ordens disponíveis.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Ordem</th><th>Técnico</th><th>Retirada</th><th>Devolução</th><th>Observações</th></tr></thead><tbody>
+                @foreach (var use in detail.History)
+                {
+                    <tr><td><a href="@Model.Link($"/ordem/{use.OrderId:D}")">@RecordCode.Format(use.OrderNumber, RecordCode.OrderPrefix)</a></td>
+                        <td>@use.Technician</td><td>@Ui.Date(use.IssuedAt) · @use.Issuer</td>
+                        <td>@(use.ReturnedAt.HasValue ? $"{Ui.Date(use.ReturnedAt.Value)} · {use.ReturnedBy}" : "Em uso")</td>
+                        <td>@if (use.ReturnBlocked) { <strong>Bloqueado para revisão</strong> } @use.ReturnNotes</td></tr>
+                }
+            </tbody></table></div>
+        }
+    </section>
+}
+else if (Model.Results is { } list)
+{
+    <section class="panel">
+        <form method="get" action="@Model.Root" class="filters">
+            <label>Buscar<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Protocolo, identificação ou responsável"></label>
+            <label>Tipo<select name="tipo"><option value="">Todos</option>
+                @foreach (var kind in PestEquipmentService.Kinds) { <option selected="@(kind == Model.Kind)">@kind</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Itens ativos</option>
+                @foreach (var state in PestEquipmentService.States) { <option selected="@(state == Model.State)">@state</option> }
+            </select></label>
+            @if (Model.MayManage)
+            {
+                <label>Responsável<select name="responsavel"><option value="">Todos</option>
+                    @foreach (var person in Model.Technicians) { <option value="@person.Id" selected="@(person.Id == Model.Responsible)">@person.Name</option> }
+                </select></label>
+            }
+            <button class="button secondary">Filtrar</button>
+        </form>
+        @if (list.Items.Count == 0) { <p class="empty-state">Nenhum equipamento ou EPI neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Protocolo</th><th>Identificação</th><th>Tipo</th><th>Responsável</th><th>Próxima revisão</th><th>Situação</th></tr></thead><tbody>
+                @foreach (var entry in list.Items)
+                {
+                    <tr><td><a href="@Model.Link($"/{entry.Record.Id:D}")">@entry.Code</a></td><td>@entry.Record.Identification</td><td>@entry.Record.Kind</td>
+                        <td>@entry.Responsible</td><td>@PestEquipmentPageModel.Day(entry.Record.NextReview)</td><td>@entry.Status</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="pagination">
+            @if (Model.PageIndex > 1) { <a href="@Model.Link(page: Model.PageIndex - 1)">Anterior</a> }
+            @if (list.HasNext) { <a href="@Model.Link(page: Model.PageIndex + 1)">Próxima</a> }
+        </div>
+    </section>
+}

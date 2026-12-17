@@ -1,0 +1,67 @@
+@page
+@model WaterPublicPortalModel
+@{
+    Layout = "_IdentityLayout";
+    ViewData["Title"] = "Pedir água ou gás";
+    ViewData["IdentityCardClass"] = "water-storefront";
+}
+<h1>Pedir água ou gás</h1>
+<p>@Model.Catalog.Reference</p>
+@if (Model.Protocol is { } protocol)
+{
+    <section role="status">
+        <h2>Solicitação recebida</h2>
+        <p>Protocolo <strong>@protocol</strong>. A filial vai conferir a disponibilidade e entrar em contato pelo telefone informado.</p>
+        <a class="button secondary" href="@Model.Destination">Fazer outro pedido</a>
+    </section>
+}
+else if (Model.Catalog.Products.Count == 0 && Model.Error is null)
+{
+    <p>O catálogo deste link está sem produtos para entrega.</p>
+}
+else
+{
+    <form method="post" action="@Model.Destination" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Operation">
+        <input type="hidden" asp-for="Confirmation">
+        @if (Model.Error is { } error) { <p class="record-form-error wide" role="alert">@error</p> }
+        <label>Produto<select asp-for="Input.Product" required>
+            <option value="">Selecione</option>
+            @foreach (var item in Model.Catalog.Products)
+            {
+                <option value="@item.Id" disabled="@(!item.Available)">@item.Name@(item.Packaging is null ? "" : $" · {item.Packaging}")@(item.Available ? "" : " · Indisponível")</option>
+            }
+        </select></label>
+        <label>Quantidade<input asp-for="Input.Quantity" type="number" min="1" max="1000" required></label>
+        <label>Opção de troca<select asp-for="Input.Mode" required>
+            @foreach (var mode in WaterPublicOrders.Modes) { <option>@mode</option> }
+        </select></label>
+        <label>Meio de pagamento previsto<select asp-for="Input.Payment" required>
+            @foreach (var method in WaterPublicOrders.Payments) { <option>@method</option> }
+        </select></label>
+        <label>Nome de quem recebe<input asp-for="Input.Customer" maxlength="150" autocomplete="name" required></label>
+        <label>Telefone com DDD<input asp-for="Input.Phone" type="tel" maxlength="30" autocomplete="tel" required></label>
+        <label>Logradouro<input asp-for="Input.Street" maxlength="150" autocomplete="address-line1" required></label>
+        <label>Número<input asp-for="Input.Number" maxlength="20" required></label>
+        <label>Bairro<input asp-for="Input.District" maxlength="100" required></label>
+        <label>CEP<input asp-for="Input.PostalCode" maxlength="9" inputmode="numeric" autocomplete="postal-code"></label>
+        <label>Cidade<input asp-for="Input.City" maxlength="100" autocomplete="address-level2" required></label>
+        <label>UF<select asp-for="Input.State" autocomplete="address-level1" required>
+            <option value="">Selecione</option>
+            @foreach (var state in ClientDirectory.States) { <option>@state</option> }
+        </select></label>
+        @if (Model.Quote is { } quote)
+        {
+            <section class="wide" role="status">
+                <h2>Prévia do pedido</h2>
+                <p>@quote.Product · @quote.Quantity un. · @quote.District · @quote.Mode</p>
+                <partial name="_WaterPriceTotals" model="quote.Amounts" />
+                <p>O pagamento será combinado com a filial no atendimento.</p>
+            </section>
+        }
+        <div class="record-form-actions wide">
+            <button class="button @(Model.Quote is null ? "primary" : "secondary")" type="submit" formaction="@(Model.Destination + "?handler=Previa")">Prévia de pedido</button>
+            @if (Model.Quote is not null) { <button class="button primary" type="submit">Enviar pedido</button> }
+        </div>
+    </form>
+}

@@ -1,0 +1,37 @@
+@page
+@model PestQuoteFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Novo orçamento de serviço" : "Editar orçamento de serviço"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Defina os serviços, o valor e a vigência da proposta.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.Opportunity">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.Source is { } source)
+        { <p class="wide">Oportunidade de origem <a href="@Request.PathBase/oportunidades/@source.Record.Id">@source.Code</a></p> }
+        @if (Model.Source is not null || Model.Detail is not null)
+        {
+            <input type="hidden" asp-for="Input.Client"><label>Cliente<input value="@(Model.Detail?.Record.Client ?? Model.Source?.Record.Client)" readonly></label>
+        }
+        else
+        {
+            <label>Cliente<select asp-for="Input.Client" required><option value="">Selecione</option>
+                @foreach (var client in Model.Clients) { <option value="@client.Id">@client.Name</option> }
+            </select></label>
+        }
+        <partial name="_PestServicePlace" model="new PestPlaceEditor(Model.Addresses, Model.Input.AddressId, Model.Input.Site, 240)" />
+        <label>Vendedor<select asp-for="Input.SellerId"><option value="@Guid.Empty">Sem vendedor informado</option>
+            @foreach (var seller in Model.Sellers) { <option value="@seller.Id">@seller.Name</option> }
+        </select></label>
+        <label class="wide">Serviços<textarea asp-for="Input.Services" rows="4" maxlength="2400" required></textarea></label>
+        <label>Periodicidade<select asp-for="Input.Frequency" required>
+            @foreach (var frequency in PestCommercial.Frequencies) { <option>@frequency</option> }
+        </select></label>
+        <label>Valor (R$)<input asp-for="Input.Amount" type="number" step="0.01" min="0.01" max="99999999999.99"></label>
+        <input type="hidden" name="Input.UpdateEstimatedCost" value="true">
+        <label>Custo previsto interno (R$)<input asp-for="Input.EstimatedCost" type="number" step="0.01" min="0" max="99999999999.99">
+            <small>Usado no cálculo de rentabilidade.</small></label>
+        <label>Validade<input asp-for="Input.ValidUntil" type="date"></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@section Scripts { <script defer src="@Request.PathBase/js/pest-place.js"></script> }

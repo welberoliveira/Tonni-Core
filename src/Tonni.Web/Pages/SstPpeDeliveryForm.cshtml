@@ -1,0 +1,35 @@
+@page
+@model SstPpeDeliveryFormModel
+@{
+    ViewData["Title"] = Model.Detail is not null ? "Editar entrega de EPI" : Model.Original is not null ? "Trocar item da entrega" : "Registrar entrega de EPI ou material";
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1>
+    @if (Model.Original is { } old) { <p>Substituição da entrega @SstPpePage.Code(old) · @old.Equipment.</p> }
+    else { <p>O estoque é baixado quando o recebimento é confirmado.</p> }
+</div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.Operation">
+        <input type="hidden" asp-for="Input.Exchange"><input type="hidden" asp-for="Input.ExchangeVersion">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Trabalhador<select asp-for="Input.Worker" required disabled="@Model.FixedWorker.HasValue"><option value="">Selecione</option>
+            @foreach (var worker in Model.Workers) { <option value="@worker.Id">@worker.Label</option> }
+        </select></label>
+        @if (Model.FixedWorker.HasValue) { <input type="hidden" name="Input.Worker" value="@Model.FixedWorker"> }
+        <label>Equipamento ou material e lote<select asp-for="Input.Lot" required><option value="">Selecione</option>
+            @foreach (var lot in Model.Lots) { <option value="@lot.Id">@lot.Label</option> }
+        </select></label>
+        <label>Projeto<select asp-for="Input.Project">
+            <option value="@Guid.Empty">Sem projeto vinculado</option>
+            @foreach (var project in Model.Projects) { <option value="@project.Id">@project.Label</option> }
+        </select></label>
+        <label>Quantidade<input asp-for="Input.Quantity" type="number" min="1" max="9999" required readonly="@(Model.Original is not null)"></label>
+        <label>Data da entrega<input asp-for="Input.Day" type="date" required></label>
+        <label>Validade ou previsão de troca<input asp-for="Input.Replacement" type="date"></label>
+        <label>Pessoa que recebeu<input asp-for="Input.Receiver" maxlength="150"></label>
+        <label class="field-check wide"><input asp-for="Input.Confirm"> Confirmar recebimento e baixar o estoque</label>
+        @if (Model.Original is not null)
+        { <label class="field-check wide"><input asp-for="Input.ReturnOld"> Equipamento anterior devolvido em condição de uso</label> }
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

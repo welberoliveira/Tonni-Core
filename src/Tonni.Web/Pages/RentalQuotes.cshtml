@@ -1,0 +1,135 @@
+@page "/orcamentos/{id:guid?}"
+@model RentalQuotesModel
+@using Microsoft.AspNetCore.WebUtilities
+@inject Access UserAccess
+@{ ViewData["Title"] = RentalQuotes.Title; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div><div class="row-actions">
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Back">Voltar</a> }
+    else
+    {
+        <a class="button secondary" href="@Request.PathBase/tabela-precos">Consultar tabela de preços</a>
+        @if (Model.Manage && UserAccess.RentalModuleEnabled(RentalModules.Catalog)) { <a class="button secondary" href="@Request.PathBase/catalogo-publico/solicitacoes">Solicitações do catálogo</a> }
+        <a class="button primary" href="@Model.NewLink">Novo orçamento</a>
+    }
+</div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<div class="stack">
+@if (Model.Detail is { Record: var row } detail)
+{
+    var address = Model.Open(row.Id);
+    var stateAddress = QueryHelpers.AddQueryString(address, "handler", "Situacao");
+    <section class="panel">
+        <div class="section-title"><div><h2>@detail.Code · @row.Title</h2><p>@detail.Status</p></div>
+            @if (!row.Archived && row.State == RentalQuotes.Draft) { <a class="button secondary" href="@Model.Edit(row.Id)">Editar orçamento</a> }
+        </div>
+        <dl class="info">
+            <dt>Cliente</dt><dd>@detail.Client</dd><dt>Local da obra</dt><dd>@row.Site</dd>
+            <dt>Início</dt><dd>@row.Starts.ToString("dd/MM/yyyy")</dd><dt>Devolução</dt><dd>@row.Ends.ToString("dd/MM/yyyy")</dd>
+            <dt>Nota fiscal</dt><dd>@(row.Invoice ? "Solicitada" : "Sem solicitação")</dd>
+            @if (row.OrderId is Guid id) { <dt>Operação</dt><dd><a href="@Request.PathBase/ordens/@id">@detail.OrderCode</a></dd> }
+            @if (row.Decided is { } decided) { <dt>Resposta do cliente</dt><dd>@row.Respondent · @Ui.Date(decided) @row.DecisionNote</dd> }
+            @if (row.Notes.Length > 0) { <dt>Observações</dt><dd style="white-space:pre-wrap">@row.Notes</dd> }
+        </dl>
+        <partial name="_RentalQuoteValues" model="detail.Scope" />
+        <div class="row-actions">
+            <a class="button secondary" href="@QueryHelpers.AddQueryString(address, "handler", "Pdf")">Baixar orçamento em PDF</a>
+            @if (!row.Archived && row.State == RentalQuotes.Approved && !detail.Reserved && !detail.BookingCancelled && Model.Conflicts is null)
+            { <a class="button primary" href="@QueryHelpers.AddQueryString(address, "conversao", "true")#conversao">Prévia de conversão em reserva</a> }
+            @if (detail.Booking is Guid booking) { <a class="button secondary" href="@Request.PathBase/reservas/@booking">Abrir reserva</a> }
+            else if (!row.Archived && row.State == RentalQuotes.Approved && !detail.Reserved)
+            {
+                var bookingAddress = QueryHelpers.AddQueryString($"{Request.PathBase}/reservas/novo", new Dictionary<string, string?>
+                { ["orcamento"] = row.Id.ToString("D"), ["voltar"] = address });
+                <a class="button secondary" href="@bookingAddress">Preparar reserva e validade</a>
+            }
+            @if (Model.Manage)
+            {
+                var actions = row.Archived ? new[] { ("restaurar", "Restaurar orçamento") }
+                    : row.State == RentalQuotes.Draft ? new[] { ("apresentar", "Marcar como apresentado"), ("arquivar", "Arquivar orçamento") }
+                    : row.State == RentalQuotes.Declined ? new[] { ("reabrir", "Reabrir rascunho"), ("arquivar", "Arquivar orçamento") }
+                    : Array.Empty<(string, string)>();
+                @foreach (var (action, label) in actions)
+                {
+                    <form method="post" action="@stateAddress" asp-antiforgery="true">
+                        <input type="hidden" name="version" value="@row.Version"><button class="button secondary" name="acao" value="@action">@label</button>
+                    </form>
+                }
+            }
+        </div>
+    </section>
+    @if (Model.Manage && !row.Archived && row.State is RentalQuotes.Draft or RentalQuotes.Presented)
+    {
+        <section class="panel"><h2>Registrar resposta do cliente</h2>
+            <form method="post" action="@stateAddress" class="form-grid" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@row.Version">
+                <label>Responsável pela resposta<input name="respondente" maxlength="150" required></label>
+                <label>Registro da resposta<textarea name="resposta" maxlength="500" rows="3"></textarea></label>
+                <div class="row-actions wide"><button class="button primary" name="acao" value="aprovar">Registrar aprovação</button>
+                    <button class="button secondary" name="acao" value="recusar">Registrar recusa</button></div>
+            </form>
+        </section>
+    }
+    @if (Model.Conflicts is { } conflicts)
+    {
+        <section class="panel" id="conversao"><h2>Prévia de conversão em reserva</h2>
+            @if (conflicts.Count > 0)
+            { <p>Há conflitos para o período aprovado.</p><ul>@foreach (var conflict in conflicts) { <li>@conflict</li> }</ul> }
+            else
+            {
+                <p>Os equipamentos estão livres para o período aprovado. A confirmação confere a disponibilidade e aplica as aprovações da operação.</p>
+                <form method="post" action="@QueryHelpers.AddQueryString(address, "handler", "Converter")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version"><button class="button primary">Confirmar reserva</button>
+                </form>
+            }
+        </section>
+    }
+}
+else
+{
+    <section class="panel stack" aria-label="Filtros de orçamento">
+        <nav class="row-actions" aria-label="Grupos de orçamentos" data-rental-quote-counts>
+            <a class="button secondary" aria-current="@(string.IsNullOrEmpty(Model.State) ? "page" : null)" href="@Model.ListLink(null)">Em uso</a>
+            <a class="button secondary" data-rental-quotes-pending="@Model.Quotes.Counts.Pending"
+               aria-current="@(Model.State == RentalQuotes.PendingFilter ? "page" : null)"
+               href="@Model.ListLink(RentalQuotes.PendingFilter)">Pendentes · @Model.Quotes.Counts.Pending</a>
+            <a class="button secondary" data-rental-quotes-finished="@Model.Quotes.Counts.Finished"
+               aria-current="@(Model.State == RentalQuotes.FinishedFilter ? "page" : null)"
+               href="@Model.ListLink(RentalQuotes.FinishedFilter)">Finalizados · @Model.Quotes.Counts.Finished</a>
+        </nav>
+        <form class="filters" method="get" action="@Model.Base">
+            <label>Buscar por código, cliente, equipamento, título ou obra<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Situação<select name="situacao"><option value="">Em uso</option>
+                <option selected="@(Model.State == RentalQuotes.PendingFilter)">@RentalQuotes.PendingFilter</option>
+                <option selected="@(Model.State == RentalQuotes.FinishedFilter)">@RentalQuotes.FinishedFilter</option>
+                @foreach (var state in RentalQuotes.States) { <option selected="@(state == Model.State)">@state</option> }
+            </select></label>
+            <button class="button secondary">Consultar</button><a class="button secondary" href="@Model.Base">Limpar filtros</a>
+        </form>
+    </section>
+    <section class="panel"><h2>Orçamentos cadastrados</h2>
+        @if (Model.Quotes.Rows.Count == 0) { <p>Nenhum orçamento encontrado neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Orçamento</th><th scope="col">Cliente</th><th scope="col">Equipamentos</th>
+                <th scope="col">Total</th><th scope="col">Situação</th></tr></thead><tbody>
+                @foreach (var item in Model.Quotes.Rows)
+                {
+                    var lines = item.Scope.Lines ?? [];
+                    <tr><th scope="row"><a href="@Model.Open(item.Record.Id)">@item.Code · @item.Record.Title</a></th><td>@item.Client</td>
+                        <td>
+                            @foreach (var equipment in lines.Take(2)) { <div>@equipment.Code · @equipment.Name</div> }
+                            @if (lines.Count > 2) { <small>Mais @(lines.Count - 2)</small> }
+                            @if (lines.Count == 0) { <span>—</span> }
+                        </td>
+                        <td>@Ui.Money(item.Record.Total)</td><td>@item.Status</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="pagination">
+            @if (Model.Quotes.Page > 1) { <a href="@Model.List(Model.Quotes.Page - 1)">Página anterior</a> }
+            @if (Model.Quotes.More) { <a href="@Model.List(Model.Quotes.Page + 1)">Próxima página</a> }
+        </div>
+    </section>
+}
+</div>

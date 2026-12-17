@@ -1,0 +1,47 @@
+@page
+@model PestCashPositionsPageModel
+@{ ViewData["Title"] = PestCashPositions.Title; }
+<div class="page-heading">
+    <div><h1>@PestCashPositions.Title</h1><p>Registre o saldo conferido no fim do dia para acompanhar o caixa da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.MayOpenDashboard)
+        { <a class="button secondary" href="@(Request.PathBase + PestReports.FinanceDashboardPath)">@PestReports.FinanceDashboardTitle</a> }
+        <a class="button primary" href="@Model.Root/novo">Nova posição</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p role="status" class="record-form-notice">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <form method="get" action="@Model.Root" class="filters">
+        <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativas</option>
+            <option value="true" selected="@Model.Archived">Arquivadas</option></select></label>
+        <button class="button secondary">Consultar</button>
+    </form>
+    @if (Model.Results.Rows.Count == 0) { <p class="empty-state">Nenhuma posição de caixa neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th>Data de conferência</th><th>Saldo</th><th>Origem da conferência</th><th>Ações</th></tr></thead>
+            <tbody>
+                @foreach (var item in Model.Results.Rows)
+                {
+                    <tr><th scope="row">@item.Day.ToString("dd/MM/yyyy")</th><td>@Ui.Money(item.Amount)</td><td>@item.Note</td>
+                        <td><div class="row-actions">
+                            @if (item.Active) { <a href="@Model.Root/@item.Id/editar">Editar</a> }
+                            <form method="post" action="@Model.List(handler: "Situacao")" asp-antiforgery="true">
+                                <input type="hidden" name="id" value="@item.Id"><input type="hidden" name="version" value="@item.Version">
+                                <button class="button secondary" name="active" value="@(!item.Active ? "true" : "false")">@(item.Active ? "Arquivar" : "Restaurar")</button>
+                            </form>
+                        </div></td></tr>
+                }
+            </tbody>
+        </table></div>
+        @if (Model.Index > 1 || Model.Results.More)
+        {
+            <nav class="pagination" aria-label="Páginas de posições de caixa">
+                @if (Model.Index > 1) { <a href="@Model.List(Model.Index - 1)">Anterior</a> }
+                @if (Model.Results.More) { <a href="@Model.List(Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    }
+</section>

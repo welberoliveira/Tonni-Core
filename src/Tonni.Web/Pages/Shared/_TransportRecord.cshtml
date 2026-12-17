@@ -1,0 +1,104 @@
+@model ExpansionModel
+@using System.Text.Json
+@using System.Globalization
+@{
+    var detail=Model.Detail!;
+    var data=detail.Fields;
+    var key=Model.Resource!.Key;
+    var root=Context.Request.PathBase+"/gestao";
+    string Currency(decimal n)=>n.ToString("C2",CultureInfo.GetCultureInfo("pt-BR"));
+}
+@if(key=="acertos-equipe")
+{
+    <section class="panel expansion-panel">
+        <h2>Composição do acerto</h2>
+        <div class="table-scroll"><table data-settlement-lines class="team-lines">
+            <thead><tr><th>Lançamento</th><th>Data</th><th>Origem</th><th>Valor no acerto</th></tr></thead>
+            <tbody>
+            @foreach(var item in TeamSettlementLine.Read(data))
+            {
+                var credit=item.Kind=="comissoes-frota";
+                <tr><td data-label="Lançamento"><a href="@root/@item.Kind/@item.Id">@item.Name</a></td>
+                    <td data-label="Data">@ExpansionModel.ExchangeValue("data",item.Date)</td>
+                    <td data-label="Origem">@(credit?"Comissão":"Adiantamento")</td>
+                    <td data-label="Valor no acerto">@Currency(credit?item.Amount:-item.Amount)</td></tr>
+            }
+            </tbody>
+        </table></div>
+        <div class="team-net" data-settlement-total>
+            <span>@data["sentido"]</span>
+            <strong>@Currency(decimal.Parse(data["valor"],CultureInfo.InvariantCulture))</strong>
+        </div>
+        @if(detail.Record.State=="Rascunho")
+        { <p>Confira os itens antes de fechar. Para atualizar a composição, edite e salve o rascunho.</p> }
+        @if(detail.Record.State=="Fechado")
+        { <p>A baixa registra o saldo do acerto. Um valor negativo indica devolução de dinheiro pelo colaborador.</p> }
+        @if(detail.Record.State=="Pago")
+        { <p>Estornar a baixa também estorna as comissões deste acerto e libera os vales para outro acerto.</p> }
+    </section>
+}
+@if(data.TryGetValue("paradas",out var saved))
+{
+    <section class="panel expansion-panel">
+        <h2>Paradas da rota</h2>
+        <ol class="tr-stops">
+            @foreach(var stop in JsonSerializer.Deserialize<Dictionary<string,string>[]>(saved)!)
+            {
+                <li><strong>@stop["local"]</strong> @stop.GetValueOrDefault("cliente")
+                    @if(stop.TryGetValue("obs",out var obs)){<small>@obs</small>}
+                </li>
+            }
+        </ol>
+    </section>
+}
+@if(Model.RouteTrips.Length>0)
+{
+    <section class="panel expansion-panel">
+        <h2>Viagens deste modelo</h2>
+        @foreach(var trip in Model.RouteTrips)
+        { <p><a data-route-trip href="@root/viagens/@trip.Value">@trip.Label</a></p> }
+    </section>
+}
+@if(key=="viagens" && data.TryGetValue("modeloRota",out var templateId))
+{ <a class="button secondary" href="@root/modelos-rota/@templateId">Ver modelo de origem</a> }
+@if(key is "cotacoes" or "faturamento" && Model.CanBill)
+{
+    <div class="expansion-actions">
+        @if(data.TryGetValue("fatura",out var invoice))
+        { <a class="button primary" href="@root/faturas-transporte/@invoice">Consultar fatura</a> }
+        @if(data.TryGetValue("competencia",out var month))
+        { <a class="button secondary" href="@root/conciliacao-armazenagem?mes=@month">Conferir serviços do mês</a> }
+        @if(data.TryGetValue("revisao",out var reason)){<p>Última reabertura · @reason</p>}
+    </div>
+}
+@if(key=="faturas-transporte" && data.TryGetValue("itensFatura",out var lines))
+{
+    <section class="panel expansion-panel">
+        <h2>Composição da fatura</h2>
+        <div class="table-scroll"><table data-invoice-lines>
+            <thead><tr><th>Origem</th><th>Serviço</th><th>Valor</th></tr></thead>
+            <tbody>
+                @foreach(var item in JsonSerializer.Deserialize<TransportCharge[]>(lines)!)
+                {
+                    <tr><td>@(item.Kind switch {"cotacoes"=>"Frete","ordens-oficina"=>"OS de oficina","ordens-transporte"=>"OS de transporte",_=>"Armazenagem"})</td>
+                        <td><a href="@root/@item.Kind/@item.Id">@item.Name</a></td><td>@Currency(item.Amount)</td></tr>
+                }
+            </tbody>
+        </table></div>
+        @if(detail.Record.State=="Rascunho")
+        { <p>Revise os valores antes de confirmar. Edite e salve novamente para atualizar os itens da competência.</p> }
+        @if(TransportPayment.Read(data) is {Count:>0} payments)
+        {
+            <h3>Histórico de recebimentos</h3>
+            @for(var i=0;i<payments.Count;i++)
+            {
+                var payment=payments[i];
+                <p>@ExpansionModel.ExchangeValue("data",payment.Date) · @payment.Reference · @Currency(payment.Amount)
+                    @if(payment.Reversal!=null){<strong>Estornado · @payment.Reversal</strong>}
+                    else if(!detail.Record.Archived && detail.Record.State is "Parcial" or "Quitada")
+                    { <a href="@root/comissoes-frota/novo?fatura=@detail.Record.Id&parcela=@i" data-receipt-commission>Calcular comissão desta baixa</a> }
+                </p>
+            }
+        }
+    </section>
+}

@@ -1,0 +1,75 @@
+@page
+@model SstQuestionnaireReviewsModel
+@{ ViewData["Title"] = SstQuestionnaires.ReviewTitle; }
+<div class="page-heading">
+    <div><h1>@SstQuestionnaires.ReviewTitle</h1>
+        <p>Leia as respostas das coletas encerradas que atingiram o mínimo por pergunta.</p></div>
+    <a class="button secondary" href="@Model.Link(page: 1)">Voltar aos questionários</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel">
+    <form method="get" class="filters" action="@(Model.Root + "/respostas")">
+        <partial name="_SstQuestionnaireScope" model="Model" />
+        <label>Avaliação<select name="avaliacao">
+            <option value="">Selecione</option>
+            @foreach (var item in Model.Assessments)
+            { <option value="@item.Id" selected="@(item.Id == Model.Assessment)">@item.Title · @item.Employer · @item.Site</option> }
+        </select></label>
+        @if (Model.Results is { Questionnaires.Count: > 0 } available)
+        {
+            <label>Questionário<select name="questionario"><option value="">Todos</option>
+                @foreach (var item in available.Questionnaires)
+                { <option value="@item.Id" selected="@(item.Id == Model.Questionnaire)">@item.Code · @item.Title</option> }
+            </select></label>
+        }
+        <label>Situação<select name="situacao"><option value="">Todas</option>
+            <option value="@SstQuestionnaires.PendingReview" selected="@(Model.Status == SstQuestionnaires.PendingReview)">Pendentes</option>
+            <option value="@SstQuestionnaires.Reviewed" selected="@(Model.Status == SstQuestionnaires.Reviewed)">Avaliadas</option>
+        </select></label>
+        <label>Categoria<select name="categoria"><option value="">Todas</option>
+            @foreach (var item in SstQuestionnaires.Categories) { <option selected="@(item == Model.Category)">@item</option> }
+        </select></label>
+        <button class="button primary">Consultar</button>
+        <a class="button secondary" href="@(Model.Root + "/respostas")">Limpar filtros</a>
+    </form>
+</section>
+@if (Model.Results is { } result && Model.Assessment.HasValue)
+{
+    <div class="metrics">
+        <article><span>Total de respostas</span><strong>@result.Total</strong></article>
+        <article><span>Pendentes</span><strong>@result.Pending</strong></article>
+        <article><span>Avaliadas</span><strong>@result.Reviewed</strong></article>
+        <article><span>Progresso</span><strong>@result.Progress%</strong></article>
+    </div>
+    @if (result.Rows.Count == 0) { <section class="panel"><p class="empty-state">Nenhuma resposta disponível neste recorte.</p></section> }
+    @foreach (var item in result.Rows)
+    {
+        <section class="panel">
+            <div class="section-title">
+                <h2>@item.Question</h2>
+                <span class="pill">@(item.Weight.HasValue ? "Avaliada" : "Pendente")</span>
+            </div>
+            <p>@string.Join(" · ", new[] { item.Questionnaire, item.Establishment, item.Category, item.Severity }.Where(value => !string.IsNullOrEmpty(value)))</p>
+            <blockquote class="questionnaire-description">@item.Text</blockquote>
+            @if (item.ReviewedAt is { } reviewed) { <p>Revisada em @Ui.Date(reviewed)</p> }
+            <form method="post" class="filters" action="@Model.ReviewLink()" asp-antiforgery="true">
+                <input type="hidden" name="id" value="@item.Id"><input type="hidden" name="Version" value="@item.Version">
+                <label>Peso da resposta<input type="number" name="Weight" min="-10" max="10" step="1" value="@item.Weight" required></label>
+                <button class="button primary">Salvar avaliação</button>
+            </form>
+        </section>
+    }
+    @if (Model.ReviewPage > 1 || result.HasNext)
+    {
+        <nav class="pagination" aria-label="Páginas de respostas">
+            @if (Model.ReviewPage > 1) { <a href="@Model.ReviewLink(Model.ReviewPage - 1)">Anterior</a> }
+            <span>Página @Model.ReviewPage</span>
+            @if (result.HasNext) { <a href="@Model.ReviewLink(Model.ReviewPage + 1)">Próxima</a> }
+        </nav>
+    }
+}
+else if (Model.Error is null)
+{
+    <section class="panel"><p>Selecione uma avaliação para consultar as respostas descritivas.</p></section>
+}

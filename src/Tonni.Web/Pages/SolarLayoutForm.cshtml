@@ -1,0 +1,44 @@
+@page
+@model SolarLayoutFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar arranjo do sistema" : "Cadastrar arranjo do sistema"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel">
+    @if (Model.Orders.Count == 0) { <p><a href="@Request.PathBase/dimensionamento">Registre o dimensionamento na operação</a> para preparar o arranjo.</p> }
+    @if (Model.Inverters.Count == 0) { <p><a href="@Request.PathBase/catalogo">Cadastre um inversor ativo no catálogo</a>.</p> }
+    <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true" enctype="multipart/form-data">
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.Order.HasValue) { <input asp-for="Input.Order" id="FixedLayoutOrder" type="hidden"> }
+        <label class="wide">Operação fotovoltaica<select asp-for="Input.Order" disabled="@Model.Order.HasValue" required>
+            <option value="">Selecione</option>
+            @foreach (var order in Model.Orders) { <option value="@order.Id">@order.Label</option> }
+        </select></label>
+        @if (Model.Origin is { } origin)
+        { <p class="wide">Unidade @origin.UnitCode · <a href="@Request.PathBase/dimensionamento/@origin.Sizing.Id">@origin.Sizing.Code · revisão @origin.Sizing.Version</a></p> }
+        <label class="wide">Nome do arranjo<input asp-for="Input.Name" maxlength="120" required></label>
+        <label class="wide">Inversor do catálogo<select asp-for="Input.Inverter" required><option value="">Selecione</option>
+            @foreach (var inverter in Model.Inverters) { <option value="@inverter.Id">@inverter.Label</option> }
+        </select></label>
+        <label>Quantidade de inversores<input asp-for="Input.InverterCount" type="number" min="1" max="10000" required></label>
+        <label>Área aproveitável (m²)<input asp-for="Input.Area" inputmode="decimal" maxlength="16" required></label>
+        <label>Fileiras de módulos<input asp-for="Input.Rows" type="number" min="1" required></label>
+        <label class="wide">Observações sobre o desenho<textarea asp-for="Input.Arrangement" maxlength="400" rows="2"></textarea></label>
+        <label class="wide">Premissa de sombreamento<textarea asp-for="Input.Shade" maxlength="500" rows="2" required></textarea></label>
+        <label class="wide">Planta (PDF ou imagem)<input asp-for="Plant" type="file" accept="application/pdf,image/png,image/jpeg,image/webp"></label>
+        @if (Model.Existing?.PlanName is { } file)
+        { <p class="wide"><a href="@(Model.Back + "?handler=Planta")">Planta atual: @file</a>. Escolha outro arquivo para substituir.</p> }
+        <p class="wide">A orientação e a inclinação vêm da fonte usada no dimensionamento. Anexe a planta para registrar medidas e detalhes de instalação.</p>
+        @if (Model.Preview is { } preview)
+        {
+            <section class="compact-card wide" role="status"><h2>Prévia do arranjo</h2>
+                <partial name="_SolarLayoutValues" model="preview" />
+                @if (Model.Plant is not null) { <p>Selecione novamente a planta ao salvar.</p> }
+            </section>
+        }
+        <div class="record-form-actions wide">
+            <button class="button primary">Salvar</button>
+            <button class="button secondary" formaction="@Model.PreviewAddress">Calcular prévia</button>
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+        </div>
+    </form>
+</section>

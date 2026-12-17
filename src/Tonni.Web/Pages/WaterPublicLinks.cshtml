@@ -1,0 +1,101 @@
+@page
+@model WaterPublicLinksModel
+@{ ViewData["Title"] = WaterPublicOrders.Title; }
+<div class="page-heading">
+    <div><h1>@WaterPublicOrders.Title</h1><p>Publique seu catálogo de entrega e acompanhe as solicitações da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null || Model.Inbox) { <a class="button secondary" href="@Model.Root">Links publicados</a> }
+        @if (!Model.Inbox) { <a class="button secondary" href="@(Model.Root + "?guia=solicitacoes")">Solicitações recebidas</a> }
+        @if (Model.Detail is null && !Model.Inbox) { <a class="button primary" href="@Model.Root/novo">Cadastrar link</a> }
+    </div>
+</div>
+@if (Model.Detail is { Link: var link, Products: var chosen })
+{
+    var url = Model.PublicAddress(link);
+    <section class="panel water-public-print">
+        <div class="section-title"><h2>@link.Code · @link.Reference</h2><span>@(link.Active ? "Ativo" : "Arquivado")</span></div>
+        <dl class="info">
+            <div><dt>Onde está o link</dt><dd>@(link.Placement.Length > 0 ? link.Placement : "A informar")</dd></div>
+            <div><dt>Cliente</dt><dd>@(link.ClientName ?? "Selecionado no atendimento")</dd></div>
+            <div><dt>Acessos</dt><dd>@link.Visits</dd></div>
+            <div><dt>Produtos</dt><dd>@string.Join(", ", Model.Products.Where(item => chosen.Contains(item.Id)).Select(item => item.Name))</dd></div>
+        </dl>
+        @if (link.Active)
+        {
+            <div class="water-public-qr"><img width="200" height="200" alt="Código QR do pedido público" src="@QrLabel.Render(url)"></div>
+            <label>Endereço do pedido<input type="url" value="@url" readonly data-water-public-address></label>
+            <p aria-live="polite" data-water-public-status></p>
+            <div class="row-actions">
+                <a class="button secondary" href="@url" target="_blank" rel="noopener">Abrir página pública</a>
+                <button type="button" class="button secondary" data-water-public-copy>Copiar link</button>
+                <button type="button" class="button secondary" data-water-public-print>Imprimir QR</button>
+                <a class="button secondary" href="mailto:?subject=@Uri.EscapeDataString(link.Reference)&body=@Uri.EscapeDataString(url)">Enviar por e-mail</a>
+                <button type="button" class="button secondary" data-water-public-share>Compartilhar</button>
+                <a class="button secondary" href="@Model.Root/@link.Id/editar">Editar</a>
+            </div>
+        }
+        <div class="row-actions">
+            <a class="button secondary" href="@(Model.Root + "?guia=solicitacoes&vinculo=" + link.Id)">Ver solicitações do link</a>
+            <form method="post" action="@(Model.Root + "/" + link.Id + "?handler=Disponibilidade")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@link.Version"><input type="hidden" name="active" value="@(!link.Active ? "true" : "false")">
+                <button type="submit" class="button secondary">@(link.Active ? "Arquivar link" : "Restaurar link")</button>
+            </form>
+        </div>
+    </section>
+    <script src="@Request.PathBase/js/water-public-link.js" defer></script>
+}
+else
+{
+    <section class="panel">
+        <h2>@(Model.Inbox ? "Solicitações recebidas" : "Links da filial")</h2>
+        <form method="get" action="@Model.Root" class="form-grid">
+            @if (Model.Inbox) { <input type="hidden" name="guia" value="solicitacoes"><input type="hidden" name="vinculo" value="@Model.Source"> }
+            <label>Buscar<input name="q" type="search" maxlength="150" value="@Model.Search"></label>
+            @if (Model.Inbox)
+            {
+                <label>Situação<select name="situacao">
+                    <option value="">Todas</option>
+                    <option value="pendentes" selected="@(Model.Status == "pendentes")">Pendentes</option>
+                    <option value="aceitos" selected="@(Model.Status == "aceitos")">Aceitas</option>
+                    <option value="recusados" selected="@(Model.Status == "recusados")">Recusadas</option>
+                </select></label>
+            }
+            else { <label class="check"><input type="checkbox" name="arquivados" value="true" checked="@Model.Archived"> Ver links arquivados</label> }
+            <div class="record-form-actions wide"><button class="button secondary" type="submit">Filtrar</button></div>
+        </form>
+        @if (Model.Links is { } links)
+        {
+            if (links.Items.Count == 0) { <p>Nenhum link encontrado.</p> }
+            else
+            {
+                <div class="table-scroll"><table><thead><tr><th>Código</th><th>Referência</th><th>Cliente</th><th>Onde está o link</th><th>Acessos</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
+                    @foreach (var row in links.Items)
+                    {
+                        <tr><td><a href="@Model.Root/@row.Id">@row.Code</a></td><td>@row.Reference</td><td>@(row.ClientName ?? "—")</td><td>@row.Placement</td><td>@row.Visits</td>
+                            <td>@(row.Active ? "Ativo" : "Arquivado")</td><td><a href="@Model.Root/@row.Id">Abrir ficha</a>
+                                @if (row.Active) { <span> · </span><a href="@Model.Root/@row.Id/editar">Editar</a> }
+                            </td></tr>
+                    }
+                </tbody></table></div>
+            }
+        }
+        @if (Model.Requests is { } inbox)
+        {
+            if (inbox.Items.Count == 0) { <p>Nenhuma solicitação encontrada.</p> }
+            else
+            {
+                <div class="table-scroll"><table><thead><tr><th>Protocolo</th><th>Origem</th><th>Recebedor</th><th>Produto</th><th>Quantidade</th><th>Total</th><th>Recebida em</th><th>Situação</th></tr></thead><tbody>
+                    @foreach (var row in inbox.Items)
+                    {
+                        <tr><td><a href="@Model.Root/solicitacoes/@row.Id">@row.Code</a></td><td>@row.Reference</td><td>@row.Customer</td><td>@row.Product</td>
+                            <td>@row.Quantity</td><td>@Ui.Money(row.Total)</td><td>@Ui.Date(row.ReceivedAt)</td><td>@row.Status</td></tr>
+                    }
+                </tbody></table></div>
+            }
+        }
+        <nav class="row-actions" aria-label="Paginação">
+            @if (Model.CurrentPage > 1) { <a class="button secondary" href="@Model.List(Model.CurrentPage - 1)">Anterior</a> }
+            @if (Model.Links?.More == true || Model.Requests?.More == true) { <a class="button secondary" href="@Model.List(Model.CurrentPage + 1)">Próxima</a> }
+        </nav>
+    </section>
+}

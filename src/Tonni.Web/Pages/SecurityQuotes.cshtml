@@ -1,0 +1,119 @@
+@page
+@model SecurityQuotesModel
+@{ ViewData["Title"] = SecurityQuotes.Title; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Consulte propostas técnicas e gere ordens a partir dos orçamentos aprovados.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar aos orçamentos</a> }
+        else { <a class="button primary" href="@Model.Link("/novo")">Novo orçamento</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var row = detail.Quote;
+    var path = $"/{row.Id:D}";
+    <section class="panel">
+        <div class="section-title"><h2>@row.Code · @row.Status</h2>
+            <div class="row-actions">
+                @if (row.Status == SecurityQuotes.Draft) { <a class="button secondary" href="@Model.Link(path + "/editar")">Editar orçamento</a> }
+                <a class="button secondary" href="@Model.Link(path, handler: "Pdf")">Baixar orçamento em PDF</a>
+                @if (row.Status == SecurityQuotes.Converted || row.Status == SecurityQuotes.Approved && row.ValidUntil >= SecurityQuotes.Today)
+                { <a class="button secondary" href="@Request.PathBase/contratos/novo?orcamento=@row.Id">Contrato de manutenção</a> }
+                @if (row.OrderId is Guid order) { <a class="button primary" href="@Request.PathBase/ordens/@order">Abrir ordem gerada</a> }
+            </div>
+        </div>
+        <dl class="info">
+            <dt>Cliente</dt><dd>@row.Client</dd>
+            <dt>Unidade monitorada</dt><dd><a href="@Request.PathBase/unidades?id=@row.SiteId">@row.Site</a></dd>
+            <dt>Endereço da proposta</dt><dd>@detail.Address</dd>
+            <dt>Serviços e itens</dt><dd>@row.Services</dd>
+            <dt>Validade</dt><dd>@(row.ValidUntil?.ToString("dd/MM/yyyy") ?? "A definir")</dd>
+            <dt>Total</dt><dd>@(row.Total is decimal amount ? Ui.Money(amount) : "A definir")</dd>
+            @if (detail.Equipment.Count > 0) { <dt>Equipamentos</dt><dd>@string.Join(", ", detail.Equipment.Select(item => item.Name + " · " + item.Kind))</dd> }
+        </dl>
+        @if (row.Status != SecurityQuotes.Converted)
+        {
+            <details open="@(Model.Error is not null)"><summary>Registrar decisão</summary>
+                <form method="post" action="@Model.Link(path, handler: "Decidir")" asp-antiforgery="true" class="form-grid">
+                    <input type="hidden" name="version" value="@row.Version">
+                    <label class="wide">Registro da decisão<textarea asp-for="DecisionNote" maxlength="400" required></textarea></label>
+                    <div class="record-form-actions wide">
+                        @if (row.Status == SecurityQuotes.Draft)
+                        {
+                            <button class="button primary" name="decision" value="@SecurityQuotes.Approved">Aprovar orçamento</button>
+                            <button class="button secondary" name="decision" value="@SecurityQuotes.Rejected">Recusar orçamento</button>
+                        }
+                        @if (row.Status is SecurityQuotes.Draft or SecurityQuotes.Approved)
+                        { <button class="button secondary" name="decision" value="@SecurityQuotes.Cancelled">Cancelar orçamento</button> }
+                        else { <button class="button secondary" name="decision" value="@SecurityQuotes.Draft">Reabrir rascunho</button> }
+                    </div>
+                </form>
+            </details>
+        }
+    </section>
+    @if (row.Status == SecurityQuotes.Approved)
+    {
+        <section class="panel" aria-labelledby="conversao-orcamento"><h2 id="conversao-orcamento">Gerar ordem de atendimento</h2>
+            <form method="post" action="@Model.Link(path, handler: "Previa")" class="form-grid" asp-antiforgery="true">
+                <input type="hidden" asp-for="Conversion.Version"><input type="hidden" asp-for="Conversion.Operation">
+                <label>Técnico<select asp-for="Conversion.Technician"><option value="">Definir depois</option>
+                    @foreach (var person in Model.Technicians) { <option value="@person.Id">@person.Name</option> }
+                </select></label>
+                <label>Prazo de atendimento<input asp-for="Conversion.Due" type="date" min="@SecurityQuotes.Today.ToString("yyyy-MM-dd")" required></label>
+                @if (Model.Preview is { } preview)
+                {
+                    <div class="wide" role="status">
+                        <h3>Prévia de conversão em ordem</h3>
+                        <dl class="info"><dt>Origem</dt><dd>@preview.Quote.Code</dd><dt>Cliente</dt><dd>@preview.Quote.Client</dd>
+                            <dt>Unidade</dt><dd>@preview.Quote.Site · @preview.Address</dd><dt>Escopo</dt><dd>@preview.Quote.Services</dd>
+                            @if (preview.Equipment.Count > 0) { <dt>Equipamentos</dt><dd>@string.Join(", ", preview.Equipment.Select(item => item.Name + " · " + item.Kind))</dd> }
+                            <dt>Técnico</dt><dd>@(preview.Technician ?? "A definir")</dd><dt>Prazo</dt><dd>@preview.Due.ToString("dd/MM/yyyy")</dd></dl>
+                    </div>
+                }
+                <div class="record-form-actions wide"><button class="button secondary">Revisar conversão</button>
+                    @if (Model.Preview is not null) { <button class="button primary" formaction="@Model.Link(path, handler: "Converter")">Confirmar geração da ordem</button> }
+                </div>
+            </form>
+        </section>
+    }
+    <section class="panel"><h2>Histórico do orçamento</h2>
+        <div class="table-scroll"><table><thead><tr><th>Data e hora</th><th>Situação</th><th>Responsável</th><th>Registro</th></tr></thead><tbody>
+        @foreach (var entry in detail.History)
+        {
+            <tr><td>@Ui.Date(entry.Created)</td><td>@entry.Status</td><td>@entry.Author</td><td>@entry.Note</td></tr>
+        }
+        </tbody></table></div>
+    </section>
+}
+else if (Model.Results is { } list)
+{
+    <section class="panel">
+        <form method="get" action="@Model.Root" class="toolbar">
+            <label>Buscar<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Código, cliente, unidade ou serviço"></label>
+            <label>Unidade<select name="unidade"><option value="">Todas</option>
+                @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(site.Id == Model.SiteFilter)">@site.Name</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var status in SecurityQuotes.Statuses) { <option selected="@(status == Model.Status)">@status</option> }
+            </select></label>
+            <button class="button secondary">Consultar</button>
+        </form>
+        @if (list.Items.Count == 0) { <p class="empty-state">Nenhum orçamento encontrado.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Orçamento</th><th>Cliente</th><th>Unidade</th><th>Serviços e itens</th><th>Validade</th><th>Total</th><th>Situação</th></tr></thead><tbody>
+            @foreach (var quote in list.Items)
+            {
+                <tr><th scope="row"><a href="@Model.Link($"/{quote.Id:D}")">@quote.Code</a></th><td>@quote.Client</td><td>@quote.Site</td>
+                    <td>@(quote.Services.Length > 100 ? quote.Services[..100] + "…" : quote.Services)</td><td>@(quote.ValidUntil?.ToString("dd/MM/yyyy") ?? "—")</td>
+                    <td>@(quote.Total is decimal value ? Ui.Money(value) : "—")</td><td>@quote.Status</td></tr>
+            }
+            </tbody></table></div>
+        }
+        <div class="row-actions">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Página anterior</a> }
+            @if (list.More) { <a href="@Model.Link(page: Model.Index + 1)">Próxima página</a> }
+        </div>
+    </section>
+}

@@ -1,0 +1,63 @@
+@page
+@model SstCriticalActivityDirectoryModel
+@{ ViewData["Title"] = "Atividades críticas"; }
+<div class="page-heading"><div><h1>Atividades críticas</h1><p>Organize as atividades e os controles usados nas permissões de trabalho da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null && Model.Administrator) { <a class="button primary" href="@Model.FormUrl(null)">Nova atividade crítica</a> }
+        <a class="button secondary" href="@(Model.Detail is null ? Model.PermitRoot : Model.LinkPage(Model.CurrentPage))">@(Model.Detail is null ? "Permissões de trabalho" : "Voltar ao catálogo")</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Detail is { } activity)
+{
+    <section class="panel">
+        <div class="section-title"><h2>@SstWorkPermits.ActivityCode(activity) · @activity.Title</h2><span class="pill">@(activity.Active ? "Ativa" : "Arquivada")</span></div>
+        <dl class="info"><dt>Tipo</dt><dd>@activity.Kind</dd><dt>Procedimento de referência</dt><dd>@(activity.Procedure.Length > 0 ? activity.Procedure : "Sem referência")</dd></dl>
+        <h3>Controles recomendados</h3><p class="preserve-lines">@activity.Controls</p>
+        <div class="row-actions">
+            @if (activity.Active)
+            {
+                <a class="button primary" href="@(Model.PermitRoot + "/novo?atividade=" + activity.Id.ToString("D") + "&voltar=" + Uri.EscapeDataString(Model.DetailAddress(activity.Id)))">Abrir permissão para esta atividade</a>
+                @if (Model.Administrator) { <a class="button secondary" href="@Model.FormUrl(activity.Id)">Editar atividade</a> }
+            }
+            @if (Model.Administrator)
+            {
+                <form method="post" action="@(Model.Address(activity.Id) + "?handler=Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@activity.Version"><input type="hidden" name="active" value="@(!activity.Active ? "true" : "false")">
+                    <button class="button secondary">@(activity.Active ? "Arquivar atividade" : "Restaurar atividade")</button>
+                </form>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel"><form method="get" action="@Model.Root" class="filters">
+        <label>Buscar atividade<input type="search" name="q" maxlength="150" placeholder="Título ou código" value="@Model.Search"></label>
+        <label>Tipo<select name="tipo"><option value="">Todos</option>
+            @foreach (var kind in SstWorkPermits.ActivityKinds) { <option selected="@(kind == Model.Kind)">@kind</option> }
+        </select></label>
+        <label class="check"><input type="checkbox" name="arquivados" value="true" checked="@Model.Archived"> Arquivadas</label>
+        <button class="button secondary">Buscar</button><a class="button secondary" href="@Model.Root">Limpar</a>
+    </form></section>
+    <section class="panel">
+        @if (Model.Rows.Length == 0) { <p class="empty-state">Nenhuma atividade nesse recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Atividade</th><th>Tipo</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.DetailAddress(row.Id)">@SstWorkPermits.ActivityCode(row) · @row.Title</a></th>
+                        <td>@row.Kind</td><td><span class="pill">@(row.Active ? "Ativa" : "Arquivada")</span></td>
+                        <td>@if (row.Active && Model.Administrator) { <a href="@Model.FormUrl(row.Id)">Editar</a> }</td>
+                    </tr>
+                }
+            </tbody></table></div>
+        }
+        <nav class="row-actions" aria-label="Páginas de atividades críticas">
+            @if (Model.CurrentPage > 1) { <a class="button secondary" href="@Model.LinkPage(Model.CurrentPage - 1)">Anterior</a> }
+            @if (Model.HasNext) { <a class="button secondary" href="@Model.LinkPage(Model.CurrentPage + 1)">Próxima</a> }
+        </nav>
+    </section>
+}

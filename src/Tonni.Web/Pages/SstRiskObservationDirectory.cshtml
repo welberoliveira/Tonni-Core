@@ -1,0 +1,130 @@
+@page
+@model SstRiskObservationDirectoryModel
+@{
+    var title = Model.Dashboard ? SstRiskObservations.DashboardTitle : SstRiskObservations.Title;
+    ViewData["Title"] = title;
+}
+<div class="page-heading"><div><h1>@title</h1></div><div class="row-actions">
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Address()">Voltar aos informes</a> }
+    else
+    {
+        @if (!Model.Dashboard && !Model.Archived) { <a class="button primary" href="@Model.Address("/novo")">Cadastrar informe</a> }
+        @if (Model.Dashboard) { <a class="button secondary" href="@Model.Recorte()">Consultar informes do recorte</a> }
+        else if (Model.MayReport) { <a class="button secondary" href="@Model.Address("/painel", page: 1, period: Model.Period)">Painel de informes</a> }
+        @if (Model.MayReport && (Model.Results is not null || Model.Totals is not null))
+        { <a class="button secondary" href="@Model.Address(Model.Dashboard ? "/painel" : "", page: 1, handler: "Exportar", period: Model.Period)">Exportar recorte em CSV</a> }
+    }
+</div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+
+@if (Model.Detail is { } detail)
+{
+    var row = detail.Record;
+    <section class="panel">
+        <div class="section-title"><h2>@detail.Code · @row.Title</h2><span class="pill">@(row.Active ? "Ativo" : "Arquivado")</span></div>
+        <dl class="info">
+            <dt>Tipo</dt><dd>@row.Type</dd>
+            <dt>Data da ocorrência</dt><dd>@row.Day.ToString("dd/MM/yyyy")</dd>
+            <dt>Empregador</dt><dd>@detail.Employer</dd>
+            <dt>Estabelecimento</dt><dd><a href="@($"{Request.PathBase}/empregadores/{row.EstablishmentId:D}")">@detail.Site</a></dd>
+            @if (row.WorkerId is Guid worker) { <dt>Trabalhador</dt><dd><a href="@($"{Request.PathBase}/trabalhadores/{worker:D}")">@detail.Worker</a></dd> }
+            @if (row.RiskId is Guid risk) { <dt>Risco</dt><dd><a href="@($"{Request.PathBase}/inventario-riscos/{risk:D}")">@detail.RiskLabel</a></dd> }
+            <dt>Registrado por</dt><dd>@detail.Author · @Ui.Date(row.Created)</dd>
+            <dt>Condição observada</dt><dd class="pre-line">@row.Description</dd>
+            @if (row.Measure.Length > 0) { <dt>Medida imediata</dt><dd class="pre-line">@row.Measure</dd> }
+        </dl>
+        <div class="row-actions">
+            @if (Model.MayEdit) { <a class="button primary" href="@Model.Address($"/{row.Id:D}/editar")">Editar informe</a> }
+            @if (Model.Administrator)
+            {
+                <form method="post" action="@Model.Address($"/{row.Id:D}", handler: "Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version">
+                    <input type="hidden" name="active" value="@(!row.Active ? "true" : "false")">
+                    <button class="button secondary">@(row.Active ? "Arquivar informe" : "Restaurar informe")</button>
+                </form>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form class="filters" method="get" action="@Model.FilterPath" aria-label="Filtros dos informes">
+            <label>Busca<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Protocolo, título ou condição"></label>
+            <label>De<input type="date" name="de" value="@((Model.Period?.From ?? Model.From)?.ToString("yyyy-MM-dd"))"></label>
+            <label>Até<input type="date" name="ate" value="@((Model.Period?.Through ?? Model.Through)?.ToString("yyyy-MM-dd"))"></label>
+            <label>Estabelecimento<select name="estabelecimento"><option value="">Todos</option>
+                @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(Model.Site == site.Id)">@site.Employer · @site.Establishment</option> }
+            </select></label>
+            <label>Tipo<select name="tipo"><option value="">Todos</option>
+                @foreach (var kind in SstRiskObservations.Types) { <option selected="@(Model.Kind == kind)">@kind</option> }
+            </select></label>
+            <label>Trabalhador<select name="trabalhador"><option value="">Todos</option>
+                <option value="@SstRiskObservationPage.None" selected="@(Model.Worker == SstRiskObservationPage.None)">Não identificado</option>
+                @foreach (var worker in Model.Workers) { <option value="@worker.Id" selected="@(Model.Worker == worker.Id.ToString("D"))">@worker.Label</option> }
+            </select></label>
+            <label>Risco do inventário<select name="risco"><option value="">Todos</option>
+                <option value="@SstRiskObservationPage.None" selected="@(Model.Risk == SstRiskObservationPage.None)">Sem risco vinculado</option>
+                @foreach (var risk in Model.Risks) { <option value="@risk.Id" selected="@(Model.Risk == risk.Id.ToString("D"))">@risk.Label</option> }
+            </select></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option>
+                <option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+    </section>
+}
+@if (Model.Totals is { } totals)
+{
+    <section class="panel">
+        <div class="section-title"><h2>Total de informes lançados</h2>
+            <a href="@Model.Recorte()" aria-label="@($"Consultar os {totals.Total} informes do recorte")">@totals.Total</a>
+        </div>
+    </section>
+    var breakdowns = new[]
+    {
+        (Title: "Informes por tipo", Rows: totals.Types.Select(row => (Label: row.Type, row.Count, Url: Model.Recorte(kind: row.Type)))),
+        (Title: "Informes por risco", Rows: totals.Risks.Select(row => (row.Label, row.Count, Url: Model.Recorte(risk: row.Id?.ToString("D") ?? SstRiskObservationPage.None)))),
+        (Title: "Informes por trabalhador", Rows: totals.Workers.Select(row => (row.Label, row.Count, Url: Model.Recorte(worker: row.Id?.ToString("D") ?? SstRiskObservationPage.None))))
+    };
+    foreach (var group in breakdowns)
+    {
+        <section class="panel"><h2>@group.Title</h2>
+            @if (totals.Total == 0) { <p class="empty-state">Nenhum informe neste recorte.</p> }
+            else
+            {
+                <div class="table-scroll"><table>
+                    <thead><tr><th scope="col">Descrição</th><th scope="col">Informes</th></tr></thead>
+                    <tbody>@foreach (var item in group.Rows)
+                    {
+                        <tr><th scope="row">@item.Label</th><td><progress max="@totals.Total" value="@item.Count" aria-label="@item.Label"></progress>
+                            <a href="@item.Url" aria-label="@($"Consultar informes de {item.Label}: {item.Count}")">@item.Count</a></td></tr>
+                    }</tbody>
+                </table></div>
+            }
+        </section>
+    }
+}
+@if (Model.Results is { } results)
+{
+    <section class="panel">
+        @if (results.Rows.Count == 0) { <p class="empty-state">Nenhum informe neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Informe</th><th scope="col">Ocorrência</th><th scope="col">Tipo</th><th scope="col">Estabelecimento</th>
+                    <th scope="col">Risco</th><th scope="col">Trabalhador</th></tr></thead>
+                <tbody>@foreach (var row in results.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Address($"/{row.Record.Id:D}", period: Model.Period)">@row.Code · @row.Record.Title</a></th>
+                        <td>@row.Record.Day.ToString("dd/MM/yyyy")</td><td>@row.Record.Type</td><td>@row.Site</td>
+                        <td>@(row.RiskLabel ?? "—")</td><td>@(row.Worker ?? "—")</td></tr>
+                }</tbody>
+            </table></div>
+            <nav class="pagination" aria-label="Páginas de informes">
+                @if (Model.Index > 1) { <a href="@Model.Address(page: Model.Index - 1, period: Model.Period)">Anterior</a> }
+                @if (results.HasNext) { <a href="@Model.Address(page: Model.Index + 1, period: Model.Period)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

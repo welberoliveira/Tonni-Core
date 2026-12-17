@@ -1,0 +1,100 @@
+@page
+@model WaterPurchasesModel
+@{ ViewData["Title"] = "Compras e fornecedores"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Acompanhe compras de produtos e o recebimento no estoque da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar às compras</a> }
+        else
+        {
+            <a class="button secondary" href="@Model.Root/fornecedores">Fornecedores</a>
+            <a class="button secondary" href="@Request.PathBase/estoque">Movimentos de estoque</a>
+            @if (Model.MayManage) { <a class="button primary" href="@Model.Link("/novo")">Nova compra</a> }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } row)
+{
+    var item = row.Purchase;
+    <section class="panel">
+        <div class="section-title"><h2>@row.Code · @row.Status</h2>
+            @if (row.Status == WaterPurchasing.Pending && Model.MayManage)
+            { <a class="button secondary" href="@Model.Link($"/{item.Id:D}/editar")">Editar compra</a> }
+        </div>
+        <dl class="info">
+            <dt>Fornecedor</dt><dd><a href="@Model.Root/fornecedores/@item.SupplierId">@item.SupplierName</a></dd>
+            <dt>Produto</dt><dd>@row.ProductCode · @row.ProductName</dd>
+            <dt>Quantidade</dt><dd>@item.Quantity un.</dd>
+            <dt>Valor total</dt><dd>@(item.Value.HasValue ? Ui.Money(item.Value) : "Não informado")</dd>
+            <dt>Recebimento previsto</dt><dd>@(item.Expected?.ToString("dd/MM/yyyy") ?? "—")</dd>
+            @if (item.Received.HasValue) { <dt>Recebido em</dt><dd>@item.Received.Value.ToString("dd/MM/yyyy")</dd> }
+            @if (item.Cancelled.HasValue) { <dt>Cancelamento</dt><dd>@item.CancelReason · @Ui.Date(item.Cancelled.Value)</dd> }
+        </dl>
+        @if (row.MovementId is Guid movement)
+        { <p><a class="button secondary" href="@Request.PathBase/estoque/@movement?compra=@item.Id">Consultar entrada no estoque</a></p> }
+        @if (Model.PayableId is Guid payable)
+        { <p><a class="button secondary" href="@Request.PathBase/contas-a-pagar/@payable">Consultar conta a pagar</a></p> }
+        else if (Model.MayManage && item.Received.HasValue && item.Value is > 0)
+        { <p><a class="button secondary" href="@Request.PathBase/contas-a-pagar/nova?compra=@item.Id">Lançar conta a pagar</a></p> }
+    </section>
+    @if (row.Status == WaterPurchasing.Pending && Model.MayManage)
+    {
+        <section class="panel">
+            <h2>Receber no estoque</h2>
+            <form method="post" action="@Model.Link($"/{item.Id:D}", handler: "Receber")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" asp-for="Receipt.Operation"><input type="hidden" asp-for="Receipt.Version"><input type="hidden" asp-for="Receipt.Confirmation">
+                <label>Data do recebimento<input asp-for="Receipt.Day" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+                @if (Model.Preview is { } preview) { <partial name="_WaterStockPreview" model="preview" /> }
+                <div class="record-form-actions wide">
+                    <button type="submit" class="button primary" formaction="@Model.Link($"/{item.Id:D}", handler: "Prever")">Prévia de recebimento</button>
+                    @if (Model.Preview is not null) { <button type="submit" class="button secondary">Confirmar recebimento</button> }
+                </div>
+            </form>
+        </section>
+        <details class="panel">
+            <summary>Cancelar compra</summary>
+            <form method="post" action="@Model.Link($"/{item.Id:D}", handler: "Cancelar")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" name="version" value="@item.Version">
+                <label class="wide">Motivo do cancelamento<textarea name="reason" maxlength="300" rows="3" required></textarea></label>
+                <div class="wide"><button class="button secondary">Confirmar cancelamento</button></div>
+            </form>
+        </details>
+    }
+}
+else if (Model.Results is { } results)
+{
+    <section class="panel">
+        <form method="get" action="@Model.Root" class="filters">
+            <input type="hidden" name="fornecedor" value="@Model.SupplierFilter">
+            <label>Compra, fornecedor ou produto<input name="q" type="search" maxlength="150" value="@Model.Search"></label>
+            <label>Produto<select name="produto"><option value="">Todos</option>
+                @foreach (var product in Model.Products)
+                { <option value="@product.Id" selected="@(Model.ProductFilter == product.Id)">@product.Code · @product.Name</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var state in WaterPurchasing.Statuses) { <option selected="@(Model.State == state)">@state</option> }
+            </select></label>
+            <button class="button secondary">Consultar</button>
+        </form>
+        @if (Model.SupplierFilter.HasValue) { <p>Compras deste fornecedor. <a href="@Model.Root">Consultar todas as compras</a></p> }
+        @if (results.Items.Count == 0) { <p class="empty-state">Nenhuma compra neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Compra</th><th scope="col">Fornecedor</th><th scope="col">Produto</th>
+                <th scope="col">Quantidade</th><th scope="col">Total</th><th scope="col">Situação</th></tr></thead>
+                <tbody>@foreach (var listed in results.Items)
+                {
+                    var item = listed.Purchase;
+                    <tr><th scope="row"><a href="@Model.Link($"/{item.Id:D}")">@listed.Code</a></th><td>@item.SupplierName</td>
+                        <td>@listed.ProductCode · @listed.ProductName</td><td>@item.Quantity un.</td>
+                        <td>@(item.Value.HasValue ? Ui.Money(item.Value) : "—")</td><td>@listed.Status</td></tr>
+                }</tbody>
+            </table></div>
+        }
+        <div class="pagination">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (results.More) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </div>
+    </section>
+}

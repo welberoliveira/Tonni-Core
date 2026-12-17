@@ -1,0 +1,37 @@
+@page "/configuracao/emissao"
+@model StageDocumentSettingsModel
+@inject Product CurrentProduct
+@inject Access CurrentAccess
+@{ ViewData["Title"] = "Documentos por etapa"; }
+<div class="page-heading"><div><h1>Documentos por etapa</h1><p>Selecione os modelos das novas ordens. Versão atual @Model.Settings.Version.</p></div>
+    <div class="row-actions">
+        @if (CurrentProduct.Slug == "seguranca" && CurrentAccess.Current is { } unit && SecurityReportDeliveries.CanSend(unit))
+        { <a asp-page="/SecurityReportPolicy" class="button secondary">Envio automático de relatório</a> }
+        <a asp-page="/DocumentTemplates" class="button secondary">Modelos de documentos</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel stack">
+@foreach (var item in Model.Settings.Documents)
+{
+    if (!Model.MayEdit)
+    {
+        var selected = item.Choices.FirstOrDefault(option => option.Id == item.Selected);
+        <div class="compact-card"><h2>@item.Definition.Title</h2>
+            <p>@(selected is null ? "Modelo padrão da etapa" : $"{selected.Name} · revisão {selected.Revision}")</p>
+        </div>
+        continue;
+    }
+    <form method="post" class="form-grid compact-card">
+        <h2 class="wide">@item.Definition.Title</h2>
+        <input type="hidden" name="kind" value="@item.Definition.Key">
+        <input type="hidden" name="version" value="@Model.Settings.Version">
+        <label>Modelo de @item.Definition.Kind.ToLowerInvariant()<select name="revision"><option value="">Modelo padrão da etapa</option>
+            @foreach (var option in item.Choices)
+            { <option value="@option.Id" selected="@(option.Id == item.Selected)">@option.Name · revisão @option.Revision@(!option.Active ? " · revisão anterior" : "")</option> }
+        </select></label>
+        <div class="record-form-actions"><button type="submit" class="button primary">Salvar modelo</button></div>
+    </form>
+}
+</section>

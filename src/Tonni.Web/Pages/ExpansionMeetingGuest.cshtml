@@ -1,0 +1,33 @@
+@page
+@model ExpansionMeetingGuestModel
+@{ ViewData["Title"] = "Participar da reunião"; }
+<link rel="stylesheet" href="@Url.Content("~/css/expansion.css")" asp-append-version="true">
+<div class="page-heading"><div><h1>@Model.Guest.Meeting</h1><p>Convite para @Model.Guest.Name</p></div></div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.ChatGuest is Guid guest)
+{
+    @if (Model.Credentials is { } media)
+    { <partial name="_ExpansionMedia" model="media" /> }
+    else
+    { <p role="status">Áudio e vídeo indisponíveis neste ambiente. Você pode participar pelo chat.</p> }
+    var chat = new MeetingChatPanel($"{Request.PathBase}/chat-convidado/{guest}", false, false);
+    <partial name="_MeetingStage" model="chat" />
+    <partial name="_ExpansionMeetingChat" model="chat" />
+}
+else if (Model.Guest.Waiting)
+{
+    <section class="panel expansion-panel">
+        <p role="status">Aguarde a admissão pelo organizador e recarregue esta página.</p>
+        @if(!string.IsNullOrEmpty(Model.Guest.Lobby)){ <p>@Model.Guest.Lobby</p> }
+        <a class="button secondary" href="@(Request.PathBase+Request.Path)">Verificar admissão</a>
+    </section>
+}
+else
+{
+    <partial name="_MeetingPreferences" />
+    <form method="post" class="panel">
+        @if (Model.Guest.Protected)
+        { <label>Senha da reunião <input type="password" name="password" required maxlength="500"></label> }
+        <button class="button primary" type="submit">Participar</button>
+    </form>
+}

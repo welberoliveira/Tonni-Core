@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { openExpansionPage } from "./local-browser-expansion.mjs";
+import { collectOpticalQr } from "./local-browser-qr.mjs";
+
+export async function verifyStoreOffice(browser) {
+    const { js, until, screenshot } = browser;
+    const { root, q, size, fits, click, set, id, navigate, inspect, create } = await openExpansionPage(browser, "oticas");
+    const pix = root+"/regua-pix", menu=root+"/menu-loja";
+    const code = randomUUID().slice(0,8);
+    const key = "conta-"+code+"@loja.test";
+    async function submit(form, mode, check) {
+        assert.ok(await js("document.querySelector("+q(form)+").checkValidity()"), form);
+        await js("document.documentElement.dataset.leaving='1'");
+        await click(form+" button[value="+mode+"]");
+        await until("!document.documentElement.dataset.leaving && document.readyState==='complete' && ("+check+")",mode);
+    }
+    const entry = '[data-store-entry]';
+    const notice = "!!document.querySelector('.expansion-notice')";
+    const links = () => js("Array.from(document.querySelectorAll('nav a')).map(n=>n.pathname)");
+    await size(1380,920);
+    const customer = await create("clientes",{nome:"Cliente Pix "+code,tipo:"Física",status:"Ativo",whatsapp:"11999991234"});
+    const title = await create("receber",{nome:"Pix "+code,cliente:id(customer),valor:"42.50",prazo:"2000-01-01",meio:"Pix"},"Em aberto");
+    const before = await inspect(title);
+    await navigate(pix);
+    await js("document.querySelector('[data-billing-settings]').open=true");
+    for(const [name,value] of Object.entries({tipo:"EMAIL",chave:key,recebedor:"Loja Modelo",cidade:"Campinas",dias:"0"}))
+        await set('[name="f.'+name+'"]',value);
+    await submit("[data-store-settings]","salvar",notice);
+    assert.equal(await js("document.querySelector('[name=\"f.chave\"]').value"),"");
+    assert.ok(!await js("document.body.innerText.includes("+q(key)+")"));
+    await submit("[data-store-run]","rodar",notice);
+    const filter = "Array.from(document.querySelectorAll("+q(entry)+")).filter(row=>row.innerText.includes("+q("Pix "+code)+"))";
+    assert.equal(await js(filter+".length"),1);
+    await submit("[data-store-run]","rodar",notice);
+    assert.equal(await js(filter+".length"),1);
+    await screenshot("pix-fila");
+    const reminder = await js(filter+"[0].querySelector('a.button').href");
+    await js(filter+"[0].querySelector('a.button').click()");
+    await until("document.querySelector('[data-store-charge] img')?.naturalWidth > 0","QR do saldo");
+    const payload = await js("document.querySelector('[data-store-payload]').value");
+    assert.ok(payload.includes("540542.50") && payload.includes(key));
+    await collectOpticalQr(js, "[data-store-charge] img", payload, "pix");
+    assert.ok(await js("document.querySelector('[data-store-message]').value.includes("+q(payload)+")"));
+    assert.ok(await js("!!document.querySelector('[data-store-charge] a[href^=\"https://wa.me/5511999991234\"]')"));
+    await size(390,970);
+    await js("document.querySelector('[data-store-charge]').scrollIntoView({block:'center'})");
+    assert.ok(await fits(),"Detalhe da cobrança no celular");
+    await screenshot("pix-codigo-celular");
+    await submit("[data-store-finish]","concluir",notice);
+    assert.match(await js(filter+"[0].innerText"),/Tratado/);
+    assert.deepEqual((await inspect(title)).fields,before.fields);
+    await js("document.querySelector('[data-billing-settings]').open=true");
+    await submit("[data-store-disable]","desativar",notice);
+    await navigate(reminder.slice(browser.origin.length));
+    assert.ok(await js("!!document.querySelector('[data-pix-error]') && !document.querySelector('[data-store-payload]')"));
+    console.log("Pix no Chrome · chave oculta no cadastro, fila sem duplicação, QR e código para 42,50 a 390 px, tratamento sem baixa e revogação na loja.");
+
+    await size(1320,920);
+    await navigate(menu);
+    const select = '[name="alvo"]';
+    const own = await js("Array.from(document.querySelector('[name=alvo]').options).find(o=>o.textContent.includes('(você)')).value");
+    assert.ok((await links()).includes(root+"/garantias"));
+    const hide = async name => {
+        const input = '[name="f.'+name+'"]';
+        await js("document.querySelector("+q(input)+").closest('details').open=true");
+        await click(input);
+    };
+    await hide("garantias");
+    await submit("[data-menu-edit]","salvar",notice);
+    assert.ok(!(await links()).includes(root+"/garantias"));
+    await set(select,own);
+    await click("form.store-toolbar button");
+    await until("new URL(location.href).searchParams.get('alvo')==="+q(own)+" && document.readyState==='complete'","Aplicar destino");
+    assert.equal(await js("document.querySelector('[name=\"f.garantias\"]').disabled"),true);
+    await hide("retornos");
+    await submit("[data-menu-edit]","salvar",notice);
+    assert.ok(!(await links()).includes(root+"/retornos"));
+    assert.ok((await links()).includes(menu));
+    await size(390,930);
+    assert.ok(await fits(),"Menu da loja a 390 px");
+    await screenshot("menu-operador-celular");
+    await navigate(root);
+    assert.ok(!await js("!!document.querySelector('.expansion-groups a[href=\""+root+"/retornos\"]')"));
+    await navigate(menu+"?alvo="+own);
+    await submit("[data-menu-edit]","restaurar",notice);
+    assert.ok((await links()).includes(root+"/retornos") && !(await links()).includes(root+"/garantias"));
+    await navigate(menu);
+    await submit("[data-menu-edit]","restaurar",notice);
+    assert.ok((await links()).includes(root+"/garantias"));
+    console.log("Menu da loja no Chrome · loja e operador, herança, visão geral, tela de 390 px, restauração individual e geral.");
+}

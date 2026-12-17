@@ -1,0 +1,41 @@
+@page "/configuracao/aprovacoes/{id:guid}/editar"
+@model ApprovalRuleFormModel
+@{
+    var title = Model.Editing ? "Editar regra de aprovação" : "Cadastrar regra de aprovação";
+    ViewData["Title"] = title;
+    var formPath = Request.PathBase.Add(Request.Path).ToUriComponent();
+    var testAction = formPath + "?handler=Teste";
+}
+<div class="page-heading"><div><h1>@title</h1><p>Defina quando a etapa deve aguardar a decisão de outro usuário.</p></div></div>
+<section class="panel">
+    <form method="post" action="@formPath" asp-antiforgery="true" class="form-grid" data-approval-form>
+        <input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Nome da regra<input asp-for="Input.Name" maxlength="120" required></label>
+        <label>Evento<select asp-for="Input.Stage" data-approval-stage required><option value="">Selecione uma etapa</option>
+            @foreach (var stage in Model.Stages) { <option value="@stage.Key">Registro de @stage.Title</option> }
+        </select></label>
+        <label>Aprovador<select asp-for="Input.Approver" required>
+            @foreach (var item in ApprovalPolicies.Approvers) { <option>@item</option> }
+        </select></label>
+        <label>Vigência a partir de<input asp-for="Input.Starts" type="date"><small>Considera a data de abertura da ordem.</small></label>
+        <label>Condição<select asp-for="Input.Condition" required>
+            @foreach (var item in ApprovalPolicies.Conditions) { <option>@item</option> }
+        </select></label>
+        <label>Campo da condição<select asp-for="Input.Field" data-approval-field><option value="">Selecione quando a condição usar um campo</option>
+            @foreach (var stage in Model.Stages)
+            { <optgroup label="@stage.Title" data-approval-group="@stage.Key">
+                @foreach (var field in stage.Fields) { <option value="@field.Key" selected="@(stage.Key == Model.Input.Stage && field.Key == Model.Input.Field ? "selected" : null)">@field.Label</option> }
+            </optgroup> }
+        </select></label>
+        <label>Valor esperado<input asp-for="Input.Value" maxlength="180"><small>Usado na condição Valor igual.</small></label>
+        <fieldset class="wide form-grid"><legend>Teste da regra</legend>
+            <label>Data de abertura de exemplo<input asp-for="Day" type="date"></label>
+            <label>Valor de exemplo<input asp-for="Sample" maxlength="180"></label>
+            @if (Model.Preview is bool applies) { <p class="record-form-notice wide" role="status">@(applies ? "Este exemplo exige aprovação." : "Este exemplo segue sem aprovação.")</p> }
+            <button class="button secondary" type="submit" formaction="@testAction">Testar regra de exemplo</button>
+        </fieldset>
+        <div class="record-form-actions wide"><button class="button primary">Salvar e publicar</button>
+            <a class="button secondary" asp-page="/ApprovalRules">Cancelar</a></div>
+    </form>
+</section>

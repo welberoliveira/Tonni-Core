@@ -1,0 +1,63 @@
+@page "/inventario/contagens/nova"
+@model WorkshopCountFormModel
+@{ ViewData["Title"] = "Nova contagem de inventário"; }
+<div class="page-heading"><div><h1>Nova contagem de inventário</h1><p>Compare as quantidades contadas com o saldo da filial.</p></div></div>
+<section class="panel">
+    <form method="post" asp-page-handler="Prever" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Operation">
+        <input type="hidden" name="CatalogPage" value="@Model.CatalogPage">
+        <input type="hidden" name="q" value="@Model.Search"><input type="hidden" name="p" value="@Model.ListPage">
+        <input type="hidden" name="material" value="@Model.SourceMaterial"><input type="hidden" name="Review" value="@Model.Review">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Categoria<select name="categoria"><option value="">Todas as categorias</option>
+            @foreach (var category in WorkshopInventory.Categories)
+            { <option value="@category" selected="@(category == Model.Category)">@category</option> }
+        </select></label>
+        <label>Marca<select name="marca"><option value="">Todas as marcas</option>
+            @foreach (var brand in Model.Brands)
+            { <option value="@brand" selected="@(string.Equals(brand, Model.Brand, StringComparison.OrdinalIgnoreCase))">@brand</option> }
+        </select></label>
+        <div class="wide"><button class="button secondary" asp-page-handler="Filtrar" formnovalidate>Filtrar lotes</button></div>
+        <section class="wide" aria-labelledby="lotes-disponiveis">
+            <h2 id="lotes-disponiveis">Lotes disponíveis</h2>
+            @if (Model.Candidates.Count == 0) { <p class="empty-state">Nenhum lote ativo neste recorte.</p> }
+            else
+            {
+                <div class="table-scroll"><table><thead><tr><th scope="col">Material</th><th scope="col">Categoria</th>
+                    <th scope="col">Lote</th><th scope="col">Marca</th><th scope="col">Unidade</th><th scope="col">Ações</th></tr></thead>
+                    <tbody>@foreach (var item in Model.Candidates)
+                    {
+                        <tr><th scope="row">@item.Code · @item.Name</th><td>@item.Category</td><td>@item.Batch</td><td>@(item.Brand ?? "—")</td>
+                            <td>@item.Unit</td><td><button class="button secondary" asp-page-handler="Adicionar" name="lote" value="@item.Id"
+                                aria-label="Adicionar @item.Code" formnovalidate>Adicionar</button></td></tr>
+                    }</tbody>
+                </table></div>
+            }
+            @if (Model.CatalogPage > 1 || Model.Candidates.Count == WorkshopCountFormModel.CatalogPageSize)
+            {
+                <nav class="pagination" aria-label="Páginas dos lotes">
+                    @if (Model.CatalogPage > 1)
+                    { <button class="button secondary" asp-page-handler="Filtrar" name="paginaLotes" value="@(Model.CatalogPage - 1)" formnovalidate>Anterior</button> }
+                    @if (Model.Candidates.Count == WorkshopCountFormModel.CatalogPageSize)
+                    { <button class="button secondary" asp-page-handler="Filtrar" name="paginaLotes" value="@(Model.CatalogPage + 1)" formnovalidate>Próxima</button> }
+                </nav>
+            }
+        </section>
+        <p class="wide">Adicione os lotes acima ou informe os códigos e as quantidades, um por linha. Use o formato <code>CODIGO: 2,5</code> e registre zero quando o lote estiver vazio.</p>
+        <label class="wide">Lotes e quantidades contadas<textarea asp-for="CountText" rows="6" maxlength="4500" required></textarea></label>
+        <label class="wide">Motivo da contagem<textarea asp-for="Reason" rows="2" maxlength="350" required></textarea></label>
+        @if (Model.Preview is { } preview)
+        {
+            <section class="wide" aria-label="Prévia da contagem">
+                <h2>Prévia da contagem</h2>
+                <p>@preview.Count @(preview.Count == 1 ? "lote conferido" : "lotes conferidos") · @preview.Count(row => row.Difference != 0) com diferença.</p>
+                <partial name="_WorkshopCountLines" model="preview" />
+            </section>
+        }
+        <div class="record-form-actions wide">
+            <button class="button @(Model.Preview is null ? "primary" : "secondary")" type="submit">Conferir contagem</button>
+            @if (Model.Preview is not null) { <button class="button primary" asp-page-handler="Confirmar">Confirmar contagem</button> }
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+        </div>
+    </form>
+</section>

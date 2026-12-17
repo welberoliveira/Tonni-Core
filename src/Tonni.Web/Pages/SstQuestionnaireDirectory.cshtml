@@ -1,0 +1,66 @@
+@page
+@model SstQuestionnaireDirectoryModel
+@{ ViewData["Title"] = SstQuestionnaires.Title; }
+<div class="page-heading"><div><h1>@SstQuestionnaires.Title</h1><p>Coletas por estabelecimento e resultados coletivos para a avaliação de riscos.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+        else
+        {
+            <a class="button secondary" href="@($"{Request.PathBase}/ergonomia?tipo={Uri.EscapeDataString(SstErgonomics.Psychosocial)}")">Avaliações psicossociais</a>
+            <a class="button secondary" href="@Model.Link("/relatorios")">Relatório de clima</a>
+            <a class="button secondary" href="@Model.Link("/respostas")">Avaliar respostas</a>
+            <a class="button primary" href="@Model.Link("/novo")">Novo questionário</a>
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Detail is not null) { <partial name="_SstQuestionnaireDetail" model="Model" /> }
+else if (Model.Results is { } results)
+{
+    <section class="panel">
+        <form class="filters" method="get" action="@Model.Root">
+            <input type="hidden" name="avaliacao" value="@Model.Assessment">
+            <label>Busca<input name="q" type="search" maxlength="150" value="@Model.Search" placeholder="Título, código ou empregador"></label>
+            <partial name="_SstQuestionnaireScope" model="Model" />
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var status in SstQuestionnaires.Statuses) { <option selected="@(status == Model.Status)">@status</option> }
+            </select></label>
+            <button class="button primary">Consultar</button>
+            @if (Model.Assessment.HasValue) { <a class="button secondary" href="@Model.Root">Limpar avaliação</a> }
+        </form>
+    </section>
+    <section class="panel">
+        @if (results.Rows.Count == 0) { <p class="empty-state">Nenhum questionário neste recorte.</p> }
+        else
+        {
+            <form method="post" action="@Model.Link(handler: "ExportarSelecao")" asp-antiforgery="true" data-survey-selection>
+                <div class="row-actions">
+                    <button class="button secondary">Exportar resultados selecionados</button>
+                    <button class="button secondary" formaction="@Model.Link(handler: "EncerrarSelecao")">Encerrar selecionados</button>
+                </div>
+                <div class="table-scroll"><table><thead><tr>
+                    <th scope="col"><input type="checkbox" aria-label="Selecionar questionários desta página" data-survey-select-all hidden></th>
+                    <th scope="col">Questionário</th><th scope="col">Estabelecimento e grupo</th>
+                    <th scope="col">Início efetivo</th><th scope="col">Prazo da coleta</th><th scope="col">Fim efetivo</th>
+                    <th scope="col">Participações</th><th scope="col">Situação</th></tr></thead><tbody>
+                    @foreach (var row in results.Rows)
+                    { <tr><td><input type="checkbox" aria-label="Selecionar @row.Code" name="selected" value="@($"{row.Id:D}:{row.Version}")"></td>
+                        <th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@row.Code · @row.Title</a></th>
+                        <td>@row.Employer · @row.Site · @row.Group</td><td>@(row.OpenedAt is { } opened ? Ui.Date(opened) : "—")</td>
+                        <td>@SstAgendaPage.Display(row.Deadline)</td><td>@(row.EndedAt is { } ended ? Ui.Date(ended) : "—")</td>
+                        <td>@row.Responses</td><td>@row.Status</td></tr> }
+                </tbody></table></div>
+            </form>
+        }
+        @if (Model.Index > 1 || results.HasNext)
+        {
+            <nav class="pagination" aria-label="Páginas de questionários">
+                @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+                <span>Página @Model.Index</span>
+                @if (results.HasNext) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}
+@section Scripts { <script defer src="@Request.PathBase/js/sst-questionarios.js"></script> }

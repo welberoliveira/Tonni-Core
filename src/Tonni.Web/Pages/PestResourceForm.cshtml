@@ -1,0 +1,25 @@
+@page
+@model PestResourceFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Cadastrar recurso de campo" : "Editar recurso de campo"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Equipe ou veículo disponível para os roteiros da filial.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true">
+        <partial name="_RecordFormContext" />
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Identificação<input asp-for="Input.Identification" maxlength="120" required></label>
+        <label>Tipo<select asp-for="Input.Kind" required disabled="@(Model.Detail is not null)">
+            @foreach (var kind in PestRouting.ResourceKinds) { <option value="@kind">@kind</option> }
+        </select></label>
+        @if (Model.Detail is not null) { <input type="hidden" name="Input.Kind" value="@Model.Input.Kind"> }
+        <label>Responsável<select asp-for="Input.Responsible" required><option value="">Selecione</option>
+            @foreach (var person in Model.People) { <option value="@person.Id">@person.Name</option> }
+        </select></label>
+        <label>Disponibilidade<select asp-for="Input.Available"><option value="true">Disponível</option><option value="false">Indisponível</option></select></label>
+        <label class="wide">Outros membros da equipe<select asp-for="Input.Members" multiple size="4">
+            @foreach (var person in Model.People) { <option value="@person.Id">@person.Name</option> }
+        </select><small>Use este campo nas equipes. O responsável já integra a equipe.</small></label>
+        <label class="wide">Observações<textarea asp-for="Input.Notes" maxlength="1500" rows="3"></textarea></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

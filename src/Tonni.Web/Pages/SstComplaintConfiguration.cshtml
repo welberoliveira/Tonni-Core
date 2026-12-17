@@ -1,0 +1,28 @@
+@page
+@model SstComplaintConfigurationModel
+@{ ViewData["Title"] = "Configuração do canal de denúncias"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Configure o recebimento e designe a equipe que apura os relatos desta filial.</p></div></div>
+@if (TempData["RegistroSalvo"] is string saved) { <p class="record-form-notice" role="status">@saved</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Channel"><input type="hidden" asp-for="Input.Version">
+        <label class="wide">Nome público do canal<input asp-for="Input.Name" maxlength="150" required></label>
+        <label class="check wide"><input asp-for="Input.PublicIntake"> Receber relatos anônimos pelo link</label>
+        <fieldset class="stack wide"><legend>Equipe autorizada a apurar</legend>
+            @if (Model.Staff.Length == 0) { <p>Designe profissionais com autorização clínica e acesso operacional nesta filial.</p> }
+            @foreach (var item in Model.Staff)
+            {
+                <label class="check"><input type="checkbox" name="Input.Reviewers" value="@item.Id" checked="@(Model.Input.Reviewers?.Contains(item.Id) == true)"> @item.Name</label>
+            }
+        </fieldset>
+        <div class="row-actions wide"><button class="button primary" type="submit">Salvar configuração</button></div>
+    </form>
+</section>
+@if (Model.PublicAddress is string link)
+{
+    <section class="panel"><h2>Endereço para receber e acompanhar relatos</h2>
+        <p>@(Model.Input.PublicIntake ? "Recebimento aberto." : "Recebimento pausado. A consulta com chave continua disponível.")</p>
+        <div class="row-actions"><a class="button secondary" href="@link">Abrir formulário anônimo</a><a class="button secondary" href="@Model.Root">Acessar fila reservada</a></div>
+    </section>
+}

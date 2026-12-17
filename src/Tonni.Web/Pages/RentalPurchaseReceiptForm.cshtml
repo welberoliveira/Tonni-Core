@@ -1,0 +1,32 @@
+@page "/compras/{id:guid}/itens/{item:guid}/receber"
+@model RentalPurchaseReceiptFormModel
+@{ ViewData["Title"] = "Registrar recebimento de compra"; }
+<div class="page-heading"><div><h1>Registrar recebimento de compra</h1><p>@Model.Detail.Purchase.Number · @Model.Item.Description · Restam @Model.Item.Pending un.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+        <input asp-for="Operation" type="hidden"><input asp-for="Version" type="hidden">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Data de recebimento<input asp-for="Day" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+        <label>Quantidade recebida<input asp-for="Quantity" type="number" min="1" max="@Math.Max(1, Model.Item.Pending)" required></label>
+        <label>Documento ou referência<input asp-for="Reference" maxlength="150"></label>
+        @if (Model.Item.AddToAcervo)
+        {
+            <label class="wide">Códigos dos equipamentos<textarea asp-for="Codes" rows="4" required aria-describedby="recebimento-codigos"></textarea></label>
+            <p id="recebimento-codigos" class="wide">Informe um código novo para cada unidade, em linhas separadas.</p>
+        }
+        <div class="record-form-actions wide">
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+            <button class="button secondary" formaction="@(Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.FormAddress, "handler", "Prever"))">Prévia do recebimento</button>
+            <button class="button primary">Registrar recebimento</button>
+        </div>
+    </form>
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel" aria-labelledby="receipt-preview">
+        <h2 id="receipt-preview">Prévia do recebimento</h2>
+        <dl class="info"><dt>Já recebido</dt><dd>@preview.Current un.</dd><dt>Entrada</dt><dd>@preview.Receiving un.</dd>
+            <dt>Restante após confirmar</dt><dd>@preview.Remaining un.</dd><dt>Valor desta entrada</dt><dd>@Ui.Money(preview.Value)</dd></dl>
+        @if (preview.Codes.Length > 0) { <p>Equipamentos a cadastrar · @string.Join(", ", preview.Codes)</p> }
+    </section>
+}

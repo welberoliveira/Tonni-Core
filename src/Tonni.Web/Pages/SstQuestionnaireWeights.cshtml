@@ -1,0 +1,120 @@
+@page
+@model SstQuestionnaireWeightsModel
+@{ ViewData["Title"] = "Pesos e criticidade"; }
+<div class="page-heading">
+    <div><h1>Pesos e criticidade</h1><p>@Model.Sheet.Survey.Code · @Model.Sheet.Survey.Title</p></div>
+    <a class="button secondary" href="@Model.Link($"/{Model.Sheet.Survey.Id:D}", page: 1)">Voltar ao questionário</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel">
+    <form method="get" class="filters" action="@Model.Link(Model.Path, page: 1)">
+        <label>Categoria<select name="categoria"><option value="">Todas</option>
+            @foreach (var value in SstQuestionnaires.Categories) { <option selected="@(Model.Category == value)">@value</option> }
+        </select></label>
+        <label>Tipo<select name="tipo"><option value="">Todos</option>
+            @foreach (var value in SstQuestionnaires.Kinds) { <option selected="@(Model.Kind == value)">@value</option> }
+        </select></label>
+        <label>Criticidade<select name="criticidade"><option value="">Todas</option>
+            @foreach (var value in SstQuestionnaires.Severities) { <option selected="@(Model.Severity == value)">@value</option> }
+        </select></label>
+        <button class="button primary">Filtrar perguntas</button>
+        <a class="button secondary" href="@Model.Link(Model.Path, page: 1)">Limpar filtros</a>
+    </form>
+</section>
+@if (!Model.Editable)
+{
+    <p class="record-form-notice">A configuração foi fixada quando a coleta deixou o rascunho.</p>
+}
+else
+{
+    <p>Use pesos inteiros de −10 a 10. O zero é neutro. A opção <strong>Prefiro não responder</strong> fica fora da pontuação.</p>
+}
+@if (Model.Edits.Count == 0)
+{
+    <section class="panel"><p class="empty-state">Nenhuma pergunta nos filtros informados.</p></section>
+}
+else
+{
+    <form method="post" class="stack questionnaire-weights" action="@Model.FilteredPath" asp-antiforgery="true">
+        <input type="hidden" name="Version" value="@Model.Version">
+        @if (Model.Editable)
+        {
+            <div class="row-actions">
+                <button class="button primary" name="aplicar" value="todas">Salvar pesos exibidos</button>
+                <button class="button secondary" name="aplicar" value="criticidades" formnovalidate>Salvar só criticidade</button>
+            </div>
+        }
+        @for (var index = 0; index < Model.Edits.Count; index++)
+        {
+            var edit = Model.Edits[index];
+            var current = Model.Sheet.Questions[edit.Position];
+            var prefix = $"Edits[{index}]";
+            <section class="panel" data-weight-question>
+                <h2>@(edit.Position + 1). @current.Question</h2>
+                @if (!Model.Editable)
+                {
+                    <p>@string.Join(" · ", new[] { current.Kind, current.Category, current.Severity }.Where(value => !string.IsNullOrEmpty(value)))</p>
+                    @if (current.Kind == SstQuestionnaires.Descriptive) { <p>O peso é definido na revisão de cada resposta.</p> }
+                    else { <dl class="info">@foreach (var option in current.Options) { <dt>@option.Label</dt><dd>@option.Weight</dd> }</dl> }
+                }
+                else
+                {
+                    <input type="hidden" name="@($"{prefix}.Position")" value="@edit.Position">
+                    <div class="filters">
+                        <label>Categoria da pergunta<select name="@($"{prefix}.Category")">
+                            <option value="">Sem categoria</option>
+                            @foreach (var value in SstQuestionnaires.Categories) { <option selected="@(edit.Category == value)">@value</option> }
+                        </select></label>
+                        <label>Tipo da pergunta<select name="@($"{prefix}.Kind")" data-question-kind>
+                            @foreach (var value in SstQuestionnaires.Kinds) { <option selected="@(edit.Kind == value)">@value</option> }
+                        </select></label>
+                        <label>Criticidade da pergunta<select name="@($"{prefix}.Severity")">
+                            <option value="">Sem criticidade</option>
+                            @foreach (var value in SstQuestionnaires.Severities) { <option selected="@(edit.Severity == value)">@value</option> }
+                        </select></label>
+                    </div>
+                    <fieldset class="questionnaire-options" data-weight-kind="@SstQuestionnaires.Scale" hidden="@(edit.Kind != SstQuestionnaires.Scale)">
+                        <legend>Pesos da escala</legend>
+                        @for (var option = 0; option < SstQuestionnaires.DefaultWeights.Count; option++)
+                        {
+                            <label>@SstQuestionnaires.Choices[option]
+                                <input type="number" min="-10" max="10" step="1" name="@($"{prefix}.ScaleWeights[{option}]")" value="@edit.ScaleWeights.ElementAtOrDefault(option)">
+                            </label>
+                        }
+                    </fieldset>
+                    <fieldset class="questionnaire-options" data-weight-kind="@SstQuestionnaires.Binary" hidden="@(edit.Kind != SstQuestionnaires.Binary)">
+                        <legend>Pesos de Sim e Não</legend>
+                        @for (var option = 0; option < SstQuestionnaires.BinaryLabels.Count; option++)
+                        {
+                            <label>@SstQuestionnaires.BinaryLabels[option]
+                                <input type="number" min="-10" max="10" step="1" name="@($"{prefix}.BinaryWeights[{option}]")" value="@edit.BinaryWeights.ElementAtOrDefault(option)">
+                            </label>
+                        }
+                    </fieldset>
+                    <fieldset class="questionnaire-options" data-weight-kind="@SstQuestionnaires.Multiple" hidden="@(edit.Kind != SstQuestionnaires.Multiple)">
+                        <legend>Opções de múltipla escolha</legend>
+                        @for (var option = 0; option < SstQuestionnaires.MaxOptions; option++)
+                        {
+                            <div class="questionnaire-option">
+                                <label>Opção @(option + 1)
+                                    <input maxlength="120" name="@($"{prefix}.Labels[{option}]")" value="@edit.Labels.ElementAtOrDefault(option)">
+                                </label>
+                                <label>Peso da opção @(option + 1)
+                                    <input type="number" min="-10" max="10" step="1" name="@($"{prefix}.MultipleWeights[{option}]")" value="@edit.MultipleWeights.ElementAtOrDefault(option)">
+                                </label>
+                            </div>
+                        }
+                    </fieldset>
+                    <fieldset class="questionnaire-options" data-weight-kind="@SstQuestionnaires.Descriptive" hidden="@(edit.Kind != SstQuestionnaires.Descriptive)">
+                        <legend>Pergunta descritiva</legend><p>O peso de cada resposta será informado na revisão da coleta encerrada.</p>
+                    </fieldset>
+                    <button class="button secondary" name="aplicar" value="@edit.Position" formnovalidate>Salvar pesos desta pergunta</button>
+                }
+            </section>
+        }
+    </form>
+}
+@section Scripts {
+    @if (Model.Editable) { <script defer src="@Request.PathBase/js/sst-pesos-questionario.js"></script> }
+}

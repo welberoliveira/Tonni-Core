@@ -1,0 +1,28 @@
+@model KeyValuePair<string, ClimateMaintenanceItemFields>
+@{
+    var input = Model.Value;
+    var name = $"Input.Items[{Model.Key}]";
+    var number = int.TryParse(Model.Key, out var index) ? index + 1 : 0;
+}
+<fieldset class="form-grid" data-maintenance-item>
+    <legend data-maintenance-item-label>Item @number</legend>
+    <label>Descrição<input name="@($"{name}.Description")" value="@input.Description" maxlength="160" required></label>
+    <label>Componente<input name="@($"{name}.Component")" value="@input.Component" maxlength="80"></label>
+    <label>Categoria<select name="@($"{name}.Category")">
+        @foreach (var category in ClimateMaintenancePlans.Categories) { <option value="@category" selected="@(category == input.Category)">@category</option> }
+    </select></label>
+    <label>Periodicidade<select name="@($"{name}.Frequency")" data-item-frequency>
+        <option value="">Usar a frequência padrão</option>
+        @foreach (var frequency in ClimateMaintenancePlans.Frequencies) { <option value="@frequency" selected="@(frequency == input.Frequency)">@frequency</option> }
+    </select></label>
+    <label>Quem executa<select name="@($"{name}.Performer")">
+        @foreach (var performer in ClimateMaintenancePlans.Performers) { <option value="@performer" selected="@(performer == input.Performer)">@performer</option> }
+    </select></label>
+    <label>Ação ao vencer<select name="@($"{name}.OnDue")">
+        @foreach (var action in ClimateMaintenancePlans.Actions) { <option value="@action" selected="@(action == input.OnDue)">@action</option> }
+    </select></label>
+    <label class="check"><input type="checkbox" name="@($"{name}.Always")" value="true" checked="@input.Always" data-item-always> Aplicar sempre</label>
+    <label class="check"><input type="checkbox" checked="@input.UsageHours.HasValue" data-item-meter-toggle> Vencer por hora de uso</label>
+    <label data-item-meter>Intervalo em horas<input type="number" name="@($"{name}.UsageHours")" min="1" max="1000000" value="@input.UsageHours"></label>
+    <div class="record-form-actions"><button class="button secondary" type="button" data-remove-maintenance-item>Remover item</button></div>
+</fieldset>

@@ -1,0 +1,44 @@
+@model TeamModel
+@{
+    var columns = new[] { (Key: "login", Label: "Login"), (Key: "nome", Label: "Nome"), (Key: "empregador", Label: "Empregador") };
+}
+<h2>Usuários e vínculos</h2>
+@if (Model.Users is { } users)
+{
+    @if (users.Total == 0) { <p class="empty-state">Nenhum vínculo neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll">
+            <table>
+                <thead><tr>
+                    @foreach (var column in columns)
+                    {
+                        var direction = Model.UserSortDirection(column.Key);
+                        <th scope="col" aria-sort="@direction">
+                            <a href="@Model.UserSortUrl(column.Key)">@column.Label@if (direction != "none") { <span aria-hidden="true"> @(direction == "ascending" ? "↑" : "↓")</span> }</a>
+                        </th>
+                    }
+                    <th scope="col">Unidade</th><th scope="col">Perfil</th><th scope="col">Situação</th><th scope="col">Ações</th>
+                </tr></thead>
+                <tbody>
+                    @foreach (var row in users.Items)
+                    {
+                        var member = row.Member;
+                        <tr>
+                            <td>@(row.Login ?? "Sem usuário local")</td>
+                            <th scope="row">@member.Name<small class="block">@member.Email</small></th>
+                            <td>@row.Employer</td><td>@member.Unit</td><td>@member.Role</td><td>@(member.Active ? "Ativo" : "Inativo")</td>
+                            <td><a class="button secondary" asp-page="/Grants" asp-route-unidade="@member.Branch" asp-route-pessoa="@member.Id"
+                                asp-route-voltarEquipe="@Model.UserListUrl()">@(member.Account == Model.CurrentUser ? "Consultar" : "Gerenciar acesso")</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <nav class="pagination" aria-label="Paginação dos vínculos">
+            <span>@users.First–@users.Last de @users.Total @(users.Total == 1 ? "vínculo" : "vínculos")</span>
+            @if (users.Page > 1) { <a class="button secondary" href="@Model.UserListUrl(users.Page - 1)">Anterior</a> }
+            @if (users.Page < users.Pages) { <a class="button secondary" href="@Model.UserListUrl(users.Page + 1)">Próxima</a> }
+        </nav>
+    }
+}

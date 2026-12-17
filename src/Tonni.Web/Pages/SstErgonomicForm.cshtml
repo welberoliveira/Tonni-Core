@@ -1,0 +1,64 @@
+@page
+@model SstErgonomicFormModel
+@{ ViewData["Title"] = Model.Existing ? "Editar avaliação" : "Nova avaliação"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Ergonomia e fatores psicossociais relacionados ao trabalho.</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar</a>
+</div>
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel">
+    <form class="form-grid" method="post" action="@Model.FormAddress" enctype="multipart/form-data" asp-antiforgery="true" data-ergonomic-form data-max="@SstErgonomics.MaxFindings">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.Existing) { <input type="hidden" name="Input.Group" value="@Model.Input.Group"><input type="hidden" name="Input.Kind" value="@Model.Input.Kind"> }
+        <label class="wide">Título<input asp-for="Input.Title" maxlength="150" required></label>
+        <label>Tipo de avaliação<select asp-for="Input.Kind" required disabled="@Model.Existing" data-ergonomic-kind>
+            @foreach (var type in SstErgonomics.Kinds) { <option value="@type">@type</option> }
+        </select></label>
+        <label>Data da avaliação<input asp-for="Input.Day" type="date" required max="@SstTrainings.Today.ToString("yyyy-MM-dd")"></label>
+        <label class="wide">Ambiente e grupo de exposição<select asp-for="Input.Group" required disabled="@Model.Existing" data-ergonomic-group>
+            <option value="">Selecione</option>
+            @foreach (var scope in Model.Scopes) { <option value="@scope.GroupId" data-employer="@scope.EmployerId">@scope.Employer · @scope.Site · @scope.Group · @scope.Environment</option> }
+        </select></label>
+        <label>Responsável técnico<select asp-for="Input.Professional" required data-ergonomic-professional><option value="">Selecione</option>
+            @foreach (var person in Model.Professionals) { <option value="@person.Id" data-employer="@person.Employer">@person.Name · @person.Category · @person.Credential</option> }
+        </select></label>
+        @if (Model.MayChooseTemplate)
+        {
+            <label>Modelo de relatório<select asp-for="Input.Template"><option value="">Modelo padrão Tonni</option>
+                @foreach (var template in Model.Templates) { <option value="@template.Id">@template.Name · revisão @template.Revision</option> }
+            </select></label>
+        }
+        else { <input type="hidden" asp-for="Input.Template"> }
+        <label class="wide" data-ergonomic-preliminary hidden="@(Model.Input.Kind != SstErgonomics.Aet)">Referência da AEP para a AET<select asp-for="Input.Preliminary"><option value="">Sem avaliação vinculada</option>
+            @foreach (var item in Model.Preliminaries) { <option value="@item.Id" data-group="@item.Establishment">@item.Label</option> }
+        </select></label>
+        <label class="wide">Metodologia<textarea asp-for="Input.Method" maxlength="2000" rows="3"></textarea></label>
+        <label class="wide">Participação dos trabalhadores<textarea asp-for="Input.Participation" maxlength="1500" rows="3"></textarea></label>
+        <div class="wide stack">
+            <div class="section-title"><h2>Fatores avaliados</h2><button class="button secondary" type="button" data-add-finding>Adicionar fator</button></div>
+            <div data-ergonomic-findings class="stack">
+                @for (var index = 0; index < Model.Input.Findings.Count; index++)
+                { <partial name="_SstErgonomicFinding" model="@(new KeyValuePair<string, SstErgonomicFinding>(index.ToString(), Model.Input.Findings[index]))" /> }
+            </div>
+            <template data-finding-template><partial name="_SstErgonomicFinding" model="@(new KeyValuePair<string, SstErgonomicFinding>("__indice__", new()))" /></template>
+        </div>
+        <label class="wide">Conclusão<textarea asp-for="Input.Conclusion" maxlength="2000" rows="4"></textarea></label>
+        <fieldset class="wide form-grid sst-document-presentation" data-ergonomic-presentation="@SstErgonomics.Aep"
+                  hidden="@(Model.Input.Kind != SstErgonomics.Aep)" disabled="@(Model.Input.Kind != SstErgonomics.Aep)">
+            <legend>Apresentação institucional da AEP</legend>
+            <label>Cor do ambiente<input asp-for="Input.Presentation!.EnvironmentColor" type="color"
+                value="@(Model.Input.Presentation?.EnvironmentColor ?? SstErgonomics.DefaultEnvironmentColor)"></label>
+            <label class="wide" for="Cover">Imagem da capa personalizada
+                <input asp-for="Cover" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" aria-describedby="aep-cover-help">
+            </label>
+            <p id="aep-cover-help" class="wide">PNG ou JPEG de até 3 MB e 16 megapixels. O formato 768 × 295 pixels funciona bem para capas horizontais.</p>
+            @if (Model.CoverName is string coverName)
+            {
+                <p class="wide">Capa atual · @coverName</p>
+                <label class="wide check"><input type="checkbox" name="Input.Presentation.RemoveCover" value="true"
+                    checked="@(Model.Input.Presentation?.RemoveCover == true)"> Remover a capa personalizada</label>
+            }
+        </fieldset>
+        <div class="row-actions wide"><button class="button primary">Salvar rascunho</button><a class="button secondary" href="@Model.Back">Cancelar</a></div>
+    </form>
+</section>
+@section Scripts { <script defer src="@Request.PathBase/js/sst-ergonomia.js"></script> }

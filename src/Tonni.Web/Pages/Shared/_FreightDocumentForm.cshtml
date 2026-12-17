@@ -1,0 +1,45 @@
+@model ExpansionEditModel
+@{
+    var key=Model.Resource.Key;
+    var doc=FreightDocuments.Model(key);
+    var root=Context.Request.PathBase+"/gestao/";
+    var setup=key==FreightDocuments.Profile(key);
+    var range=key==FreightDocuments.Range;
+    var copy=Context.Request.Query.ContainsKey("duplicar");
+}
+<section class="fd-shell" data-fd-editor="@key" data-fd-new="@(Model.Detail==null && !copy?"1":"0")">
+    <script type="application/json" data-fd-choices>@Json.Serialize(Model.FreightChoices)</script>
+    <div class="fd-head">
+        <h2>@(setup?"Perfil de emissão":range?"Faixa de numeração":copy?"Cópia para revisão":"Prévia do transporte") · @doc</h2>
+        <a href="@(root+FreightDocuments.Board(key))">Voltar ao painel</a>
+    </div>
+    <p class="fd-info">@(setup?"O último número é o ponto de partida antes dos registros locais. Cadastre um perfil por ambiente e série."
+        :range?"Informe a faixa e a justificativa. Somente o registro do retorno externo bloqueia os números."
+        :copy?"Confira as datas e os vínculos da cópia. O número, a chave, o romaneio e os protocolos anteriores não foram copiados."
+        :"Salve o rascunho e confira os dados antes de informar o retorno do emissor. A prévia não tem valor fiscal.")</p>
+    @if(!setup)
+    {
+        <div class="fd-tools">
+            <a href="@(root+FreightDocuments.Profile(key)+"/novo")">Cadastrar perfil</a>
+            <strong data-fd-profile aria-live="polite">Selecione o estabelecimento e a série.</strong>
+            @if(!range){<button class="button secondary" type="button" data-fd-apply>Aplicar padrões do perfil</button>}
+        </div>
+    }
+    @if(!setup && !range)
+    {
+        <div class="fd-tools">
+            <label>Localizar NF-e importada
+                <input type="search" data-fd-query placeholder="Número, chave ou emitente">
+            </label>
+            <label>Notas da filial<select data-fd-result><option value="">Selecione uma nota</option></select></label>
+            <button class="button secondary" type="button" data-fd-add>Vincular NF-e</button>
+        </div>
+        <p class="fd-info" data-fd-info role="status"></p>
+        <p>Também é possível digitar a chave em Documentos transportados.
+            @if(key==FreightDocuments.Manifest){<span>Para frete de terceiros, selecione os CT-es autorizados. Para carga própria, use as NF-e.</span>}
+        </p>
+        @if(key==FreightDocuments.Cte){
+            <div class="fd-tools"><strong data-fd-price></strong><span data-fd-tax></span></div>
+        }
+    }
+</section>

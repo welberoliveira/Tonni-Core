@@ -1,0 +1,122 @@
+@model ExpansionModel
+@{
+    var desk=Model.OfficeDesk!;
+    var key=desk.Key;
+    var f=desk.Filter;
+    var root=Context.Request.PathBase+"/gestao";
+    var sensitive=key=="dados-sensiveis";
+    var portfolio=key=="carteira-clientes";
+    var headings=portfolio?PracticeDesk.Stages.Where(desk.Counts.ContainsKey):desk.Counts.Keys.AsEnumerable();
+    string Day(string date)=>DateOnly.TryParseExact(date,"yyyy-MM-dd",out var day)?day.ToString("dd/MM/yyyy"):date;
+}
+<div class="law-desk practice" data-practice="@key">
+    <div class="practice-band">
+        <div><small>@Model.Store</small><h2>@desk.Items.Count @(desk.Items.Count==1?"registro":"registros")</h2>
+            @if(desk.Week!=null){<span>@desk.Week</span>}
+            @if(key=="acompanhamento-processos"){<span>Consulta às publicações cadastradas nesta filial</span>}
+            @if(key=="aprovacoes"){<span>Abra a solicitação para aprovar ou devolver com justificativa.</span>}
+            @if(sensitive){<span>Somente o relato escolhido será exibido.</span>}
+            @if(key=="planilhas-escritorio"){<span>Cada arquivo reflete a última prévia salva ou o mês fechado.</span>}
+        </div>
+        <div class="expansion-actions">
+        @if(portfolio){<a class="button secondary" href="@root/clientes/novo">Novo cliente</a>}
+        @if(key=="acompanhamento-processos")
+        {
+            <a class="button secondary" href="@root/monitoramentos">Monitoramentos</a>
+            <a class="button secondary" href="@root/monitoramentos/novo">Novo monitoramento</a>
+        }
+        @if(key=="visao-escritorio")
+        {
+            <a class="button secondary" href="@root/caixa-entrada">Caixa de entrada</a>
+            <a class="button secondary" href="@root/resumo-semanal">Resumo semanal</a>
+        }
+        @if(key is "caixa-entrada" or "painel-conversas")
+        {
+            <a class="button secondary" href="@root/conversas/novo?projeto=@f.Project">Nova conversa</a>
+            <a class="button secondary" href="@root/avisos/novo">Novo aviso</a>
+        }
+        @if(key=="planilhas-escritorio"){<a class="button secondary" href="@root/fechamento-escritorio/novo">Novo fechamento</a>}
+        </div>
+    </div>
+    <form class="panel law-filters" method="get">
+        <label>Buscar<input type="search" name="q" maxlength="120" value="@f.Search" placeholder="Nome ou referência"></label>
+        @if(key=="caixa-entrada")
+        {
+            <label>Exibir<select name="aba">
+                @foreach(var tab in PracticeDesk.Tabs){<option selected="@(f.Tab==tab)">@tab</option>}
+            </select></label>
+        }
+        @if(key=="painel-conversas")
+        {
+            <label>Projeto<select name="projeto"><option value="">Todos os projetos</option>
+                @foreach(var (id,name) in desk.Projects){<option value="@id" selected="@(f.Project==id)">@name</option>}
+            </select></label>
+        }
+        @if(portfolio)
+        {
+            <label>Etapa<select name="etapa"><option value="">Todas as etapas</option>
+                @foreach(var stage in PracticeDesk.Stages){<option selected="@(f.Stage==stage)">@stage</option>}
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach(var state in PracticeDesk.Situations){<option selected="@(f.Situation==state)">@state</option>}
+            </select></label>
+        }
+        @if(key is "carteira-clientes" or "caixa-entrada" or "visao-escritorio" or "resumo-semanal" or "acompanhamento-processos")
+        { <label>Responsável<input name="responsavel" value="@f.Person" maxlength="120"></label> }
+        @if(key=="resumo-semanal")
+        { <label>Dia da semana<input name="dia" type="date" value="@(string.IsNullOrEmpty(f.Date)?DateTime.Today.ToString("yyyy-MM-dd"):f.Date)"></label> }
+        @if(!string.IsNullOrEmpty(f.Watch)){<input type="hidden" name="monitoramento" value="@f.Watch">}
+        <div class="expansion-actions practice-tools">
+            <button class="button primary" type="submit">@(key=="aprovacoes"?"Atualizar":"Aplicar filtros")</button>
+            <a class="button secondary" href="@root/@key">Limpar</a>
+            @if(!sensitive)
+            {
+                <button class="button secondary" name="csv" value="1" type="submit">Exportar CSV</button>
+                <button class="button secondary" type="button" data-print-law>Imprimir</button>
+            }
+        </div>
+    </form>
+    @if(desk.Items.Count==0)
+    { <p class="panel expansion-panel">Nenhum registro para estes filtros.</p> }
+    <div class="practice-lanes">
+        @foreach(var heading in headings)
+        {
+            <section class="practice-group">
+                <h2>@heading <span>@desk.Counts[heading]</span></h2>
+                @foreach(var row in desk.Items.Where(x=>x.Group==heading))
+                {
+                    <article class="practice-card @(row.Urgent?"priority":"")" data-desk-row="@row.Id">
+                        <header><small>@row.Status</small><time>@Day(row.Date)</time></header>
+                        @if(sensitive)
+                        { <strong>@row.Name</strong> }
+                        else
+                        { <a class="practice-name" href="@root/@row.Link">@row.Name</a> }
+                        @if(!string.IsNullOrEmpty(row.Subject)){<span>@row.Subject</span>}
+                        @if(!string.IsNullOrEmpty(row.Source)){<small>@row.Source</small>}
+                        @if(!string.IsNullOrEmpty(row.Owner)){<small>@row.Owner</small>}
+                        @if(row.Urgent){<b>@(portfolio?"Contato previsto":"Urgente")</b>}
+                        @if(row.Kind=="fechamento-escritorio")
+                        { <a class="button secondary" href="@root/@row.Link?xlsx=1" data-sheet>Gerar planilha</a> }
+                        @if(sensitive)
+                        {
+                            @if(row.Id==Model.UnlockedId)
+                            {
+                                <p data-narrative>@Model.Unlocked</p>
+                                <a href="@root/@key">Ocultar relato</a>
+                            }
+                            else
+                            {
+                                <form method="post" asp-page-handler="Liberar">
+                                    <input type="hidden" name="origem" value="@row.Kind">
+                                    <input type="hidden" name="ficha" value="@row.Id">
+                                    <input type="hidden" name="q" value="@f.Search">
+                                    <button type="submit" class="button secondary">Liberar relato</button>
+                                </form>
+                            }
+                        }
+                    </article>
+                }
+            </section>
+        }
+    </div>
+</div>

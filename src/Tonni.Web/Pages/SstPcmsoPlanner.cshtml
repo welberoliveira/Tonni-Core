@@ -1,0 +1,80 @@
+@page
+@model SstPcmsoPlannerModel
+@{
+    ViewData["Title"] = "Planejar exames do PCMSO";
+    var revision = Model.Detail.Published!;
+    var rules = SstPcmso.Protocols(revision.Protocols);
+}
+<div class="page-heading"><div><h1>Planejar exames do PCMSO</h1><p>@Model.Detail.Code · Revisão @revision.Number · @Model.Detail.Site</p></div>
+    <div class="row-actions"><a class="button secondary" href="@Model.Link($"/{Model.Detail.Id:D}")">Voltar ao programa</a></div>
+    @if (Model.FocusWorker.HasValue)
+    { <a class="button secondary" href="@($"{Request.PathBase}{SstPcmso.ConferencePath}?trabalhadores=true&unidade={Model.Detail.SiteId:D}")">Voltar à conferência</a> }
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Created is { } result)
+{
+    <section class="panel">
+        <p class="record-form-notice" role="status">@result.Created exame(s) agendado(s).</p>
+        @if (result.Invitations > 0 || result.WithoutContact > 0)
+        { <p>@result.Invitations convocação(ões) na fila. @result.WithoutContact trabalhador(es) sem e-mail cadastrado.</p> }
+        @if (result.EmployerNoticeQueued) { <p>Aviso ao empregador na fila.</p> }
+        @if (Model.Preview is { Eligible: > 0 } pending) { <p>Restam @pending.Eligible trabalhador(es) para este recorte.</p> }
+        @if (result.Exams.Count == 1) { <a class="button secondary" href="@Request.PathBase/exames/@result.Exams[0]">Abrir exame agendado</a> }
+        <a class="button secondary" href="@Request.PathBase/exames?situacao=pendentes">Consultar exames pendentes</a>
+    </section>
+}
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true">
+        <input type="hidden" name="Revisao" value="@revision.Id">
+        <label>Protocolo<select asp-for="Protocolo" required>
+            @for (var i = 0; i < rules.Count; i++) { <option value="@(i + 1)">@rules[i].Kind · @rules[i].Procedure</option> }
+        </select></label>
+        <label>Data planejada<input asp-for="Dia" type="date" max="@SstAgendaPage.Iso(revision.EndsOn)" required></label>
+        <div class="row-actions wide"><button class="button primary" name="acao" value="previa">Conferir prévia do agendamento</button></div>
+    </form>
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel">
+        <h2>Prévia do agendamento</h2>
+        <p>@preview.Rule.Kind · @preview.Rule.Procedure · @SstAgendaPage.Display(preview.Day)</p>
+        <dl class="info">
+            <dt>Com agendamento disponível</dt><dd>@preview.Eligible</dd>
+            <dt>Com agendamento anterior ou em aberto</dt><dd>@preview.Existing</dd>
+            <dt>Antes do intervalo previsto no protocolo</dt><dd>@preview.BeforeInterval</dd>
+            @if (preview.Rule.AgeBands is { Length: > 0 })
+            {
+                <dt>Sem nascimento ou faixa aplicável</dt><dd>@preview.WithoutAgeRule</dd>
+            }
+        </dl>
+        @if (preview.Workers.Count > 0)
+        {
+            <form method="post" action="@Model.FormAddress" asp-antiforgery="true">
+                <input type="hidden" name="Revisao" value="@preview.Revision"><input type="hidden" name="Protocolo" value="@preview.Protocol">
+                <input type="hidden" name="Dia" value="@SstAgendaPage.Iso(preview.Day)">
+                <input type="hidden" name="VersaoAutomatica" value="@(preview.AutomaticNotice?.Version ?? 0)">
+                <div class="table-scroll"><table>
+                    <thead><tr><th scope="col">Trabalhador</th><th scope="col">Próxima data pelo intervalo</th><th scope="col">E-mail para convocação</th><th scope="col">Agendamento individual</th></tr></thead>
+                    <tbody>@foreach (var worker in preview.Workers)
+                    { <tr><th scope="row">@worker.Name · @worker.Registration</th><td>@SstAgendaPage.Display(worker.NextOn)</td><td>@(worker.HasContact ? "Cadastrado" : "Ausente")</td><td>
+                        <input type="hidden" name="trabalhadores" value="@worker.Id">
+                        <button class="button secondary" name="trabalhador" value="@worker.Id">Agendar para @worker.Name</button></td></tr> }
+                    </tbody>
+                </table></div>
+                <div class="form-grid">
+                    @if (preview.AutomaticNotice is { } automatic)
+                    {
+                        <p class="wide">@automatic.Time?.ToString("HH:mm") · @automatic.Place</p>
+                        @if (automatic.Enabled) { <p class="wide">Convocação automática dos trabalhadores ativa.</p> }
+                        @if (automatic.NotifyEmployer == true) { <p class="wide">O empregador recebe um aviso do lote no endereço autorizado.</p> }
+                        <label class="check wide"><input asp-for="SemConvocacao"> Somente agendar neste lote</label>
+                    }
+                    <label class="check wide"><input asp-for="Convocar"> @(preview.AutomaticNotice is null ? "Enviar a convocação aos trabalhadores com e-mail cadastrado" : "Convocar os trabalhadores e usar outro horário e local neste lote")</label>
+                    <label>Horário de comparecimento<input asp-for="Horario" type="time" asp-format="{0:HH:mm}"></label>
+                    <label>Local de comparecimento<input asp-for="Local" maxlength="250"></label>
+                </div>
+                <button class="button primary" name="acao" value="agendar">Confirmar @preview.Workers.Count agendamento(s)</button>
+            </form>
+        }
+    </section>
+}

@@ -1,0 +1,65 @@
+@page "/ajustes/categorias-acervo/{id:guid?}"
+@model RentalAssetCategoryDirectoryModel
+@{
+    ViewData["Title"] = Model.Detail?.Name ?? RentalAssetCategories.Title;
+    var settings = Url.Page("/RentalSettings");
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Classificação dos equipamentos da filial</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null)
+        {
+            <a class="button primary" href="@Model.Editor(null)">Nova categoria</a>
+            <a class="button secondary" href="@settings">Voltar aos ajustes</a>
+        }
+        else
+        {
+            <a class="button secondary" href="@Model.Link(null)">Voltar às categorias</a>
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Detail is { } detail)
+{
+    <section class="panel stack">
+        <dl class="info"><dt>Situação</dt><dd>@(detail.Active ? "Ativa" : "Arquivada")</dd>
+            <dt>Descrição</dt><dd>@(detail.Description.Length == 0 ? "Sem descrição" : detail.Description)</dd>
+            <dt>Equipamentos vinculados</dt><dd>@detail.Assets</dd></dl>
+        @if (!detail.Active) { <p>Os equipamentos vinculados conservam a categoria. Restaure para voltar a usá-la em novos equipamentos.</p> }
+        <div class="row-actions">
+            <a class="button primary" href="@Model.Editor(detail.Id)">Editar categoria</a>
+            <a class="button secondary" asp-page="/Catalog" asp-route-categoria="@detail.Name">Ver equipamentos</a>
+            <form method="post" asp-page-handler="Situacao" asp-route-id="@detail.Id" asp-route-q="@Model.Search"
+                  asp-route-p="@Model.PageNumber" asp-route-arquivados="@Model.Archived">
+                <input type="hidden" name="version" value="@detail.Version">
+                <input type="hidden" name="active" value="@(!detail.Active ? "true" : "false")">
+                <button class="button secondary">@(detail.Active ? "Arquivar categoria" : "Restaurar categoria")</button>
+            </form>
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel stack">
+        <form method="get" class="filters">
+            <label>Buscar categorias<input type="search" name="q" value="@Model.Search" maxlength="100"></label>
+            <label class="check"><input type="checkbox" name="arquivados" value="true" checked="@Model.Archived"> Arquivadas</label>
+            <button class="button secondary">Filtrar</button>
+        </form>
+        @if (Model.Rows.Count == 0) { <p>Nenhuma categoria no recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Categoria</th><th scope="col">Equipamentos vinculados</th></tr></thead>
+                <tbody>@foreach (var row in Model.Rows)
+                    { <tr><th scope="row"><a href="@Model.Link(row.Id)">@row.Name</a></th><td>@row.Assets</td></tr> }
+                </tbody>
+            </table></div>
+        }
+        <nav class="pagination" aria-label="Páginas de categorias">
+            @if (Model.Index > 1) { <a href="@Model.Link(null, Model.Index - 1)">Anterior</a> }
+            @if (Model.HasNext) { <a href="@Model.Link(null, Model.Index + 1)">Próxima</a> }
+        </nav>
+    </section>
+}

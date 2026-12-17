@@ -1,0 +1,140 @@
+@model OpticalView
+@using System.Globalization
+@{
+    var root=Context.Request.PathBase+"/gestao/";
+    var br=CultureInfo.GetCultureInfo("pt-BR");
+    var panel=Model.Key=="painel-loja";
+}
+<section class="optic" data-optical="@Model.Key" aria-label="@Model.Label">
+    <div class="optic-head">
+        <span>@Model.Branch · @Model.Today.ToString("dd/MM/yyyy",br)</span>
+        @if (Model.Links.Count>0)
+        {
+            <nav class="optic-links" aria-label="Atalhos de @Model.Label">
+                @foreach (var link in Model.Links)
+                { <a href="@(root+link.Url)">@link.Text</a> }
+            </nav>
+        }
+    </div>
+    @if(Model.Welcome is { } welcome)
+    {
+        <section class="optic-welcome" data-store-welcome>
+            <div>
+                @if(welcome.Name.Length>0)
+                {
+                    <h2>@welcome.Name · @welcome.Contact</h2>
+                    @if(welcome.Priority.Length>0){<p>Prioridade · @welcome.Priority</p>}
+                }
+                else
+                {
+                    <h2>Primeiros passos</h2>
+                    <p>Escolha os atalhos e indicadores da loja ou explore dados de exemplo.</p>
+                }
+            </div>
+            <nav class="optic-links" aria-label="Personalização">
+                <a href="@(root+welcome.SetupUrl)" data-store-customize>@(welcome.Name==""?"Configurar minha ótica":"Editar preferências")</a>
+                <a href="@(root+"otica-exemplo")" data-store-example>Ver demonstração</a>
+            </nav>
+            <nav class="optic-links" aria-label="Rotinas sugeridas">
+                @foreach(var step in welcome.Steps)
+                { <a href="@(root+step.Url)">@step.Text</a> }
+            </nav>
+        </section>
+    }
+    @if (Model.Filters.Count>0)
+    {
+        <form method="get" action="@(root+Model.Key)" class="optic-filter">
+            @foreach (var f in Model.Filters)
+            {
+                <label>@f.Label
+                @if (f.Kind=="select")
+                {
+                    <select name="@f.Key">
+                        <option value="">Todos</option>
+                        @foreach (var option in f.Options)
+                        { <option value="@option.Value" selected="@(option.Value==f.Value)">@option.Label</option> }
+                    </select>
+                }
+                else
+                { <input type="@f.Kind" value="@f.Value" name="@f.Key" maxlength="120" /> }
+                </label>
+            }
+            <div class="expansion-actions">
+                <button type="submit" class="button primary">@(panel?"Atualizar":"Filtrar")</button>
+                @if (!panel)
+                { <a class="button secondary" href="@(root+Model.Key)">Limpar</a> }
+                @if (Model.Columns.Length>0)
+                { <button class="button secondary" type="submit" name="csv" value="1">Exportar CSV</button> }
+            </div>
+        </form>
+    }
+    @if (Model.Periods.Count>0)
+    {
+        var current=Model.Periods[0].Sales;
+        var max=Math.Max(1m,Model.Periods.Max(p=>p.Sales));
+        <section class="optic-sales">
+            <div class="optic-goal">
+                <h2>Vendas da loja</h2>
+                @if (Model.Goal>0)
+                {
+                    <span>@((current/Model.Goal).ToString("P1",br)) da meta de @Model.Goal.ToString("C2",br)</span>
+                    <progress aria-label="Progresso da meta" max="100" value="@(Math.Min(100m,current/Model.Goal*100).ToString(CultureInfo.InvariantCulture))"></progress>
+                }
+                else
+                { <span>Sem meta de loja nesta competência</span> }
+            </div>
+            <div class="optic-periods">
+                @foreach (var period in Model.Periods)
+                {
+                    <a href="@(root+period.Url)" data-period>
+                        <span>@period.Label</span>
+                        <strong>@period.Sales.ToString("C2",br)</strong>
+                        <progress aria-label="@period.Label" max="100" value="@((period.Sales/max*100m).ToString(CultureInfo.InvariantCulture))"></progress>
+                        <small>@period.Count @(period.Count==1?"venda":"vendas")</small>
+                    </a>
+                }
+            </div>
+        </section>
+    }
+    @if(Model.Cards.Count>0)
+    {
+        @foreach (var group in Model.Cards.GroupBy(c=>c.Key is "ano" or "hoje" || c.Key.StartsWith("receber") || c.Key.StartsWith("pagar")))
+        {
+            <h2>@(group.Key?"Vendas e compromissos financeiros":"Acompanhamento de hoje")</h2>
+            <div class="optic-cards">
+                @foreach(var card in group)
+                {
+                    <a data-indicator="@card.Key" href="@(root+card.Url)">
+                        <span>@card.Label</span><strong>@card.Value</strong><small>@card.Note</small>
+                    </a>
+                }
+            </div>
+        }
+    }
+    @if (Model.Hint.Length>0)
+    { <p class="optic-hint">@Model.Hint</p> }
+    @if (Model.Columns.Length>0)
+    {
+        <div class="optic-table" tabindex="0" role="region" aria-label="Resultados de @Model.Label">
+            <table>
+                <thead><tr>@foreach (var column in Model.Columns){ <th scope="col">@column</th> }</tr></thead>
+                <tbody>
+                    @foreach (var line in Model.Rows)
+                    {
+                        <tr>
+                            @for (var i=0;i<line.Cells.Length;i++)
+                            {
+                                @if (i==0 && line.Url is not null)
+                                { <td><a href="@(root+line.Url)">@line.Cells[i]</a></td> }
+                                else
+                                { <td>@line.Cells[i]</td> }
+                            }
+                        </tr>
+                    }
+                    @if (Model.Rows.Count==0)
+                    { <tr><td colspan="@Model.Columns.Length">Nenhum registro encontrado para estes filtros.</td></tr> }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

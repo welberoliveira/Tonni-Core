@@ -1,0 +1,113 @@
+@model OrdersModel
+@{
+    var directory = Model.SecurityDirectory!;
+    var filter = Model.SecurityFilter;
+    var pathBase = Model.Request.PathBase;
+    var basePath = pathBase + "/ordens";
+    var statusCards = new[] { "pendente", "execucao", "concluida" };
+    var setup = Model.SecuritySetup;
+}
+<div class="page-heading">
+    <div><div class="eyebrow">@Model.Product.Name</div><h1>@Model.Product.CaseName</h1><p>Ordens de serviço da filial em uso.</p></div>
+    @if (Model.MayCreate) { <a class="button primary" href="@Model.SecurityLink("/novo")">Nova ordem</a> }
+</div>
+@if (setup is not null)
+{
+    var steps = new (bool Done, string Label, string? Action, string? Href)[]
+    {
+        (setup.Company, "Dados comerciais da empresa", "Completar dados", Model.MayManageCompany ? pathBase + "/administracao" : null),
+        (setup.Technician, "Primeiro técnico habilitado para operações", "Convidar técnico", pathBase + "/equipe/tecnicos"),
+        (setup.Client, "Primeiro cliente ativo na filial", "Cadastrar cliente", Model.MayManageClients ? pathBase + "/clientes/novo" : null),
+        (setup.Checklist, "Modelo de checklist ativo", "Cadastrar checklist", pathBase + "/checklists/novo"),
+        (setup.Order, "Primeira ordem de serviço", "Abrir ordem", Model.SecurityLink("/novo"))
+    };
+    var completed = steps.Count(step => step.Done);
+    @if (completed < steps.Length)
+    {
+        <details class="panel security-order-setup">
+            <summary>Primeiros passos <small>@completed de @steps.Length concluídos</small></summary>
+            <ul class="record-list">
+                @foreach (var step in steps)
+                {
+                    <li><span>@step.Label</span>
+                        @if (step.Done) { <span class="pill">Concluído</span> }
+                        else if (step.Href is not null) { <a href="@step.Href">@step.Action</a> }
+                        else { <span class="pill">Pendente</span> }
+                    </li>
+                }
+            </ul>
+        </details>
+    }
+}
+<nav class="metrics" aria-label="Ordens por situação">
+    @foreach (var status in statusCards)
+    {
+        <a class="product-card" href="@Model.SecurityLink(page: 1, status: filter.Status == status ? "" : status)"
+            aria-current="@(filter.Status == status ? "true" : null)">
+            <span>@SecurityOrderReports.Statuses[status]</span>
+            <strong>@directory.StatusCounts[status]</strong>
+        </a>
+    }
+</nav>
+<section class="panel">
+    <form class="filters" method="get" action="@basePath">
+        <label>Buscar cliente, código ou assunto<input name="q" type="search" maxlength="180" value="@filter.Search"></label>
+        <label>Situação<select name="situacao">
+            <option value="">Todas ativas</option>
+            @foreach (var (key, label) in SecurityOrderReports.Statuses)
+            { <option value="@key" selected="@(filter.Status == key)">@(key == SecurityOrderDirectoryFilter.Archived ? "Arquivadas" : label)</option> }
+        </select></label>
+        <label>Tipo<select name="tipo">
+            <option value="">Todos</option>
+            @foreach (var kind in SecurityOrderReports.Kinds.Append(SecurityOrderReports.Unclassified))
+            { <option value="@kind" selected="@(filter.Kind == kind)">@kind</option> }
+        </select></label>
+        <label>Data agendada<select name="periodo">
+            <option value="">Qualquer data</option>
+            <option value="hoje" selected="@(filter.Period == SecurityOrderDirectoryFilter.Today)">Hoje</option>
+            <option value="semana" selected="@(filter.Period == SecurityOrderDirectoryFilter.ThisWeek)">Esta semana</option>
+        </select></label>
+        <label>Ordenar por<select name="ordenar">
+            @foreach (var (key, label) in SecurityOrderDirectoryFilter.Sorts)
+            { <option value="@key" selected="@(filter.OrderBy == key)">@label</option> }
+        </select></label>
+        <button class="button primary">Buscar</button>
+        <a class="button secondary" href="@basePath">Limpar filtros</a>
+    </form>
+    @if (directory.Rows.Count == 0) { <p class="empty-state">Nenhuma ordem neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table class="security-orders">
+            <thead><tr><th>Nº da ordem</th><th>Tipo</th><th>Cliente</th><th>Equipamentos e serviços</th><th>Solicitação</th><th>Data agendada</th><th>Situação</th><th>Ação</th></tr></thead>
+            <tbody>@foreach (var row in directory.Rows)
+            {
+                var detail = Model.SecurityLink($"/{row.Id:D}");
+                <tr>
+                    <th scope="row"><a href="@detail">@row.Number</a><small>@row.Title</small></th>
+                    <td>@row.Kind</td>
+                    <td>@row.Client</td>
+                    <td>@if (row.Items.Length > 0)
+                        {
+                            <span title="@string.Join(" · ", row.Items)">@row.Items[0]</span>
+                            @if (row.Items.Length > 1) { <small>Mais @(row.Items.Length - 1)</small> }
+                        }
+                        else { <span>—</span> }
+                    </td>
+                    <td>@(row.Requested is { } requested ? Ui.Date(requested) : "—")</td>
+                    <td>@(row.Scheduled is { } scheduled ? Ui.Date(scheduled) : "—")</td>
+                    <td><span class="pill">@SecurityOrderReports.Statuses[row.Status]</span>
+                        @if (row.ExecutionStartedAt is { } started) { <small>Início em @Ui.Date(started)</small> }
+                    </td>
+                    <td><a href="@detail" aria-label="@($"Abrir ordem {row.Number}")">Abrir</a></td>
+                </tr>
+            }</tbody>
+        </table></div>
+    }
+    @if (Model.PageNumber > 1 || directory.HasNext && Model.PageNumber < 10000)
+    {
+        <nav class="pagination" aria-label="Páginas de ordens">
+            @if (Model.PageNumber > 1) { <a class="button secondary" href="@Model.SecurityLink(page: Model.PageNumber - 1)">Anterior</a> }
+            @if (directory.HasNext && Model.PageNumber < 10000) { <a class="button secondary" href="@Model.SecurityLink(page: Model.PageNumber + 1)">Próxima</a> }
+        </nav>
+    }
+</section>

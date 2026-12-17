@@ -1,0 +1,7 @@
+@model string
+<div class="file-picker wide" data-file-picker>
+    <label for="@Model">Anexar imagens e arquivos</label>
+    <input type="file" id="@Model" name="Files" accept="image/png,image/jpeg,image/webp,.pdf,.txt,.csv" multiple aria-describedby="@(Model + "-limite")">
+    <small id="@(Model + "-limite")">Opcional · Até 3 MB por envio</small>
+    <div data-file-list aria-live="polite"></div>
+</div>

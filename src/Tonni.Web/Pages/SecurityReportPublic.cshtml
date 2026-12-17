@@ -1,0 +1,26 @@
+@page "/receber-relatorio"
+@model SecurityReportPublicModel
+@{
+    Layout = "_IdentityLayout";
+    ViewData["Title"] = "Relatório técnico de visita";
+    var address = Request.PathBase + SecurityReportDeliveries.PublicPath;
+}
+<h1>Relatório técnico de visita</h1>
+@if (Model.Unavailable) { <p class="record-form-error" role="alert">Este acesso está indisponível. Solicite um novo link à empresa responsável pela visita.</p> }
+@if (Model.Report is { } report)
+{
+    <section class="stack" aria-label="Relatório compartilhado">
+        <dl class="info"><dt>Documento</dt><dd>@report.Name</dd><dt>Ordem</dt><dd>@report.Order</dd><dt>Acesso válido até</dt><dd>@Ui.Date(report.Expires)</dd></dl>
+        <form method="post" action="@(address + "?handler=Baixar")" asp-antiforgery="true">
+            <input type="hidden" asp-for="Code"><button type="submit" class="button primary">Baixar PDF</button>
+        </form>
+    </section>
+}
+else
+{
+    <form method="post" action="@address" asp-antiforgery="true" class="stack" data-document-access>
+        <label>Código de acesso<input asp-for="Code" maxlength="64" autocomplete="off" spellcheck="false" required></label>
+        <button type="submit" class="button primary">Consultar relatório</button>
+    </form>
+    <script src="@Url.Content("~/js/document-access.js")" defer></script>
+}

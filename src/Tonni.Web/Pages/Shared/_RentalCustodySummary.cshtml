@@ -1,0 +1,30 @@
+@model WorkView
+@if (Model.RentalCustody is { } custody && custody.Units.Count > 0)
+{
+    <section class="panel">
+        <div class="section-title">
+            <div><h2>Devolução e vistoria por equipamento</h2>
+                <p>@custody.Remaining unidade(s) a devolver · @custody.Damaged com avaria · @custody.LateUnits em atraso · @custody.EarlyUnits antecipada(s)</p></div>
+            @if (custody.CanInspect && !Context.Request.Path.StartsWithSegments("/operacao/vistorias"))
+            { <a class="button secondary" href="@Context.Request.PathBase/operacao/vistorias/@Model.Order.Id">Vistoriar unidades devolvidas</a> }
+        </div>
+        @if (custody.Returns.Any(lot => lot.Unidentified > 0))
+        { <p>Há devoluções anteriores registradas por quantidade. Identifique cada unidade na vistoria pelo registro em que foi devolvida.</p> }
+        <div class="table-scroll"><table><thead><tr>
+            <th scope="col">Equipamento</th><th scope="col">Devolução</th><th scope="col">Atraso</th><th scope="col">Condição</th><th scope="col">Situação</th>
+        </tr></thead><tbody>
+            @foreach (var unit in custody.Units)
+            {
+                <tr><th scope="row">@unit.Code</th><td>
+                    @if (unit.ReturnEvent is Guid returned && unit.ReturnedOn is DateOnly day)
+                    { <a href="@Context.Request.PathBase/operacao/devolucoes/@Model.Order.Id#evento-@returned">@day.ToString("dd/MM/yyyy")</a> }
+                    else { <text>—</text> }
+                </td><td>@(unit.Late > 0 ? $"{unit.Late} dia(s)" : "—")</td>
+                <td>@(string.IsNullOrEmpty(unit.Condition) ? "—" : unit.Condition)
+                    @if (unit.CleaningRequired) { <br><small>Limpeza adicional</small> }
+                </td>
+                <td>@(unit.InspectionEvent.HasValue ? unit.Destination : unit.ReturnEvent.HasValue ? "Aguardando vistoria" : unit.Active ? "Em locação" : "Encerrado")</td></tr>
+            }
+        </tbody></table></div>
+    </section>
+}

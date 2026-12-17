@@ -1,0 +1,71 @@
+@page "/relatorios/locacao/ajustes-dre/{id:guid?}"
+@model RentalDreAdjustmentDirectoryModel
+@{ ViewData["Title"] = Model.Detail?.Code is string code ? $"Ajuste {code}" : "Ajustes por competência"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Depreciação e amortização da filial no DRE</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is null && Model.MayManage) { <a class="button primary" href="@Model.Editor()">Novo ajuste</a> }
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar aos ajustes</a> }
+        <a class="button secondary" href="@Model.Report">Abrir DRE gerencial</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is string error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Detail is { } detail)
+{
+    <section class="panel stack">
+        <dl class="info">
+            <dt>Data de competência</dt><dd>@detail.Day.ToString("dd/MM/yyyy")</dd>
+            <dt>Tipo</dt><dd>@detail.Kind</dd>
+            <dt>Classificação</dt><dd>@(detail.Direct ? "Custo direto" : "Despesa operacional")</dd>
+            <dt>Descrição</dt><dd>@detail.Description</dd>
+            <dt>Valor</dt><dd>@Ui.Money(detail.Amount)</dd>
+            <dt>Situação</dt><dd>@(detail.Active ? "Ativo" : "Arquivado")</dd>
+        </dl>
+        @if (Model.MayManage)
+        {
+            <div class="row-actions">
+                @if (detail.Active) { <a class="button primary" href="@Model.Editor(detail.Id)">Editar ajuste</a> }
+                <form method="post" asp-page-handler="Situacao" asp-route-id="@detail.Id" asp-route-q="@Model.Search"
+                    asp-route-p="@Model.PageNumber" asp-route-arquivados="@Model.Archived">
+                    <input type="hidden" name="version" value="@detail.Version">
+                    <input type="hidden" name="active" value="@(!detail.Active ? "true" : "false")">
+                    <button class="button secondary">@(detail.Active ? "Arquivar ajuste" : "Restaurar ajuste")</button>
+                </form>
+            </div>
+        }
+    </section>
+}
+else
+{
+    <section class="panel stack">
+        <form method="get" class="filters">
+            <label>Buscar ajuste<input type="search" name="q" value="@Model.Search" maxlength="100"></label>
+            <label class="check"><input type="checkbox" name="arquivados" value="true" checked="@Model.Archived"> Arquivados</label>
+            <button class="button secondary">Filtrar</button>
+        </form>
+        @if (Model.Results.Rows.Count == 0) { <p>Nenhum ajuste neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Ajuste</th><th scope="col">Competência</th><th scope="col">Tipo</th>
+                    <th scope="col">Classificação</th><th scope="col">Descrição</th><th scope="col">Valor</th></tr></thead>
+                <tbody>
+                @foreach (var row in Model.Results.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Link(row.Id)">@row.Code</a></th><td>@row.Day.ToString("dd/MM/yyyy")</td>
+                        <td>@row.Kind</td><td>@(row.Direct ? "Custo direto" : "Despesa operacional")</td>
+                        <td>@row.Description</td><td>@Ui.Money(row.Amount)</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        @if (Model.Index > 1 || Model.Results.More)
+        {
+            <nav class="pagination" aria-label="Páginas de ajustes">
+                @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+                @if (Model.Results.More) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

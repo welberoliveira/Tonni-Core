@@ -1,0 +1,53 @@
+@page "/cipa/candidaturas"
+@model SstCipaCandidateDirectoryModel
+@{ ViewData["Title"] = "Candidaturas da CIPA"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Consulte as inscrições e abra o ciclo para acompanhar cada candidatura.</p></div>
+    <a class="button secondary" href="@Model.CyclesLink">Abrir ciclos da CIPA</a>
+</div>
+<partial name="_SstPeopleNavigation" model="new SstPeopleNavigation(SstPeopleNavigation.Candidates, Model.Establishment, Model.Employer)" />
+<section class="panel stack">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    <form method="get" class="filters">
+        <label>Busca<input type="search" name="q" maxlength="150" value="@Model.Search" placeholder="Nome, matrícula, protocolo ou ciclo"></label>
+        <label>Empregador<select name="empregador"><option value="">Todos</option>
+            @foreach (var site in Model.Sites.DistinctBy(row => row.EmployerId))
+            { <option value="@site.EmployerId" selected="@(site.EmployerId == Model.Employer)">@site.Employer</option> }
+        </select></label>
+        <label>Estabelecimento<select name="estabelecimento"><option value="">Todos</option>
+            @foreach (var site in Model.Sites)
+            { <option value="@site.Id" selected="@(site.Id == Model.Establishment)">@site.Employer · @site.Name</option> }
+        </select></label>
+        <label>Situação<select name="situacao">
+            <option value="registradas" selected="@((Model.Status ?? "registradas") == "registradas")">Registradas</option>
+            <option value="retiradas" selected="@(Model.Status == "retiradas")">Retiradas</option>
+            <option value="todas" selected="@(Model.Status == "todas")">Todas</option>
+        </select></label>
+        <label class="field-check"><input type="checkbox" name="arquivados" value="true" checked="@Model.Archived"> Ciclos arquivados</label>
+        <button class="button primary">Consultar</button>
+    </form>
+    @if (Model.Results is { } list)
+    {
+        @if (list.Total == 0) { <p class="empty-state">Nenhuma candidatura neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Candidatura</th><th scope="col">Trabalhador</th><th scope="col">Ciclo</th><th scope="col">Estabelecimento</th><th scope="col">Inscrição</th><th scope="col">Situação</th></tr></thead>
+                <tbody>
+                    @foreach (var row in list.Items)
+                    {
+                        <tr><th scope="row"><a href="@Model.OpenCandidate(row)">@RecordCode.Format(row.Number, "CA")</a></th>
+                            <td>@row.Worker · @row.Registration</td><td>@RecordCode.Format(row.CycleNumber, "CI") · @row.Cycle</td>
+                            <td>@row.Employer · @row.Establishment</td><td>@row.RegisteredOn.ToString("dd/MM/yyyy")</td>
+                            <td>@(row.Withdrawn ? "Retirada" : "Registrada")</td></tr>
+                    }
+                </tbody>
+            </table></div>
+            <nav class="pagination" aria-label="Paginação de candidaturas">
+                <span>@list.First–@list.Last de @list.Total @(list.Total == 1 ? "candidatura" : "candidaturas")</span>
+                @if (list.Page > 1) { <a class="button secondary" href="@Model.CandidateLink(list.Page - 1)">Anterior</a> }
+                @if (list.Page < list.Pages) { <a class="button secondary" href="@Model.CandidateLink(list.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    }
+</section>

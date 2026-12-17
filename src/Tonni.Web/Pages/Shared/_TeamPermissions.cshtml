@@ -1,0 +1,153 @@
+@model TeamPermissionFields
+<fieldset class="wide"><legend>Permissões</legend>
+    @foreach (var permission in Model.Options.Except(ClimatePermissions.Options))
+    { <label class="check"><input type="checkbox" name="Input.Permissions" value="@permission" checked="@(Model.Selected?.Contains(permission) == true)">@Ui.PermissionLabel(permission)</label> }
+    @if (Model.Options.Contains(Permission.DispatchCheck))
+    { <small>Para conferir saídas sem consultar saldos e quantidades, use o perfil Técnico e desmarque Operações e Relatórios.</small> }
+    @if (Model.Options.Contains(ClimatePermissions.ClientsDefault))
+    {
+        var mode = ClimatePermissions.ClientModes.FirstOrDefault(value => Model.Selected?.Contains(value) == true)
+            ?? ClimatePermissions.ClientsDefault;
+        <label>Cadastro de clientes<select name="Input.Permissions" aria-describedby="team-climate-clients">
+            @foreach (var option in ClimatePermissions.ClientModes)
+            { <option value="@option" selected="@(option == mode)">@Ui.PermissionLabel(option)</option> }
+        </select><small id="team-climate-clients">O nível vale para clientes, contatos e endereços da filial. Libere também a permissão Clientes.</small></label>
+    }
+    @if (Model.Options.Contains(ClimatePermissions.QuotesDefault))
+    {
+        var mode = ClimatePermissions.QuoteModes.FirstOrDefault(value => Model.Selected?.Contains(value) == true)
+            ?? ClimatePermissions.QuotesDefault;
+        <label>Orçamentos<select name="Input.Permissions" aria-describedby="team-climate-quotes">
+            @foreach (var option in ClimatePermissions.QuoteModes)
+            { <option value="@option" selected="@(option == mode)">@Ui.PermissionLabel(option)</option> }
+        </select><small id="team-climate-quotes">Libere também Operações e Financeiro para consultar ou gerenciar orçamentos.</small></label>
+    }
+    @if (Model.Options.Contains(ClimatePermissions.StockDefault))
+    {
+        var mode = ClimatePermissions.StockModes.FirstOrDefault(value => Model.Selected?.Contains(value) == true)
+            ?? ClimatePermissions.StockDefault;
+        <label>Estoque<select name="Input.Permissions" aria-describedby="team-climate-stock">
+            @foreach (var option in ClimatePermissions.StockModes)
+            { <option value="@option" selected="@(option == mode)">@Ui.PermissionLabel(option)</option> }
+        </select><small id="team-climate-stock">Libere também Operações. No nível padrão, administradores gerenciam o estoque e técnicos registram consumo nas ordens atribuídas.</small></label>
+    }
+    @if (Model.Options.Contains(ClimatePermissions.IoTDefault))
+    {
+        var customIoT = Model.Selected?.Contains(ClimatePermissions.IoTCustom) == true;
+        <fieldset class="wide">
+            <legend>IoT, dispositivos e alertas</legend>
+            <label>Nível de acesso<select name="Input.Permissions" aria-describedby="team-climate-iot">
+                <option value="@ClimatePermissions.IoTDefault" selected="@(!customIoT)">Seguir o perfil de Operações</option>
+                <option value="@ClimatePermissions.IoTCustom" selected="@customIoT">Usar permissões por ação</option>
+            </select></label>
+            <small id="team-climate-iot">Libere Operações e marque Visualizar no grupo correspondente. As ações de gestão exigem perfil Administrador.</small>
+            @foreach (var action in ClimatePermissions.IoTActions)
+            { <label class="check"><input type="checkbox" name="Input.Permissions" value="@action" checked="@(Model.Selected?.Contains(action) == true)">@Ui.PermissionLabel(action)</label> }
+        </fieldset>
+    }
+    @if (Model.Options.Contains(ClimatePermissions.FinanceDefault))
+    {
+        var mode = Model.Selected?.Contains(ClimatePermissions.FinanceReadOnly) == true
+            ? ClimatePermissions.FinanceReadOnly : ClimatePermissions.FinanceDefault;
+        <label>Movimentações e cadastros financeiros<select name="Input.Permissions" aria-describedby="team-climate-finance">
+            @foreach (var option in ClimatePermissions.FinanceModes)
+            { <option value="@option" selected="@(option == mode)">@Ui.PermissionLabel(option)</option> }
+        </select><small id="team-climate-finance">Libere também Financeiro. A consulta permite abrir lançamentos, despesas e cadastros financeiros. Orçamentos e Fiscal têm permissões próprias.</small></label>
+    }
+    @if (Model.Options.Contains(ClimatePermissions.TeamDefault))
+    {
+        var customTeam = Model.Selected?.Contains(ClimatePermissions.TeamCustom) == true;
+        <fieldset class="wide">
+            <legend>Usuários e papéis</legend>
+            <label>Nível de acesso<select name="Input.Permissions" aria-describedby="team-climate-access">
+                <option value="@ClimatePermissions.TeamDefault" selected="@(!customTeam)">Seguir o perfil do vínculo</option>
+                <option value="@ClimatePermissions.TeamCustom" selected="@customTeam">Usar permissões por ação</option>
+            </select></label>
+            <small id="team-climate-access">A gestão exige perfil Administrador. Conceda Visualizar para liberar as ações de gestão.</small>
+            @foreach (var action in ClimatePermissions.TeamActions)
+            { <label class="check"><input type="checkbox" name="Input.Permissions" value="@action" checked="@(Model.Selected?.Contains(action) == true)">@Ui.PermissionLabel(action)</label> }
+        </fieldset>
+    }
+    @if (Model.Options.Contains(ClimatePermissions.SettingsDefault))
+    {
+        var mode = ClimatePermissions.SettingsModes.FirstOrDefault(value => Model.Selected?.Contains(value) == true)
+            ?? ClimatePermissions.SettingsDefault;
+        <label>Configurações da empresa<select name="Input.Permissions">
+            @foreach (var option in ClimatePermissions.SettingsModes)
+            {
+                <option value="@option" selected="@(mode == option)">@Ui.PermissionLabel(option)</option>
+            }
+        </select></label>
+    }
+    @if (Model.Options.Contains(ClimatePermissions.AuditDefault))
+    {
+        var mode = ClimatePermissions.AuditModes.FirstOrDefault(value => Model.Selected?.Contains(value) == true)
+            ?? ClimatePermissions.AuditDefault;
+        <label>Auditoria<select name="Input.Permissions" aria-describedby="team-climate-audit">
+            @foreach (var option in ClimatePermissions.AuditModes)
+            { <option value="@option" selected="@(mode == option)">@Ui.PermissionLabel(option)</option> }
+        </select><small id="team-climate-audit">Administradores consultam os eventos da filial. Técnicos consultam os próprios eventos.</small></label>
+    }
+    @if (Model.Options.Contains(ClimatePermissions.SubscriptionDefault))
+    {
+        var mode = ClimatePermissions.SubscriptionModes.FirstOrDefault(value => Model.Selected?.Contains(value) == true)
+            ?? ClimatePermissions.SubscriptionDefault;
+        <label>Assinatura do Tonni<select name="Input.Permissions" aria-describedby="team-climate-subscription">
+            @foreach (var option in ClimatePermissions.SubscriptionModes)
+            { <option value="@option" selected="@(option == mode)">@Ui.PermissionLabel(option)</option> }
+        </select><small id="team-climate-subscription">Libere Financeiro no vínculo da matriz. Contratar e pagar exigem perfil Administrador com gestão financeira.</small></label>
+    }
+    @if (Model.Options.Contains(ClimatePermissions.FiscalDefault))
+    {
+        var customFiscal = Model.Selected?.Contains(ClimatePermissions.FiscalCustom) == true;
+        <fieldset class="wide">
+            <legend>Fiscal</legend>
+            <label>Nível de acesso<select name="Input.Permissions" aria-describedby="team-climate-fiscal">
+                <option value="@ClimatePermissions.FiscalDefault" selected="@(!customFiscal)">Seguir o perfil de Operações e Financeiro</option>
+                <option value="@ClimatePermissions.FiscalCustom" selected="@customFiscal">Usar permissões por ação</option>
+            </select></label>
+            <small id="team-climate-fiscal">Libere Operações e Financeiro. A configuração e a emissão exigem perfil Administrador e permissão de consulta.</small>
+            @foreach (var action in ClimatePermissions.FiscalActions)
+            { <label class="check"><input type="checkbox" name="Input.Permissions" value="@action" checked="@(Model.Selected?.Contains(action) == true)">@Ui.PermissionLabel(action)</label> }
+        </fieldset>
+    }
+    @if (Model.Options.Contains(ClimatePermissions.AssetsDefault))
+    {
+        var mode = ClimatePermissions.AssetModes.FirstOrDefault(value => Model.Selected?.Contains(value) == true)
+            ?? ClimatePermissions.AssetsDefault;
+        <label>Ativos<select name="Input.Permissions" aria-describedby="team-climate-assets">
+            @foreach (var option in ClimatePermissions.AssetModes)
+            { <option value="@option" selected="@(option == mode)">@Ui.PermissionLabel(option)</option> }
+        </select><small id="team-climate-assets">Consulta e gestão de ativos exigem também a permissão Operações.</small></label>
+    }
+    @if (Model.Options.Contains(ClimatePermissions.AgendaDefault))
+    {
+        var agenda = ClimatePermissions.AgendaModes.FirstOrDefault(value => Model.Selected?.Contains(value) == true);
+        var pmoc = ClimatePermissions.PmocApprovalModes.FirstOrDefault(value => Model.Selected?.Contains(value) == true);
+        <fieldset class="wide">
+            <legend>Agenda e aprovação de execuções</legend>
+            <label>Agenda técnica<select name="Input.Permissions">
+                @foreach (var option in ClimatePermissions.AgendaModes)
+                { <option value="@option" selected="@(option == (agenda ?? ClimatePermissions.AgendaDefault))">@Ui.PermissionLabel(option)</option> }
+            </select></label>
+            <label>Execuções do PMOC<select name="Input.Permissions">
+                @foreach (var option in ClimatePermissions.PmocApprovalModes)
+                { <option value="@option" selected="@(option == (pmoc ?? ClimatePermissions.PmocApprovalDefault))">@Ui.PermissionLabel(option)</option> }
+            </select><small>A aprovação exige perfil Administrador e acesso à ordem.</small></label>
+        </fieldset>
+    }
+    @if (Model.Options.Contains(ClimatePermissions.OrdersDefault))
+    {
+        var custom = Model.Selected?.Contains(ClimatePermissions.OrdersCustom) == true;
+        <fieldset class="wide">
+            <legend>Ordens de serviço</legend>
+            <label>Nível de acesso<select name="Input.Permissions" aria-describedby="team-climate-orders">
+                <option value="@ClimatePermissions.OrdersDefault" selected="@(!custom)">Seguir a permissão Operações</option>
+                <option value="@ClimatePermissions.OrdersCustom" selected="@custom">Usar permissões por ação</option>
+            </select></label>
+            <small id="team-climate-orders">Para selecionar ações, escolha o acesso por ação e marque Visualizar. Arquivar e atribuir exigem o perfil Administrador.</small>
+            @foreach (var action in ClimatePermissions.OrderActions)
+            { <label class="check"><input type="checkbox" name="Input.Permissions" value="@action" checked="@(Model.Selected?.Contains(action) == true)">@Ui.PermissionLabel(action)</label> }
+        </fieldset>
+    }
+</fieldset>

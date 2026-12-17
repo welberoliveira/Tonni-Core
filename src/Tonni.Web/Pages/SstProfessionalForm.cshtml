@@ -1,0 +1,41 @@
+@page
+@model SstProfessionalFormModel
+@{
+    ViewData["Title"] = Model.Detail is not null ? "Editar profissional" : Model.InstructorView ? "Novo instrutor" : "Novo profissional";
+    var categories = Model.InstructorView && Model.Detail is null ? new[] { SstRelationships.InstructorCategory }
+        : Model.HealthView && Model.Detail is null ? Model.Categories : SstRelationships.Categories;
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Cadastro de profissionais e terceiros que prestam serviços de SST na filial.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid" data-sst-structure>
+        <input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.Operation">
+        <input type="hidden" name="ReplaceInstructorCoverage" value="true">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Nome<input asp-for="Input.Name" maxlength="150" required></label>
+        <label>Categoria<select asp-for="Input.Category" required><option value="">Selecione</option>
+            @foreach (var item in categories) { <option>@item</option> }
+        </select></label>
+        <label>Empregador<select asp-for="Input.Employer" data-sst-employer-parent data-sst-all-employers><option value="">Todos os empregadores da filial</option>
+            @foreach (var item in Model.Employers) { <option value="@item.Id">@item.Name</option> }
+        </select></label>
+        <label>Credencial ou número de inscrição<input asp-for="Input.Credential" maxlength="80"></label>
+        <label>Vencimento da credencial<input asp-for="Input.ExpiresOn" type="date"></label>
+        <label class="wide">Escopo de atuação<textarea asp-for="Input.Scope" maxlength="400" rows="4" required></textarea></label>
+        <details class="wide" open="@(Model.InstructorView || Model.Input.Category == SstRelationships.InstructorCategory
+              || Model.Input.InstructorStates is { Length: > 0 } || Model.Input.InstructorCourses is { Length: > 0 })">
+            <summary>Atuação como instrutor</summary>
+            <div class="form-grid">
+                <p class="wide">Selecione as UFs e os modelos em que o instrutor pode atuar. Deixe a lista vazia para permitir todas as opções daquele critério.</p>
+                <label>UFs de atuação<select asp-for="Input.InstructorStates" multiple size="6">
+                    @foreach (var state in BrazilianStates.Codes) { <option value="@state">@state</option> }
+                </select></label>
+                <label>Modelos de treinamento<select asp-for="Input.InstructorCourses" multiple size="6" data-sst-employer-choices>
+                    @foreach (var option in Model.InstructorModels)
+                    { <option value="@option.Id" data-employer="@option.Employer">@option.Label@(option.Active ? "" : " (indisponível)")</option> }
+                </select></label>
+            </div>
+        </details>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@section Scripts { <script defer src="@Request.PathBase/js/sst-structure.js"></script> }

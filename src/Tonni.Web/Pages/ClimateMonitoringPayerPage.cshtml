@@ -1,0 +1,73 @@
+@page "/espaco-cliente/{cliente:guid}/cobrancas-monitoramento"
+@model ClimateMonitoringPayerPageModel
+@{
+    Layout = "_IdentityLayout";
+    ViewData["Title"] = ClimateMonitoringBilling.Title;
+    ViewData["IdentityCardClass"] = "customer-space-card";
+    ViewData["IdentityBrandHref"] = Model.Back;
+}
+<div class="section-title">
+    <div><h1>@ViewData["Title"]</h1><p>@Model.Portal.Header.Client · @Model.Portal.Header.Company</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar ao espaço</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Payment is { } payment)
+{
+    <section class="panel">
+        <h2>Fatura de @payment.Invoice.Period.ToString("MM/yyyy")</h2>
+        <dl class="info">
+            <dt>Recebedor</dt><dd>@payment.Invoice.Receiver</dd>
+            <dt>Valor</dt><dd>@Ui.Money(payment.Invoice.Amount)</dd>
+            <dt>Vencimento</dt><dd>@payment.Invoice.DueOn.ToString("dd/MM/yyyy")</dd>
+            <dt>Situação</dt><dd>@payment.Invoice.Status</dd>
+        </dl>
+        @if (payment.Pix is not null) { <label>Pix copia e cola<textarea rows="4" readonly>@payment.Pix</textarea></label> }
+    </section>
+}
+@if (Model.Portal.Subscriptions.Count == 0) { <p class="empty-state">Nenhuma cobrança de monitoramento disponível para este acesso.</p> }
+@foreach (var detail in Model.Portal.Subscriptions)
+{
+    var row = detail.Subscription;
+    <section class="panel">
+        <h2>@row.Code · @row.Status</h2>
+        @if (row.Plan is { } plan) { <p>@plan.Name · Até @plan.PointLimit ponto(s)</p> }
+        <p>@Ui.Money(row.Amount) por mês · @row.Points ponto(s) · recebimento pelo Tonni.</p>
+        <ul>@foreach (var point in detail.Points) { <li>@point.Name · @point.Place</li> }</ul>
+        @if (row.Status is ClimateMonitoringBilling.Pending or ClimateMonitoringBilling.Current)
+        {
+            <form method="post" action="@Model.Address" asp-antiforgery="true" class="stack">
+                <input type="hidden" name="id" value="@row.Id"><input type="hidden" name="version" value="@row.Version">
+                @if (row.Status == ClimateMonitoringBilling.Pending)
+                {
+                    <label class="check"><input type="checkbox" name="consent" value="true">
+                        Aceito pagar o valor mensal ao Tonni a partir do próximo mês pelos pontos acima.
+                    </label>
+                    <div class="row-actions">
+                        <button class="button primary" type="submit" name="decision" value="aceitar">Aceitar cobrança</button>
+                        <button class="button secondary" type="submit" name="decision" value="recusar">Recusar</button>
+                    </div>
+                }
+                else
+                {
+                    <p>Primeira competência @(row.FirstPeriod?.ToString("MM/yyyy")). As faturas emitidas continuam disponíveis após o encerramento.</p>
+                    <label class="check"><input type="checkbox" name="consent" value="true"> Quero encerrar a cobrança futura.</label>
+                    <button class="button secondary" type="submit" name="decision" value="encerrar">Confirmar encerramento</button>
+                }
+            </form>
+        }
+        @if (detail.Invoices.Count > 0)
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th>Competência</th><th>Valor</th><th>Situação</th></tr></thead>
+                <tbody>
+                @foreach (var invoice in detail.Invoices)
+                {
+                    <tr><th scope="row"><a href="@(Model.Address + $"?fatura={invoice.Id:D}")">@invoice.Period.ToString("MM/yyyy")</a></th>
+                        <td>@Ui.Money(invoice.Amount)</td><td>@invoice.Status</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    </section>
+}

@@ -1,0 +1,72 @@
+@model AuditLogModel
+@{ var listing = Model.ClimatePage!; }
+<section class="panel stack">
+    <form method="get" asp-page="/AuditLog" asp-antiforgery="false" class="filters">
+        <label>Desde<input type="date" name="inicio" value="@Model.From.ToString("yyyy-MM-dd")" required></label>
+        <label>Até<input type="date" name="fim" value="@Model.To.ToString("yyyy-MM-dd")" required></label>
+        <label>Tipo<select name="tipo"><option value="">Todos</option>
+            @foreach (var type in ClimateAuditDirectory.Kinds)
+            { <option value="@type.Key" selected="@(type.Key == Model.Kind)">@type.Value</option> }
+        </select></label>
+        <label>Resultado<select name="resultado"><option value="">Todos</option>
+            @foreach (var key in ClimateAuditDirectory.Results)
+            { <option value="@key" selected="@(key == Model.Result)">@Ui.AuditResult(key)</option> }
+        </select></label>
+        @if (Model.Clients.Count > 0)
+        {
+            <label>Cliente<select name="cliente"><option value="">Todos da filial</option>
+                @foreach (var client in Model.Clients)
+                { <option value="@client.LocalId" selected="@(client.LocalId == Model.ClientId)">@client.Name</option> }
+            </select></label>
+        }
+        <label>Itens por página<select name="tamanho">
+            @foreach (var size in ClimateAuditDirectory.Sizes) { <option value="@size" selected="@(listing.Size == size)">@size</option> }
+        </select></label>
+        <button class="button secondary" type="submit">Consultar</button>
+        <button class="button primary" name="formato" value="csv" type="submit">Exportar planilha (CSV)</button>
+        <a class="button secondary" asp-page="/AuditLog">Limpar filtros</a>
+    </form>
+    @if (Model.SelectedClient is { } selected)
+    {
+        <div class="row-actions">
+            <a href="@Model.ClimateLink(removeClient: true)" class="button secondary">Remover filtro de cliente</a>
+            <a class="button secondary" asp-page="/Clients" asp-route-id="@selected.LocalId">Voltar ao cliente</a>
+        </div>
+    }
+    <p class="muted" aria-live="polite">
+        @if (listing.Rows.Count > 0) { <text>Itens @Model.FirstItem a @Model.LastItem de @listing.Total</text> }
+        else { <text>@listing.Total eventos no recorte</text> }
+    </p>
+    @if (listing.Rows.Count == 0)
+    {
+        <p class="empty-state">Nenhum evento nesta página. Revise os filtros ou volte à página anterior.</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table>
+                <thead><tr><th scope="col">Quando</th><th scope="col">Autor</th><th scope="col">Tipo</th>
+                    <th scope="col">Item</th><th scope="col">Mudanças</th><th scope="col">Resultado</th></tr></thead>
+                <tbody>
+                    @foreach (var entry in listing.Rows)
+                    {
+                        <tr><td>@Ui.Date(entry.Date)</td><td>@Ui.AuditActor(entry.Action, entry.Actor)</td>
+                            <td>@ClimateAuditDirectory.Kinds[entry.Kind]</td><td>@AuditLogModel.ClimateItem(entry)</td>
+                            <td>@Ui.AuditAction(Model.Product, entry.Action)
+                                @if (entry.Detail is { Length: > 0 } detail) { <small class="block">@detail</small> }
+                            </td>
+                            <td>@Ui.AuditResult(entry.Result)</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    @if (Model.PageNumber > 1 || Model.HasNext)
+    {
+        <nav class="pagination" aria-label="Páginas da auditoria">
+            @if (Model.PageNumber > 1) { <a href="@Model.ClimateLink(Model.PageNumber - 1)">Anterior</a> }
+            <span aria-current="page">Página @Model.PageNumber</span>
+            @if (Model.HasNext) { <a href="@Model.ClimateLink(Model.PageNumber + 1)">Próxima</a> }
+        </nav>
+    }
+</section>

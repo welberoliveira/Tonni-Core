@@ -1,0 +1,54 @@
+@page "/equipamentos/{id:guid}/qr-atendimento"
+@model ClimateQrEquipmentModel
+@{ ViewData["Title"] = "QR de atendimento"; }
+<div class="page-heading label-screen-controls">
+    <div><h1>QR de atendimento</h1><p>Equipamento @Model.Label.Code</p></div>
+    <a class="button secondary" href="@Model.Equipment">Voltar à ficha</a>
+</div>
+@if (TempData["RegistroSalvo"] is string message) { <p class="record-form-notice label-screen-controls" role="status">@message</p> }
+<section class="panel equipment-label-preview">
+    <div class="section-title label-screen-controls">
+        <h2>Etiqueta para o cliente</h2>
+        <span class="pill">@(Model.PublicAddress is not null ? "Ativa" : Model.Label.CompanyAcceptsRequests ? "Indisponível" : "Pausada pela empresa")</span>
+    </div>
+    @if (Model.PublicAddress is string address)
+    {
+        <div class="label-screen-controls row-actions">
+            <button type="button" class="button primary" data-print-equipment-labels>Imprimir QR</button>
+            <a href="@address" target="_blank" rel="noopener noreferrer">Abrir formulário do cliente</a>
+        </div>
+        <ul class="equipment-labels">
+            <li class="equipment-label"><img width="112" height="112" src="@Model.Image(address)" alt="Código QR para solicitar atendimento">
+                <strong>Solicitar atendimento</strong><small>@Model.Label.Code</small></li>
+        </ul>
+    }
+    else if (!Model.Label.CompanyAcceptsRequests)
+    {
+        <p class="empty-state label-screen-controls">O recebimento por QR está pausado nesta empresa. As etiquetas vigentes voltam a funcionar quando o recebimento for reativado.</p>
+    }
+    else
+    {
+        <p class="empty-state label-screen-controls">Emita uma etiqueta para receber solicitações deste equipamento.</p>
+    }
+</section>
+<section class="panel label-screen-controls">
+    <h2>Disponibilidade do formulário</h2>
+    <p>Uma nova etiqueta invalida as impressões anteriores. Os pedidos já enviados continuam disponíveis na triagem.</p>
+    <div class="row-actions">
+        @if (Model.Label.CompanyAcceptsRequests)
+        {
+            <form method="post">
+                <input type="hidden" name="version" value="@Model.Label.Version">
+                <button type="submit" name="enable" value="true" class="button primary">@(Model.Label.Active ? "Emitir novo QR" : "Ativar QR de atendimento")</button>
+            </form>
+        }
+        @if (Model.Label.Active)
+        {
+            <form method="post">
+                <input type="hidden" name="version" value="@Model.Label.Version">
+                <button type="submit" name="enable" value="false" class="button secondary">Suspender QR</button>
+            </form>
+        }
+    </div>
+</section>
+@section Scripts { <script defer src="@Request.PathBase/js/climate-labels.js"></script> }

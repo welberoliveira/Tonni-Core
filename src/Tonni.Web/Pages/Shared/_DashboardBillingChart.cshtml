@@ -1,0 +1,47 @@
+@using System.Globalization
+@model DashboardBillingChartModel
+@{
+    var pt = CultureInfo.GetCultureInfo("pt-BR");
+    var minimum = Math.Min(0m, Model.Months.Min(month => month.Received));
+    var maximum = Math.Max(0m, Model.Months.Max(month => Math.Max(month.Billed, month.Received)));
+    var range = maximum - minimum;
+    string Scale(decimal value) => range > 0
+        ? (value * 100 / range).ToString("0.####", CultureInfo.InvariantCulture) + "%" : "0%";
+    string Bar(decimal value) => $"--start:{Scale(Math.Min(0, value) - minimum)};--size:{Scale(Math.Abs(value))};";
+}
+<section class="panel" aria-labelledby="@Model.HeadingId">
+    <h2 id="@Model.HeadingId">Cobranças e recebimentos</h2>
+    <p>Últimos seis meses, até @Model.Today.ToString("dd/MM/yyyy").</p>
+    @if (range > 0)
+    {
+        <div class="extinguisher-chart" aria-hidden="true" style="--axis:@Scale(-minimum)">
+            @foreach (var month in Model.Months)
+            {
+                <div class="extinguisher-chart-row">
+                    <span>@month.Month.ToString("MMM", pt).TrimEnd('.')</span>
+                    <div class="extinguisher-chart-track">
+                        <span class="extinguisher-chart-billed" style="@Bar(month.Billed)" title="@Ui.Money(month.Billed)"></span>
+                        <span class="extinguisher-chart-received" style="@Bar(month.Received)" title="@Ui.Money(month.Received)"></span>
+                    </div>
+                </div>
+            }
+            <div class="extinguisher-chart-legend"><span>Cobranças emitidas</span><span>Recebimentos líquidos</span></div>
+        </div>
+    }
+    else { <p class="empty-state">Nenhuma movimentação neste período.</p> }
+    <details class="extinguisher-chart-data">
+        <summary>Valores por mês</summary>
+        <div class="table-scroll">
+            <table aria-label="Cobranças e recebimentos por mês">
+                <thead><tr><th scope="col">Mês</th><th scope="col">Cobranças</th><th scope="col">Recebimentos</th></tr></thead>
+                <tbody>
+                @foreach (var month in Model.Months)
+                {
+                    <tr><th scope="row">@month.Month.ToString("MMM/yyyy", pt)</th><td>@Ui.Money(month.Billed)</td>
+                        <td>@Ui.Money(month.Received)</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </details>
+</section>

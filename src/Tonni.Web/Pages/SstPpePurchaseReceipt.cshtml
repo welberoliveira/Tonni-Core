@@ -1,0 +1,22 @@
+@page "/epis/compras/{purchase:guid}/recebimentos/{id:guid}"
+@model SstPpePurchaseReceiptModel
+@{ ViewData["Title"] = "Recebimento de EPIs"; var view = Model.Receipt; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@SstPpePurchasePage.Code(view.Purchase.Number) · @SstPpePurchasePage.ReceiptCode(view.Receipt.Number)</p></div>
+    <div class="row-actions"><a class="button secondary" href="@Model.Back">Voltar à compra</a><a class="button primary" href="@Model.PdfPath">Baixar comprovante</a></div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+<section class="panel"><h2>Dados do recebimento</h2>
+    <dl class="info"><dt>Fornecedor</dt><dd>@view.Purchase.Supplier</dd><dt>Documento</dt><dd>@view.Receipt.Reference</dd>
+        <dt>Data de recebimento</dt><dd>@SstPpePage.Display(view.Receipt.ReceivedOn)</dd>
+        <dt>Registrado por</dt><dd>@view.Receipt.Author · @Ui.Date(view.Receipt.Created)</dd>
+        <dt>Total recebido</dt><dd>@Ui.Money(view.Items.Sum(item => item.Quantity * item.UnitPrice))</dd>
+    </dl>
+</section>
+<section class="panel"><h2>Entradas no estoque</h2>
+    <div class="table-scroll"><table><thead><tr><th>Equipamento</th><th>CA</th><th>Lote</th><th>Unidades</th><th>Saldo após entrada</th><th>Valor</th></tr></thead>
+        <tbody>@foreach (var item in view.Items)
+        { <tr><td>@item.Equipment</td><td>@SstPpe.ApprovalLabel(item.Approval)</td><td><a href="@Request.PathBase/epis/estoque/@item.Lot">@item.Batch</a></td>
+            <td>@item.Quantity</td><td>@item.Balance</td><td>@Ui.Money(item.Quantity * item.UnitPrice)</td></tr> }
+        </tbody>
+    </table></div>
+</section>

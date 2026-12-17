@@ -1,0 +1,68 @@
+@model SstStructureDirectoryModel
+@{
+    var columns = new[] { (Key: "estabelecimento", Label: "Estabelecimento"), (Key: "cbo", Label: "CBO"), (Key: "nome", Label: "Função") };
+}
+<section class="panel">
+    <form method="get" class="filters">
+        @if (Model.DirectoryOrder is { } order) { <input type="hidden" name="ordem" value="@order"> }
+        <label>Busca geral<input type="search" name="q" maxlength="150" value="@Model.Search"></label>
+        <label>Estabelecimento<select name="pai">
+            <option value="">Todos</option>
+            @foreach (var site in Model.RoleSites)
+            { <option value="@site.Id" selected="@(Model.Parent == site.Id)">@site.Label</option> }
+        </select></label>
+        <label>Nome do estabelecimento<input type="search" name="estabelecimento" maxlength="150" value="@Model.DirectoryEstablishment"></label>
+        <label>CBO<input type="search" name="cbo" maxlength="12" value="@Model.RoleCbo"></label>
+        <label>Função<input type="search" name="funcao" maxlength="120" value="@Model.DirectoryRoleName"></label>
+        <label>Situação<select name="situacao">
+            <option value="ativos" selected="@(Model.DirectoryStateFilter == "ativos")">Ativas</option>
+            <option value="arquivados" selected="@(Model.DirectoryStateFilter == "arquivados")">Arquivadas</option>
+            <option value="todos" selected="@(Model.DirectoryStateFilter == "todos")">Todas</option>
+        </select></label>
+        <label>Linhas por página<select name="linhas">
+            @foreach (var size in SstDirectoryPagination.Sizes)
+            { <option value="@size" selected="@(size == (Model.DirectoryLineLimit ?? SstStructure.PageSize))">@size</option> }
+        </select></label>
+        <button class="button primary">Consultar</button>
+    </form>
+    @if (Model.RolePage is { } roles)
+    {
+        @if (roles.Total == 0) { <p class="empty-state">Nenhuma função neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll">
+                <table>
+                    <thead><tr>
+                        @foreach (var column in columns)
+                        {
+                            var direction = Model.DirectorySortDirection(column.Key);
+                            <th scope="col" aria-sort="@direction">
+                                <a href="@Model.DirectorySort(column.Key)">@column.Label@if (direction != "none") { <span aria-hidden="true"> @(direction == "ascending" ? "↑" : "↓")</span> }</a>
+                            </th>
+                        }
+                        <th scope="col">Setor</th><th scope="col">Trabalhadores ativos</th><th scope="col">Situação</th>
+                    </tr></thead>
+                    <tbody>
+                        @foreach (var role in roles.Items)
+                        {
+                            var countLabel = role.ActiveWorkerCount == 1 ? "trabalhador ativo" : "trabalhadores ativos";
+                            <tr>
+                                <td>@role.EstablishmentName</td>
+                                <td>@(string.IsNullOrEmpty(role.Form.Cbo) ? "—" : role.Form.Cbo)</td>
+                                <th scope="row"><a href="@Model.Link($"/{role.Id:D}")">@role.Title</a></th>
+                                <td>@role.Form.Sector</td>
+                                <td><a href="@Model.RoleWorkers(role)" aria-label="@($"{role.ActiveWorkerCount} {countLabel} de {role.Title}")">@role.ActiveWorkerCount</a></td>
+                                <td>@(role.Active ? "Ativa" : "Arquivada")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <nav class="pagination" aria-label="Paginação das funções">
+                <span>@roles.First–@roles.Last de @roles.Total @(roles.Total == 1 ? "função" : "funções")</span>
+                @if (roles.Page > 1) { <a class="button secondary" href="@Model.Link(page: roles.Page - 1)">Anterior</a> }
+                @if (roles.Page < roles.Pages) { <a class="button secondary" href="@Model.Link(page: roles.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    }
+</section>

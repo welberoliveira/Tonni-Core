@@ -1,0 +1,40 @@
+@page
+@model PestAssetFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Novo cadastro de manejo" : "Editar cadastro de manejo"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Áreas, pragas-alvo e pontos de monitoramento da filial.</p></div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.Operation">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Cliente<select asp-for="Input.Client" required disabled="@Model.ClientLocked"><option value="">Selecione</option>
+            @foreach (var client in Model.Clients) { <option value="@client.Id">@client.Name</option> }
+            @if (Model.Detail is { Item: var item } && !Model.Clients.Any(client => client.Id == item.Record.ClientUnitId))
+            { <option value="@item.Record.ClientUnitId">@item.Client</option> }
+        </select></label>
+        <label>Local atendido<select asp-for="Input.Address" disabled="@Model.AddressLocked"><option value="">Local do cliente</option>
+            @foreach (var address in Model.Addresses)
+            { <option value="@address.Id">@address.Name · @Model.Clients.FirstOrDefault(client => client.Id == address.Client)?.Name</option> }
+            @if (Model.Detail is { Item: var record } && record.Record.AddressId is Guid addressId && !Model.Addresses.Any(address => address.Id == addressId))
+            { <option value="@addressId">@record.Address</option> }
+        </select></label>
+        <label>Categoria<select asp-for="Input.Category" required disabled="@Model.CategoryLocked">
+            @foreach (var category in PestMonitoring.Categories) { <option value="@category">@category</option> }
+        </select></label>
+        <label>Área de origem<select asp-for="Input.Area" disabled="@Model.AreaLocked" required="@Model.IsInspectionPoint"><option value="">Sem área de origem</option>
+            @foreach (var area in Model.Areas) { <option value="@area.Id">@area.Name</option> }
+            @if (Model.Detail is { Item: var bound } && bound.Record.AreaId is Guid areaId && !Model.Areas.Any(area => area.Id == areaId))
+            { <option value="@areaId">@bound.Area</option> }
+        </select></label>
+        @if (Model.ClientLocked) { <input type="hidden" name="Input.Client" value="@Model.Input.Client"> }
+        @if (Model.AddressLocked) { <input type="hidden" name="Input.Address" value="@Model.Input.Address"> }
+        @if (Model.AreaLocked) { <input type="hidden" name="Input.Area" value="@Model.Input.Area"> }
+        @if (Model.CategoryLocked) { <input type="hidden" name="Input.Category" value="@Model.Input.Category"> }
+        @if (Model.IsInspectionPoint && Model.Parent is null) { <p class="wide">O ponto usará o endereço da área selecionada.</p> }
+        else if (!Model.CategoryLocked) { <p class="wide">Cadastre a área primeiro. Ao criar um ponto, selecione a área e use o endereço dela.</p> }
+        <label>Nome<input asp-for="Input.Name" maxlength="150" required></label>
+        <label>Identificação<input asp-for="Input.Reference" maxlength="50" required></label>
+        <label class="wide">Descrição<textarea asp-for="Input.Notes" maxlength="1500" rows="4"></textarea></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

@@ -1,0 +1,63 @@
+@page "/catalogo/{id:guid?}"
+@model SolarProjectCatalogModel
+@{ ViewData["Title"] = "Módulos, inversores e serviços"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Equipamentos, estruturas e serviços da filial.</p></div>
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.List()">Voltar ao catálogo</a> }
+    else if (Model.Manage) { <a class="button primary" href="@Model.Base/novo">Cadastrar item do projeto</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } row)
+{
+    var address = $"{Model.Base}/{row.Id:D}";
+    <section class="panel">
+        <div class="section-title"><div><h2>@row.Code · @row.Name</h2><p>@row.Category · @(row.Active ? "Ativo" : "Arquivado")</p></div>
+            @if (row.Active && Model.Manage) { <a class="button secondary" href="@address/editar">Editar item</a> }
+        </div>
+        <dl class="info"><dt>Fabricante</dt><dd>@row.Manufacturer</dd><dt>Modelo</dt><dd>@row.Model</dd><dt>Fornecedor</dt><dd>@row.Supplier</dd>
+            @if (row.PowerWatts.HasValue) { <dt>Potência nominal</dt><dd>@SolarNumber.Format(row.PowerWatts) W</dd> }
+            @if (row.Area.HasValue) { <dt>Área de um módulo</dt><dd>@SolarNumber.Format(row.Area) m²</dd> }
+            @if (Model.Finance && row.Price.HasValue) { <dt>Preço de referência</dt><dd>@Ui.Money(row.Price)</dd> }
+        </dl>
+        <div class="row-actions">
+            @if (row.Active && row.Category == SolarEngineering.Module)
+            { <a class="button secondary" href="@Request.PathBase/dimensionamento/novo?modulo=@row.Id">Dimensionar com este módulo</a> }
+            @if (Model.Manage)
+            {
+                <form method="post" action="@(address + "?handler=Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="active" value="@(!row.Active ? "true" : "false")">
+                    <button class="button secondary">@(row.Active ? "Arquivar item" : "Restaurar item")</button>
+                </form>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" action="@Model.Base" class="filters">
+            <label>Buscar nome, código ou fornecedor<input name="q" type="search" value="@Model.Search" maxlength="150"></label>
+            <label>Categoria<select name="categoria"><option value="">Todas</option>
+                @foreach (var category in SolarEngineering.Categories) { <option selected="@(Model.Category == category)">@category</option> }
+            </select></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option>
+                <option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+            <button class="button secondary">Consultar</button>
+        </form>
+        @if (Model.Items.Rows.Count == 0) { <p>Nenhum item neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Item</th><th>Categoria</th><th>Potência</th><th>Fornecedor</th><th>Situação</th></tr></thead><tbody>
+            @foreach (var item in Model.Items.Rows)
+            {
+                <tr><th scope="row"><a href="@Model.Base/@item.Id">@item.Code · @item.Name</a></th><td>@item.Category</td>
+                    <td>@(item.PowerWatts.HasValue ? $"{SolarNumber.Format(item.PowerWatts)} W" : "—")</td><td>@item.Supplier</td><td>@(item.Active ? "Ativo" : "Arquivado")</td></tr>
+            }
+            </tbody></table></div>
+        }
+        <div class="row-actions">
+            @if (Model.Index > 1) { <a href="@Model.List(Model.Index - 1)">Página anterior</a> }
+            @if (Model.Items.More) { <a href="@Model.List(Model.Index + 1)">Próxima página</a> }
+        </div>
+    </section>
+}

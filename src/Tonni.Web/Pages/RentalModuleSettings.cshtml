@@ -1,0 +1,36 @@
+@page "/ajustes/modulos"
+@model RentalModuleSettingsModel
+@{ ViewData["Title"] = RentalModules.Title; }
+
+<div class="page-heading">
+    <div><h1>@RentalModules.Title</h1><p>Recursos opcionais da filial @Model.Branch.</p></div>
+    <a class="button secondary" asp-page="/RentalSettings">Voltar aos ajustes</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@foreach (var entry in Model.Entries)
+{
+    <section class="panel" aria-labelledby="modulo-@entry.Key">
+        <div class="section-title">
+            <h2 id="modulo-@entry.Key">@entry.Name</h2>
+            <span class="pill">@(entry.Enabled ? "Ativo" : "Desativado")</span>
+        </div>
+        <p>@entry.Description</p>
+        @if (entry.Blockers.Count != 0)
+        {
+            <ul>
+                @foreach (var blocker in entry.Blockers)
+                {
+                    <li>@blocker.Message <a href="@(Request.PathBase + blocker.Path)">@blocker.Label</a></li>
+                }
+            </ul>
+        }
+        <form method="post" asp-page-handler="Situacao">
+            <input type="hidden" name="key" value="@entry.Key">
+            <input type="hidden" name="version" value="@entry.Version">
+            <input type="hidden" name="enabled" value="@(entry.Enabled ? "false" : "true")">
+            <button class="button secondary" disabled="@(entry.Blockers.Count != 0)"
+                aria-label="@(entry.Enabled ? "Desativar" : "Ativar") @entry.Name">@(entry.Enabled ? "Desativar" : "Ativar")</button>
+        </form>
+    </section>
+}

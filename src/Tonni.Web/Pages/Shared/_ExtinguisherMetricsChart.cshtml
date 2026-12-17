@@ -1,0 +1,27 @@
+@using System.Globalization
+@model ExtinguisherChartModel
+@{
+    var min = Math.Min(0, Model.Rows.Select(row => row.Value).DefaultIfEmpty().Min());
+    var max = Math.Max(0, Model.Rows.Select(row => row.Value).DefaultIfEmpty().Max());
+    var range = max - min;
+    string Scale(decimal value) => range == 0 ? "0%" : (100 * value / range).ToString("0.####", CultureInfo.InvariantCulture) + "%";
+    string BarStyle(decimal value) => $"--start:{Scale(Math.Min(0, value) - min)};--size:{Scale(Math.Abs(value))}";
+}
+<section class="panel" aria-labelledby="@Model.Id">
+    <h2 id="@Model.Id">@Model.Title</h2>
+    <p>@Model.Note</p>
+    @if (Model.Rows.Length == 0) { <p class="empty-state">Nenhuma movimentação neste período.</p> }
+    else
+    {
+        <dl class="extinguisher-period-chart" style="--axis:@Scale(-min)">
+        @foreach (var row in Model.Rows)
+        {
+            <div>
+                <dt>@row.Label</dt>
+                <dd>@(Model.Money ? Ui.Money(row.Value) : row.Value.ToString("0", CultureInfo.GetCultureInfo("pt-BR")))</dd>
+                <div class="extinguisher-chart-track" aria-hidden="true"><span style="@BarStyle(row.Value)"></span></div>
+            </div>
+        }
+        </dl>
+    }
+</section>

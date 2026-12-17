@@ -1,0 +1,41 @@
+@page "/documentos-cliente"
+@model ClimatePortalPublicModel
+@{
+    Layout = "_IdentityLayout";
+    ViewData["Title"] = "Documentos do cliente";
+    var address = $"{Request.PathBase}{ClimatePortal.PublicPath}";
+}
+<h1>Documentos do cliente</h1>
+@if (Model.Unavailable) { <p class="record-form-error" role="alert">Este acesso está indisponível. Confira o código com a equipe que enviou o documento.</p> }
+@if (Model.Document is { } document)
+{
+    <section class="stack" aria-label="Documento compartilhado">
+        @if (document.Presentation is { } appearance)
+        {
+            var background = appearance.Background;
+            var ink = background.LightInk ? "#fff" : "#142747";
+            <header class="climate-quote-public-heading" style="background-color:#@(background.Hex);border-color:#@(appearance.Accent.Hex);color:@ink">
+                <h2>@document.Document</h2>
+            </header>
+        }
+        else { <h2>@document.Document</h2> }
+        <dl class="info">
+            <dt>Cliente</dt><dd>@document.Client</dd><dt>Local</dt><dd>@document.Place</dd>
+            @if (document.Equipment.Length > 0) { <dt>Equipamento</dt><dd>@document.Equipment</dd> }
+            <dt>Acesso válido até</dt><dd>@document.ExpiresOn.ToString("dd/MM/yyyy")</dd>
+        </dl>
+        <form method="post" action="@(address + "?handler=Baixar")" asp-antiforgery="true">
+            <input type="hidden" asp-for="Code">
+            <button class="button primary" type="submit">Baixar PDF</button>
+        </form>
+        @if (document.Payment is { } payment) { <partial name="_ClimateQuotePayment" model="payment" /> }
+    </section>
+}
+else
+{
+    <form method="post" action="@address" class="stack" asp-antiforgery="true" data-document-access>
+        <label>Código de acesso<input asp-for="Code" maxlength="64" autocomplete="off" spellcheck="false" required></label>
+        <button type="submit" class="button primary">Consultar documento</button>
+    </form>
+    <script src="@Url.Content("~/js/document-access.js")" defer></script>
+}

@@ -1,0 +1,40 @@
+@model Tonni.Web.Pages.ExpansionModel
+@using System.Globalization
+@{
+    var root=Context.Request.PathBase+"/gestao";
+    var detail=Model.Detail!;
+    var info=detail.Fields;
+    var items=LogisticsOrders.Lines(info);
+    var checks=LogisticsOrders.Rows(info,"checagemOS");
+    var br=CultureInfo.GetCultureInfo("pt-BR");
+}
+<section class="panel expansion-panel os-record">
+    <header><div><div class="eyebrow">Comanda @info["comanda"]</div><h2>Serviços e materiais</h2></div>
+        <strong data-os-total>@Model.Value(Model.Resource!.Fields.Single(field=>field.Key=="valor"))</strong>
+    </header>
+    @foreach(var line in items)
+    {
+        <div class="os-line"><div><b>@line.Name</b><span>@line.Type · @line.Unit</span>
+            @if(!string.IsNullOrWhiteSpace(line.Notes)){<span>@line.Notes</span>}
+        </div>
+        <span>@line.Quantity.ToString("0.###",br) × @line.Price.ToString("C2",br)</span>
+        <span>Desconto @line.Discount.ToString("C2",br)</span><strong>@line.Amount.ToString("C2",br)</strong></div>
+    }
+    @if(info["pagamento"]=="Sem cobrança"){<p>Sem cobrança ao cliente. Os custos estão registrados para análise interna.</p>}
+    <div class="expansion-actions">
+        @if(info.TryGetValue("veiculo",out var car)){<a class="button secondary" href="@root/frota/@car">Ver veículo</a>}
+        @if(info.TryGetValue("viagem",out var trip)){<a class="button secondary" href="@root/viagens/@trip">Ver viagem</a>}
+        @if(info.TryGetValue("fatura",out var bill)){<a class="button primary" href="@root/faturas-transporte/@bill">Consultar fatura</a>}
+        else if(detail.Record.State=="Entregue" && info["pagamento"]=="Fatura mensal")
+        {
+            var link=root+"/faturas-transporte/novo?depositante="+info["depositante"]+"&competencia="+info["competencia"];
+            <a class="button primary" href="@link" data-os-bill>Preparar fatura do mês</a>
+        }
+    </div>
+    @if(checks.Count>0)
+    {
+        <h3>Checklist e acessórios</h3>
+        @foreach(var check in checks)
+        {<p><b>@check["item"]</b> · @check["tipo"] · @check["resultado"] @check.GetValueOrDefault("obs")</p>}
+    }
+</section>

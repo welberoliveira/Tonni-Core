@@ -1,0 +1,97 @@
+@page
+@model ClimateImportFormModel
+@{ ViewData["Title"] = ClimateAssetImports.Title; }
+<div class="page-heading">
+    <div><h1>@ClimateAssetImports.Title</h1><p>Revise os dados de clientes, locais, ambientes, modelos e equipamentos antes de salvar.</p></div>
+    <div class="row-actions"><a class="button secondary" href="@(Model.Root + "?handler=Modelo")">Baixar modelo CSV</a>
+        <a class="button secondary" href="@(Model.Root + "/historico")">Histórico de importações</a></div>
+</div>
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel">
+    <h2>Material de origem</h2>
+    <form class="form-grid" method="post" action="@(Model.Root + "?handler=Previa")" enctype="multipart/form-data" asp-antiforgery="true" data-climate-import>
+        <input type="hidden" asp-for="Local"><input type="hidden" asp-for="Ambiente">
+        <label>Tipo de entrada<select asp-for="Tipo" data-source-kind>
+            @foreach (var type in ClimateAssetImports.Kinds)
+            {
+                var available = type is ClimateAssetImports.Text or ClimateAssetImports.Sheet || Model.IsAvailable(type);
+                <option value="@type">@(available ? type : $"{type} · configuração necessária")</option>
+            }
+        </select></label>
+        <label>Origem do cadastro<input asp-for="Origem" maxlength="150" placeholder="Ex.: levantamento na unidade"></label>
+        <label class="wide">Cliente existente <span class="muted">Opcional</span>
+            <select asp-for="Cliente"><option value="">Identificar pelo material</option>
+                @foreach (var choice in Model.Clients) { <option value="@choice.Id">@choice.Label</option> }
+            </select>
+        </label>
+        @if (Model.Local.HasValue || Model.Ambiente.HasValue) { <p class="wide">O local ou ambiente de origem será usado na conferência.</p> }
+        <label class="wide" data-source-text>Texto para leitura<textarea asp-for="Texto" rows="8" maxlength="120000"
+            placeholder="Cliente: ...&#10;Local: ...&#10;Endereço: ...&#10;Ambiente: ...&#10;Uso: Escritório&#10;Fabricante: ...&#10;Modelo: ...&#10;Tipo: Split&#10;Capacidade: 12000&#10;Código: ...&#10;Série: ..."></textarea></label>
+        <label class="wide" data-source-file>Arquivo para leitura<input asp-for="Arquivo" type="file" accept=".csv,.xlsx,.png,.jpg,.jpeg,.webp,.pdf,.wav,.mp3,.m4a,.ogg,.webm"></label>
+        <p class="wide" data-source-hint aria-live="polite">Preencha um campo por linha. Separe os registros com uma linha em branco.</p>
+        <div class="row-actions wide" data-voice-controls hidden>
+            <button type="button" class="button secondary" data-record-start>Gravar áudio</button>
+            <button type="button" class="button secondary" data-record-stop hidden>Parar gravação</button>
+            <span data-record-status role="status"></span>
+        </div>
+        <div class="row-actions wide">
+            <button type="submit" class="button primary">Gerar prévia</button>
+            <a class="button secondary" href="@Request.PathBase/equipamentos">Abrir cadastro de equipamentos</a>
+        </div>
+    </form>
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel" aria-labelledby="clima-previa">
+        <h2 id="clima-previa">Prévia de revisão</h2>
+        <p role="status">@preview.Lines.Length linha(s) conferida(s) · @preview.Errors com ajustes</p>
+        @if (preview.Extracted is { } extracted)
+        {
+            <details><summary>Texto reconhecido no material</summary><p class="preserve-lines">@extracted</p></details>
+        }
+        <div class="table-scroll"><table><thead><tr><th>Linha</th><th>Cliente</th><th>Local</th><th>Ambiente</th><th>Modelo</th><th>Código</th><th>Resultado da conferência</th></tr></thead><tbody>
+            @foreach (var row in preview.Lines)
+            {
+                <tr><th scope="row">@row.Line</th><td>@row.Client</td><td>@row.Place</td><td>@row.Room</td><td>@row.Model</td><td>@row.Code</td>
+                    <td><strong>@row.Action</strong> @if (row.Error is { } issue) { <p>@issue</p> }</td></tr>
+            }
+        </tbody></table></div>
+        <details open="@(preview.Errors > 0)">
+            <summary>Conferir ou corrigir todos os campos</summary>
+            <form class="form-grid" method="post" action="@(Model.Root + "?handler=Revisar")" asp-antiforgery="true" data-import-corrections>
+                <input type="hidden" name="Tipo" value="@Model.Tipo"><input type="hidden" name="Origem" value="@Model.Origem">
+                <input type="hidden" name="Cliente" value="@Model.Cliente"><input type="hidden" name="Local" value="@Model.Local"><input type="hidden" name="Ambiente" value="@Model.Ambiente">
+                @foreach (var row in preview.Fields)
+                {
+                    var fields = ClimateAssetImports.Values(row);
+                    <details class="wide" open="@(preview.Fields.Length == 1)">
+                        <summary>Linha @row.Line @(string.IsNullOrWhiteSpace(row.Code) ? row.Client : row.Code)</summary>
+                        <input type="hidden" name="Linhas" value="@row.Line">
+                        <fieldset class="form-grid"><legend>Campos da linha @row.Line</legend>
+                            @for (var index = 0; index < fields.Length; index++)
+                            {
+                                var label = ClimateAssetImports.Labels[index];
+                                @if (index is 5 or 10 or 19)
+                                { <label class="wide">@label<textarea name="Campos" rows="2" maxlength="1000">@fields[index]</textarea></label> }
+                                else
+                                { <label>@label<input name="Campos" value="@fields[index]" maxlength="300"></label> }
+                            }
+                        </fieldset>
+                    </details>
+                }
+                <p class="wide">A revisão mantém os cadastros existentes que correspondem aos dados informados. Divergências precisam ser corrigidas antes da confirmação.</p>
+                <div class="row-actions wide"><button class="button secondary" type="submit">Revisar dados</button></div>
+            </form>
+        </details>
+        @if (preview.Token is { } token)
+        {
+            <form class="form-grid" method="post" action="@(Model.Root + "?handler=Confirmar")" asp-antiforgery="true" data-import-confirmation>
+                <input type="hidden" name="Token" value="@token">
+                <label class="check wide"><input type="checkbox" name="Confirmado" value="true" required> Conferi os dados e quero gravar os cadastros desta prévia.</label>
+                <div class="row-actions wide"><button class="button primary" type="submit">Confirmar importação</button></div>
+                <p class="wide" data-import-review-status role="status" hidden>Use Revisar dados para conferir os campos que você alterou.</p>
+            </form>
+        }
+    </section>
+}
+@section Scripts { <script src="@Url.Content("~/js/climate-import.js")" defer></script> }

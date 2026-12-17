@@ -1,0 +1,122 @@
+@page "/compras/{id:guid?}"
+@model WorkshopPurchasesModel
+@{ ViewData["Title"] = "Compras de materiais"; }
+<div class="page-heading"><div><h1>Compras de materiais</h1><p>Acompanhe compras e entradas de lotes na filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar às compras</a> }
+        else
+        {
+            <a class="button secondary" asp-page="/WorkshopSuppliers">Fornecedores</a>
+            @if (Model.MayManage) { <a class="button primary" href="@Model.Link("/nova")">Nova compra</a> }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var purchase = detail.Header;
+    @if (Model.Invoices.Count > 0)
+    {
+        <section class="panel"><h2>NF-e recebidas</h2><ul>
+            @foreach (var invoice in Model.Invoices)
+            { <li><a href="@($"{Request.PathBase}{WorkshopInboundInvoices.Path}/{invoice.Id:D}")">@invoice.Code</a> · @invoice.SenderName · @invoice.Status</li> }
+        </ul></section>
+    }
+    <section class="panel">
+        <div class="section-title"><h2>Compra @purchase.Number</h2><span class="pill">@purchase.Status</span></div>
+        <dl class="info">
+            <dt>Fornecedor</dt><dd><a asp-page="/WorkshopSuppliers" asp-route-id="@purchase.SupplierId">@purchase.Supplier</a></dd>
+            <dt>Data da compra</dt><dd>@ExtinguisherValidityModel.Day(purchase.OrderedOn)</dd>
+            <dt>Entrada prevista</dt><dd>@ExtinguisherValidityModel.Day(purchase.ExpectedOn)</dd>
+            <dt>Última entrada</dt><dd>@ExtinguisherValidityModel.Day(purchase.LastReceivedOn)</dd>
+            @if (Model.ShowFinance)
+            {
+                <dt>Valor total</dt><dd>@(purchase.Total is decimal total ? Ui.Money(total) : "—")</dd>
+                <dt>Frete</dt><dd>@(purchase.Freight is decimal freight ? Ui.Money(freight) : "—")</dd>
+                <dt>Forma de pagamento</dt><dd>@purchase.Payment</dd>
+            }
+            @if (purchase.CancelReason is not null) { <dt>Motivo do cancelamento</dt><dd>@purchase.CancelReason</dd> }
+        </dl>
+        @if (Model.MayManage && Model.Open)
+        {
+            <div class="row-actions">
+                <a class="button primary" href="@Model.Link($"/{purchase.Id:D}/receber")">Receber materiais</a>
+                @if (purchase.Status == WorkshopPurchasing.Pending)
+                { <a class="button secondary" href="@Model.Link($"/{purchase.Id:D}/editar")">Editar compra</a> }
+            </div>
+        }
+        @if (Model.ShowFinance && purchase.Status == WorkshopPurchasing.Received)
+        {
+            <div class="row-actions">
+                @if (Model.PayableId is Guid payable) { <a class="button secondary" asp-page="/WorkshopPayables" asp-route-id="@payable">Abrir conta a pagar</a> }
+                else if (Model.MayManage && purchase.Total > 0)
+                { <a class="button secondary" asp-page="/WorkshopPayableForm" asp-route-compra="@purchase.Id">Gerar conta a pagar</a> }
+            </div>
+        }
+    </section>
+    <section class="panel">
+        <h2>Itens da compra</h2>
+        <partial name="_WorkshopPurchaseItems" model="detail.Items" />
+    </section>
+    <section class="panel">
+        <h2>Histórico de recebimentos</h2>
+        @if (detail.Receipts.Count == 0) { <p class="empty-state">Nenhum recebimento registrado.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Entrada</th><th scope="col">Data da entrega</th><th scope="col">Responsável</th>
+                <th scope="col">Documento ou observação</th></tr></thead><tbody>
+                @foreach (var receipt in detail.Receipts)
+                {
+                    <tr><th scope="row"><a asp-page="/WorkshopMovements" asp-route-q="@receipt.Number" asp-route-tipo="Entrada">@receipt.Number</a></th>
+                        <td>@ExtinguisherValidityModel.Day(receipt.ReceivedOn)</td><td>@receipt.Actor</td><td>@receipt.Reference</td></tr>
+                }
+            </tbody></table></div>
+        }
+    </section>
+    @if (Model.MayManage && Model.Open)
+    {
+        <details class="panel"><summary>Cancelar saldo pendente</summary>
+            <p>As entradas já registradas permanecem no estoque e no histórico.</p>
+            <form method="post" asp-page-handler="Cancelar" asp-route-id="@purchase.Id" class="form-grid">
+                <input type="hidden" name="version" value="@purchase.Version">
+                <input type="hidden" name="q" value="@Model.Search"><input type="hidden" name="p" value="@Model.ListPage">
+                <input type="hidden" name="situacao" value="@Model.Status"><input type="hidden" name="fornecedor" value="@Model.Supplier">
+                <input type="hidden" name="inicio" value="@(Model.From?.ToString("yyyy-MM-dd"))"><input type="hidden" name="fim" value="@(Model.To?.ToString("yyyy-MM-dd"))">
+                <label class="wide">Motivo do cancelamento<textarea name="reason" maxlength="350" rows="2" required></textarea></label>
+                <div class="record-form-actions wide"><button class="button secondary">Confirmar cancelamento</button></div>
+            </form>
+        </details>
+    }
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            <input type="hidden" name="fornecedor" value="@Model.Supplier">
+            <label>Protocolo ou fornecedor<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var item in WorkshopPurchasing.Statuses) { <option selected="@(Model.Status == item)">@item</option> }
+            </select></label>
+            <label>Compra a partir de<input type="date" name="inicio" value="@(Model.From?.ToString("yyyy-MM-dd"))"></label>
+            <label>Compra até<input type="date" name="fim" value="@(Model.To?.ToString("yyyy-MM-dd"))"></label>
+            <button class="button primary">Consultar</button>
+            @if (Model.Supplier.HasValue) { <a class="button secondary" href="@WorkshopPurchasesModel.Address(Request,"",Model.Search,Model.Status,null,Model.From,Model.To)">Limpar fornecedor</a> }
+        </form>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Compra</th><th scope="col">Fornecedor</th><th scope="col">Situação</th>
+            <th scope="col">Data da compra</th><th scope="col">Entrada prevista</th><th scope="col">Última entrada</th>
+            @if (Model.ShowFinance) { <th scope="col">Frete</th><th scope="col">Valor total</th> }</tr></thead>
+            <tbody>@foreach (var row in Model.Rows)
+            {
+                <tr><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@row.Number</a></th><td>@row.Supplier</td><td>@row.Status</td>
+                    <td>@ExtinguisherValidityModel.Day(row.OrderedOn)</td><td>@ExtinguisherValidityModel.Day(row.ExpectedOn)</td>
+                    <td>@ExtinguisherValidityModel.Day(row.LastReceivedOn)</td>
+                    @if (Model.ShowFinance) { <td>@(row.Freight.HasValue ? Ui.Money(row.Freight.Value) : "—")</td><td>@(row.Total.HasValue ? Ui.Money(row.Total.Value) : "—")</td> }</tr>
+            }</tbody></table></div>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma compra neste recorte.</p> }
+        <div class="pagination">
+            @if (Model.PageNumber > 1) { <a href="@Model.Link(page: Model.PageNumber - 1)">Anterior</a> }
+            @if (Model.Rows.Count == WorkshopPurchasesModel.PageSize) { <a href="@Model.Link(page: Model.PageNumber + 1)">Próxima</a> }
+        </div>
+    </section>
+}

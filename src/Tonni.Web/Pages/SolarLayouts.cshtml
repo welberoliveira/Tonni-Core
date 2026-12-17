@@ -1,0 +1,74 @@
+@page "/projeto-tecnico/{id:guid?}"
+@model SolarLayoutsModel
+@{ ViewData["Title"] = "Desenho e arranjo do sistema"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div>
+    @if (Model.Detail is { } detail) { <a class="button secondary" href="@Model.List(order: detail.Order)">Voltar aos arranjos</a> }
+    else if (Model.CanChange && !Model.Archived) { <a class="button primary" href="@Model.NewLink">Cadastrar arranjo</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } record)
+{
+    var address = $"{Model.Base}/{record.Id:D}";
+    <section class="panel"><div class="section-title">
+        <div><h2>@record.Code · @record.Name</h2><p>@record.Status · Revisão @record.Version</p></div>
+        @if (Model.CanChange && record.Active && !record.ApprovedAt.HasValue)
+        { <a class="button secondary" href="@address/editar">Editar arranjo</a> }
+    </div>
+    <p><a href="@Request.PathBase/ordens/@record.Order">@record.OrderCode · @record.OrderTitle</a></p>
+    <partial name="_SolarLayoutValues" model="record.Snapshot" />
+    @if (record.ApprovedAt is DateTimeOffset approved) { <p>Aprovado por @record.ApprovedBy em @Ui.Date(approved).</p> }
+    <div class="row-actions">
+        <a class="button secondary" href="@(address + "?handler=Pdf")">Baixar arranjo em PDF</a>
+        @if (record.PlanName is { } plan) { <a class="button secondary" href="@(address + "?handler=Planta")">Baixar planta · @plan</a> }
+        @if (record.Selected && Model.MayOpenProposal)
+        { <a class="button primary" href="@Request.PathBase/operacao/propostas/@record.Order">Abrir etapa de proposta</a> }
+        @if (Model.Manage && Model.CanChange && record.Active && !record.Selected)
+        {
+            <form method="post" action="@(address + "?handler=Situacao")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@record.Version">
+                <input type="hidden" name="action" value="@(record.ApprovedAt.HasValue ? "vincular" : "aprovar")">
+                <button class="button primary">@(record.ApprovedAt.HasValue ? "Vincular revisão aprovada" : "Aprovar e vincular arranjo")</button>
+            </form>
+        }
+        @if (!record.Selected)
+        {
+            <form method="post" action="@(address + "?handler=Situacao")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@record.Version">
+                <input type="hidden" name="action" value="@(record.Active ? "arquivar" : "restaurar")">
+                <button class="button secondary">@(record.Active ? "Arquivar arranjo" : "Restaurar arranjo")</button>
+            </form>
+        }
+    </div></section>
+}
+else
+{
+    <section class="panel">
+        @if (!Model.CanChange && !Model.Archived)
+        { <p>Uma operação com dimensionamento registrado libera o cadastro do arranjo antes da proposta.</p> }
+        <form method="get" action="@Model.Base" class="filters">
+            @if (Model.Order.HasValue) { <input type="hidden" name="ordem" value="@Model.Order"> }
+            <label>Buscar arranjo ou operação<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option>
+                <option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+            <button class="button secondary">Consultar</button>
+            @if (Model.Order.HasValue) { <a class="button secondary" href="@Model.Base">Todas as operações</a> }
+        </form>
+        @if (Model.Arrangements.Rows.Count == 0) { <p>Nenhum arranjo neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Arranjo</th><th>Operação e unidade</th><th>Inversor</th><th>Área ocupada</th><th>Situação</th></tr></thead><tbody>
+                @foreach (var row in Model.Arrangements.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Base/@row.Id">@row.Code · @row.Name</a></th>
+                        <td>@row.OrderCode · @row.Snapshot.UnitCode</td><td>@row.Snapshot.InverterName</td>
+                        <td>@SolarNumber.Format(row.Snapshot.UsedArea) m²</td><td>@row.Status</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="row-actions">
+            @if (Model.Index > 1) { <a href="@Model.List(Model.Index - 1)">Página anterior</a> }
+            @if (Model.Arrangements.More) { <a href="@Model.List(Model.Index + 1)">Próxima página</a> }
+        </div>
+    </section>
+}

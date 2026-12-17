@@ -1,0 +1,58 @@
+@page "/irradiancia/{id:guid?}"
+@model SolarSourcesModel
+@{ ViewData["Title"] = "Fonte de irradiância e geração"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Referências por localidade, orientação e perdas do sistema.</p></div>
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.List()">Voltar às fontes</a> }
+    else if (Model.Manage) { <a class="button primary" href="@Model.Base/novo">Cadastrar fonte de geração</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } row)
+{
+    var address = $"{Model.Base}/{row.Id:D}";
+    <section class="panel"><div class="section-title">
+        <div><h2>@row.Code · @row.Values.Location</h2><p>@row.Values.Provider · Revisão @row.Version · @(row.Active ? "Ativa" : "Arquivada")</p></div>
+        @if (row.Active && Model.Manage) { <a class="button secondary" href="@address/editar">Editar fonte</a> }
+    </div>
+    <partial name="_SolarSourceValues" model="row.Values" />
+    <div class="row-actions">
+        @if (row.Active) { <a class="button secondary" href="@Request.PathBase/dimensionamento/novo?fonte=@row.Id">Dimensionar com esta fonte</a> }
+        @if (Model.Manage)
+        {
+            <form method="post" action="@(address + "?handler=Situacao")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="active" value="@(!row.Active ? "true" : "false")">
+                <button class="button secondary">@(row.Active ? "Arquivar fonte" : "Restaurar fonte")</button>
+            </form>
+        }
+    </div></section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" action="@Model.Base" class="filters">
+            <label>Buscar localidade, código ou versão<input name="q" type="search" value="@Model.Search" maxlength="150"></label>
+            <label>Fonte<select name="fonte"><option value="">Todas</option>
+                <option selected="@(Model.Provider == SolarEngineering.Pvgis)">@SolarEngineering.Pvgis</option>
+                <option selected="@(Model.Provider == SolarEngineering.Manual)">@SolarEngineering.Manual</option>
+            </select></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativas</option>
+                <option value="true" selected="@Model.Archived">Arquivadas</option></select></label>
+            <button class="button secondary">Consultar</button>
+        </form>
+        @if (Model.Sources.Rows.Count == 0) { <p>Nenhuma fonte neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Referência</th><th>Fonte</th><th>Geração anual por kWp</th><th>Data</th></tr></thead><tbody>
+            @foreach (var source in Model.Sources.Rows)
+            {
+                <tr><th scope="row"><a href="@Model.Base/@source.Id">@source.Code · @source.Values.Location</a></th><td>@source.Values.SourceVersion</td>
+                    <td>@SolarNumber.Format(source.Values.SpecificYield) kWh/kWp</td><td>@source.Values.ReferenceDay.ToString("dd/MM/yyyy")</td></tr>
+            }
+            </tbody></table></div>
+        }
+        <div class="row-actions">
+            @if (Model.Index > 1) { <a href="@Model.List(Model.Index - 1)">Página anterior</a> }
+            @if (Model.Sources.More) { <a href="@Model.List(Model.Index + 1)">Próxima página</a> }
+        </div>
+    </section>
+}

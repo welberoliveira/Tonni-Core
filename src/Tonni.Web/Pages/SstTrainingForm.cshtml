@@ -1,0 +1,58 @@
+@page
+@model SstTrainingFormModel
+@{ ViewData["Title"] = Model.Title; }
+<div class="page-heading"><div><h1>@Model.Title</h1>
+    @if (Model.RequestForm) { <p>Informe o treinamento, o estabelecimento e uma data sugerida.</p> }
+    else { <p>Programe a turma ou registre um treinamento já realizado. Na ficha, confirme os participantes presentes.</p> }
+</div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" enctype="multipart/form-data" class="form-grid" data-sst-structure
+          data-training-instructors data-saved-instructor="@Model.Detail?.InstructorId" data-saved-course="@Model.Detail?.Record.CourseId"
+          data-saved-day="@Model.Detail?.Record.Day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)">
+        <input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.Operation">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Estabelecimento<select asp-for="Input.Site" data-sst-parent required disabled="@Model.FixedSite.HasValue"><option value="">Selecione</option>
+            @foreach (var site in Model.Sites)
+            { <option value="@site.Id" data-employer="@site.EmployerId" data-state="@site.StateCode">@site.Employer · @site.Establishment</option> }
+        </select></label>
+        @if (Model.FixedSite.HasValue) { <input type="hidden" name="Input.Site" value="@Model.FixedSite"> }
+        <label>Modelo do catálogo<select asp-for="Input.Course" data-sst-choices><option value="">Sem modelo</option>
+            @foreach (var item in Model.Courses) { <option value="@item.Id" data-establishment="@item.EstablishmentId">@item.Acronym · @item.Title</option> }
+        </select></label>
+        <label>Título<input asp-for="Input.Title" maxlength="150" placeholder="Use o título do modelo ou informe um título"></label>
+        <label>@(Model.RequestForm ? "Data desejada" : "Data da turma")<input asp-for="Input.Day" type="date" required="@(!Model.RequestForm)"></label>
+        @if (Model.RequestForm)
+        {
+            <label class="wide">Motivo ou observação<textarea asp-for="Input.RequestNote" maxlength="1000" rows="3"></textarea></label>
+        }
+        else
+        {
+            <label>Sigla<input asp-for="Input.Acronym" maxlength="25"></label>
+            <label>Identificação da turma<input asp-for="Input.ClassName" maxlength="100"></label>
+            <label>Instrutor cadastrado<select asp-for="Input.InstructorId" aria-describedby="training-instructor-message"><option value="">Informar outro instrutor</option>
+                @foreach (var person in Model.Instructors)
+                {
+                    <option value="@person.Id" data-active="@(person.Active ? "true" : "false")"
+                            data-employer="@(person.Employer?.ToString("D") ?? "")"
+                            data-states="@string.Join(" ", person.Coverage.States)" data-courses="@string.Join(" ", person.Coverage.Courses)"
+                            data-expiry="@person.Expiry?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)">@person.Name · @person.Category</option>
+                }
+            </select></label>
+            <label>Nome do instrutor, se não estiver cadastrado<input asp-for="Input.Instructor" maxlength="150"></label>
+            <p class="wide" id="training-instructor-message" aria-live="polite" hidden></p>
+            <label>Carga horária em horas<input asp-for="Input.Hours" inputmode="decimal" maxlength="8"></label>
+            <label>Data de vencimento<input asp-for="Input.Expires" type="date"></label>
+            <label class="wide">Participantes<select asp-for="Input.Workers" multiple size="6" data-sst-choices required>
+                @foreach (var worker in Model.Workers) { <option value="@worker.Id" data-establishment="@worker.Establishment">@worker.Label</option> }
+            </select></label>
+            <label class="wide">Conteúdo<textarea asp-for="Input.Curriculum" maxlength="2200" rows="4"></textarea></label>
+            <label class="wide">Certificado ou comprovante em PDF de até 3 MB<input asp-for="Proof" type="file" accept=".pdf,application/pdf"></label>
+            <p class="wide">O modelo preenche os campos deixados em branco e calcula o vencimento conforme o prazo de renovação cadastrado.</p>
+        }
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@section Scripts {
+    <script defer src="@Request.PathBase/js/sst-structure.js"></script>
+    @if (!Model.RequestForm) { <script defer src="@Request.PathBase/js/sst-training-instructors.js"></script> }
+}

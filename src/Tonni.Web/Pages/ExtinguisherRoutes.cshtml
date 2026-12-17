@@ -1,0 +1,134 @@
+@page
+@model ExtinguisherRoutesModel
+@{
+    ViewData["Title"] = ExtinguisherRouting.Title;
+    string Day(DateOnly value) => ExtinguisherValidityModel.Day(value);
+    string Iso(DateOnly? value) => value is DateOnly day ? ExtinguisherValidityModel.IsoDate(day) : "";
+}
+<div class="page-heading">
+    <div><h1>@ExtinguisherRouting.Title</h1><p>Organize as paradas e acompanhe as coletas e entregas da filial.</p></div>
+    @if (Model.Detail is not null)
+    { <a class="button secondary" href="@Request.PathBase/rota-coleta">Voltar às rotas</a> }
+    else if (Model.MayManage)
+    {
+        <div class="row-actions">
+            <a class="button primary" href="@Request.PathBase/rota-coleta/nova">Nova rota</a>
+            <a class="button secondary" asp-page="/ExtinguisherRoutePlanner" asp-route-data="@Iso(Model.Day)">Planejar rotas</a>
+        </div>
+    }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var route = detail.Route;
+    <section class="panel">
+        <div class="section-title"><h2>@route.Code · @Day(route.Day)</h2><span class="pill">@route.Status</span></div>
+        <dl class="info">
+            <dt>Responsável</dt><dd>@route.Technician</dd>
+            <dt>Transportadora</dt>
+            <dd>
+                @if (route.Carrier is { } carrier)
+                {
+                    <a asp-page="/WorkshopCarrierDirectory" asp-route-id="@carrier.Id">@carrier.Name</a>
+                    @if (carrier.Phone is { } phone) { <span> · @phone</span> }
+                }
+                else { <span>Sem transportadora</span> }
+            </dd>
+            <dt>Coletas previstas</dt><dd>@route.Collections</dd>
+            <dt>Entregas previstas</dt><dd>@route.Deliveries</dd>
+            <dt>Paradas confirmadas</dt><dd>@route.Confirmed de @detail.Stops.Count</dd>
+            <dt>Quilometragem</dt><dd>@(route.Distance is decimal distance ? distance.ToString("0.###") + " km" : "Não informada")</dd>
+            @if (route.CancelReason.Length > 0) { <dt>Motivo do cancelamento</dt><dd>@route.CancelReason</dd> }
+        </dl>
+        @if (Model.MayManage && route.Status == ExtinguisherRouting.Planned)
+        {
+            <div class="row-actions">
+                <a class="button secondary" href="@Request.PathBase/rota-coleta/@route.Id/editar">Editar rota</a>
+                <form method="post" asp-page-handler="Despachar" asp-route-id="@route.Id">
+                    <input type="hidden" name="version" value="@route.Version"><button class="button primary">Despachar rota</button>
+                </form>
+            </div>
+        }
+        else if (Model.MayManage && route.Status == ExtinguisherRouting.Dispatched && route.Confirmed == detail.Stops.Count)
+        {
+            <form method="post" asp-page-handler="Concluir" asp-route-id="@route.Id">
+                <input type="hidden" name="version" value="@route.Version"><button class="button primary">Concluir rota</button>
+            </form>
+        }
+    </section>
+    <section class="panel">
+        <div class="section-title"><h2>Sequência de paradas</h2><span class="pill">@detail.Stops.Count paradas</span></div>
+        <div class="table-scroll">
+            <table>
+                <thead><tr><th>Parada</th><th>Ordem</th><th>Cliente e endereço</th><th>Janela prevista</th><th>Situação</th></tr></thead>
+                <tbody>
+                @foreach (var stop in detail.Stops)
+                {
+                    <tr>
+                        <td><strong>@stop.Position · @ExtinguisherRouting.Kind(stop.Stage)</strong></td>
+                        <td>
+                            @if (stop.OrderId is Guid order) { <a asp-page="/OperationStage" asp-route-etapa="@stop.Stage" asp-route-id="@order">@stop.Order</a> }
+                            else { @stop.Order }
+                        </td>
+                        <td>@stop.Client<br><small>@stop.Address</small></td>
+                        <td>@(stop.Window.Length == 0 ? "Em aberto" : stop.Window)</td>
+                        <td>@(stop.ConfirmedOn is DateOnly confirmed ? $"Confirmada em {Day(confirmed)}" :
+                            route.Status == ExtinguisherRouting.Cancelled ? "Cancelada" : "A confirmar")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+    @if (Model.MayManage && route.Status is ExtinguisherRouting.Planned or ExtinguisherRouting.Dispatched)
+    {
+        <section class="panel">
+            <details>
+                <summary>Cancelar rota</summary>
+                <p>O cancelamento libera as paradas pendentes para outra rota e preserva as confirmações.</p>
+                <form method="post" asp-page-handler="Cancelar" asp-route-id="@route.Id" class="form-grid">
+                    <input type="hidden" name="version" value="@route.Version">
+                    <label class="wide">Motivo do cancelamento<input name="motivo" maxlength="300" required></label>
+                    <div class="row-actions wide"><button class="button secondary">Confirmar cancelamento</button></div>
+                </form>
+            </details>
+        </section>
+    }
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters" aria-label="Filtrar rotas">
+            <label>Data<input name="data" type="date" value="@Iso(Model.Day)"></label>
+            @if (Model.Carrier.HasValue)
+            { <input type="hidden" name="transportadora" value="@Model.Carrier"><a asp-page="/ExtinguisherRoutes" class="button secondary">Limpar filtro da transportadora</a> }
+            <label>Código, responsável ou transportadora<input name="q" type="search" value="@Model.Search" maxlength="150"></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var state in ExtinguisherRouting.States) { <option selected="@(state == Model.State)">@state</option> }
+            </select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        @if (Model.Routes.Items.Count == 0) { <p>Nenhuma rota encontrada.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th>Rota</th><th>Data</th><th>Responsável</th><th>Transportadora</th><th>Coletas</th><th>Entregas</th><th>Confirmadas</th><th>Situação</th></tr></thead>
+                <tbody>
+                @foreach (var route in Model.Routes.Items)
+                {
+                    <tr><td><a asp-page="/ExtinguisherRoutes" asp-route-id="@route.Id">@route.Code</a></td><td>@Day(route.Day)</td>
+                        <td>@route.Technician</td><td>@(route.Carrier?.Name ?? "Sem transportadora")</td><td>@route.Collections</td><td>@route.Deliveries</td>
+                        <td>@route.Confirmed de @(route.Collections + route.Deliveries)</td><td>@route.Status</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <div class="row-actions">
+            @if (Model.PageNumber > 1)
+            { <a asp-page="/ExtinguisherRoutes" asp-route-data="@Iso(Model.Day)" asp-route-situacao="@Model.State" asp-route-q="@Model.Search" asp-route-transportadora="@Model.Carrier" asp-route-p="@(Model.PageNumber - 1)">Página anterior</a> }
+            @if (Model.Routes.More)
+            { <a asp-page="/ExtinguisherRoutes" asp-route-data="@Iso(Model.Day)" asp-route-situacao="@Model.State" asp-route-q="@Model.Search" asp-route-transportadora="@Model.Carrier" asp-route-p="@(Model.PageNumber + 1)">Próxima página</a> }
+        </div>
+    </section>
+}

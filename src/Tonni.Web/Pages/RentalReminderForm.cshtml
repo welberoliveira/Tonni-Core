@@ -1,0 +1,61 @@
+@page "/lembretes/{id:guid}/editar"
+@model RentalReminderFormModel
+@{ ViewData["Title"] = Model.Existing is null ? "Cadastrar lembrete" : "Editar lembrete"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Escolha o cliente ou o contrato e programe o aviso.</p></div></div>
+<section class="panel">
+    <form asp-antiforgery="true" method="post" enctype="multipart/form-data" action="@Model.AddressFor()" class="form-grid">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label class="wide">Assunto<input asp-for="Input.Subject" maxlength="150" required></label>
+        <label>Data do lembrete<input asp-for="Input.Day" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+        <label>Horário de Brasília<input asp-for="Input.Time" type="time" asp-format="{0:HH\:mm}" required></label>
+        <label>Canal<select asp-for="Input.Channel" required>
+            @foreach (var channel in Model.Channels) { <option>@channel</option> }
+            @if (Model.Input.Channel is { } selected && !Model.Channels.Contains(selected)) { <option>@selected</option> }
+        </select></label>
+        <label>Cliente<select asp-for="Input.ClientId"><option value="">Usar cliente do contrato</option>
+            @foreach (var client in Model.Clients) { <option value="@client.LocalId">@client.Name</option> }
+        </select></label>
+        <label>Contrato ou ordem<select asp-for="Input.OrderId"><option value="">Sem ordem vinculada</option>
+            @foreach (var order in Model.Orders) { <option value="@order.Id">@order.Code · @order.Title</option> }
+        </select></label>
+        <div class="row-actions"><button class="button secondary" formaction="@Model.AddressFor("Vinculos")" formnovalidate>Carregar vínculos</button></div>
+        @if (Model.Channels.Any(channel => channel != RentalReminders.Panel))
+        {
+            <label>Contato para envio<select asp-for="Input.ContactId"><option value="">Usar e-mail da ficha</option>
+                @foreach (var contact in Model.Options.Contacts) { <option value="@contact.Id">@contact.Name</option> }
+            </select><small>Para WhatsApp, selecione o contato de destino.</small></label>
+        }
+        <label class="wide">Mensagem<textarea asp-for="Input.Note" rows="4" maxlength="1500"></textarea></label>
+        <fieldset class="wide stage-field-group">
+            <legend>Documento vinculado</legend>
+            <div class="form-grid">
+                <label class="wide">Selecionar da biblioteca<select asp-for="Input.Document"><option value="">Sem documento selecionado</option>
+                    @foreach (var item in Model.Options.Documents)
+                    { <option value="@($"{(item.Issued ? "emissao" : "arquivo")}:{item.Id:D}")">@item.Title</option> }
+                </select></label>
+                <label>Anexar novo arquivo<input asp-for="Attachment" type="file" accept=".pdf,.png,.jpeg,.jpg,.webp"><small>PDF ou imagem de até 3 MB.</small></label>
+                <label>Tipo do novo documento<select asp-for="Input.FileKind"><option value="">Selecione quando anexar</option>
+                    @foreach (var kind in RentalReminders.DocumentKinds) { <option>@kind</option> }
+                </select></label>
+            </div>
+        </fieldset>
+        <div class="record-form-actions wide">
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+            <button class="button secondary" formaction="@Model.AddressFor("Prever")">Prévia de lembrete</button>
+            <button class="button primary">Salvar</button>
+        </div>
+    </form>
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel" aria-labelledby="previa-lembrete">
+        <h2 id="previa-lembrete">Prévia do lembrete</h2>
+        <dl class="info"><dt>Assunto</dt><dd>@preview.Subject</dd><dt>Data e horário</dt><dd>@Ui.Date(preview.Due)</dd>
+            <dt>Cliente</dt><dd>@preview.ClientName @preview.OrderCode</dd><dt>Canal</dt><dd>@preview.Channel</dd>
+            @if (preview.Recipient.Length > 0) { <dt>Destinatário</dt><dd>@preview.Recipient</dd> }
+        </dl>
+        @if (preview.Note.Length > 0) { <p class="preserve-lines">@preview.Note</p> }
+        @if (Model.Attachment is not null) { <p>Selecione o arquivo novamente ao salvar.</p> }
+    </section>
+}

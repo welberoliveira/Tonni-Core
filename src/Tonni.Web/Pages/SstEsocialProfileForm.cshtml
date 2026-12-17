@@ -1,0 +1,58 @@
+@page
+@model SstEsocialProfileFormModel
+@{
+    var detail = Model.Detail;
+    ViewData["Title"] = detail is null ? "Cadastrar perfil do eSocial" : "Editar perfil do eSocial";
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Vincule o empregador ao ambiente e à referência A1 configurada no servidor.</p></div></div>
+<section class="panel">
+    @if (Model.Employers.Count == 0)
+    {
+        <p class="empty-state">Cadastre um empregador com CPF ou CNPJ nesta filial.</p>
+        <a class="button secondary" href="@Request.PathBase/clientes">Abrir cadastro de empregadores</a>
+    }
+    else
+    {
+        <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+            <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+            @if (Model.Error is not null) { <p role="alert" class="record-form-error wide">@Model.Error</p> }
+            <label>Empregador<select asp-for="Input.Employer" required disabled="@(detail is not null)"><option value="">Selecione</option>
+                @foreach (var employer in Model.Employers) { <option value="@employer.Id">@employer.Name · @employer.Document</option> }
+            </select></label>
+            <label>Ambiente<select asp-for="Input.Environment" required disabled="@(detail is not null)">
+                @foreach (var environment in SstEsocialProfiles.Environments) { <option value="@environment">@environment</option> }
+            </select></label>
+            @if (detail is not null)
+            {
+                <input type="hidden" name="Input.Employer" value="@detail.Record.EmployerId">
+                <input type="hidden" name="Input.Environment" value="@detail.Record.Environment">
+            }
+            <label>Inscrição do empregador no eSocial<input asp-for="Input.Registration" required maxlength="20" aria-describedby="inscricao-dica"></label>
+            <label>CPF ou CNPJ do transmissor<input asp-for="Input.Transmitter" required maxlength="20"></label>
+            <small id="inscricao-dica" class="wide">Use a inscrição do S-1000. Ela pode ser o CPF, o CNPJ completo ou a raiz do CNPJ.</small>
+            <label>Referência de credencial<input asp-for="Input.Reference" required maxlength="48" placeholder="ref-certificado"></label>
+            <label>Validade do perfil<input asp-for="Input.ValidUntil" required type="date"></label>
+            <label class="wide">Representante autorizado<input asp-for="Input.Representative" required maxlength="150"></label>
+            <div class="row-actions wide">
+                <button class="button primary">Salvar</button>
+                <button class="button secondary" formaction="@(Model.FormAddress + "?handler=Previa")">Prévia do ambiente</button>
+                <a class="button secondary" href="@Model.Back">Cancelar</a>
+            </div>
+        </form>
+    }
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel"><h2>Prévia do ambiente</h2>
+        <dl class="info">
+            <dt>Empregador</dt><dd>@preview.Employer.Name</dd>
+            <dt>Ambiente</dt><dd>@preview.Environment · @preview.Destination</dd>
+            <dt>Inscrição</dt><dd>@preview.Registration</dd>
+            <dt>Transmissor</dt><dd>@preview.Transmitter</dd>
+            <dt>Referência</dt><dd>@preview.Reference</dd>
+            <dt>Representante</dt><dd>@preview.Representative</dd>
+            <dt>Validade</dt><dd>@preview.ValidUntil.ToString("dd/MM/yyyy")</dd>
+        </dl>
+        <p>Salve a configuração e solicite a conferência do certificado na ficha.</p>
+    </section>
+}

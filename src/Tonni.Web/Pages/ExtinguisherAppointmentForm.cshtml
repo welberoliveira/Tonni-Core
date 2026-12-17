@@ -1,0 +1,46 @@
+@page
+@model ExtinguisherAppointmentFormModel
+@{
+    var heading = Model.Detail is null ? "Agendar compromisso" : "Editar compromisso";
+    ViewData["Title"] = heading;
+    var location = Url.Page("/ExtinguisherAgenda", new { id = Model.Detail?.Appointment.Id, q = Model.Search, p = Model.PageNumber })!;
+}
+<div class="page-heading"><div><h1>@heading</h1><p>Agenda de coletas e serviços da filial.</p></div></div>
+<section class="panel">
+    <form method="post" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Operation">
+        <input type="hidden" asp-for="Input.Version">
+        <input type="hidden" asp-for="Input.OrderId">
+        <input type="hidden" asp-for="Input.SourceOrderId">
+        <input type="hidden" asp-for="Input.AssetId">
+        <input type="hidden" asp-for="Input.InspectionEventId">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.FixedContext)
+        {
+            <input type="hidden" asp-for="Input.ClientUnitId">
+            <p class="wide">Cliente · @Model.ClientName</p>
+            @if (Model.Source is { } source)
+            { <p class="wide">Extintor @source.Serial · Inspeção da ordem @source.OrderNumber</p> }
+            @if (Model.LinkedOrder is { } linked)
+            { <p class="wide">Ordem vinculada · @linked.Order.Number</p> }
+        }
+        else
+        {
+            <label>Cliente<select asp-for="Input.ClientUnitId" required><option value="">Selecione</option>
+                @foreach (var client in Model.Clients) { <option value="@client.LocalId">@client.Name</option> }
+            </select></label>
+        }
+        @if (Model.Detail is not null || Model.Source is not null)
+        { <input type="hidden" asp-for="Input.Kind"><p class="wide">Tipo · @Model.Input.Kind</p> }
+        else
+        { <label>Tipo<select asp-for="Input.Kind" required>@foreach (var kind in ExtinguisherSchedule.Kinds) { <option>@kind</option> }</select></label> }
+        <label>Data<input asp-for="Input.Day" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+        <label>Horário<input asp-for="Input.Time" type="time" asp-format="{0:HH:mm}"></label>
+        <label>Duração em minutos<input asp-for="Input.Duration" type="number" min="1"><small>Com horário definido, a duração padrão é de 60 minutos.</small></label>
+        <label>Técnico<select asp-for="Input.TechnicianId"><option value="">A definir</option>
+            @foreach (var technician in Model.Technicians) { <option value="@technician.Account">@technician.Name</option> }
+        </select></label>
+        <label class="wide">Observações<textarea asp-for="Input.Note" maxlength="2000" rows="3"></textarea></label>
+        <partial name="_FormActions" model="location" />
+    </form>
+</section>

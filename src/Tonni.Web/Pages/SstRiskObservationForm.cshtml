@@ -1,0 +1,41 @@
+@page
+@model SstRiskObservationFormModel
+@{
+    var saved = Model.Detail;
+    var title = saved is null ? "Cadastrar informe de risco" : "Editar informe de risco";
+    ViewData["Title"] = title;
+}
+<div class="page-heading"><div><h1>@title</h1></div>
+    <a class="button secondary" href="@Model.Back">Voltar</a>
+</div>
+<section class="panel">
+    <form method="post" action="@Model.FormPath" asp-antiforgery="true" class="form-grid" data-sst-structure>
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label class="wide">Título do informe<input asp-for="Input.Title" maxlength="150" required></label>
+        <label>Estabelecimento<select asp-for="Input.Site" required disabled="@Model.FixSite" data-sst-parent>
+            <option value="">Selecione</option>
+            @foreach (var site in Model.Sites) { <option value="@site.Id">@site.Employer · @site.Establishment</option> }
+        </select></label>
+        @if (Model.FixSite) { <input type="hidden" name="Input.Site" value="@(saved?.Record.EstablishmentId ?? Model.OriginSite)"> }
+        <label>Data da ocorrência<input asp-for="Input.Day" type="date" required></label>
+        <label>Tipo de informe<select asp-for="Input.Type" required>
+            <option value="">Selecione</option>
+            @foreach (var kind in SstRiskObservations.Types) { <option>@kind</option> }
+        </select></label>
+        <label>Trabalhador<select asp-for="Input.Worker" disabled="@Model.FixWorker" data-sst-choices>
+            <option value="">Não identificado</option>
+            @foreach (var person in Model.Workers) { <option value="@person.Id" data-establishment="@person.Establishment">@person.Label</option> }
+        </select></label>
+        @if (Model.FixWorker) { <input type="hidden" name="Input.Worker" value="@Model.OriginId"> }
+        <label class="wide">Risco do inventário<select asp-for="Input.Risk" disabled="@Model.FixRisk" data-sst-choices>
+            <option value="">Sem risco vinculado</option>
+            @foreach (var risk in Model.Risks) { <option value="@risk.Id" data-establishment="@risk.Establishment">@risk.Label</option> }
+        </select></label>
+        @if (Model.FixRisk) { <input type="hidden" name="Input.Risk" value="@Model.OriginId"> }
+        <label class="wide">Condição observada<textarea asp-for="Input.Description" maxlength="1500" rows="4" required></textarea></label>
+        <label class="wide">Medida imediata<textarea asp-for="Input.Measure" maxlength="1000" rows="3"></textarea></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@section Scripts { <script defer src="@Request.PathBase/js/sst-structure.js"></script> }

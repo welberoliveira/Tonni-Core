@@ -1,0 +1,151 @@
+@page "/locais/{place:guid}/plano-manutencao"
+@model ClimateSiteMaintenancePageModel
+@{ ViewData["Title"] = ClimateSiteMaintenance.Title; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>@Model.Directory.Site.Client · @Model.Directory.Site.Name</p></div>
+    <div class="row-actions"><a class="button secondary" href="@(Request.PathBase + ClimateSiteMaintenance.PortfolioPath)">Planos emitidos</a>
+        <a class="button secondary" href="@Model.Back">Voltar ao local</a></div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Manage && Model.Directory.Site.Active)
+{
+    <section class="panel">
+        <h2>Equipamentos do local</h2>
+        @if (Model.Preview is { } inventory)
+        {
+            if (inventory.Equipment.Count == 0) { <p>Nenhum equipamento ativo cadastrado.</p> }
+            else
+            {
+                <p>@inventory.Equipment.Count equipamento(s) em @inventory.Equipment.Select(item => item.RoomId).Distinct().Count() ambiente(s).</p>
+                @foreach (var room in inventory.Equipment.GroupBy(item => item.RoomId))
+                {
+                    <div class="compact-card">
+                        <h3>@room.First().Room</h3>
+                        <ul>
+                            @foreach (var equipment in room)
+                            {
+                                <li>
+                                    <a href="@Request.PathBase/equipamentos/@equipment.Id">@equipment.Code · @equipment.Model</a>
+                                    @(equipment.ModelCode is null ? "" : $"· {equipment.ModelCode}") · @equipment.Kind
+                                    @if (Model.Suggestions.TryGetValue(equipment.Id, out var suggested))
+                                    {
+                                        <span>· @suggested.Name</span>
+                                        <a class="button secondary" href="@ClimateMaintenanceApplyModel.SuggestionLink(Request, suggested, Model.Directory.Site.Id)">Aplicar plano sugerido</a>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                }
+            }
+        }
+        <p><a href="@Request.PathBase/ambientes?pai=@Model.Directory.Site.Id">Consultar ambientes e equipamentos</a></p>
+    </section>
+    <section class="panel">
+        <h2>Rotinas dos equipamentos</h2>
+        @if (Model.Preview is { } plan)
+        {
+            if (plan.Activities.Count == 0) { <p>Nenhuma atividade ativa nesta vigência.</p> }
+            else
+            {
+                var equipmentById = plan.Equipment.ToDictionary(item => item.Id);
+                <p>@plan.Activities.Count atividade(s).</p>
+                <div class="table-scroll"><table>
+                    <thead><tr><th>Equipamento</th><th>Atividade</th><th>Periodicidade</th></tr></thead>
+                    <tbody>
+                    @foreach (var activity in plan.Activities)
+                    {
+                        <tr><td>@equipmentById[activity.EquipmentId].Code</td><td>@activity.Name</td><td>@activity.Frequency</td></tr>
+                    }
+                    </tbody>
+                </table></div>
+            }
+        }
+        <p><a href="@Request.PathBase/rotinas">Consultar e configurar rotinas</a></p>
+    </section>
+    <section class="panel">
+        <form class="record-form stack" method="post" action="@Model.Address" asp-antiforgery="true">
+            <input asp-for="Input.Operation" type="hidden">
+            <input asp-for="Input.Digest" type="hidden">
+            <fieldset class="form-grid">
+                <legend>Documento</legend>
+                <label>Atividade do local<select asp-for="Input.Category" required>
+                    <option value="">Selecione</option>
+                    @foreach (var category in ClimateSitePmocs.Categories) { <option value="@category">@category</option> }
+                </select></label>
+                <label>Validade<input asp-for="Input.ValidUntil" type="date" required></label>
+                <label class="wide">Observações da capa<textarea asp-for="Input.Notes" rows="3" maxlength="700"></textarea></label>
+                @if (Model.Finance)
+                {
+                    <label class="check wide"><input asp-for="Input.IncludesCost"> Mostrar o custo de manutenção do ciclo</label>
+                    <p class="wide">Usa os custos registrados das ordens concluídas neste local nos últimos 12 meses.</p>
+                }
+            </fieldset>
+            <fieldset class="form-grid">
+                <legend>Assinatura</legend>
+                <label class="check wide"><input asp-for="Input.Signed"> Registrar minha assinatura na emissão</label>
+                <p class="wide">O Tonni registra o usuário autenticado e a data da confirmação.</p>
+            </fieldset>
+            @if (Model.Reviewed && Model.Preview is { } preview)
+            {
+                <section class="compact-card" aria-label="Prévia do plano">
+                    <h2>Prévia do plano</h2>
+                    @if (preview.Pending.Count != 0)
+                    {
+                        <ul role="alert">@foreach (var issue in preview.Pending) { <li>@issue</li> }</ul>
+                    }
+                    @foreach (var line in preview.Lines.Where(line => line.Length != 0)) { <p>@line</p> }
+                </section>
+                @if (preview.Digest is not null)
+                {
+                    <label class="check"><input asp-for="Input.Confirmed"> Conferi os dados desta prévia.</label>
+                }
+            }
+            <div class="record-form-actions">
+                <button class="button secondary" type="submit" formaction="@(Model.Address + "?handler=Previa")">Gerar prévia</button>
+                @if (Model.Reviewed && Model.Preview?.Digest is not null)
+                {
+                    <button class="button primary" type="submit" formaction="@(Model.Address + "?handler=Emitir")">Emitir plano</button>
+                }
+            </div>
+        </form>
+    </section>
+}
+<section class="panel">
+    <h2>Histórico de emissões</h2>
+    @if (Model.Directory.Rows.Count == 0) { <p class="empty-state">Nenhuma emissão disponível.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th>Plano</th><th>Atividade</th><th>Validade</th><th>Emissão</th><th>Assinatura</th><th>Situação</th><th>Documento</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Directory.Rows)
+            {
+
+                <tr id="emissao-@row.Id.ToString("D")"><th scope="row">@row.Code</th><td>@row.Category</td><td>@row.ValidUntil.ToString("dd/MM/yyyy")</td>
+                    <td>@Ui.Date(row.Issued)<br><small>@row.Author</small></td><td>@(row.Signed ? "Registrada" : "Ausente")</td>
+                    <td>@row.Status
+                        @if (row.Revoked is { } revoked) { <br><small>@Ui.Date(revoked) · @row.RevocationReason</small> }
+                        @if (row.ReplacementCode is { } successor) { <br><small>Sucessor @successor</small> }
+                    </td>
+                    <td><a href="@(Model.Address + $"?handler=Pdf&id={row.Id:D}")">Baixar PDF</a>
+                        @if (Model.Manage && row.Revoked is null)
+                        {
+                            <details><summary>Revogar emissão</summary>
+                                <form method="post" action="@(Model.Address + $"?handler=Revogar&id={row.Id:D}&pagina={Model.Directory.Page}")" asp-antiforgery="true" class="stack">
+                                    <label>Motivo da revogação<textarea name="reason" rows="2" maxlength="400" required></textarea></label>
+                                    <button type="submit" class="button secondary">Confirmar revogação</button>
+                                </form>
+                            </details>
+                        }
+                    </td></tr>
+            }
+            </tbody>
+        </table></div>
+    }
+    <div class="pagination">
+        @if (Model.Directory.Page > 1) { <a href="@(Model.Address + $"?pagina={Model.Directory.Page - 1}")">Página anterior</a> }
+        @if (Model.Directory.More) { <a href="@(Model.Address + $"?pagina={Model.Directory.Page + 1}")">Próxima página</a> }
+    </div>
+</section>

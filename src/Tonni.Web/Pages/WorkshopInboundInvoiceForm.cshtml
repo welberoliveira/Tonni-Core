@@ -1,0 +1,48 @@
+@page
+@model WorkshopInboundInvoiceFormModel
+@{
+    var review = Model.Detail;
+    var heading = review is null ? "Importar XML de NF-e" : "Conferir NF-e recebida";
+    ViewData["Title"] = heading;
+}
+<div class="page-heading"><h1>@heading</h1></div>
+@if (review is not null)
+{
+    <partial name="_WorkshopInboundInvoice" model="review" />
+}
+<section class="panel">
+    @if (review?.Note.Environment == "1")
+    {
+        <form method="get" action="@Model.SearchAction" class="filters">
+            <label>Localizar compra do emitente<input type="search" name="compra" value="@Model.PurchaseSearch" maxlength="150" placeholder="Código da compra ou fornecedor"></label>
+            <button class="button secondary" type="submit">Buscar compra</button>
+        </form>
+    }
+    <form method="post" action="@Model.Action" enctype="multipart/form-data" asp-antiforgery="true" class="form-grid">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (review is null)
+        {
+            <label class="wide">XML processado de NF-e<input asp-for="Arquivo" type="file" accept=".xml,application/xml,text/xml" required></label>
+            <p class="wide">Use o arquivo de até 500 kB destinado ao CNPJ fiscal da filial. <a href="@Request.PathBase/fiscal/emitente">Consultar dados fiscais da filial</a></p>
+        }
+        else
+        {
+            <input type="hidden" asp-for="Version">
+            @if (review.Note.Environment == "1")
+            {
+                <label>Compra do emitente<select asp-for="PurchaseId">
+                    <option value="">Sem vínculo</option>
+                    @foreach (var purchase in Model.Purchases)
+                    { <option value="@purchase.Id">@purchase.Code · @purchase.Supplier · @ExtinguisherValidityModel.Day(purchase.Day) · @purchase.Status</option> }
+                </select></label>
+                @if (Model.Purchases.Count == 0)
+                { <p class="wide">Nenhuma compra com o CNPJ do emitente foi encontrada neste recorte. <a asp-page="/WorkshopPurchases">Abrir compras</a></p> }
+            }
+            <label class="wide">Observação da conferência<textarea asp-for="Note" rows="3" maxlength="350"></textarea></label>
+        }
+        <div class="record-form-actions wide">
+            <button class="button primary" type="submit">@(review is null ? "Importar para conferência" : "Salvar conferência")</button>
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+        </div>
+    </form>
+</section>

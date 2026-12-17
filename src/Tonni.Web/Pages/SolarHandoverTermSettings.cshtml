@@ -1,0 +1,64 @@
+@page "/configuracao/documentos"
+@model SolarHandoverTermSettingsModel
+@{ ViewData["Title"] = SolarEngineering.HandoverTermSettingsTitle; }
+<div class="page-heading"><div><h1>@SolarEngineering.HandoverTermSettingsTitle</h1><p>Modelo e conteúdo para novas fichas. A série é usada ao emitir o PDF.</p></div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="panel stack">
+    <input asp-for="Input.Version" type="hidden">
+    <fieldset class="form-grid">
+        <legend>Modelo</legend>
+        <label>Modelo padrão
+            <select asp-for="Input.Template">
+                <option value="">Usar o modelo da etapa</option>
+                @foreach (var template in Model.Templates) { <option value="@template.Id">@template.Label</option> }
+            </select>
+        </label>
+    </fieldset>
+    <fieldset class="form-grid">
+        <legend>Numeração na emissão</legend>
+        <label>Prefixo de numeração
+            <input asp-for="TermPrefix" maxlength="2" pattern="[A-Za-z]{2}" placeholder="TD" autocomplete="off">
+            <small>Use duas letras.</small>
+        </label>
+        <label>Próximo número
+            <input asp-for="NextTermNumber" type="number" min="1" max="999" step="1" placeholder="1">
+        </label>
+        @if (Model.SeriesExhausted) { <p class="wide">Série esgotada. Escolha outro prefixo para emitir novos termos.</p> }
+        <p class="wide">Em branco, os dois campos usam a numeração automática da entrega.</p>
+    </fieldset>
+    <fieldset class="form-grid">
+        <legend>Assinaturas no PDF</legend>
+        <label class="wide">Assinantes padrão
+            <textarea asp-for="Input.Signers" rows="3" maxlength="@SolarHandoverTermDefaults.SignersLimit"></textarea>
+            <small>Informe um assinante por linha, com o nome e o papel no termo.</small>
+        </label>
+        <label class="field-check"><input asp-for="Input.Witnesses"> Incluir campos para duas testemunhas</label>
+        <label class="field-check"><input asp-for="Input.PageInitials"> Reservar espaço para rubricas em todas as páginas</label>
+    </fieldset>
+    <fieldset class="form-grid">
+        <legend>Conteúdo do termo</legend>
+        <label class="wide">Qualificação das partes
+            <textarea asp-for="Input.Parties" rows="3" maxlength="@SolarHandoverTermDefaults.TermsLimit"></textarea>
+        </label>
+        <label class="wide">Cláusulas padrão
+            <textarea asp-for="Input.Clauses" rows="4" maxlength="@SolarHandoverTermDefaults.TermsLimit"></textarea>
+        </label>
+    </fieldset>
+    <fieldset class="form-grid">
+        <legend>Link público</legend>
+        <label>Expiração do link (dias)
+            <input asp-for="Input.LinkDays" type="number" min="1" max="@SolarHandoverTermDefaults.MaximumLinkDays" step="1" required>
+            <small>Prazo usado ao gerar um link para o PDF emitido.</small>
+        </label>
+    </fieldset>
+    <fieldset class="form-grid">
+        <legend>Assinatura eletrônica</legend>
+        <label class="field-check wide"><input asp-for="ElectronicSignature"> Permitir assinatura eletrônica por e-mail nesta filial</label>
+        <p class="wide">Emita o PDF antes de convidar os signatários. O aceite gera um comprovante individual.</p>
+    </fieldset>
+    <div class="record-form-actions">
+        <button class="button primary" type="submit">Salvar</button>
+        <a class="button secondary" href="@(Request.PathBase + SolarEngineering.DeliveryPath)">Voltar às entregas</a>
+    </div>
+</form>

@@ -1,0 +1,106 @@
+@page "/oportunidades/{id:guid?}"
+@model ClimateOpportunitiesModel
+@{ ViewData["Title"] = Model.Detail?.Title ?? ClimateCommercial.OpportunityTitle; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@(Model.Detail is { } item ? $"{item.Code} · {item.Client} · {item.Status}" : "Carteira comercial da filial em uso.")</p></div>
+    @if (Model.Detail is null && !Model.Unserved)
+    { <a class="button primary" href="@Request.PathBase/oportunidades/novo">Nova oportunidade</a> }
+    else if (Model.Detail is not null) { <a class="button secondary" href="@Model.ListLink()">Voltar às oportunidades</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-success" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    <section class="panel"><h2>Necessidade</h2><p style="white-space: pre-wrap">@detail.Demand</p>
+        <dl class="info">
+            <dt>Cliente</dt><dd>@detail.Client</dd><dt>Origem</dt><dd>@(detail.Origin.Length > 0 ? detail.Origin : "—")</dd>
+            <dt>Contato local</dt><dd>@(detail.Contact.Length > 0 ? detail.Contact : "—")</dd><dt>Urgência</dt><dd>@detail.Urgency</dd>
+            <dt>Previsão de retorno</dt><dd>@(detail.FollowUp?.ToString("dd/MM/yyyy") ?? "—")</dd>
+            @if (Model.Finance) { <dt>Valor estimado</dt><dd>@(detail.Estimate?.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) ?? "—")</dd> }
+            @if (detail.SourceOrderId is Guid source) { <dt>Origem técnica</dt><dd><a asp-page="/Orders" asp-route-id="@source">Ordem de manutenção</a></dd> }
+            @if (detail.LossReason is { } reason) { <dt>Motivo da perda</dt><dd>@reason</dd> }
+        </dl>
+        <div class="row-actions">
+            @if (detail.Status is ClimateCommercial.Open or ClimateCommercial.InProposal)
+            {
+                <a class="button secondary" href="@Request.PathBase/oportunidades/@detail.Id/editar">Editar oportunidade</a>
+                @if (Model.MayManageQuotes) { <a class="button primary" href="@Request.PathBase/orcamentos/novo?oportunidade=@detail.Id">Criar orçamento</a> }
+            }
+        </div>
+    </section>
+    @if (Model.MayReadQuotes)
+    {
+        <section class="panel"><h2>Orçamentos vinculados</h2>
+            @if (Model.Quotes.Count == 0) { <p>Nenhum orçamento vinculado.</p> }
+            else { <ul>@foreach (var quote in Model.Quotes) { <li><a asp-page="/ClimateQuotes" asp-route-id="@quote.Id">@RecordCode.Format(quote.Number, ClimateCommercial.QuotePrefix) · @quote.Title</a> · @quote.Status</li> }</ul> }
+        </section>
+    }
+    @if (detail.Status is ClimateCommercial.Open or ClimateCommercial.Lost)
+    {
+        <section class="panel"><h2>@(detail.Status == ClimateCommercial.Lost ? "Reabrir oportunidade" : "Registrar perda")</h2>
+            <form method="post" asp-page-handler="Situacao" asp-route-id="@detail.Id" class="form-grid">
+                <input type="hidden" name="version" value="@detail.Version">
+                <input type="hidden" name="lost" value="@((detail.Status != ClimateCommercial.Lost).ToString().ToLowerInvariant())">
+                @if (detail.Status != ClimateCommercial.Lost) { <label>Motivo da perda<input name="reason" maxlength="400" required></label> }
+                <div><button class="button secondary">@(detail.Status == ClimateCommercial.Lost ? "Reabrir" : "Registrar perda")</button></div>
+            </form>
+        </section>
+    }
+}
+else
+{
+    @if (Model.Reports)
+    {
+        <nav class="row-actions" aria-label="Carteira comercial">
+            <a class="button secondary" href="@Model.ListLink(unserved: false)" aria-current="@(!Model.Unserved ? "page" : null)">Oportunidades</a>
+            <a class="button secondary" href="@Model.ListLink(unserved: true)" aria-current="@(Model.Unserved ? "page" : null)">Clientes sem atendimento</a>
+        </nav>
+    }
+    <section class="panel">
+        <form method="get" class="form-grid">
+            @if (Model.ClientId.HasValue && !Model.Unserved) { <input type="hidden" name="cliente" value="@Model.ClientId"> }
+            <label>Buscar<input name="q" value="@Model.Search" maxlength="150"></label>
+            @if (Model.Unserved)
+            {
+                <input type="hidden" name="carteira" value="sem-atendimento">
+                <label>Sem execução desde<input type="date" name="desde" value="@Model.Since?.ToString("yyyy-MM-dd")"></label>
+            }
+            else
+            {
+                <label>Situação<select name="situacao"><option value="">Todas</option>
+                    @foreach (var status in ClimateCommercial.OpportunityStates) { <option selected="@(Model.Status == status)">@status</option> }
+                </select></label>
+            }
+            <div><button class="button secondary">Filtrar</button></div>
+        </form>
+    </section>
+    @if (Model.Unserved)
+    {
+        <section class="panel"><h2>Clientes sem atendimento</h2>
+            <p>@(Model.Since.HasValue ? "Clientes ativos sem execução de manutenção no período." : "Clientes ativos sem execução de manutenção registrada.")</p>
+            @if (Model.Clients.Rows.Count == 0) { <p>Nenhum cliente encontrado.</p> }
+            else { <ul>@foreach (var client in Model.Clients.Rows)
+            { <li>@client.Name · <a href="@Request.PathBase/oportunidades/novo?cliente=@client.LocalId">Registrar oportunidade</a></li> }</ul> }
+        </section>
+    }
+    else
+    {
+        @if (Model.Reports && Model.Summary.Count > 0)
+        { <section class="panel"><h2>Resumo da carteira filtrada</h2><dl class="info">
+            @foreach (var group in Model.Summary) { <dt>@group.Status</dt><dd>@group.Count @if (group.Estimate.HasValue) { <span>· @group.Estimate.Value.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) em estimativas</span> }</dd> }
+        </dl></section> }
+        <section class="panel"><h2>Oportunidades</h2>
+            @if (Model.Opportunities.Rows.Count == 0) { <p>Nenhuma oportunidade encontrada.</p> }
+            else
+            {
+                <div class="table-wrap"><table><thead><tr><th>Oportunidade</th><th>Cliente</th><th>Urgência</th><th>Previsão</th><th>Situação</th></tr></thead>
+                    <tbody>@foreach (var row in Model.Opportunities.Rows)
+                    { <tr><td><a asp-page="/ClimateOpportunities" asp-route-id="@row.Id">@row.Code · @row.Title</a></td><td>@row.Client</td><td>@row.Urgency</td><td>@row.FollowUp?.ToString("dd/MM/yyyy")</td><td>@row.Status</td></tr> }</tbody>
+                </table></div>
+            }
+        </section>
+    }
+    <nav class="row-actions" aria-label="Páginas da carteira comercial">
+        @if (Model.CurrentPage > 1) { <a href="@Model.ListLink(Model.CurrentPage - 1)">Anterior</a> }
+        @if (Model.Unserved ? Model.Clients.More : Model.Opportunities.More) { <a href="@Model.ListLink(Model.CurrentPage + 1)">Próxima</a> }
+    </nav>
+}

@@ -1,0 +1,157 @@
+@page
+@using Microsoft.AspNetCore.WebUtilities
+@model ClimateStockModel
+@{ ViewData["Title"] = Model.Part is { } current ? $"{current.Code} · {current.Name}" : "Estoque de peças de climatização"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1></div>
+    <div class="row-actions">
+        @if (Model.Part is not null) { <a class="button secondary" href="@Model.Link()">Voltar ao estoque</a> }
+        else if (Model.Manage) { <a class="button primary" href="@Model.Link("/novo")">Cadastrar peça</a> }
+        @if (Model.CanWithdraw) { <a class="button secondary" href="@Model.WithdrawalLink()">Dar baixa</a> }
+        @if (Model.Order is Guid order) { <a class="button secondary" asp-page="/Orders" asp-route-id="@order">Abrir ordem de origem</a> }
+        @if (Model.Finance) { <a class="button secondary" href="@($"{Request.PathBase}/custos?categoria={Uri.EscapeDataString(ClimateCosts.Materials)}{(Model.Order is Guid key ? $"&ordem={key:D}" : "")}")">Custos de peças</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Part is { } part)
+{
+    var address = Model.Link($"/{part.Id:D}");
+    <section class="panel">
+        <dl class="info">
+            <dt>Código</dt><dd>@part.Code</dd>
+            <dt>Saldo disponível</dt><dd>@ClimateStockModel.Quantity(part.Balance) @part.Unit</dd>
+            <dt>Local</dt><dd>@part.Location</dd>
+            <dt>Estoque</dt><dd>@(part.Client ?? "Estoque geral da filial")</dd>
+            <dt>Modelo compatível</dt><dd>@(part.Model ?? "Uso geral")</dd>
+            <dt>Fornecedor</dt><dd>@(part.Supplier.Length == 0 ? "—" : part.Supplier)</dd>
+            @if (Model.Finance) { <dt>Custo unitário</dt><dd>@(part.UnitCost.HasValue ? Ui.Money(part.UnitCost.Value) : "—")</dd> }
+            <dt>Situação</dt><dd>@(part.Active ? "Ativa" : "Arquivada")</dd>
+        </dl>
+        @if (Model.Manage)
+        {
+            <div class="row-actions">
+                @if (part.Active) { <a class="button secondary" href="@Model.Link($"/{part.Id:D}/editar")">Editar peça</a> }
+                @if (!part.Active || part.Balance == 0)
+                {
+                    <form method="post" action="@QueryHelpers.AddQueryString(address, "handler", "Situacao")" asp-antiforgery="true">
+                        <input type="hidden" name="version" value="@part.Version"><input type="hidden" name="active" value="@(!part.Active ? "true" : "false")">
+                        <button class="button secondary" type="submit">@(part.Active ? "Arquivar peça" : "Restaurar peça")</button>
+                    </form>
+                }
+            </div>
+        }
+    </section>
+    @if (Model.MayWithdraw && part.Active)
+    {
+        <section class="panel">
+            <h2>Movimentar saldo</h2>
+            <form method="post" class="form-grid" action="@QueryHelpers.AddQueryString(address, "handler", "Movimentar")" asp-antiforgery="true">
+                <input type="hidden" name="operation" value="@Model.Operation"><input type="hidden" name="version" value="@part.Version">
+                <label>Tipo<select name="kind">
+                    @foreach (var kind in ClimateInventory.ManualKinds.Take(3).Where(kind => Model.Manage || kind == ClimateInventory.ManualWithdrawal))
+                    { <option>@kind</option> }
+                </select></label>
+                <label>Quantidade (@part.Unit)<input name="quantity" inputmode="decimal" maxlength="18" required></label>
+                <label class="wide">Motivo<input name="reason" maxlength="350" required></label>
+                <button class="button primary" type="submit">Registrar movimentação</button>
+            </form>
+        </section>
+    }
+}
+else
+{
+    <section class="panel">
+        @if (Model.Client.HasValue) { <h2>Saldos por local</h2> }
+        <form method="get" class="filters">
+            @if (Model.Order.HasValue) { <input type="hidden" name="ordem" value="@Model.Order"> }
+            <label>Peça, código, fornecedor ou local<input name="q" type="search" value="@Model.Search" maxlength="150"></label>
+            @if (Model.MayWithdraw)
+            {
+                <label>Cliente<select name="cliente"><option value="">Todo o estoque da filial</option>
+                    @foreach (var option in Model.Clients) { <option value="@option.Id" selected="@(option.Id == Model.Client)">@option.Label</option> }
+                </select></label>
+            }
+            else if (Model.Client.HasValue) { <input type="hidden" name="cliente" value="@Model.Client"> }
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativas</option>
+                <option value="true" selected="@Model.Archived">Arquivadas</option></select></label>
+            <button class="button primary" type="submit">Filtrar</button>
+        </form>
+        @if (Model.Order.HasValue) { <p>Peças compatíveis com a ordem em consulta.</p> }
+        @if (Model.Parts.Count == 0) { <p class="empty-state">Nenhuma peça neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Código e peça</th><th scope="col">Local e cliente</th><th scope="col">Modelo compatível</th><th scope="col">Saldo</th>
+                    @if (Model.Finance) { <th scope="col">Custo unitário</th> }</tr></thead>
+                <tbody>
+                @foreach (var piece in Model.Parts.Take(ClimateInventory.PageSize))
+                {
+                    <tr><th scope="row"><a href="@Model.Link($"/{piece.Id:D}")">@piece.Code · @piece.Name</a></th>
+                        <td>@piece.Location<br><small>@(piece.Client ?? "Estoque geral da filial")</small></td>
+                        <td>@(piece.Model ?? "Uso geral")</td><td>@ClimateStockModel.Quantity(piece.Balance) @piece.Unit</td>
+                        @if (Model.Finance) { <td>@(piece.UnitCost.HasValue ? Ui.Money(piece.UnitCost.Value) : "—")</td> }</tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <div class="pagination">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (Model.Parts.Count > ClimateInventory.PageSize) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </div>
+    </section>
+}
+@if (Model.Part is not null || Model.Order.HasValue || Model.Client.HasValue)
+{
+    var suffix = Model.Part is { } source ? $"/{source.Id:D}" : "";
+    <section class="panel" id="movimentos">
+        <h2>@(Model.Part is null && Model.Client.HasValue ? "Movimentações recentes do cliente" : "Histórico de movimentações")</h2>
+        @if (Model.Movements.Count == 0) { <p class="empty-state">Nenhuma movimentação neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Data e responsável</th><th scope="col">Peça</th><th scope="col">Tipo e motivo</th><th scope="col">Quantidade</th>
+                    <th scope="col">Saldo após movimento</th><th scope="col">Ordem</th>
+                    @if (Model.Finance) { <th scope="col">Custo unitário registrado</th> }
+                    @if (Model.Manage && Model.Part?.Active == true) { <th scope="col">Devolução</th> }</tr></thead>
+                <tbody>
+                @foreach (var move in Model.Movements.Take(ClimateInventory.PageSize))
+                {
+                    <tr id="@($"movimento-{move.Id:D}")"><td>@Ui.Date(move.Created)<br><small>@move.Actor</small></td>
+                        <th scope="row"><a href="@Model.Link($"/{move.PartId:D}")">@move.Code · @move.Part</a>
+                            @if (move.LocationRecorded || Model.Part is null && Model.Client.HasValue)
+                            { <br><small>@(move.LocationRecorded ? "Local na movimentação" : "Local atual") · @move.Location</small> }
+                        </th>
+                        <td>@move.Kind<br><small>@move.Note</small>
+                            @if (move.ReturnOf.HasValue) { <br><a href="#movimento-@move.ReturnOf?.ToString("D")">Movimentação de origem</a> }</td>
+                        <td>@ClimateStockModel.Quantity(move.Quantity) @move.Unit</td><td>@ClimateStockModel.Quantity(move.Balance) @move.Unit</td>
+                        <td>@if (move.OrderId.HasValue) { <a asp-page="/Orders" asp-route-id="@move.OrderId">@move.Number</a> } else { <span>—</span> }</td>
+                        @if (Model.Finance) { <td>@(move.UnitCost.HasValue ? Ui.Money(move.UnitCost.Value) : "—")</td> }
+                        @if (Model.Manage && Model.Part is { Active: true } item)
+                        {
+                            <td>
+                                @if (move.Kind == ClimateInventory.Usage)
+                                {
+                                    <details><summary>Devolver peça</summary>
+                                        <form method="post" action="@QueryHelpers.AddQueryString(Model.Link(suffix), "handler", "Movimentar")" asp-antiforgery="true">
+                                            <input type="hidden" name="operation" value="@Guid.NewGuid()"><input type="hidden" name="version" value="@item.Version">
+                                            <input type="hidden" name="kind" value="Devolução da ordem"><input type="hidden" name="returnOf" value="@move.Id">
+                                            <label>Quantidade<input name="quantity" inputmode="decimal" maxlength="18" required></label>
+                                            <label>Motivo<input name="reason" maxlength="350" required></label>
+                                            <button type="submit" class="button secondary">Confirmar devolução</button>
+                                        </form>
+                                    </details>
+                                }
+                            </td>
+                        }
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <div class="pagination">
+            @if (Model.MovementPage > 1) { <a href="@(Model.Link(suffix, moves: Model.MovementPage - 1) + "#movimentos")">Movimentos anteriores</a> }
+            @if (Model.Movements.Count > ClimateInventory.PageSize) { <a href="@(Model.Link(suffix, moves: Model.MovementPage + 1) + "#movimentos")">Próximos movimentos</a> }
+        </div>
+    </section>
+}

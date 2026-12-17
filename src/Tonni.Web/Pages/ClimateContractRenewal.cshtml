@@ -1,0 +1,44 @@
+@page
+@model ClimateContractRenewalModel
+@{ ViewData["Title"] = "Renovar contrato de manutenção"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@Model.Contract.Name · @Model.Contract.Client</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar ao contrato</a>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.CanRenew)
+{
+    var starts = Model.Contract.EndsOn.AddDays(1);
+    <section class="panel">
+        <form class="form-grid" method="post" action="@Model.FormPath" asp-antiforgery="true">
+            <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden"><input asp-for="Input.Confirmation" type="hidden">
+            <label>Início da renovação<input type="date" value="@starts.ToString("yyyy-MM-dd")" readonly></label>
+            <label>Novo fim da vigência<input asp-for="Input.EndsOn" type="date" asp-format="{0:yyyy-MM-dd}"
+                min="@starts.ToString("yyyy-MM-dd")" max="@ClimateContractRenewalModel.Maximum.ToString("yyyy-MM-dd")" required></label>
+            @if (Model.MayManageFinance)
+            {
+                <label>Novo valor mensal (R$)<input asp-for="Input.MonthlyValue" inputmode="decimal" maxlength="15">
+                    <small>Em branco, mantém o valor do último período. Informe zero para um período sem mensalidade.</small></label>
+            }
+            <label class="wide">Motivo da renovação<textarea asp-for="Input.Reason" rows="4" maxlength="1200" required></textarea></label>
+            <div class="row-actions wide">
+                <button type="submit" class="button secondary" formaction="@(Model.FormPath + "?handler=Previa")">Conferir prévia</button>
+                @if (Model.Preview is not null) { <button type="submit" class="button primary">Confirmar renovação</button> }
+            </div>
+        </form>
+    </section>
+}
+@if (Model.Preview is { } preview)
+{
+    <section class="panel"><h2>Prévia da renovação</h2>
+        <dl class="info">
+            <dt>Término atual</dt><dd>@preview.PreviousEnd.ToString("dd/MM/yyyy")</dd>
+            <dt>Nova vigência</dt><dd>@preview.StartsOn.ToString("dd/MM/yyyy") a @preview.EndsOn.ToString("dd/MM/yyyy")</dd>
+            @if (Model.Finance)
+            {
+                <dt>Mensalidade anterior</dt><dd>@(preview.PreviousAmount.HasValue ? Ui.Money(preview.PreviousAmount) : "Sem valor mensal")</dd>
+                <dt>Mensalidade do novo período</dt><dd>@(preview.MonthlyValue.HasValue ? Ui.Money(preview.MonthlyValue) : "Sem valor mensal")</dd>
+            }
+            <dt>Rotinas com próxima execução no período renovado</dt><dd>@preview.AffectedRoutines</dd>
+        </dl>
+    </section>
+}

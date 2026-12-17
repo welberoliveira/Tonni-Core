@@ -1,0 +1,83 @@
+@page
+@model WaterCounterDirectoryModel
+@{ ViewData["Title"] = WaterCounterSales.Title; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Consulte saídas de estoque, entradas de caixa e vendas a prazo do balcão.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar às vendas</a> }
+        else { <a class="button primary" href="@Model.Link("/novo")">Nova venda</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } row)
+{
+    var suffix = $"/{row.Id:D}";
+    <section class="panel">
+        <div class="section-title"><h2>@row.Code · @(row.Cancelled.HasValue ? WaterCounterSales.Cancelled : WaterCounterSales.Completed)</h2>
+            <div class="row-actions">
+                <a class="button secondary" href="@Model.Link(suffix, handler: "Comprovante")">Comprovante em PDF</a>
+                @if (Model.MayCancel && !row.Cancelled.HasValue)
+                { <a class="button secondary" href="@Request.PathBase/fiscal/novo?origem=balcao:@row.Id">Preparar documento fiscal</a> }
+            </div>
+        </div>
+        <dl class="info">
+            <dt>Registrada em</dt><dd>@Ui.Date(row.Posted)</dd><dt>Cliente</dt><dd>@row.Client</dd>
+            <dt>Produto</dt><dd>@row.ProductCode · @row.Product</dd><dt>Quantidade</dt><dd>@row.Quantity un.</dd>
+            <dt>Preço unitário</dt><dd>@Ui.Money(row.UnitPrice)</dd><dt>Total da venda</dt><dd>@Ui.Money(row.Total)</dd>
+            <dt>Pagamento</dt><dd>@row.Method</dd><dt>Responsável</dt><dd>@row.Actor</dd>
+            @if (row.DueOn is DateOnly due) { <dt>Vencimento na abertura</dt><dd>@due.ToString("dd/MM/yyyy")</dd> }
+            @if (row.Cancelled is DateTimeOffset cancelled)
+            { <dt>Cancelamento</dt><dd>@Ui.Date(cancelled) · @row.CancelActor</dd><dt>Motivo</dt><dd>@row.CancelReason</dd> }
+        </dl>
+        <div class="row-actions">
+            <a class="button secondary" href="@Request.PathBase/estoque/@row.MovementId">Saída de estoque</a>
+            @if (row.ReturnMovementId is Guid returned)
+            { <a class="button secondary" href="@Request.PathBase/estoque/@returned">Retorno ao estoque</a> }
+            @if (row.ReceivableId is Guid account)
+            { <a class="button secondary" href="@Request.PathBase/contas-a-receber/@account">Abrir recebível</a> }
+            else { <a class="button secondary" href="@Request.PathBase/caixa?q=@row.Code">Consultar no caixa</a> }
+        </div>
+    </section>
+    @if (Model.MayCancel && !row.Cancelled.HasValue)
+    {
+        <details class="panel"><summary>Cancelar venda</summary>
+            <p>Confirme o retorno do produto ao estoque. Para uma venda a prazo, estorne as baixas na ficha do recebível antes de cancelar.</p>
+            <form method="post" action="@Model.Link(suffix, handler: "Cancelar")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" name="version" value="@row.Version">
+                <label class="wide">Motivo do cancelamento<textarea name="reason" maxlength="300" required>@Model.Reason</textarea></label>
+                <div class="wide"><button class="button secondary" type="submit">Confirmar cancelamento</button></div>
+            </form>
+        </details>
+    }
+}
+else if (Model.Results is { } list)
+{
+    <section class="panel">
+        <form method="get" action="@Model.Root" class="filters">
+            <label>Buscar venda, cliente ou produto<input name="q" type="search" value="@Model.Search" maxlength="150"></label>
+            <label>De<input name="inicio" type="date" value="@WorkshopReceivablePage.Iso(Model.From)"></label>
+            <label>Até<input name="fim" type="date" value="@WorkshopReceivablePage.Iso(Model.To)"></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                <option selected="@(Model.State == WaterCounterSales.Completed)">@WaterCounterSales.Completed</option>
+                <option selected="@(Model.State == WaterCounterSales.Cancelled)">@WaterCounterSales.Cancelled</option>
+            </select></label>
+            <button class="button secondary" type="submit">Consultar</button>
+        </form>
+        @if (list.Items.Count == 0) { <p class="empty-state">Nenhuma venda encontrada.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Venda</th><th>Data</th><th>Cliente</th><th>Produto</th><th>Valor</th><th>Pagamento</th><th>Situação</th></tr></thead><tbody>
+                @foreach (var item in list.Items)
+                {
+                    <tr><th scope="row"><a href="@Model.Link($"/{item.Id:D}")">@item.Code</a></th><td>@item.Day.ToString("dd/MM/yyyy")</td><td>@item.Client</td>
+                        <td>@item.Product · @item.Quantity un.</td><td>@Ui.Money(item.Total)</td><td>@item.Method</td>
+                        <td>@(item.Cancelled.HasValue ? WaterCounterSales.Cancelled : WaterCounterSales.Completed)</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="pagination">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (list.More) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </div>
+    </section>
+}

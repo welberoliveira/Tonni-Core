@@ -1,0 +1,11 @@
+@model IReadOnlyList<WorkshopCountLine>
+<div class="table-scroll"><table>
+    <thead><tr><th scope="col">Material</th><th scope="col">Lote</th><th scope="col">Marca</th><th scope="col">Saldo no sistema</th><th scope="col">Contagem física</th>
+        <th scope="col">Diferença</th><th scope="col">Unidade</th></tr></thead>
+    <tbody>@foreach (var line in Model)
+    {
+        <tr><th scope="row">@line.Code · @line.Material</th><td>@line.Batch</td><td>@(line.Brand ?? "—")</td><td>@WorkshopStockModel.Quantity(line.Expected)</td>
+            <td>@WorkshopStockModel.Quantity(line.Counted)</td><td>@(line.Difference == 0 ? "Sem diferença" :
+                (line.Difference > 0 ? "+" : "") + WorkshopStockModel.Quantity(line.Difference))</td><td>@line.Unit</td></tr>
+    }</tbody>
+</table></div>

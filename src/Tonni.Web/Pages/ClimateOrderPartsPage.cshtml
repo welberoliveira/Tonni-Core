@@ -1,0 +1,98 @@
+@page "/ordens/{id:guid}/pecas"
+@model ClimateOrderPartsPageModel
+@{ ViewData["Title"] = ClimateOrderParts.Title; var order = Model.Result; }
+<div class="page-heading">
+    <div><h1>@ClimateOrderParts.Title</h1><p>@order.Number · @order.Title</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Model.OrderPath">Voltar à ordem</a>
+        <a class="button secondary" href="@($"{Request.PathBase}{ClimateOrderBoard.Path}")">Quadro de ordens</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (order.Open)
+{
+    <section class="panel stack">
+        <h2>Registrar pendência</h2>
+        @if (Model.MayReadStock)
+        {
+            <details>
+            <summary>Buscar peça no estoque</summary>
+            <form method="get" class="filter-form">
+                <label>Peça ou código<input type="search" name="q" value="@Model.Search"></label>
+                <button class="button secondary" type="submit">Buscar estoque</button>
+                <a href="@($"{Request.PathBase}/estoque?ordem={order.OrderId:D}")">Consultar estoque desta ordem</a>
+            </form>
+            <nav class="row-actions" aria-label="Páginas do estoque">
+                @if (Model.StockPage > 1) { <a href="@Model.Address(stock: Model.StockPage - 1)">Anterior</a> }
+                @if (Model.Choices.Count > ClimateInventory.PageSize) { <a href="@Model.Address(stock: Model.StockPage + 1)">Próxima</a> }
+            </nav>
+            </details>
+        }
+        <form method="post" asp-antiforgery="true" class="record-form form-grid" data-climate-part-need>
+            <input type="hidden" asp-for="Input.Operation">
+            @if (Model.MayReadStock)
+            {
+                <label class="wide">Peça vinculada ao estoque<select asp-for="Input.PartId" data-part-select>
+                <option value="">Informar peça sem cadastro</option>
+                @foreach (var part in Model.Choices.Take(ClimateInventory.PageSize))
+                {
+                    <option value="@part.Id">@part.Code · @part.Name · saldo @ClimateOrderPartsPageModel.Quantity(part.Balance) @part.Unit</option>
+                }
+                </select></label>
+            }
+            <label data-part-free>Nome da peça<input asp-for="Input.Name" maxlength="150"></label>
+            <label data-part-free>Unidade<select asp-for="Input.Unit">
+                @foreach (var unit in ClimateInventory.Units) { <option value="@unit">@unit</option> }
+            </select></label>
+            <label>Quantidade necessária<input asp-for="Input.Quantity" inputmode="decimal" required maxlength="15"></label>
+            <label class="wide">Motivo da pendência<textarea asp-for="Input.Note" rows="2" maxlength="400" required></textarea></label>
+            <div class="record-form-actions wide"><button class="button primary" type="submit">Registrar pendência</button></div>
+        </form>
+    </section>
+}
+<section class="panel stack">
+    <h2>Histórico de peças · @order.Waiting pendentes</h2>
+    @if (order.Rows.Count == 0) { <p class="empty-state">Nenhuma pendência de peça registrada nesta ordem.</p> }
+    @foreach (var row in order.Rows)
+    {
+        <article class="message">
+            <h3>@row.Name · @ClimateOrderPartsPageModel.Quantity(row.Quantity) @row.Unit</h3>
+            <p>@row.OpenedBy · @Ui.Date(row.Opened)</p>
+            <p>@row.Note</p>
+            @if (row.Waiting)
+            {
+                <p><span class="pill">Aguardando peça</span>
+                @if (Model.MayReadStock && row.PartId is Guid stock)
+                {
+                    <a href="@($"{Request.PathBase}/estoque/{stock:D}")">Consultar peça no estoque</a>
+                    @if (row.StockActive) { <span>· Saldo @ClimateOrderPartsPageModel.Quantity(row.Balance ?? 0) @row.Unit</span> }
+                    else { <span>· Peça inativa no estoque</span> }
+                }
+                </p>
+                @if (order.Open)
+                {
+                    <details><summary>Resolver pendência</summary>
+                        <form method="post" class="form-grid" asp-page-handler="Resolver" asp-route-id="@order.OrderId" asp-route-need="@row.Id">
+                            <input type="hidden" name="version" value="@row.Version">
+                            <input type="hidden" name="operation" value="@Guid.NewGuid()">
+                            <label>Ação<select name="outcome" required>
+                                <option value="">Selecione</option>
+                                <option value="@ClimateOrderParts.Received" disabled="@(!row.CanRelease)">Confirmar disponibilidade</option>
+                                <option value="@ClimateOrderParts.Cancelled">Cancelar pendência</option>
+                            </select></label>
+                            <label>Motivo da resolução<input name="note" maxlength="400" required></label>
+                            <div><button class="button secondary" type="submit">Confirmar resolução</button></div>
+                        </form>
+                    </details>
+                }
+            }
+            else { <p><strong>@row.Outcome</strong> · @row.ClosedBy · @Ui.Date(row.Closed!.Value) · @row.Resolution</p> }
+        </article>
+    }
+    <nav class="row-actions" aria-label="Páginas do histórico">
+        @if (order.Page > 1) { <a href="@Model.Address(history: order.Page - 1)">Anterior</a> }
+        @if (order.More) { <a href="@Model.Address(history: order.Page + 1)">Próxima</a> }
+    </nav>
+</section>
+@section Scripts { <script type="module" src="~/js/climate-order-parts.js" asp-append-version="true"></script> }

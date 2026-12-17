@@ -1,0 +1,109 @@
+@model WarehouseTrace
+@{
+    var root=Context.Request.PathBase+"/gestao";
+    var path=root+"/"+Model.Key;
+    var mode=Model.View;
+    var exportPath=path+QueryString.Create(new Dictionary<string,string?>{
+        ["q"]=Model.Query,["tipo"]=Model.Type,["situacao"]=Model.Status,["csv"]="1"});
+}
+<section class="warehouse trace-page" data-trace="@Model.Key">
+    <nav class="wh-nav trace-tools" aria-label="Consultas do armazém">
+        <a href="@root/recebimento">Recebimento</a>
+        <a href="@root/ler-etiquetas" aria-current="@(Model.Scanning?"page":null)">Ler etiquetas</a>
+        <a href="@root/rastreio-documentos" aria-current="@(!Model.Scanning?"page":null)">Rastreio por documento</a>
+        <a href="@root/transporte">Documentos de transporte</a>
+    </nav>
+    <div class="panel expansion-panel trace-tools">
+        <form method="get" action="@path" class="wh-filters" data-trace-form>
+            <label class="trace-search">@(Model.Scanning?"Código da etiqueta":"Número ou chave do documento")
+                <input name="q" type="search" autocomplete="off" maxlength="80" minlength="@(Model.Scanning?1:3)" value="@Model.Query"
+                    placeholder="@(Model.Scanning?"SKU, GTIN, lote, palete ou endereço":"A partir de 3 caracteres")" required="@Model.Scanning">
+            </label>
+            @if(!Model.Scanning)
+            {
+                <label>Tipo<select name="tipo"><option value="">Todos</option>
+                    @foreach(var value in new[]{"Entrada","NF-e","CT-e","MDF-e"})
+                    {<option selected="@(Model.Type==value)">@value</option>}
+                </select></label>
+                <label>Etapa<select name="situacao"><option value="">Todas</option>
+                    @foreach(var value in new[]{"Estoque","Em rota","Entregue"})
+                    {<option selected="@(Model.Status==value)">@value</option>}
+                </select></label>
+                <label>Visualização<select name="exibir">
+                    <option value="tabela" selected="@(mode=="tabela")">Tabela</option>
+                    <option value="grade" selected="@(mode=="grade")">Grade</option>
+                    <option value="cards" selected="@(mode=="cards")">Cartões</option>
+                </select></label>
+                <input type="hidden" name="pausa" value="@(Model.Paused?"1":"0")">
+            }
+            <button class="button primary" data-trace-go>@(Model.Scanning?"Abrir":"Filtrar")</button>
+            <a class="button secondary" href="@path">Limpar</a>
+        </form>
+        @if(Model.Scanning)
+        {
+            <div class="wh-nav">
+                <button type="button" class="button secondary" data-camera-on>Ligar câmera</button>
+                <button type="button" class="button secondary" data-camera-off hidden>Parar câmera</button>
+                <span role="status" data-camera-message>Você também pode digitar o código ou usar um leitor USB.</span>
+            </div>
+            <video muted playsinline hidden data-trace-video aria-label="Prévia da leitura de etiquetas"></video>
+        }
+        else
+        {
+            <div class="wh-nav">
+                <button type="button" class="button secondary" data-trace-update>Atualizar</button>
+                <button type="button" class="button secondary" data-trace-pause>@(Model.Paused?"Retomar atualização":"Pausar atualização")</button>
+                <span role="status" data-trace-status>@(Model.Paused?"Atualização pausada":"Atualização a cada 30 segundos")</span>
+            </div>
+            <p>Dados da filial. As etapas refletem recebimentos, expedições e entregas registrados no Core.</p>
+        }
+    </div>
+    @if(Model.Warning!=null){<p role="alert" class="wh-alert">@Model.Warning</p>}
+    else if(!Model.Scanning || Model.Query.Length>0)
+    {
+        <div class="panel expansion-panel">
+            <div class="wh-title">
+                <h2>@Model.Results.Length @(Model.Results.Length==1?"resultado":"resultados")</h2>
+                @if(Model.Results.Length>0)
+                {
+                    <div class="wh-nav trace-tools">
+                        <a data-trace-export href="@exportPath">Exportar CSV</a>
+                        <button class="button secondary" type="button" data-trace-print>Imprimir</button>
+                    </div>
+                }
+            </div>
+            @if(Model.Results.Length==0)
+            { <p>Nenhum registro encontrado na filial para esta busca.</p> }
+            else if(mode=="tabela")
+            {
+                <div class="trace-table" tabindex="0" role="region" aria-label="Documentos encontrados">
+                    <table><thead><tr>@foreach(var field in Model.Headers){<th>@field</th>}</tr></thead>
+                        <tbody>
+                        @foreach(var item in Model.Results)
+                        {
+                            <tr data-trace-item>
+                                <td>@item.Category</td><td><a href="@root/@item.Path">@item.Code</a></td>
+                                <td>@item.Title</td><td>@item.Detail</td><td>@item.Status</td><td>@item.Location</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="trace-results" data-layout="@mode">
+                    @foreach(var item in Model.Results)
+                    {
+                        <article data-trace-item>
+                            <div class="wh-title"><strong>@item.Category · @item.Code</strong><span>@item.Status</span></div>
+                            <h3><a href="@root/@item.Path">@item.Title</a></h3>
+                            <p>@item.Detail</p>
+                            <p>@item.Location</p>
+                        </article>
+                    }
+                </div>
+            }
+        </div>
+    }
+</section>

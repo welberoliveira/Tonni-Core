@@ -1,0 +1,33 @@
+@page
+@model SolarUnitFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar unidade consumidora" : "Cadastrar unidade consumidora"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel">
+    <form method="post" enctype="multipart/form-data" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+        <partial name="_RecordFormContext" />
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.FixedClient) { <input type="hidden" asp-for="Input.Client"> }
+        <label class="wide">Cliente<select asp-for="Input.Client" disabled="@Model.FixedClient" required>
+            <option value="">Selecione</option>
+            @foreach (var client in Model.Clients) { <option value="@client.LocalId">@client.Name</option> }
+            @if (Model.Existing is { ClientId: Guid inactive } existing && Model.Clients.All(item => item.LocalId != inactive))
+            { <option value="@inactive">@existing.Client (inativo)</option> }
+        </select></label>
+        <label>Identificador da unidade<input asp-for="Input.Code" maxlength="150" readonly="@Model.Id.HasValue" required></label>
+        <label>Nome da unidade<input asp-for="Input.Name" maxlength="150" required></label>
+        <label>Distribuidora<input asp-for="Input.Distributor" maxlength="150" required></label>
+        <label>Classe de consumo<input asp-for="Input.ConsumerClass" maxlength="50"></label>
+        <label class="wide">Local de instalação<input asp-for="Input.Site" maxlength="300" required></label>
+        <label>Cidade<input asp-for="Input.City" maxlength="100" required></label>
+        <label>UF<select asp-for="Input.State"><option value="">Selecione</option>
+            @foreach (var state in SolarSales.BrazilianStates) { <option>@state</option> }
+        </select></label>
+        @if (Model.Finance)
+        {
+            <label class="wide">Conta de referência<input asp-for="Bill" type="file" accept="application/pdf,image/png,image/jpeg,image/webp"></label>
+            @if (Model.Existing?.BillName is string file) { <p class="wide">Conta atual · @file</p> }
+        }
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

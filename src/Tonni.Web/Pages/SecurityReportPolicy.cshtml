@@ -1,0 +1,18 @@
+@page "/configuracao/entrega-relatorio"
+@model SecurityReportPolicyModel
+@{ ViewData["Title"] = "Envio automático de relatório"; }
+<div class="page-heading">
+    <div><h1>Envio automático de relatório</h1><p>@Model.Branch</p></div>
+    @if (Model.CanManageCompany) { <a class="button secondary" asp-page="/StageDocumentSettings">Voltar aos documentos por etapa</a> }
+    else { <a class="button secondary" href="@Request.PathBase/administracao">Voltar à administração</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <form method="post" class="form-grid">
+        <input type="hidden" asp-for="Versao">
+        <label class="wide"><input asp-for="Automatico"> Enviar relatório ao cliente ao concluir a ordem</label>
+        <p class="wide">Usa o e-mail principal ativo do cliente nesta filial. O envio aparece no histórico da emissão com um link válido por sete dias.</p>
+        <div class="record-form-actions wide"><button class="button primary" type="submit">Salvar configuração</button></div>
+    </form>
+</section>

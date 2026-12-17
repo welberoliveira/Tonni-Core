@@ -1,0 +1,147 @@
+@page "/planos-manutencao/{id:guid?}"
+@model ClimateMaintenancePlansPageModel
+@{
+    var title = Model.Detail?.Name ?? ClimateMaintenancePlans.Title;
+    ViewData["Title"] = title;
+}
+<div class="page-heading">
+    <div><h1>@title</h1><p>Modelos de manutenção por tipo de equipamento, frequência e atividade.</p></div>
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar aos planos</a> }
+    else if (Model.Manage) { <a class="button primary" href="@Model.Link("/novo")">Novo plano</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } plan)
+{
+    <section class="panel">
+        <dl class="info">
+            <dt>Código</dt><dd>@plan.Code</dd>
+            <dt>Situação atual</dt><dd>@(plan.Active ? "Ativo" : "Inativo")</dd>
+            <dt>Revisão</dt><dd>@plan.Revision</dd>
+            <dt>Frequência padrão</dt><dd>@plan.Frequency</dd>
+            <dt>Tipos de equipamento</dt><dd>@(plan.Types.Length == 0 ? "Todos os tipos" : string.Join(", ", plan.Types.Select(type => type.Name)))</dd>
+            @if (plan.Notes.Length > 0) { <dt>Observações</dt><dd>@plan.Notes</dd> }
+        </dl>
+        @if (Model.Manage && plan.Revision == plan.CurrentRevision)
+        {
+            <div class="row-actions">
+                <a class="button secondary" href="@Model.Link($"/{plan.Id:D}/editar")">Editar plano</a>
+                @if (plan.Active) { <a class="button primary" href="@Model.Link($"/{plan.Id:D}/aplicar")">Aplicar a equipamento</a> }
+                <form method="post" asp-page-handler="Situacao" asp-route-id="@plan.Id">
+                    <input type="hidden" name="version" value="@plan.Version">
+                    <input type="hidden" name="active" value="@(!plan.Active ? "true" : "false")">
+                    <button class="button secondary" type="submit">@(plan.Active ? "Inativar" : "Ativar")</button>
+                </form>
+            </div>
+        }
+    </section>
+    <section class="panel">
+        <h2>Itens do plano</h2>
+        <div class="table-scroll">
+            <table>
+                <thead><tr><th>Atividade</th><th>Componente</th><th>Categoria</th><th>Quando executar</th><th>Quem executa</th><th>Ação ao vencer</th></tr></thead>
+                <tbody>
+                @foreach (var item in plan.Items)
+                {
+                    <tr><td>@item.Description</td><td>@(string.IsNullOrWhiteSpace(item.Component) ? "—" : item.Component)</td><td>@item.Category</td>
+                        <td>@(item.Always ? "Em todo atendimento do plano" : item.UsageHours is int hours ? $"A cada {hours:N0} horas de uso" : item.Frequency ?? plan.Frequency)</td>
+                        <td>@item.Performer</td><td>@item.OnDue</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+    @if (Model.Manage)
+    {
+        <section class="panel">
+            <h2>Aplicações em equipamentos</h2>
+            @if (Model.Assignments.Count == 0) { <p class="empty-state">O plano ainda está disponível para aplicação.</p> }
+            @foreach (var application in Model.Assignments)
+            {
+                <article class="message">
+                    <h3>Revisão @application.Revision · @(application.Active ? "Ativa" : "Substituída")</h3>
+                    <p>A partir de @application.FirstDay.ToString("dd/MM/yyyy") · <a href="@($"{Request.PathBase}/equipamentos/{application.EquipmentId:D}")">Ficha do equipamento</a></p>
+                    <ul>
+                    @foreach (var routine in application.Routines)
+                    {
+                        <li><a href="@($"{Request.PathBase}/rotinas/{routine.Id:D}")">@routine.Name</a>
+                            · @(!routine.Active ? "Arquivada" : routine.AwaitingMeter ? "Aguardando horímetro" : routine.NextDay.ToString("dd/MM/yyyy"))</li>
+                    }
+                    </ul>
+                </article>
+            }
+        </section>
+    }
+    <section class="panel">
+        <h2>Histórico de revisões</h2>
+        <ul class="plain">
+            @foreach (var revision in Model.History)
+            {
+                <li><a href="@Model.Link($"/{plan.Id:D}", revision: revision.Revision)">Revisão @revision.Revision</a> · @revision.Author · @Ui.Date(revision.Published)</li>
+            }
+        </ul>
+    </section>
+}
+else
+{
+    @if (Model.Equipment is Guid equipment)
+    {
+        <section class="panel">
+            @if (Model.Suggested is { } suggested)
+            {
+                <p>Plano sugerido <a href="@Model.Link($"/{suggested.Id:D}")">@suggested.Code · @suggested.Name</a>.</p>
+            }
+            else { <p>Nenhum plano ativo se aplica ao tipo deste equipamento.</p> }
+            <a href="@($"{Request.PathBase}/equipamentos/{equipment:D}")">Voltar ao equipamento</a>
+        </section>
+    }
+    <section class="panel">
+        <form method="get" class="filter-form">
+            <input type="hidden" name="equipamento" value="@Model.Equipment">
+            <input type="hidden" name="situacao" value="@Model.State">
+            <label>Buscar plano<input type="search" name="q" maxlength="120" value="@Model.Search"></label>
+            <label>Tipo de equipamento<select name="tipo" asp-for="Type">
+                <option value="">Todos os tipos</option>
+                @foreach (var type in Model.Types) { <option value="@type.Id">@type.Name</option> }
+            </select></label>
+            <label>Por página<select name="tamanho" asp-for="Size">
+                @foreach (var size in ClimateMaintenancePlans.PageSizes) { <option value="@size">@size</option> }
+            </select></label>
+            <button class="button secondary" type="submit">Filtrar</button>
+        </form>
+        <div class="row-actions" aria-label="Filtrar por situação">
+            @foreach (var state in ClimateMaintenancePlans.States)
+            {
+                var count = state == ClimateMaintenancePlans.All ? Model.Directory.Active + Model.Directory.Inactive
+                    : state == ClimateMaintenancePlans.Active ? Model.Directory.Active : Model.Directory.Inactive;
+                <a class="button @(Model.State == state ? "primary" : "secondary")" href="@Model.Link(status: state)"
+                    aria-current="@(Model.State == state ? "page" : null)">@state (@count)</a>
+            }
+        </div>
+        @if (Model.Directory.Rows.Count == 0) { <p class="empty-state">Nenhum plano atende aos filtros.</p> }
+        else
+        {
+            <div class="table-scroll">
+                <table>
+                    <thead><tr><th>Plano</th><th>Tipos de equipamento</th><th>Frequência padrão</th><th>Itens</th><th>Situação</th><th>Ações</th></tr></thead>
+                    <tbody>
+                    @foreach (var row in Model.Directory.Rows)
+                    {
+                        <tr>
+                            <td><a href="@Model.Link($"/{row.Id:D}")">@row.Code · @row.Name</a></td>
+                            <td>@(row.Types.Length == 0 ? "Todos os tipos" : string.Join(", ", row.Types.Select(type => type.Name)))</td>
+                            <td>@row.Frequency</td><td>@row.ItemCount</td><td>@(row.Active ? "Ativo" : "Inativo")</td>
+                            <td>@if (Model.Manage) { <a href="@Model.Link($"/{row.Id:D}/editar")">Editar</a> } else { <a href="@Model.Link($"/{row.Id:D}")">Consultar</a> }</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            <nav class="row-actions" aria-label="Páginas de planos">
+                @if (Model.Directory.Page > 1) { <a href="@Model.Link(page: Model.Directory.Page - 1)">Anterior</a> }
+                <span>Página @Model.Directory.Page</span>
+                @if (Model.Directory.Total > Model.Directory.Page * Model.Directory.Size) { <a href="@Model.Link(page: Model.Directory.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

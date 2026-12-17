@@ -1,0 +1,101 @@
+@model SstQuestionnaireDirectoryModel
+@{
+    var detail = Model.Detail!;
+    var row = detail.Row;
+    var path = $"/{row.Id:D}";
+    var collect = row.Status == SstQuestionnaires.Open && row.Deadline >= SstTrainings.Today;
+    var hasResults = detail.Results.Any(item => item.IsDisclosed);
+}
+<section class="panel">
+    <div class="section-title"><h2>@row.Code · @row.Title</h2><span class="pill">@row.Status</span></div>
+    <dl class="info">
+        <dt>Estabelecimento e grupo</dt><dd>@row.Employer · @row.Site · @row.Group</dd>
+        <dt>Avaliação vinculada</dt><dd><a href="@Context.Request.PathBase/ergonomia/@row.Assessment">@row.AssessmentTitle</a></dd>
+        <dt>Início efetivo</dt><dd>@(row.OpenedAt is { } opened ? Ui.Date(opened) : "—")</dd>
+        <dt>Prazo da coleta</dt><dd>@SstAgendaPage.Display(row.Deadline)</dd>
+        <dt>Fim efetivo</dt><dd>@(row.EndedAt is { } ended ? Ui.Date(ended) : "—")</dd>
+        <dt>Participações registradas</dt><dd>@row.Responses</dd>
+        <dt>Códigos emitidos</dt><dd>@detail.Issued</dd>
+        <dt>Mínimo por pergunta</dt><dd>@detail.Minimum</dd>
+        @if (row.InReport) { <dt>Resultados</dt><dd>Incluídos na avaliação vinculada.</dd> }
+    </dl>
+    @if (row.Status is SstQuestionnaires.Draft or SstQuestionnaires.Open)
+    {
+        <form method="post" action="@Model.Link(path, handler: "Situacao")" asp-antiforgery="true" class="row-actions">
+            <input type="hidden" name="Version" value="@row.Version">
+            @if (row.Status == SstQuestionnaires.Draft)
+            {
+                <a class="button secondary" href="@Model.Link(path + "/editar")">Editar questionário</a>
+                <button class="button primary" name="Status" value="@SstQuestionnaires.Open">Abrir coleta</button>
+            }
+            else { <button class="button primary" name="Status" value="@SstQuestionnaires.Closed">Encerrar coleta</button> }
+            <button class="button secondary" name="Status" value="@SstQuestionnaires.Canceled">Cancelar coleta</button>
+        </form>
+        @if (row.Status == SstQuestionnaires.Open && !collect) { <p>O prazo terminou. Encerre a coleta para apurar os resultados.</p> }
+    }
+</section>
+@if (collect)
+{
+    var address = Model.AnswerAddress(row.Id);
+    <section class="panel">
+        <h2>Participação</h2>
+        <label>Endereço para distribuir<input readonly value="@address"></label>
+        <p>Entregue um código por pessoa e preserve a distribuição sem lista nominal.</p>
+        <form method="post" action="@Model.Link(path, handler: "Codigos")" asp-antiforgery="true" class="filters">
+            <input type="hidden" name="Version" value="@row.Version"><input type="hidden" name="Operation" value="@Guid.NewGuid()">
+            <label>Quantidade de códigos<input type="number" name="Quantity" value="10" min="1" max="100" required></label>
+            <button class="button primary">Gerar e baixar códigos</button>
+        </form>
+        @if (detail.Batches.Count != 0)
+        {
+            <div class="table-scroll"><table><caption>Lotes de participação</caption>
+                <thead><tr><th scope="col">Emitidos</th><th scope="col">Disponíveis</th><th scope="col">Ação</th></tr></thead>
+                <tbody>@foreach (var batch in detail.Batches)
+                {
+                    <tr><td>@batch.Quantity</td><td>@batch.Unused</td><td>
+                        @if (batch.Unused > 0)
+                        {
+                            <form method="post" action="@Model.Link(path, handler: "BaixarLote")" asp-antiforgery="true">
+                                <input type="hidden" name="lote" value="@batch.Operation"><button class="button secondary">Baixar códigos disponíveis</button>
+                            </form>
+                        }
+                        else { <span>—</span> }
+                    </td></tr>
+                }</tbody>
+            </table></div>
+        }
+        <a href="@address" class="button secondary" target="_blank" rel="noopener noreferrer">Abrir página de participação</a>
+    </section>
+}
+<section class="panel">
+    <div class="section-title"> <h2>Perguntas e resultados coletivos</h2>
+        <a class="button secondary" href="@Model.Link(path + "/pesos")">Pesos e criticidade</a>
+        @if (hasResults) { <a class="button secondary" href="@Model.Link(path, handler: "Resultados")">Exportar CSV</a> }
+        @if (row.Status == SstQuestionnaires.Closed)
+        { <a class="button secondary" href="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.Root + "/relatorios", "avaliacao", row.Assessment.ToString("D"))">Relatório de clima da avaliação</a> }
+        @if (row.Status == SstQuestionnaires.Closed && detail.HasTextQuestions)
+        {
+            <a class="button secondary" href="@(Model.Root + $"/respostas?avaliacao={row.Assessment:D}&questionario={row.Id:D}")">Avaliar respostas desta coleta</a>
+        }
+    </div>
+    <p>@(detail.HasQuestionRules ? "Pesos padrão da escala" : "Pesos da coleta") · @string.Join(" · ", SstQuestionnaires.Choices.Zip(detail.Weights, (label, weight) => $"{label} {weight}"))</p>
+    @if (detail.Results.Count == 0)
+    {
+        <ol>@foreach (var question in detail.Questions) { <li>@question</li> }</ol>
+        @if (row.Status == SstQuestionnaires.Closed)
+        { <p>O total de participações ficou abaixo do mínimo de @detail.Minimum.</p> }
+        else if (row.Status == SstQuestionnaires.Open)
+        { <p>Os resultados ficam disponíveis após o encerramento e o mínimo de respostas por pergunta.</p> }
+    }
+    else
+    {
+        <partial name="_SstQuestionnaireResults" model="detail.Results" />
+    }
+    @if (detail.MayInclude)
+    {
+        <form method="post" action="@Model.Link(path, handler: "Avaliacao")" asp-antiforgery="true" class="row-actions">
+            <input type="hidden" name="Version" value="@row.Version"><input type="hidden" name="AssessmentVersion" value="@detail.AssessmentVersion">
+            <button class="button secondary" name="Include" value="@(row.InReport ? "false" : "true")">@(row.InReport ? "Retirar resultados do rascunho" : "Incluir resultados no rascunho")</button>
+        </form>
+    }
+</section>

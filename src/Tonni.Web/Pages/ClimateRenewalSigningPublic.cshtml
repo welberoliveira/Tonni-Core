@@ -1,0 +1,62 @@
+@page "/assinar-renovacao"
+@model ClimateRenewalSigningPublicModel
+@{
+    Layout = "_IdentityLayout";
+    ViewData["Title"] = "Assinar termo de renovação";
+}
+<h1>@ViewData["Title"]</h1>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Notice is not null) { <p role="status">@Model.Notice</p> }
+@if (Model.Document is { } document)
+{
+    <section class="stack" aria-label="Termo de renovação">
+        <h2>@document.Term</h2>
+        <dl class="info"><dt>Signatário</dt><dd>@document.Signer</dd>
+            <dt>Resumo SHA-256 do PDF</dt><dd class="document-fingerprint"><code>@document.DocumentHash</code></dd>
+            @if (document.SignedAt is { } signed) { <dt>Assinado em</dt><dd>@Ui.Date(signed)</dd> }
+        </dl>
+        <form method="post" action="@(Model.Address + "?handler=Termo")" asp-antiforgery="true">
+            <input type="hidden" name="Code" value="@Model.Code"><input type="hidden" name="Proof" value="@Model.Proof">
+            <button type="submit" class="button secondary">Baixar termo para leitura</button>
+        </form>
+        @if (document.SignedAt.HasValue)
+        {
+            <form method="post" action="@(Model.Address + "?handler=Comprovante")" asp-antiforgery="true">
+                <input type="hidden" name="Code" value="@Model.Code"><input type="hidden" name="Proof" value="@Model.Proof">
+                <button type="submit" class="button primary">Baixar comprovante</button>
+            </form>
+        }
+        else
+        {
+            <form method="post" action="@(Model.Address + "?handler=Assinar")" class="stack" asp-antiforgery="true">
+                <input type="hidden" name="Code" value="@Model.Code"><input type="hidden" name="Proof" value="@Model.Proof">
+                <label class="check"><input type="checkbox" name="Agreed" value="true" required>@ClimateRenewalSignatures.ConsentText</label>
+                <button type="submit" class="button primary">Confirmar assinatura</button>
+            </form>
+        }
+    </section>
+}
+else if (Model.Landing is { } landing)
+{
+    <p>Confirme o acesso ao e-mail @landing.MaskedEmail para consultar o termo. O convite vale até @landing.ExpiresOn.ToString("dd/MM/yyyy").</p>
+    <form method="post" action="@(Model.Address + "?handler=Enviar")" asp-antiforgery="true">
+        <input type="hidden" name="Code" value="@Model.Code">
+        <button type="submit" class="button secondary">@(landing.HasCode ? "Reenviar código por e-mail" : "Enviar código por e-mail")</button>
+    </form>
+    @if (landing.HasCode)
+    {
+        <form method="post" action="@(Model.Address + "?handler=Verificar")" class="stack" asp-antiforgery="true">
+            <input type="hidden" name="Code" value="@Model.Code">
+            <label>Código do e-mail<input name="VerificationCode" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" pattern="[0-9]{6}" required></label>
+            <button type="submit" class="button primary">Verificar código</button>
+        </form>
+    }
+}
+else
+{
+    <form method="post" action="@Model.Address" class="stack" asp-antiforgery="true" data-document-access>
+        <label>Código de acesso<input name="Code" value="@Model.Code" maxlength="64" autocomplete="off" spellcheck="false" required></label>
+        <button type="submit" class="button primary">Abrir convite</button>
+    </form>
+    <script src="@Url.Content("~/js/document-access.js")" defer></script>
+}

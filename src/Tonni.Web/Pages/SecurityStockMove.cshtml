@@ -1,0 +1,29 @@
+@page "/pecas/{id:guid}/movimentar"
+@model SecurityStockMoveModel
+@{
+    ViewData["Title"] = "Movimentar estoque";
+    var part = Model.Detail.Part;
+    var back = Model.OrderFilter.HasValue ? Url.Page("/Orders", new { id = Model.OrderFilter }) : Url.Page("/SecurityParts", new { id = part.Id });
+}
+<div class="page-heading"><div><h1>Movimentar estoque</h1><p>@part.Number · @part.Name · Saldo disponível @part.Balance</p></div></div>
+<section class="panel"><form method="post" asp-antiforgery="true" class="form-grid">
+    <input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.OperationId">
+    @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+    <label>Movimentação<select asp-for="Input.Kind" required>
+        @if (Model.IsAdministrator && Model.OrderFilter is null) { <option>@SecurityInventory.Arrival</option> }
+        <option>@SecurityInventory.Issue</option><option>@SecurityInventory.Return</option>
+        @if (Model.IsAdministrator && Model.OrderFilter is null) { <option>@SecurityInventory.Adjustment</option> }
+    </select></label>
+    <label>Quantidade<input asp-for="Input.Quantity" type="number" min="-1000000" max="1000000" step="1" required></label>
+    @if (Model.OrderFilter is Guid order)
+    { <label>Ordem de referência<input readonly value="@Model.Orders.FirstOrDefault(item => item.Id == order)?.Name"></label><input type="hidden" asp-for="Input.OrderId"> }
+    else
+    {
+        <label>Ordem de referência<select asp-for="Input.OrderId"><option value="">Sem referência</option>
+            @foreach (var candidate in Model.Orders) { <option value="@candidate.Id">@candidate.Name</option> }
+        </select></label>
+    }
+    <p class="wide">Use uma quantidade positiva para entradas, baixas e devoluções. Ajustes aceitam quantidade positiva ou negativa.</p>
+    <label class="wide">Motivo<textarea asp-for="Input.Reason" maxlength="350" rows="3" required></textarea></label>
+    <partial name="_FormActions" model="back" />
+</form></section>

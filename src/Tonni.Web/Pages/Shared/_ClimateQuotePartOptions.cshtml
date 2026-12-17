@@ -1,0 +1,7 @@
+@model (IReadOnlyList<ClimateQuotePart> Parts, Guid? Selected)
+@foreach (var part in Model.Parts)
+{
+    <option value="@part.Id" selected="@(Model.Selected == part.Id)" data-customer="@part.ClientId" data-model="@part.ModelId" data-description="@part.Name">
+        @part.Code · @part.Name · @part.Unit
+    </option>
+}

@@ -1,0 +1,66 @@
+@page
+@model PestDocumentFormModel
+@{ ViewData["Title"] = Model.Detail is not null ? "Editar documento" : Model.Mode == PestDocuments.Received ? "Novo arquivo recebido" : "Novo laudo ou termo de vistoria"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Vincule o documento à ordem e identifique o responsável.</p></div></div>
+<section class="panel">
+    @if (Model.Source is null)
+    {
+        <form method="get" action="@Model.Root/novo" class="filters">
+            <input type="hidden" name="origem" value="@Model.Mode"><input type="hidden" name="tipo" value="@Model.Kind">
+            <label>Buscar ordem por protocolo, título ou cliente<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <button class="button secondary">Buscar</button>
+        </form>
+        <form method="get" action="@Model.Root/novo" class="form-grid">
+            <input type="hidden" name="origem" value="@Model.Mode"><input type="hidden" name="tipo" value="@Model.Kind">
+            <label class="wide">Ordem de origem<select name="ordem" required><option value="">Selecione</option>
+                @foreach (var row in Model.Orders) { <option value="@row.Id">@row.Number · @row.Title · @row.Client</option> }
+            </select></label>
+            @if (Model.Orders.Count == 0) { <p class="wide empty-state">Nenhuma ordem disponível neste recorte.</p> }
+            <div class="row-actions wide"><button class="button primary">Continuar</button><a class="button secondary" href="@Model.Back">Cancelar</a></div>
+        </form>
+    }
+    else
+    {
+        <form method="post" action="@Model.FormAddress" class="form-grid" enctype="multipart/form-data" asp-antiforgery="true">
+            <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+            <input type="hidden" asp-for="Input.Order"><input type="hidden" asp-for="Input.Mode">
+            @if (Model.Error is not null) { <p class="wide record-form-error" role="alert">@Model.Error</p> }
+            <p class="wide">@Model.Mode · <a href="@Request.PathBase/ordens/@Model.Source.Id">@Model.Source.Code · @Model.Source.Title</a> · @Model.Source.Client</p>
+            @if (Model.Detail is { } detail)
+            { <input type="hidden" asp-for="Input.Kind"><label>Tipo<input value="@detail.Record.Kind" readonly></label> }
+            else
+            {
+                <label>Tipo<select asp-for="Input.Kind" required>
+                    <option>Laudo</option><option>Termo de vistoria</option>
+                    @if (Model.Mode == PestDocuments.Received && Model.MayViewContracts && Model.Source.ContractReady) { <option>Contrato</option> }
+                </select></label>
+            }
+            <label>Responsável<select asp-for="Input.Responsible" required><option value="">Selecione</option>
+                @foreach (var technician in Model.Technicians) { <option value="@technician.Id">@technician.Name</option> }
+            </select></label>
+            <label class="wide">Título do documento<input asp-for="Input.Title" maxlength="160" required></label>
+            @if (Model.Mode == PestDocuments.Generated)
+            {
+                <label>Inspeção de manejo confirmada<select asp-for="Input.Inspection" required><option value="">Selecione</option>
+                    @foreach (var item in Model.Source.Inspections) { <option value="@item.Id">@item.Name</option> }
+                </select></label>
+                <label>Modelo publicado<select asp-for="Input.Revision"><option value="">Modelo padrão</option>
+                    @foreach (var option in Model.Models) { <option value="@option.Id">@option.Kind · @option.Name · revisão @option.Revision</option> }
+                </select></label>
+                @if (Model.Source.Inspections.Count == 0)
+                { <p class="wide">O laudo ou termo usa uma <a href="@Request.PathBase/mip?ordem=@Model.Source.Id">inspeção confirmada desta ordem</a>.</p> }
+            }
+            else
+            {
+                <label>Documento recebido<input asp-for="Attachment" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp"><small>Até 3 MB. O arquivo pode ser incluído enquanto o documento estiver em rascunho.</small></label>
+                @if (Model.Detail is { Files.Count: > 0 } received)
+                { <p>Arquivo atual · @received.Files[0].Name. Ao anexar outro, a versão anterior fica no histórico.</p> }
+                @if (Model.MayViewContracts && Model.Source.ContractReady)
+                { <p>Para emitir o contrato pelo Tonni, <a href="@Request.PathBase/operacao/contratos/@Model.Source.Id/documentos">abra a etapa de contrato</a>.</p> }
+            }
+            <label class="wide">Referência do modelo ou revisão<input asp-for="Input.RevisionLabel" maxlength="170"></label>
+            <label class="wide">Observações<textarea asp-for="Input.Notes" maxlength="2400" rows="4"></textarea></label>
+            <partial name="_FormActions" model="Model.Back" />
+        </form>
+    }
+</section>

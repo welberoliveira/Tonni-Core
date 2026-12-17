@@ -1,0 +1,149 @@
+@page
+@using Microsoft.AspNetCore.WebUtilities
+@model ClimateCostDirectoryModel
+@{ ViewData["Title"] = Model.Detail is { } detail ? $"{detail.Line.Code} · {detail.Line.Description}" : "Custos, deslocamento e comissões"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div><div class="row-actions">
+    @if (Model.Detail is not null)
+    {
+        @if (Model.Detail.Payment is not null && Model.CommissionReturn is string target)
+        { <a class="button secondary" href="@target">Voltar às comissões</a> }
+        else
+        { <a class="button secondary" href="@Model.Link()">Voltar aos custos</a> }
+    }
+    else
+    {
+        @if (Model.Manage)
+        {
+            <a class="button primary" href="@Model.Link("/novo")">Novo lançamento</a>
+            <a class="button secondary" href="@Model.Link("/tarifas")">Tarifas da filial</a>
+        }
+        <a class="button secondary" href="@Model.Link(format: "csv")">Exportar CSV</a>
+        <a class="button secondary" href="@Model.Link(format: "pdf")">Relatório em PDF</a>
+        <a class="button secondary" href="@Request.PathBase/custos/comissoes">Comissões de serviço</a>
+        <a class="button secondary" href="@($"{Request.PathBase}/recebimentos{(Model.Order is Guid order ? $"?ordem={order:D}" : "")}")">Consultar financeiro</a>
+    }
+</div></div>
+@if (TempData["RegistroSalvo"] is string message) { <p class="record-form-notice" role="status">@message</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } current)
+{
+    var entry = current.Line;
+    <section class="panel">
+        <dl class="info">
+            <dt>Situação</dt><dd>@ClimateCostDirectoryModel.State(entry)</dd>
+            <dt>Data</dt><dd>@entry.Day.ToString("dd/MM/yyyy")</dd>
+            <dt>Categoria</dt><dd>@entry.Category</dd>
+            <dt>Ordem</dt><dd>
+                @if (entry.CanOpenOrder && entry.Order.HasValue) { <a asp-page="/Orders" asp-route-id="@entry.Order">@entry.OrderNumber</a> }
+                else { <span>@(entry.OrderNumber ?? "—")</span> }
+            </dd>
+            @if (entry.Center.Length > 0) { <dt>Centro de custo</dt><dd>@entry.Center</dd> }
+            @if (entry.Beneficiary.Length > 0) { <dt>Beneficiário</dt><dd>@entry.Beneficiary</dd> }
+            @if (entry.Quantity.HasValue) { <dt>Quantidade</dt><dd>@ClimateCostPage.DisplayQuantity(entry.Quantity, entry.Unit)</dd> }
+            @if (entry.CommissionMode is string mode && entry.Rate is decimal rate)
+            {
+                <dt>Regra aplicada</dt><dd>@mode · @ClimateCommissionsModel.RateLabel(mode, rate)</dd>
+                <dt>Base da comissão</dt><dd>@Ui.Money(entry.CommissionBasis)</dd>
+            }
+            else if (entry.Rate.HasValue) { <dt>Tarifa</dt><dd>@Ui.Money(entry.Rate)</dd> }
+            <dt>Valor</dt><dd>@Ui.Money(entry.Amount)</dd>
+            <dt>Registrado por</dt><dd>@entry.Author</dd>
+            @if (entry.Archived && current.ArchiveReason is not null) { <dt>Motivo do arquivamento</dt><dd>@current.ArchiveReason</dd> }
+        </dl>
+        @if (Model.Manage && !entry.Archived && !entry.CommissionRule.HasValue)
+        { <a class="button secondary" href="@Model.Link($"/{entry.Id:D}/editar")">Editar lançamento</a> }
+    </section>
+    @if (current.Payment is { } payment)
+    {
+        <section class="panel">
+            <h2>Repasse ao técnico</h2><p>@payment.Status</p>
+            <div class="row-actions">
+                @if (payment.SourceBill is Guid source) { <a class="button secondary" href="@Request.PathBase/recebimentos/@source">Abrir cobrança de origem</a> }
+                @if (payment.Expense is Guid expense) { <a class="button secondary" href="@Request.PathBase/recebimentos/@expense">Abrir repasse no financeiro</a> }
+            </div>
+            @if (Model.Manage && payment.CanRelease)
+            {
+                <form method="post" action="@QueryHelpers.AddQueryString(Model.DetailLink(entry.Id), "handler", "Repasse")" asp-antiforgery="true" class="form-grid">
+                    <input type="hidden" name="version" value="@current.Version">
+                    <label>Vencimento do repasse<input type="date" name="due" min="@entry.Day.ToString("yyyy-MM-dd")"
+                        value="@ClimateCosts.Today.ToString("yyyy-MM-dd")" required></label>
+                    <div class="row-actions"><button class="button primary" type="submit">Lançar repasse</button></div>
+                </form>
+            }
+        </section>
+    }
+    @if (Model.Manage)
+    {
+        <section class="panel">
+            <h2>@(entry.Archived ? "Restaurar lançamento" : "Arquivar lançamento")</h2>
+            <form method="post" action="@QueryHelpers.AddQueryString(Model.DetailLink(entry.Id), "handler", "Situacao")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@current.Version">
+                <input type="hidden" name="arquivar" value="@(entry.Archived ? "false" : "true")">
+                @if (!entry.Archived) { <label>Motivo<input name="motivo" maxlength="350" required></label> }
+                <button class="button secondary" type="submit">@(entry.Archived ? "Restaurar" : "Arquivar")</button>
+            </form>
+        </section>
+    }
+}
+else if (Model.Report is { } report)
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            @if (Model.Order.HasValue) { <input type="hidden" name="ordem" value="@Model.Order"> }
+            <label>Data inicial<input type="date" name="inicio" value="@Model.From?.ToString("yyyy-MM-dd")" required></label>
+            <label>Data final<input type="date" name="fim" value="@Model.To?.ToString("yyyy-MM-dd")" required></label>
+            <label>Categoria<select name="categoria"><option value="">Todas</option>
+                @foreach (var category in ClimateCosts.ManualCategories.Append(ClimateCosts.Materials))
+                { <option selected="@(Model.Category == category)">@category</option> }
+            </select></label>
+            <label>Centro de custo<input name="centro" type="search" maxlength="120" value="@Model.Center"></label>
+            <label>Código, descrição ou beneficiário<input name="q" type="search" maxlength="150" value="@Model.Search"></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option>
+                <option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+            <button class="button primary" type="submit">Filtrar</button>
+        </form>
+        <dl class="info">
+            <dt>Total com custo informado</dt><dd>@Ui.Money(report.Total)</dd>
+            <dt>Registros no período</dt><dd>@report.Count</dd>
+            @if (report.Missing > 0) { <dt>Movimentos sem custo informado</dt><dd>@report.Missing</dd> }
+            @foreach (var category in report.Categories)
+            { <dt>@category.Category</dt><dd>@Ui.Money(category.Amount)</dd> }
+        </dl>
+    </section>
+    <section class="panel">
+        <h2>Lançamentos do período</h2>
+        @if (report.Count == 0) { <p class="empty-state">Nenhum lançamento neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr>
+                <th scope="col">Data</th><th scope="col">Lançamento</th><th scope="col">Categoria e centro</th><th scope="col">Ordem</th>
+                <th scope="col">Quantidade</th><th scope="col">Valor</th><th scope="col">Situação</th>
+            </tr></thead><tbody>
+            @foreach (var row in report.Lines)
+            {
+                <tr>
+                    <td>@row.Day.ToString("dd/MM/yyyy")</td>
+                    <th scope="row">
+                        @if (!row.Part.HasValue) { <a href="@Model.Link($"/{row.Id:D}")">@row.Code</a> }
+                        else if (Model.CanOpenStock) { <a href="@($"{Request.PathBase}/estoque/{row.Part:D}#movimento-{row.Id:D}")">@row.Code</a> }
+                        else { <span>@row.Code</span> }
+                        <br><small>@row.Description</small>
+                        @if (row.Beneficiary.Length > 0) { <br><small>@row.Beneficiary</small> }
+                    </th>
+                    <td>@row.Category @if (row.Center.Length > 0) { <br><small>@row.Center</small> }</td>
+                    <td>@if (row.CanOpenOrder && row.Order.HasValue)
+                        { <a asp-page="/Orders" asp-route-id="@row.Order">@row.OrderNumber</a> }
+                        else { <span>@(row.OrderNumber ?? "—")</span> }</td>
+                    <td>@ClimateCostPage.DisplayQuantity(row.Quantity, row.Unit)</td>
+                    <td>@(row.Amount.HasValue ? Ui.Money(row.Amount) : "—")</td>
+                    <td>@ClimateCostDirectoryModel.State(row)</td>
+                </tr>
+            }
+            </tbody></table></div>
+        }
+        <div class="pagination">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (report.Count > Model.Index * ClimateCosts.PageSize) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </div>
+    </section>
+}

@@ -1,0 +1,73 @@
+@page
+@using Microsoft.AspNetCore.WebUtilities
+@model WorkshopCarrierDirectoryModel
+@{ ViewData["Title"] = WorkshopCarriers.Title; }
+<div class="page-heading">
+    <div><h1>@WorkshopCarriers.Title</h1><p>Consulte os contatos usados nas coletas e entregas da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is { } carrier)
+        {
+            <a class="button secondary" href="@Model.Link()">Voltar às transportadoras</a>
+            <a class="button secondary" asp-page="/ExtinguisherRoutes" asp-route-transportadora="@carrier.Id">Ver rotas</a>
+            @if (Model.Manage)
+            { <a class="button primary" href="@Model.Link($"/{carrier.Id:D}/editar")">Editar transportadora</a> }
+        }
+        else if (Model.Manage) { <a class="button primary" href="@Model.Link("/nova")">Nova transportadora</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } row)
+{
+    <section class="panel">
+        <div class="section-title"><h2>@row.Code · @row.Name</h2><span class="pill">@(row.Active ? "Ativa" : "Inativa")</span></div>
+        <dl class="info">
+            <dt>Cidade</dt><dd>@(row.City.Length == 0 ? "—" : row.City)</dd>
+            <dt>Endereço</dt><dd>@(row.Address.Length == 0 ? "—" : row.Address)</dd>
+            <dt>Telefone</dt><dd>@(row.Phone.Length == 0 ? "—" : row.Phone)</dd>
+            <dt>Outro telefone</dt><dd>@(row.AlternatePhone.Length == 0 ? "—" : row.AlternatePhone)</dd>
+        </dl>
+        @if (Model.Manage)
+        {
+            <form method="post" action="@QueryHelpers.AddQueryString(Model.Link($"/{row.Id:D}"), "handler", "Situacao")" asp-antiforgery="true" class="row-actions">
+                <input type="hidden" name="version" value="@row.Version">
+                <input type="hidden" name="active" value="@(!row.Active ? "true" : "false")">
+                <button type="submit" class="button secondary">@(row.Active ? "Inativar" : "Reativar")</button>
+            </form>
+        }
+    </section>
+}
+else
+{
+    <section class="panel stack">
+        <form method="get" action="@(Request.PathBase + WorkshopCarriers.Path)" class="filters">
+            <label>Buscar transportadora<input type="search" name="q" maxlength="150" value="@Model.Search" placeholder="Nome, código, cidade ou telefone"></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var status in WorkshopCarriers.States)
+                { <option selected="@(Model.Status == status)">@status</option> }
+            </select></label>
+            <button type="submit" class="button primary">Filtrar</button>
+        </form>
+        @if (Model.Listing.Rows.Count == 0) { <p class="empty-state">Nenhuma transportadora encontrada neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Código</th><th scope="col">Nome</th><th scope="col">Cidade</th><th scope="col">Endereço</th>
+                    <th scope="col">Telefones</th><th scope="col">Situação</th></tr></thead>
+                <tbody>
+                @foreach (var item in Model.Listing.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Link($"/{item.Id:D}")">@item.Code</a></th><td>@item.Name</td>
+                        <td>@item.City</td><td>@item.Address</td><td>@item.Phone
+                            @if (item.AlternatePhone.Length > 0) { <br>@item.AlternatePhone }
+                        </td><td>@(item.Active ? "Ativa" : "Inativa")</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <div class="pagination">
+            @if (Model.PageNumber > 1) { <a href="@Model.Link(page: Model.PageNumber - 1)">Anterior</a> }
+            @if (Model.Listing.More) { <a href="@Model.Link(page: Model.PageNumber + 1)">Próxima</a> }
+        </div>
+    </section>
+}

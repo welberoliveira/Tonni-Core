@@ -1,0 +1,32 @@
+@page "/entrega-tecnica/{id:guid}/editar"
+@model SolarHandoverFormModel
+@{ ViewData["Title"] = Model.Existing is null ? "Preparar entrega técnica" : "Editar entrega técnica"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Confirme quem entregou, quem recebeu e quais documentos foram apresentados.</p></div></div>
+<section class="panel">
+    <form method="post" enctype="multipart/form-data" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.Existing is { } item)
+        {
+            <input type="hidden" asp-for="Input.Project">
+            <label>Projeto<input value="@item.ProjectCode · @item.Title" readonly></label>
+        }
+        else
+        {
+            <label>Projeto<select asp-for="Input.Project" required><option value="">Selecione</option>
+                @foreach (var project in Model.Choices) { <option value="@project.Id">@project.Label</option> }
+            </select></label>
+            @if (Model.Choices.Count == 0) { <p class="empty-state">Nenhum projeto aguarda a preparação da entrega.</p> }
+        }
+        <label>Data da entrega<input asp-for="Input.Day" type="date" required></label>
+        <label>Responsável pela entrega<input asp-for="Input.Responsible" maxlength="150" required></label>
+        <label>Recebedor<input asp-for="Input.Recipient" maxlength="150" required></label>
+        <label><span><input asp-for="Input.Documented"> Documentação entregue</span></label>
+        <label class="wide">Observações<textarea asp-for="Input.Notes" rows="4" maxlength="1500"></textarea></label>
+        <label class="wide">Comprovante de entrega em PDF ou imagem de até 3 MB
+            <input asp-for="Attachment" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp">
+        </label>
+        @if (Model.Existing?.Record.ProofName is string file) { <p class="wide">Arquivo atual · @file</p> }
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

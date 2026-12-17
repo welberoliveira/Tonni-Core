@@ -1,0 +1,75 @@
+@page
+@model SstClinicalDirectoryModel
+@{ ViewData["Title"] = "Autorizações clínicas"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Concessões de acesso clínico da filial em uso.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+        else { <a class="button primary" href="@Model.Link("/nova")">Nova autorização</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var item = detail.Record;
+    var row = item.Grant;
+    var url = $"/{row.Id:D}";
+    var product = Products.Find("sst")!;
+    <section class="panel">
+        <div class="section-title"><h2>@item.Code · @row.Professional</h2><span class="pill">@item.Status</span></div>
+        <dl class="info">
+            <dt>Conta da equipe</dt><dd>@item.Account</dd>
+            <dt>Profissional</dt><dd>@row.Professional</dd>
+            <dt>Referência de credencial</dt><dd>@row.Credential</dd>
+            <dt>Escopo clínico</dt><dd>@row.Scope</dd>
+            <dt>Vigência até</dt><dd>@SstAgendaPage.Display(row.ExpiresOn)</dd>
+            <dt>Validação</dt><dd>@row.Validator · @Ui.Date(row.ValidatedAt)</dd>
+            @if (row.RevokedAt is DateTimeOffset revoked) { <dt>Revogação</dt><dd>@Ui.Date(revoked)</dd> }
+        </dl>
+        @if (Model.MayManage) { <div class="row-actions"><a class="button secondary" href="@Model.Link(url + "/editar")">Editar autorização</a></div> }
+        <div class="row-actions"><a class="button secondary" href="@Request.PathBase/clinica">Atendimento clínico e prontuário</a></div>
+    </section>
+    @if (Model.MayManage && !row.RevokedAt.HasValue)
+    {
+        <section class="panel"><details open="@(Model.Error is not null)"><summary>Revogar autorização</summary>
+            <form method="post" action="@Model.Link(url, handler: "Revogar")" class="form-grid" asp-antiforgery="true">
+                <input type="hidden" name="Version" value="@row.Version">
+                <label class="wide">Motivo da revogação<textarea name="Reason" maxlength="400" rows="3" required>@Model.Reason</textarea></label>
+                <div class="row-actions wide"><button class="button secondary">Confirmar revogação</button></div>
+            </form>
+        </details></section>
+    }
+    <section class="panel"><h2>Histórico de decisões</h2><ul>
+        @foreach (var entry in detail.History)
+        { <li>@Ui.AuditAction(product, entry.Action) · @entry.Actor · @Ui.Date(entry.At) @if (entry.Detail is not null) { <p>@entry.Detail</p> }</li> }
+    </ul></section>
+}
+else
+{
+    <section class="panel">
+        <form action="@Model.BasePath" method="get" class="filters">
+            <label>Busca<input type="search" name="q" value="@Model.Search" maxlength="120" placeholder="Conta, profissional, credencial ou código"></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var status in SstClinicalAuthorizations.Statuses) { <option selected="@(Model.State == status)">@status</option> }
+            </select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+    </section>
+    <section class="panel">
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma autorização neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Profissional</th><th scope="col">Conta</th><th scope="col">Escopo clínico</th><th scope="col">Vigência até</th><th scope="col">Situação</th></tr></thead>
+                <tbody>@foreach (var entry in Model.Rows)
+                { <tr><th scope="row"><a href="@Model.Link($"/{entry.Grant.Id:D}")">@entry.Code · @entry.Grant.Professional</a></th>
+                    <td>@entry.Account</td><td>@entry.Grant.Scope</td><td>@SstAgendaPage.Display(entry.Grant.ExpiresOn)</td><td>@entry.Status</td></tr> }
+                </tbody>
+            </table></div>
+        }
+        <nav class="row-actions" aria-label="Páginas de autorizações clínicas">
+            @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (Model.HasNext) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </nav>
+    </section>
+}

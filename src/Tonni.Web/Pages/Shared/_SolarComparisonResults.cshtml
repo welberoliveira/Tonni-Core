@@ -1,0 +1,39 @@
+@model SolarComparisonSnapshot
+@{
+    var culture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    string Money(decimal number) => number.ToString("C", culture);
+    var chosen = ViewData["ChosenScenario"] is Guid selected ? selected : (Guid?)null;
+}
+<dl class="info">
+    <dt>Unidade e premissas</dt><dd>@Model.Basis.Unit · @Model.Basis.Premise, revisão @Model.Basis.PremiseRevision</dd>
+    <dt>Consumo de referência</dt><dd>@SolarNumber.Format(Model.Basis.AnnualUsage) kWh/ano</dd>
+    <dt>Horizonte</dt><dd>@Model.Basis.Years ano(s)</dd>
+    <dt>Tarifa inicial</dt><dd>R$ @SolarNumber.Format(Model.Basis.Tariff)/kWh · @(Model.Basis.TariffOverride.HasValue ? "Tarifa simulada" : "Premissa conferida")</dd>
+    <dt>Variação anual da tarifa</dt><dd>@SolarNumber.Format(Model.Basis.TariffChange)%</dd>
+    <dt>Redução anual da geração</dt><dd>@SolarNumber.Format(Model.Basis.Degradation)%</dd>
+    @if (Model.Basis.Note.Length > 0) { <dt>Premissas adicionais</dt><dd>@Model.Basis.Note</dd> }
+</dl>
+<div class="table-scroll"><table>
+    <thead><tr><th scope="col">Indicador</th>
+        @foreach (var option in Model.Options)
+        {
+            <th scope="col"><a href="@Context.Request.PathBase/dimensionamento/@option.Id">@option.Code · @option.Name</a>
+                <div>Revisão @option.Revision</div>
+                @if (option.Id == chosen) { <span class="pill">Vinculado</span> }
+            </th>
+        }
+    </tr></thead>
+    <tbody>
+        <tr><th scope="row">Potência instalada</th>@foreach (var option in Model.Options) { <td>@SolarNumber.Format(option.Power) kWp</td> }</tr>
+        <tr><th scope="row">Geração no primeiro ano</th>@foreach (var option in Model.Options) { <td>@SolarNumber.Format(option.AnnualGeneration) kWh</td> }</tr>
+        <tr><th scope="row">Energia compensada no primeiro ano</th>@foreach (var option in Model.Options) { <td>@SolarNumber.Format(option.FirstYearCompensated) kWh</td> }</tr>
+        <tr><th scope="row">Média mensal bruta no primeiro ano</th>@foreach (var option in Model.Options) { <td>@Money(option.MonthlyEconomy)</td> }</tr>
+        <tr><th scope="row">Investimento</th>@foreach (var option in Model.Options) { <td>@Money(option.Investment)</td> }</tr>
+        <tr><th scope="row">Custo anual</th>@foreach (var option in Model.Options) { <td>@Money(option.AnnualCost)</td> }</tr>
+        <tr><th scope="row">Economia líquida no primeiro ano</th>@foreach (var option in Model.Options) { <td>@Money(option.NetFirstYear)</td> }</tr>
+        <tr><th scope="row">Saldo no horizonte</th>@foreach (var option in Model.Options) { <td>@Money(option.TotalBalance)</td> }</tr>
+        <tr><th scope="row">Retorno acumulado</th>@foreach (var option in Model.Options)
+        { <td>@(option.ReturnYear is int year ? $"Ano {year}" : "Fora do horizonte")</td> }</tr>
+    </tbody>
+</table></div>
+<p>A projeção é nominal. Em cada ano, a geração é limitada ao consumo para estimar a compensação. O saldo desconta o investimento e os custos anuais.</p>

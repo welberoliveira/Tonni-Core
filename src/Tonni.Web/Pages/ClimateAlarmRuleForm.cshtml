@@ -1,0 +1,54 @@
+@page
+@model ClimateAlarmRuleFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar regra de alarme" : "Cadastrar regra de alarme"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@Model.Sensor.Sensor.Name · @Model.Sensor.Place · @Model.Sensor.Room</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.Address" asp-antiforgery="true" class="form-grid" data-alarm-scenario-form>
+        <input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label class="wide">Nome da regra<input asp-for="Input.Name" maxlength="120" required></label>
+        <label class="wide">Cenário<select asp-for="Input.Scenario" data-alarm-scenario>
+            @foreach (var scenario in ClimateAlarmScenarios.Available)
+            {
+                <option value="@scenario" data-timing="@ClimateAlarmScenarios.RuleTiming(scenario)" data-variation="@(scenario == ClimateAlarmScenarios.Warming ? "Aumento mínimo da temperatura" : "Tolerância acima da meta")">@ClimateAlarmScenarios.Label(scenario)</option>
+            }
+        </select></label>
+        <label data-alarm-scenario-field="@ClimateAlarmScenarios.Outside">Faixa inferior (@Model.Sensor.Sensor.Unit)<input asp-for="Input.Minimum" inputmode="decimal" maxlength="15"></label>
+        <label data-alarm-scenario-field="@ClimateAlarmScenarios.Outside">Faixa superior (@Model.Sensor.Sensor.Unit)<input asp-for="Input.Maximum" inputmode="decimal" maxlength="15"></label>
+        <label data-alarm-scenario-field="@ClimateAlarmScenarios.Target @ClimateAlarmScenarios.Restart @ClimateAlarmScenarios.Warming">
+            <span><span data-alarm-variation-label>Variação</span> (@Model.Sensor.Sensor.Unit)</span>
+            <input asp-for="Input.Variation" inputmode="decimal" maxlength="15">
+        </label>
+        <label><span data-alarm-timing>@ClimateAlarmScenarios.RuleTiming(Model.Input.Scenario)</span><input asp-for="Input.DelayMinutes" type="number" min="0" max="1440" required></label>
+        @if (Model.CanSetAutomaticOrder || Model.Input.AutomaticOrder)
+        {
+        <label>Responsável pela ordem<select asp-for="Input.Assignee"><option value="">Selecione</option>
+            @foreach (var person in Model.Assignees) { <option value="@person.Id">@person.Label</option> }
+        </select></label>
+        <label class="check"><input asp-for="Input.AutomaticOrder"> Abrir ordem automaticamente</label>
+        }
+        <label class="check"><input asp-for="Input.Active"> Regra ativa</label>
+        <p class="wide" data-alarm-scenario-field="@ClimateAlarmScenarios.Outside">A duração começa na primeira leitura fora da faixa. Use zero para gerar o alarme na primeira medição.</p>
+        <p class="wide" data-alarm-scenario-field="@ClimateAlarmScenarios.Target">A meta vem da temperatura de ajuste do sensor. O tempo é contado enquanto as leituras permanecerem acima da meta com tolerância.</p>
+        <p class="wide" data-alarm-scenario-field="@ClimateAlarmScenarios.Restart">O prazo começa quando a telemetria registra que o equipamento passou de desligado para ligado.</p>
+        <p class="wide" data-alarm-scenario-field="@ClimateAlarmScenarios.Warming">A janela deve comportar pelo menos três leituras. O alarme exige uma sequência de elevação e o aumento mínimo informado.</p>
+        <p class="wide" data-alarm-scenario-field="@ClimateAlarmScenarios.ControllerLost">O Tonni verifica a falta de medições. Em sensores ligados a uma placa ou ao Sitrad, a fonte precisa continuar respondendo.</p>
+        <p class="wide" data-alarm-scenario-field="@ClimateAlarmScenarios.BoardLost">O prazo conta desde o último contato da placa vinculada, mesmo que a placa envie o contato sem medição.</p>
+        @if (Model.Preview is { } preview)
+        {
+            <div class="wide compact-card" role="status">
+                <h2>Prévia de regra</h2>
+                <p>@preview.Sensor · @ClimateAlarmScenarios.Label(preview.Scenario) · @preview.DelayMinutes min.</p>
+                @if (preview.Scenario == ClimateAlarmScenarios.Outside)
+                { <p>Faixa de @ClimateMonitoringFields.Number(preview.Minimum) a @ClimateMonitoringFields.Number(preview.Maximum) @preview.Unit.</p> }
+                else if (preview.Variation.HasValue) { <p>Variação de @ClimateMonitoringFields.Number(preview.Variation) @preview.Unit.</p> }
+                <p>@(preview.AutomaticOrder ? $"Abre uma ordem para {preview.Assignee}." : "Registra somente o alarme.")</p>
+            </div>
+        }
+        <div class="record-form-actions wide">
+            <button class="button primary" type="submit">Salvar</button>
+            <button class="button secondary" type="submit" formaction="@(Model.Address + "?handler=Prever")">Prévia de regra</button>
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+        </div>
+    </form>
+</section>

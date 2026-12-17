@@ -1,0 +1,31 @@
+@model RentalAmendmentPreview
+<section class="panel" id="previa-alteracao">
+    <h2>Prévia de alteração</h2>
+    <dl class="info">
+        <dt>Contrato</dt><dd><a href="@Context.Request.PathBase/operacao/contratos/@Model.Contract.Order">@Model.Contract.Code · @Model.Contract.Client</a></dd>
+        <dt>Tipo</dt><dd>@RentalAmendments.Label(Model.Kind)</dd>
+        <dt>Data anterior</dt><dd>@Model.Contract.Ends.ToString("dd/MM/yyyy")</dd>
+        @if (Model.NewEnd is { } end) { <dt>Nova data</dt><dd>@end.ToString("dd/MM/yyyy")</dd> }
+        @if (Model.Extra.HasValue) { <dt>Valor da prorrogação</dt><dd>@Ui.Money(Model.Extra)</dd> }
+        @if (Model.RevisedTotal.HasValue) { <dt>Total previsto da locação</dt><dd>@Ui.Money(Model.RevisedTotal)</dd> }
+    </dl>
+    @if (Model.Problem is string problem) { <p role="status">@problem</p> }
+    else if (Model.Kind == RentalAmendments.Cancellation)
+    { <p>Unidades a liberar no calendário · @Model.Units</p> }
+    else if (Model.Conflicts.Count == 0)
+    { <p>Disponibilidade revisada. Unidades disponíveis no novo período · @Model.Units</p> }
+    else
+    {
+        <h3>Conflitos no período adicional</h3>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Equipamento</th><th scope="col">Confirmação de disponibilidade</th><th scope="col">Período</th></tr></thead><tbody>
+            @foreach (var conflict in Model.Conflicts)
+            {
+                <tr><th scope="row">@conflict.Asset</th><td>@conflict.Status
+                    @if (conflict.Booking is Guid booking) { <a href="@Context.Request.PathBase/reservas/@booking">Ver bloqueio</a> }
+                    else if (conflict.Order is Guid order) { <a href="@Context.Request.PathBase/operacao/reservas/@order">Ver reserva concorrente</a> }</td>
+                    <td>@conflict.Starts.ToString("dd/MM/yyyy") a @(conflict.Ends?.ToString("dd/MM/yyyy") ?? "liberação")</td></tr>
+            }
+        </tbody></table></div>
+    }
+    <a class="button secondary" href="@Context.Request.PathBase/disponibilidade">Consultar calendário</a>
+</section>

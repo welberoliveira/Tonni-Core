@@ -1,0 +1,16 @@
+@page
+@model PestCashPositionFormModel
+@{ ViewData["Title"] = Model.Selected.HasValue ? "Editar posição de caixa" : "Nova posição de caixa"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Informe o saldo conferido no fim da data selecionada.</p></div>
+</div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Operation"><input type="hidden" asp-for="Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Data de conferência<input asp-for="Day" type="date" min="2000-01-01" max="@Model.Today" required></label>
+        <label>Saldo conferido (R$)<input asp-for="Amount" inputmode="decimal" maxlength="20" required></label>
+        <label class="wide">Origem da conferência<textarea asp-for="Note" maxlength="350" rows="3" required></textarea></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

@@ -1,0 +1,125 @@
+@page
+@using Microsoft.AspNetCore.WebUtilities
+@model WorkshopCounterDirectoryModel
+@{
+    ViewData["Title"] = WorkshopCounter.Title;
+}
+<div class="page-heading">
+    <div><h1>@WorkshopCounter.Title</h1><p>Vendas de produtos e serviços da filial.</p></div>
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar às vendas</a> }
+    else if (Model.MayManage) { <a class="button primary" href="@Model.Link("/novo")">Nova venda</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var sale = detail.Sale;
+    var url = Model.Link($"/{sale.Id:D}");
+    <section class="panel">
+        <div class="section-title"><h2>@sale.Code · @sale.Day.ToString("dd/MM/yyyy")</h2><span class="pill">@sale.Status</span></div>
+        <partial name="_WorkshopCounterValues" model="detail.Values" />
+        @if (detail.Location is { } location && (location.Address is not null || location.City is not null))
+        {
+            <dl class="info">
+                @if (location.Address is not null) { <dt>Endereço atual do cliente na filial</dt><dd>@location.Address</dd> }
+                @if (location.City is not null) { <dt>Cidade</dt><dd>@location.City</dd> }
+            </dl>
+        }
+        @if (detail.Posted is DateTimeOffset posted) { <p>Confirmada por @detail.Cashier em @Ui.Date(posted).</p> }
+        @if (detail.Cancelled is DateTimeOffset cancelled) { <p>Cancelada por @detail.CancelActor em @Ui.Date(cancelled). @detail.CancelReason</p> }
+        <div class="row-actions">
+            @if (Model.MayManage && sale.Status == WorkshopCounter.Draft)
+            {
+                <a class="button secondary" href="@Model.Link($"/{sale.Id:D}/editar")">Editar venda</a>
+                <form method="post" asp-antiforgery="true" action="@QueryHelpers.AddQueryString(url, "handler", "Confirmar")">
+                    <input name="version" type="hidden" value="@sale.Version">
+                    <button class="button primary">Confirmar venda</button>
+                </form>
+            }
+            @if (detail.Posted.HasValue)
+            {
+                <a class="button secondary" href="@QueryHelpers.AddQueryString(url, "handler", "Recibo")">Baixar recibo</a>
+                <a class="button secondary" href="@Request.PathBase/caixa">Fluxo de caixa</a>
+            }
+            @if (Model.MayPrepareFiscal && sale.Status == WorkshopCounter.Posted)
+            {
+                var fiscalUrl = QueryHelpers.AddQueryString($"{Request.PathBase}/fiscal/novo", "origem", $"balcao:{sale.Id:D}");
+                @if (detail.Values.Items.Any(item => item.MaterialId.HasValue))
+                { <a class="button secondary" href="@QueryHelpers.AddQueryString(fiscalUrl, "tipo", FiscalDocuments.Goods)">Preparar NF-e</a> }
+                @if (detail.Values.Items.Any(item => !item.MaterialId.HasValue))
+                { <a class="button secondary" href="@QueryHelpers.AddQueryString(fiscalUrl, "tipo", FiscalDocuments.Services)">Preparar NFS-e</a> }
+            }
+        </div>
+    </section>
+    @if (Model.MayManage && sale.Status != WorkshopCounter.Cancelled)
+    {
+        <section class="panel">
+            <details>
+                <summary>Cancelar venda</summary>
+                @if (detail.Posted.HasValue) { <p>O cancelamento devolve os produtos ao estoque e registra um estorno no caixa na data atual.</p> }
+                <form method="post" asp-antiforgery="true" action="@QueryHelpers.AddQueryString(url, "handler", "Cancelar")" class="form-grid">
+                    <input name="version" type="hidden" value="@sale.Version">
+                    <label class="wide">Motivo do cancelamento<input name="motivo" maxlength="300" required></label>
+                    <div class="wide row-actions"><button class="button secondary">Confirmar cancelamento</button></div>
+                </form>
+            </details>
+        </section>
+    }
+}
+else if (Model.Sales is { } result)
+{
+    @if (Model.MayManage)
+    {
+        <details class="panel workshop-commercial-help">
+            <summary>Como registrar uma venda</summary>
+            <ol>
+                <li>Abra Nova venda, escolha o cliente quando houver e informe os produtos ou serviços e o pagamento.</li>
+                <li>Confira a prévia, salve o rascunho e confirme na ficha da venda.</li>
+                <li>Baixe o recibo ou abra o emissor com os dados preenchidos. A nota disponível depende dos itens e das permissões.</li>
+            </ol>
+        </details>
+    }
+    <section class="panel" data-workshop-sales>
+        <partial name="_WorkshopCommercialFilters" model='new WorkshopCommercialFiltersView(Model.DirectoryPath, result.Filter,
+            WorkshopCounter.States, result.ShowLocations, "Venda", "Código, cliente ou referência")' />
+        <div class="section-title workshop-commercial-summary">
+            <h2>Vendas no recorte</h2>
+            <div class="row-actions">
+                <span class="pill">@result.Count @(result.Count == 1 ? "registro" : "registros")</span>
+                <span class="pill">@result.ValuedCount @(result.ValuedCount == 1 ? "confirmada vigente" : "confirmadas vigentes")</span>
+                <span class="pill">Valor confirmado @Ui.Money(result.Total)</span>
+                <span class="pill">Valor médio @Ui.Money(result.Average)</span>
+            </div>
+        </div>
+        @if (result.Rows.Count == 0) { <p class="empty-state">Nenhuma venda encontrada.</p> }
+        else
+        {
+            <div class="table-scroll"><table class="workshop-commercial-table" aria-label="Vendas do recorte">
+                <thead><tr><th scope="col">Venda</th><th scope="col">Cliente</th><th scope="col">Criação</th><th scope="col">Venda confirmada</th>
+                    <th scope="col">Itens</th><th scope="col">Pagamento</th><th scope="col">Total</th>
+                    @if (result.ShowLocations) { <th scope="col">Endereço atual</th><th scope="col">Cidade</th> }
+                    <th scope="col">Situação</th></tr></thead>
+                <tbody>
+                @foreach (var item in result.Rows)
+                {
+                    var sale = item.Sale;
+                    <tr><th scope="row"><a href="@Model.Link($"/{sale.Id:D}")">@sale.Code</a></th><td>@sale.Client</td>
+                        <td class="commercial-number">@ExtinguisherValidityModel.Day(item.CreatedOn)</td>
+                        <td class="commercial-number">@(item.SoldOn is DateOnly day ? ExtinguisherValidityModel.Day(day) : "—")</td>
+                        <td>@sale.ItemCount</td><td>@sale.Method</td><td class="commercial-number">@Ui.Money(sale.Total)</td>
+                        @if (result.ShowLocations) { <td>@(item.Address ?? "—")</td><td>@(item.City ?? "—")</td> }
+                        <td>@sale.Status</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        @if (result.Pages > 1)
+        {
+            <nav class="pagination" aria-label="Páginas das vendas">
+                @if (result.Filter.Page > 1) { <a href="@Model.Link(page: result.Filter.Page - 1)">Página anterior</a> }
+                <span>Página @result.Filter.Page de @result.Pages</span>
+                @if (result.Filter.Page < result.Pages) { <a href="@Model.Link(page: result.Filter.Page + 1)">Próxima página</a> }
+            </nav>
+        }
+    </section>
+}

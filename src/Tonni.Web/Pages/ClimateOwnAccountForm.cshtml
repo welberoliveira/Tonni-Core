@@ -1,0 +1,36 @@
+@page "/conta-propria/{id:guid}/editar"
+@model ClimateOwnAccountFormModel
+@{
+    ViewData["Title"] = Model.Id.HasValue ? "Editar solicitação de conta própria" : "Criar conta para o cliente";
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>O titular recebe um convite para administrar a própria empresa no Tonni Climatização.</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar</a>
+</div>
+<section class="panel">
+    <form method="post" action="@Model.FormPath" asp-antiforgery="true" class="form-grid" data-climate-own-account>
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <fieldset class="form-grid stage-field-group wide">
+            <legend>Negócio do cliente</legend>
+            <label>Nome do negócio<input asp-for="Input.Business" maxlength="150" required></label>
+            <label>Pontos de monitoramento previstos<input asp-for="Input.PlannedPoints" type="number" min="1" required>
+                <small>Os pontos serão instalados na empresa do cliente após a ativação.</small>
+            </label>
+        </fieldset>
+        <fieldset class="form-grid stage-field-group wide">
+            <legend>Responsável pela conta</legend>
+            <label>Nome do responsável<input asp-for="Input.Owner" maxlength="150" required></label>
+            <label>E-mail do responsável<input asp-for="Input.Email" type="email" maxlength="254" required readonly="@Model.Id.HasValue"></label>
+            <label>Telefone (WhatsApp)<input asp-for="Input.WhatsApp" type="tel" maxlength="25"></label>
+            <label class="check"><input asp-for="Input.WhatsAppConsent"> O cliente autorizou contato por WhatsApp neste número</label>
+        </fieldset>
+        <p class="wide">O convite de acesso é enviado por e-mail. Ao ativar a conta, o cliente escolhe se autoriza a assistência técnica.</p>
+        @if (Model.Id.HasValue)
+        { <label class="check wide"><input asp-for="Input.Renew"> Renovar o convite e enviar novo e-mail</label> }
+        <div class="record-form-actions wide">
+            <button class="button primary" type="submit">@(Model.Id.HasValue ? "Salvar alterações" : "Criar conta e enviar convite")</button>
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+        </div>
+    </form>
+</section>

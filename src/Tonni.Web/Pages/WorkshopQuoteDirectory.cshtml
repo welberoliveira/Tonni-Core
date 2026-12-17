@@ -1,0 +1,130 @@
+@page
+@using Microsoft.AspNetCore.WebUtilities
+@model WorkshopQuoteDirectoryModel
+@{ ViewData["Title"] = WorkshopQuotes.Title; }
+<div class="page-heading">
+    <div><h1>@WorkshopQuotes.Title</h1><p>Orçamentos por ordem, lote e revisão.</p></div>
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar aos orçamentos</a> }
+    else if (Model.MayManage) { <a class="button primary" href="@Model.NewQuote">Novo orçamento</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var quote = detail.Quote;
+    var suffix = $"/{quote.Id:D}";
+    var newest = detail.History[0].Id == quote.Id;
+    var step = $"{Request.PathBase}/operacao/orcamentos/{quote.Order:D}";
+    <section class="panel">
+        <div class="section-title"><h2>@quote.Code · Revisão @quote.Revision</h2><span class="pill">@quote.Status</span></div>
+        <dl class="info">
+            <dt>Cliente</dt><dd>@quote.Client</dd>
+            <dt>Ordem</dt><dd><a href="@step">@quote.OrderCode</a></dd>
+            @if (quote.Batch.Length > 0) { <dt>Lote</dt><dd>@quote.Batch</dd> }
+            <dt>Validade</dt><dd>@ExtinguisherValidityModel.Day(quote.ValidUntil)</dd>
+            @if (detail.ContactEmail is { } email) { <dt>E-mail para orçamentos</dt><dd>@email</dd> }
+            <dt>Valor total</dt><dd><strong>@Ui.Money(quote.Total)</strong></dd>
+            <dt>Criado por</dt><dd>@detail.CreatedBy · @Ui.Date(detail.Created)</dd>
+            @if (detail.Presented is DateTimeOffset presented) { <dt>Apresentado por</dt><dd>@detail.Presenter · @Ui.Date(presented)</dd> }
+            @if (detail.Decided is DateTimeOffset decided)
+            {
+                <dt>Quem respondeu</dt><dd>@detail.Respondent · @detail.Method</dd>
+                <dt>Resposta registrada por</dt><dd>@detail.Reviewer · @Ui.Date(decided)</dd>
+                @if (detail.Note.Length > 0) { <dt>Observação</dt><dd>@detail.Note</dd> }
+            }
+            @if (quote.Applied) { <dt>Etapa</dt><dd>Orçamento vinculado ao registro da ordem</dd> }
+        </dl>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Extintor</th><th scope="col">Inspeção</th><th scope="col">Serviços e itens</th><th scope="col">Valor</th></tr></thead>
+            <tbody>@foreach (var item in detail.Items)
+            {
+                <tr><th scope="row">@(item.Serial.Length > 0 ? item.Serial : "Ordem")</th><td>@item.Inspection</td>
+                    <td>@if (item.Service.Length > 0) { <strong>@item.Service</strong><br> }@item.Description
+                        @if (item.Catalog is { } catalog) { <br><small>Catálogo · @catalog.Name</small> }</td><td>@Ui.Money(item.Amount)</td></tr>
+            }</tbody>
+        </table></div>
+        <div class="row-actions">
+            <a class="button secondary" href="@Model.Link(suffix, handler: "Pdf")">Modelo do orçamento em PDF</a>
+            @if (Model.MayManage && quote.Status == WorkshopQuotes.Draft)
+            {
+                <a class="button secondary" href="@Model.Link(suffix + "/editar")">Editar orçamento</a>
+                <form method="post" action="@Model.Link(suffix, handler: "Apresentar")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@quote.Version"><button class="button primary">Registrar apresentação</button>
+                </form>
+            }
+            @if (quote.Status == WorkshopQuotes.Approved)
+            { <a class="button primary" href="@step">@(quote.Applied ? "Abrir etapa registrada" : "Registrar etapa na ordem")</a> }
+            @if (Model.MayManage && newest && quote.Status == WorkshopQuotes.Rejected)
+            { <a class="button primary" href="@QueryHelpers.AddQueryString(Model.Link("/novo"), "revisao", quote.Id.ToString("D"))">Nova revisão</a> }
+        </div>
+    </section>
+    @if (Model.MayManage && quote.Status == WorkshopQuotes.Waiting)
+    {
+        <section class="panel">
+            <h2>Prévia de aprovação</h2>
+            <p>@quote.Client · @quote.OrderCode · Revisão @quote.Revision · @Ui.Money(quote.Total)</p>
+            <form method="post" action="@Model.Link(suffix, handler: "Decisao")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" name="version" value="@quote.Version">
+                <label>Decisão<select name="approved" required><option value="">Selecione</option>
+                    <option value="true" selected="@(Request.HasFormContentType && Request.Form["approved"] == "true")">Aprovado</option>
+                    <option value="false" selected="@(Request.HasFormContentType && Request.Form["approved"] == "false")">Reprovado</option>
+                </select></label>
+                <label>Pessoa que respondeu<input name="respondent" maxlength="150" value="@(Request.HasFormContentType ? Request.Form["respondent"].ToString() : "")" required></label>
+                <label>Forma da resposta<select name="method" required><option value="">Selecione</option>
+                    @foreach (var method in WorkshopQuotes.Methods)
+                    { <option selected="@(Request.HasFormContentType && Request.Form["method"] == method)">@method</option> }
+                </select></label>
+                <label class="wide">Observação ou motivo<textarea name="note" maxlength="500" rows="3">@(Request.HasFormContentType ? Request.Form["note"].ToString() : "")</textarea></label>
+                <div class="wide row-actions"><button class="button primary">Registrar decisão</button></div>
+            </form>
+        </section>
+    }
+    <section class="panel">
+        <h2>Revisões da ordem</h2>
+        <ul>@foreach (var revision in detail.History)
+        { <li><a href="@Model.Link($"/{revision.Id:D}")">@revision.Code · Revisão @revision.Revision</a> · @revision.Status · @Ui.Money(revision.Total)</li> }</ul>
+    </section>
+}
+else if (Model.List is { } result)
+{
+    <section class="panel" data-workshop-quotes>
+        <partial name="_WorkshopCommercialFilters" model='new WorkshopCommercialFiltersView(Model.DirectoryPath, result.Filter,
+            WorkshopQuotes.States, result.ShowLocations, "Validade", "Orçamento, ordem, lote ou cliente")' />
+        <div class="section-title workshop-commercial-summary">
+            <h2>Orçamentos no recorte</h2>
+            <div class="row-actions">
+                <span class="pill">@result.Count @(result.Count == 1 ? "registro" : "registros")</span>
+                <span class="pill">Valor total @Ui.Money(result.Total)</span>
+                <span class="pill">Valor médio @Ui.Money(result.Average)</span>
+            </div>
+        </div>
+        @if (result.Rows.Count == 0) { <p class="empty-state">Nenhum orçamento encontrado.</p> }
+        else
+        {
+            <p><small>Cada revisão aparece com seu próprio valor.</small></p>
+            <div class="table-scroll"><table class="workshop-commercial-table" aria-label="Orçamentos do recorte">
+                <thead><tr><th scope="col">Orçamento</th><th scope="col">Cliente</th><th scope="col">Ordem</th>
+                    <th scope="col">Criação</th><th scope="col">Validade</th><th scope="col">Valor</th>
+                    @if (result.ShowLocations) { <th scope="col">Cidade</th> }
+                    <th scope="col">Situação</th></tr></thead>
+                <tbody>@foreach (var item in result.Rows)
+                {
+                    var row = item.Quote;
+                    <tr><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@row.Code</a></th><td>@row.Client</td><td>@row.OrderCode</td>
+                        <td class="commercial-number">@ExtinguisherValidityModel.Day(item.CreatedOn)</td><td class="commercial-number">@ExtinguisherValidityModel.Day(row.ValidUntil)</td>
+                        <td class="commercial-number">@Ui.Money(row.Total)</td>
+                        @if (result.ShowLocations) { <td>@(item.City ?? "—")</td> }
+                        <td>@row.Status</td></tr>
+                }</tbody>
+            </table></div>
+        }
+        @if (result.Pages > 1)
+        {
+            <nav class="pagination" aria-label="Páginas dos orçamentos">
+                @if (result.Filter.Page > 1) { <a href="@Model.Link(page: result.Filter.Page - 1)">Página anterior</a> }
+                <span>Página @result.Filter.Page de @result.Pages</span>
+                @if (result.Filter.Page < result.Pages) { <a href="@Model.Link(page: result.Filter.Page + 1)">Próxima página</a> }
+            </nav>
+        }
+    </section>
+}

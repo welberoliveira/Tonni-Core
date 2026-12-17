@@ -1,0 +1,92 @@
+@model SstPcmsoAnnual
+@if (Model is { } report)
+{
+    <section class="panel">
+        <h2>@report.Code · @report.Employer</h2>
+        <dl class="info">
+            <dt>Estabelecimento e recorte</dt><dd>@report.Site · @report.Scope</dd>
+            <dt>Médico responsável</dt><dd>@report.Doctor</dd>
+            <dt>Período analisado</dt><dd>@SstAgendaPage.Display(report.From) a @SstAgendaPage.Display(report.To)</dd>
+            <dt>Trabalhadores com exames no período</dt><dd>@report.Workers</dd>
+            <dt>Agendamentos registrados para @(report.To.Year + 1)</dt><dd>@report.NextYear</dd>
+        </dl>
+        @if (report.Results.Count == 0) { <p class="empty-state">Nenhum exame vinculado no período.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Tipo de exame</th><th scope="col">Agendados</th><th scope="col">Convocados</th>
+                    <th scope="col">Realizados</th><th scope="col">Ausências</th><th scope="col">Cancelados</th></tr></thead>
+                <tbody>@foreach (var row in report.Results)
+                { <tr><th scope="row">@row.Kind</th><td>@row.Scheduled</td><td>@row.Convoked</td><td>@row.Performed</td><td>@row.Absent</td><td>@row.Canceled</td></tr> }
+                </tbody>
+            </table></div>
+        }
+        @if (report.Remarks.Length > 0) { <h3>Considerações finais</h3><p>@report.Remarks</p> }
+    </section>
+}
+@if (Model.Comparison is { } comparison)
+{
+    <section class="panel">
+        <h2>Variações em relação a @comparison.Previous.Code</h2>
+        <p>Relatório anterior de @SstAgendaPage.Display(comparison.Previous.From) a @SstAgendaPage.Display(comparison.Previous.To).</p>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Indicador</th><th scope="col">Anterior</th><th scope="col">Atual</th><th scope="col">Variação</th></tr></thead>
+            <tbody>@foreach (var row in comparison.Rows)
+            {
+                <tr><th scope="row">@row.Label</th><td>@row.Display(row.Previous)</td><td>@row.Display(row.Current)</td><td>@row.DisplayChange()</td></tr>
+            }</tbody>
+        </table></div>
+    </section>
+}
+@if (Model.Discussion.Length > 0)
+{
+    <section class="panel"><h2>Discussão das variações</h2><p>@Model.Discussion</p></section>
+}
+@if (Model.ClinicalResults is { } clinical)
+{
+    <section class="panel">
+        <h2>Resultados clínicos e complementares</h2>
+        <p>O percentual usa os resultados classificados como normal ou alterado.</p>
+        @foreach (var period in new[] { clinical.Current, clinical.Previous }.OfType<SstPcmsoClinicalPeriod>())
+        {
+            <h3>@(period == clinical.Current ? "Período analisado" : Model.Comparison is { } baseline ? "Relatório anterior · " + baseline.Previous.Code : "Mesmo período no ano anterior")</h3>
+            <p>@SstAgendaPage.Display(period.From) a @SstAgendaPage.Display(period.To)</p>
+            <dl class="info">
+                <dt>Exames clínicos</dt><dd>@period.Clinical</dd>
+                <dt>Exames sem natureza informada</dt><dd>@period.UnknownNature</dd>
+                <dt>Exames complementares</dt><dd>@period.ComplementaryCount</dd>
+                <dt>Complementares sem classificação</dt><dd>@period.Unclassified</dd>
+                <dt>Percentual de complementares alterados</dt><dd>@SstPcmsoClinicalPeriod.PercentText(period.AlteredPercent)</dd>
+            </dl>
+            @if (period.Complementary.Count == 0) { <p class="empty-state">Nenhum exame complementar classificado por tipo no período.</p> }
+            else
+            {
+                <div class="table-scroll"><table>
+                    <thead><tr><th scope="col">Tipo de exame complementar</th><th scope="col">Função</th><th scope="col">Realizados</th>
+                        <th scope="col">Normais</th><th scope="col">Alterados</th><th scope="col">Sem classificação</th><th scope="col">% alterados</th></tr></thead>
+                    <tbody>@foreach (var item in period.Complementary)
+                    {
+                        <tr><th scope="row">@item.Procedure</th><td>@item.Role</td><td>@item.Performed</td><td>@item.Normal</td>
+                            <td>@item.Altered</td><td>@item.Unclassified</td><td>@SstPcmsoClinicalPeriod.PercentText(item.AlteredPercent)</td></tr>
+                    }</tbody>
+                </table></div>
+            }
+            <h4>CATs oficiais registradas · @period.CatCount</h4>
+            <p>@SstPcmso.CatReportBasis</p>
+            @if (period.Cats.Count == 0) { <p class="empty-state">Nenhuma CAT oficial registrada no período.</p> }
+            else
+            {
+                <div class="table-scroll"><table>
+                    <thead><tr><th scope="col">Comunicação</th><th scope="col">Tipo de evento</th>
+                        <th scope="col">CID da doença informada</th><th scope="col">Quantidade</th></tr></thead>
+                    <tbody>@foreach (var cat in period.Cats)
+                    {
+                        <tr><th scope="row">@cat.Communication</th><td>@cat.Occurrence</td>
+                            <td>@(cat.DiseaseCode.Length == 0 ? "—" : cat.DiseaseCode)</td><td>@cat.Count</td></tr>
+                    }</tbody>
+                </table></div>
+            }
+            <partial name="_SstPcmsoDiseaseStatistics" model="period" />
+        }
+    </section>
+}

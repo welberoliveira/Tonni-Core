@@ -1,0 +1,36 @@
+@page
+@model PestCommissionFormModel
+@{ ViewData["Title"] = "Novo fechamento"; }
+<div class="page-heading"><div><h1>Novo fechamento</h1><p>Selecione a competência e a pessoa para conferir os lançamentos disponíveis.</p></div>
+    <a class="button secondary" href="@Model.Link()">Voltar às comissões</a>
+</div>
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel">
+    <form method="post" action="@Model.Link("/novo", handler: "Previa")" asp-antiforgery="true" class="form-grid">
+        <label>Competência<input type="month" name="mes" value="@Model.Month" required></label>
+        <label>Pessoa<select name="pessoa" required><option value="">Selecione</option>
+            @foreach (var person in Model.People) { <option value="@person.Key" selected="@(Model.Person == person.Key)">@person.Name</option> }
+        </select></label>
+        <div class="row-actions wide"><button class="button primary">Conferir fechamento</button></div>
+    </form>
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel"><h2>Prévia de @preview.Person.Name</h2><p>@PestCommissionPage.MonthLabel(preview.Month)</p>
+        @if (preview.Waiting > 0) { <p>@preview.Waiting lançamento(s) aguardando o pagamento do cliente.</p> }
+        @if (preview.Remaining > 0) { <p>@preview.Remaining lançamento(s) poderão ser incluídos em um fechamento adicional.</p> }
+        @if (preview.Items.Count > 0 && preview.Token is { } token)
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Lançamento</th><th scope="col">Categoria</th><th scope="col">Valor</th><th scope="col">Pago</th><th scope="col">Saldo</th></tr></thead><tbody>
+                @foreach (var item in preview.Items)
+                { <tr><th scope="row"><a href="@($"{Request.PathBase}/financeiro/{item.Id:D}")">@item.Code · @item.Description</a></th><td>@item.Category</td>
+                    <td>@Ui.Money(item.Amount)</td><td>@Ui.Money(item.Paid)</td><td>@Ui.Money(item.Balance)</td></tr> }
+            </tbody><tfoot><tr><th scope="row" colspan="2">Total</th><td>@Ui.Money(preview.Items.Sum(row => row.Amount))</td>
+                <td>@Ui.Money(preview.Items.Sum(row => row.Paid))</td><td>@Ui.Money(preview.Items.Sum(row => row.Balance))</td></tr></tfoot></table></div>
+            <form method="post" action="@Model.Link("/novo", handler: "Confirmar")" asp-antiforgery="true" class="row-actions">
+                <input type="hidden" name="token" value="@token"><button class="button primary">Confirmar fechamento</button>
+            </form>
+        }
+        else { <p class="empty-state">Nenhum lançamento liberado para fechamento.</p> }
+    </section>
+}

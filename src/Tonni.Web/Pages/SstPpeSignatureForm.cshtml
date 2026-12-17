@@ -1,0 +1,57 @@
+@page "/epis/assinaturas/{tipo}/{id:guid}"
+@model SstPpeSignatureFormModel
+@{ ViewData["Title"] = Model.IsTerm ? "Termo de responsabilidade por EPI" : "Assinatura da ficha de EPI"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@Model.History.Code · @Model.History.Signer</p></div>
+    <div class="row-actions">
+        @if (Model.IsTerm)
+        { <a class="button secondary" href="@Model.Handler("Documento")">@(Model.History.Invites.Count == 0 ? "Baixar prévia" : "Baixar termo")</a> }
+        <a class="button secondary" href="@Model.Back">@(Model.IsTerm ? "Voltar aos trabalhadores" : "Voltar à entrega")</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.ShareLink is not null)
+{
+    <section class="panel"><h2>Convite gerado</h2>
+        <label class="stack">Link para assinatura<input type="text" readonly value="@Model.ShareLink"></label>
+        <p>Copie o link e compartilhe com o trabalhador. O convite só é exibido nesta etapa e exige um código enviado ao e-mail cadastrado.</p>
+    </section>
+}
+@if (Model.History.CanCreate)
+{
+    <section class="panel"><h2>Solicitar assinatura</h2>
+        <form class="form-grid" method="post" action="@Model.FormPath" asp-antiforgery="true">
+            <label>Válido até<input asp-for="ExpiresOn" type="date" asp-format="{0:yyyy-MM-dd}"
+                min="@SstPpe.Today.ToString("yyyy-MM-dd")" max="@SstPpe.Today.AddDays(30).ToString("yyyy-MM-dd")" required></label>
+            <div class="wide"><button class="button primary" type="submit">Gerar convite</button></div>
+        </form>
+    </section>
+}
+else if (Model.History.CanManage && !Model.History.HasEmail && !Model.History.Invites.Any(row => row.SignedAt.HasValue))
+{
+    <section class="panel"><h2>E-mail do trabalhador</h2><p>O convite exige um trabalhador ativo com e-mail cadastrado.</p>
+        <a class="button secondary" href="@Model.ContactPath">Abrir contato do trabalhador</a>
+    </section>
+}
+<section class="panel"><h2>Histórico de assinaturas</h2>
+    @if (Model.History.Invites.Count == 0) { <p class="empty-state">Nenhum convite emitido para este documento.</p> }
+    @foreach (var row in Model.History.Invites)
+    {
+        <article class="message">
+            <header><strong>@row.Status</strong><span>@row.MaskedEmail</span></header>
+            <p>Emitido em @Ui.Date(row.Created) · Válido até @row.ExpiresOn.ToString("dd/MM/yyyy")</p>
+            @if (row.SignedAt is { } signed)
+            {
+                <p>@(Model.IsTerm ? "Assinado em" : "Assinada em") @Ui.Date(signed)</p>
+                <a class="button secondary" href="@($"{Request.PathBase}/epis/assinaturas?handler=Protocolo&assinatura={row.Id:D}")">Baixar protocolo</a>
+            }
+            else if (row.Pending && Model.History.CanManage)
+            {
+                <form method="post" action="@Model.Handler("Revogar")" asp-antiforgery="true">
+                    <input type="hidden" name="convite" value="@row.Id"><input type="hidden" name="version" value="@row.Version">
+                    <button type="submit" class="button secondary">Revogar convite</button>
+                </form>
+            }
+        </article>
+    }
+</section>

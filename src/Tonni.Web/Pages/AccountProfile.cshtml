@@ -1,0 +1,35 @@
+@page "/conta/perfil"
+@model AccountProfileModel
+@{ ViewData["Title"] = "Meu perfil"; }
+<div class="page-heading">
+    <div><h1>Meu perfil</h1><p>Atualize seus dados neste segmento.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Request.PathBase/conta/seguranca">Segurança da conta</a>
+        <a class="button secondary" asp-page="/AccountNotices">Notificações</a>
+    </div>
+</div>
+@if (TempData["PerfilSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+<section class="panel">
+    <form method="post" class="form-grid">
+        <input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p role="alert" class="record-form-error wide">@Model.Error</p> }
+        <label>Nome de exibição<input asp-for="Input.Name" maxlength="150" autocomplete="name" required></label>
+        <label>E-mail de acesso<input type="email" value="@Model.Profile.Email" readonly>
+            <small>@(Model.Profile.Email.Length == 0 ? "E-mail ainda indisponível" : Model.Profile.EmailVerified ? "E-mail verificado" : "Aguardando verificação")</small>
+        </label>
+        <div class="wide row-actions">
+            <a href="@Request.PathBase/conta/email">Alterar e-mail de acesso</a>
+            @if (Model.MayVerifyEmail) { <a href="@Request.PathBase/conta/email?verificar=true">Reenviar confirmação do e-mail de acesso</a> }
+        </div>
+        <label>Telefone<input asp-for="Input.Phone" type="tel" maxlength="32" autocomplete="tel"></label>
+        <label>Unidade preferida
+            <select asp-for="Input.PreferredBranchId">
+                <option value="">Primeira unidade autorizada</option>
+                @foreach (var unit in Model.Units) { <option value="@unit.BranchId">@unit.Company · @unit.Branch</option> }
+            </select>
+            <small>Usada quando ainda não houver uma unidade selecionada neste navegador.</small>
+        </label>
+        <p class="wide">Idioma · Português (Brasil)</p>
+        <partial name="_FormActions" model="@($"{Request.PathBase}/contexto")" />
+    </form>
+</section>

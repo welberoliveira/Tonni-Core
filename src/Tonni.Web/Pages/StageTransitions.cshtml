@@ -1,0 +1,54 @@
+@page "/configuracao/etapas"
+@model StageTransitionsModel
+@{ ViewData["Title"] = "Etapas e transições"; }
+<div class="page-heading"><div><h1>Etapas e transições</h1><p>Versão atual @Model.Settings.Version. A publicação vale para novas ordens.</p></div>
+    <div class="row-actions"><a class="button secondary" asp-page="/PublishedVersions">Versões publicadas</a>
+        @if (Model.MayEdit)
+        { <a class="button primary" href="@(Request.PathBase + "/configuracao/etapas/novo")">Nova etapa</a> }
+    </div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <div class="table-scroll"><table><thead><tr><th>Etapa</th><th>Próximo destino</th><th>Responsável</th><th>Condição</th><th>Ações</th></tr></thead><tbody>
+    @for (var i = 0; i < Model.Stages.Count; i++)
+    {
+        var stage = Model.Stages[i];
+        var rule = Model.Settings.Rules.GetValueOrDefault(stage.Key);
+        var policy = rule?.Transition;
+        var field = stage.Fields.FirstOrDefault(field => field.Key == policy?.Field);
+        <tr><th scope="row">@(string.IsNullOrWhiteSpace(rule?.Title) ? stage.Title : rule.Title)</th><td>@Model.Destination(stage, policy, i)</td>
+            <td>@(policy?.Executor ?? StageTransitions.Authorized)</td>
+            <td>@(policy?.Destination is null ? "Sequência padrão" : policy.Condition)
+                @if (field is not null) { <small>@field.Label @policy?.Value</small> }</td>
+            <td>
+            @if (Model.MayEdit)
+            {
+                <div class="row-actions"><a class="button secondary" href="@(Request.PathBase + $"/configuracao/etapas/{stage.Key}/editar")">Configurar</a>
+                @if (rule?.Custom is not null)
+                {
+                    <form method="post" asp-page-handler="Situacao"><input type="hidden" name="key" value="@stage.Key">
+                        <input type="hidden" name="active" value="false"><input type="hidden" name="version" value="@Model.Settings.Version">
+                        <button class="button secondary">Arquivar</button></form>
+                }
+                </div>
+            }
+            </td></tr>
+    }
+    </tbody></table></div>
+</section>
+@if (Model.Settings.Rules.Any(pair => pair.Value.Custom is { Active: false }))
+{
+    <section class="panel stack"><h2>Etapas arquivadas</h2>
+        @foreach (var (key, rule) in Model.Settings.Rules.Where(pair => pair.Value.Custom is { Active: false }))
+        {
+            @if (Model.MayEdit)
+            {
+            <form method="post" asp-page-handler="Situacao" class="row-actions">
+                <strong>@rule.Title</strong><input type="hidden" name="key" value="@key">
+                <input type="hidden" name="active" value="true"><input type="hidden" name="version" value="@Model.Settings.Version">
+                <button class="button secondary">Restaurar</button></form>
+            }
+            else { <p>@rule.Title</p> }
+        }
+    </section>
+}

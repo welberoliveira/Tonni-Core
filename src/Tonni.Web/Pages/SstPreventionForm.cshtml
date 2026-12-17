@@ -1,0 +1,128 @@
+@page "/{recurso:regex(^(inventario-riscos|acoes|pgr)$)}/{id:guid}/editar"
+@model SstPreventionFormModel
+@{
+    var title = Model.Detail is null ? Model.NewLabel : Model.EditLabel;
+    var fixedSource = Model.Detail is not null || Model.Source.HasValue;
+    ViewData["Title"] = title;
+}
+<div class="page-heading"><div><h1>@title</h1><p>@Model.Title · filial em uso</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" enctype="multipart/form-data" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Version">
+        <input type="hidden" asp-for="Input.Operation">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (!Model.IsRisk && !Model.IsAction)
+        {
+            <partial name="_SstProgramScopeFields" model="Model" />
+        }
+        else
+        {
+            @if (Model.Sources.Count == 0)
+            {
+                <p class="wide">@(Model.IsAction ? "Registre um risco ou conclua uma inspeção com desvio ou uma investigação para abrir a ação." : "Cadastre um grupo de exposição para vincular o registro.")
+                    <a href="@Request.PathBase/@(Model.IsAction ? SstPrevention.Risks : SstStructure.Groups)">@(Model.IsAction ? "Abrir inventário" : "Abrir grupos de exposição")</a>
+                </p>
+            }
+            <label class="wide">@(Model.IsAction ? "Registro de origem" : "Grupo de exposição")
+                <select asp-for="Input.Source" required disabled="@fixedSource">
+                    <option value="">Selecione</option>
+                    @foreach (var source in Model.Sources) { <option value="@source.Id">@source.Label</option> }
+                </select>
+            </label>
+            @if (fixedSource) { <input type="hidden" name="Input.Source" value="@(Model.Detail?.Form.Source ?? Model.Source)"> }
+        }
+        @if (Model.IsRisk)
+        {
+            <label>Perigo<input asp-for="Input.Name" maxlength="150" required></label>
+            <label>Categoria<select asp-for="Input.Category" required><option value="">Selecione</option>
+                @foreach (var option in SstPrevention.Categories) { <option>@option</option> }
+            </select></label>
+            <label class="wide">Exposição<textarea asp-for="Input.Exposure" maxlength="1000" rows="3"></textarea></label>
+            <label>Matriz de risco<select asp-for="Input.MatrixRevision">
+                <option value="@Guid.Empty">@SstPrevention.ProgramRiskMatrix</option>
+                @foreach (var matrix in Model.Matrices) { <option value="@matrix.Id">@matrix.Label</option> }
+            </select></label>
+            <label>Probabilidade<select asp-for="Input.Probability"><option value="">Não avaliada</option>
+                @for (byte score = 1; score <= 3; score++) { <option value="@score">@SstPrevention.LevelLabel(score)</option> }
+            </select></label>
+            <label>Gravidade<select asp-for="Input.Severity"><option value="">Não avaliada</option>
+                @for (byte score = 1; score <= 3; score++) { <option value="@score">@SstPrevention.LevelLabel(score)</option> }
+            </select></label>
+            <label>Periodicidade de monitoramento<select asp-for="Input.Monitoring">
+                <option value="@SstPrevention.NoMonitoring">Sem periodicidade definida</option>
+                @foreach (var option in SstPrevention.MonitoringIntervals) { <option>@option</option> }
+            </select></label>
+            <label>Prioridade da avaliação<select asp-for="Input.RiskPriority">
+                @for (byte priority = 0; priority < SstPrevention.RiskPriorities.Count; priority++)
+                { <option value="@priority">@SstPrevention.RiskPriorityLabel(priority)</option> }
+            </select></label>
+            <label class="wide">Medida de controle<textarea asp-for="Input.Control" maxlength="1500" rows="3"></textarea></label>
+        }
+        else if (Model.IsAction)
+        {
+            <label class="wide">Título<input asp-for="Input.Name" maxlength="150" required></label>
+            <label>Responsável<select asp-for="Input.Assignee" required><option value="">Selecione</option>
+                @foreach (var person in Model.Assignees) { <option value="@person.Id">@person.Label</option> }
+            </select></label>
+            <label>Prazo<input asp-for="Input.Deadline" type="date" required></label>
+            <label>Prioridade<select asp-for="Input.Category">
+                @foreach (var option in SstPrevention.Priorities) { <option>@option</option> }
+            </select></label>
+            <label>Situação<select asp-for="Input.State">
+                @foreach (var option in SstPrevention.States) { <option>@option</option> }
+            </select></label>
+            <label class="wide">Ação corretiva<textarea asp-for="Input.Control" maxlength="1500" rows="3"></textarea></label>
+            <label class="wide">Evidência de até 3 MB<input asp-for="Evidence" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv"></label>
+        }
+        else
+        {
+            <label>Responsáveis<input asp-for="Input.Responsible" maxlength="250" required></label>
+            <label>Validade<input asp-for="Input.Deadline" type="date"></label>
+            <label>Responsável técnico cadastrado
+                <select asp-for="Input.Program!.Professional">
+                    <option value="">Selecione</option>
+                    @foreach (var professional in Model.Professionals) { <option value="@professional.Id">@professional.Label</option> }
+                </select>
+            </label>
+            <label>Responsável legal<input asp-for="Input.Program!.LegalRepresentative" maxlength="150"></label>
+            <label>Data-base<input asp-for="Input.Program!.ReferenceDay" type="date"></label>
+            <fieldset class="wide form-grid record-fieldset">
+                <legend>Revisão periódica da avaliação de riscos</legend>
+                <label>Data da avaliação de riscos<input asp-for="Input.Program!.RiskAssessmentOn" type="date"></label>
+                <label>Certificação de gestão de SST válida até<input asp-for="Input.Program!.ManagementCertificateUntil" type="date"></label>
+                <p class="wide">Ao publicar a revisão, a data da avaliação alimenta o prazo periódico na agenda. Informe a validade somente se houver certificação aplicável.</p>
+            </fieldset>
+            <div><span class="form-static-label">Matriz de risco utilizada</span><p>Revisão vinculada a cada avaliação de risco do recorte.</p></div>
+            <label class="wide">Descrição da revisão<textarea asp-for="Input.Notes" maxlength="1000" rows="4"></textarea></label>
+            <label class="wide check"><input asp-for="Input.IncludeActions"> Incluir ações preventivas do recorte</label>
+            <label class="wide check"><input asp-for="Input.Program!.IncludeWorkerCount"> Mostrar quantidade de trabalhadores ativos no recorte</label>
+            <label class="wide check"><input asp-for="Input.Program!.PsychosocialExternal"> Registrar que a avaliação psicossocial foi feita externamente</label>
+            <label class="wide check"><input asp-for="Input.Program!.WarnUncoveredRisks"> Destacar riscos sem medida no plano de ação</label>
+            <fieldset class="wide form-grid sst-document-presentation">
+                <legend>Apresentação do PGR</legend>
+                <label class="wide">Modelo de relatório
+                    <select asp-for="Input.Program!.Template">
+                        <option value="">Modelo padrão Tonni</option>
+                        @foreach (var template in Model.Templates) { <option value="@template.Id">@template.Name · Revisão @template.Revision</option> }
+                    </select>
+                </label>
+                <label>Cor do ambiente<input asp-for="Input.Program!.EnvironmentColor" type="color"></label>
+                <label>Cor do plano de ação<input asp-for="Input.Program!.ActionColor" type="color"></label>
+                <label class="wide check"><input asp-for="Input.Program!.IncludeCompanyLogo"> Incluir o logotipo cadastrado em Aparência da empresa</label>
+                <label class="wide" for="Cover">Imagem da capa personalizada
+                    <input asp-for="Cover" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" aria-describedby="pgr-cover-help">
+                </label>
+                <p class="wide" id="pgr-cover-help">PNG ou JPEG de até 3 MB e 16 megapixels.</p>
+                @if (Model.Detail?.CoverName is string cover)
+                {
+                    <p class="wide">Capa atual · @cover</p>
+                    <label class="wide check"><input asp-for="Input.Program!.RemoveCover"> Remover a capa personalizada</label>
+                }
+            </fieldset>
+        }
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@section Scripts {
+    @if (!Model.IsRisk && !Model.IsAction) { <script src="@Request.PathBase/js/sst-pgr-scope.js" defer></script> }
+}

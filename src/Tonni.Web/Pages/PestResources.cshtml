@@ -1,0 +1,80 @@
+@page
+@model PestResourcesModel
+@{ ViewData["Title"] = Model.Detail is null ? "Veículos e equipes de campo" : "Ficha do recurso de campo"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Consulte os recursos da filial e sua disponibilidade.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+        else if (Model.MayManage) { <a class="button primary" href="@Model.Link("/novo")">Cadastrar recurso</a> }
+        <a class="button secondary" href="@Request.PathBase/rotas">Roteiro de visitas</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var row = detail.Item.Record;
+    var suffix = $"/{row.Id:D}";
+    <section class="panel">
+        <div class="section-title"><h2>@detail.Item.Code · @row.Identification</h2><span class="pill">@(row.Active ? "Ativo" : "Arquivado")</span></div>
+        <dl class="info">
+            <dt>Tipo</dt><dd>@row.Kind</dd><dt>Responsável</dt><dd>@detail.Item.Responsible</dd>
+            <dt>Disponibilidade</dt><dd>@(row.Available ? "Disponível" : "Indisponível")</dd>
+            @if (detail.Members.Count > 0) { <dt>Membros da equipe</dt><dd>@string.Join(", ", detail.Members.Select(item => item.Name))</dd> }
+            @if (row.Notes.Length > 0) { <dt>Observações</dt><dd>@row.Notes</dd> }
+        </dl>
+        @if (Model.MayManage)
+        {
+            <div class="row-actions">
+                @if (row.Active) { <a class="button secondary" href="@Model.Link(suffix + "/editar")">Editar recurso</a> }
+                <form method="post" action="@Model.Link(suffix, handler: "Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version">
+                    <button class="button secondary" name="active" value="@(row.Active ? "false" : "true")">@(row.Active ? "Arquivar recurso" : "Restaurar recurso")</button>
+                </form>
+                @if (row.Kind == PestRouting.Team) { <a class="button secondary" href="@Request.PathBase/rotas?equipe=@row.Id">Roteiros da equipe</a> }
+            </div>
+        }
+    </section>
+    @if (Model.MayManage)
+    {
+        <section class="panel"><h2>Histórico do recurso</h2><ul>
+            @foreach (var entry in detail.History)
+            { <li>@Ui.AuditAction(Products.Find("dedetizacao")!, entry.Action) · @entry.Author · @Ui.Date(entry.At) @entry.Detail</li> }
+        </ul></section>
+    }
+}
+else if (Model.Results is { } results)
+{
+    <section class="panel">
+        <form method="get" action="@Model.BasePath" class="filters">
+            <label>Busca<input type="search" name="q" value="@Model.Search" placeholder="Identificação, protocolo ou responsável"></label>
+            <label>Tipo<select name="tipo"><option value="">Todos</option>
+                @foreach (var kind in PestRouting.ResourceKinds) { <option value="@kind" selected="@(Model.Kind == kind)">@kind</option> }
+            </select></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option>
+                <option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+            <label class="check"><input type="checkbox" name="disponiveis" value="true" checked="@Model.Available"> Somente disponíveis</label>
+            <button class="button primary">Consultar</button>
+        </form>
+    </section>
+    <section class="panel">
+        @if (results.Rows.Count == 0) { <p class="empty-state">Nenhum recurso neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Recurso</th><th scope="col">Tipo</th>
+                <th scope="col">Responsável</th><th scope="col">Disponibilidade</th></tr></thead>
+                <tbody>@foreach (var item in results.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Link($"/{item.Record.Id:D}")">@item.Code · @item.Record.Identification</a></th>
+                        <td>@item.Record.Kind</td><td>@item.Responsible</td><td>@(item.Record.Available ? "Disponível" : "Indisponível")</td></tr>
+                }</tbody>
+            </table></div>
+        }
+        @if (Model.Index > 1 || results.HasNext)
+        {
+            <nav class="row-actions" aria-label="Páginas de recursos">
+                @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+                @if (results.HasNext) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

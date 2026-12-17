@@ -1,0 +1,31 @@
+@page "/solicitar-orcamento/{key}"
+@model PestIntakePublicModel
+@{
+    Layout = "_IdentityLayout";
+    ViewData["Title"] = Model.Form?.Title ?? "Solicitar orçamento";
+}
+<h1>@ViewData["Title"]</h1>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Protocol is string protocol)
+{
+    <section class="stack" aria-label="Confirmação">
+        <h2>Solicitação recebida</h2>
+        <p role="status">Protocolo <strong>@protocol</strong></p>
+        <p>Guarde o protocolo para falar com a equipe de atendimento.</p>
+    </section>
+}
+else if (Model.Form is { } form)
+{
+    @if (form.Introduction.Length > 0) { <p class="preline">@form.Introduction</p> }
+    <form method="post" asp-antiforgery="true" class="stack">
+        <input type="hidden" asp-for="Input.Operation">
+        <input type="hidden" asp-for="Input.Version">
+        <label>Nome para contato<input asp-for="Input.Name" maxlength="150" autocomplete="name" required></label>
+        <label>Telefone com DDD<input asp-for="Input.Phone" type="tel" maxlength="35" autocomplete="tel"></label>
+        <label>E-mail<input asp-for="Input.Email" type="email" maxlength="254" autocomplete="email"></label>
+        <p>Informe telefone ou e-mail para que a equipe possa responder ao pedido.</p>
+        <label>Local do atendimento<input asp-for="Input.Site" maxlength="240" placeholder="Bairro e cidade" required></label>
+        <label>Necessidade de atendimento<textarea asp-for="Input.Demand" rows="4" maxlength="1800" required></textarea></label>
+        <button type="submit" class="button primary">Enviar solicitação</button>
+    </form>
+}

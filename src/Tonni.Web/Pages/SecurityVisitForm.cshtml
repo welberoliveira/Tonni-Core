@@ -1,0 +1,48 @@
+@page
+@model SecurityVisitFormModel
+@{
+    var title = Model.Detail is null ? "Agendar atendimento" : "Editar visita";
+    ViewData["Title"] = title;
+    var requiresTechnician = Model.Detail?.Visit.PlanId is not null;
+}
+<div class="page-heading"><div><h1>@title</h1><p>@(requiresTechnician ? "Escolha o responsável e o horário da visita do plano." : "Escolha a unidade e o horário. O responsável pode ser definido depois.")</p></div></div>
+<section class="panel"><form method="post" asp-antiforgery="true" class="form-grid" data-security-sites>
+    <input type="hidden" asp-for="Input.Version">
+    <input type="hidden" name="voltarAgenda" value="@Model.Back">
+    @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+    @if (Model.Detail is { Visit.PlanId: not null } detail)
+    {
+        <label>Unidade monitorada<input readonly value="@detail.Site"></label><input type="hidden" asp-for="Input.SiteId">
+        <label>Sistema instalado<input readonly value="@detail.System"></label><input type="hidden" asp-for="Input.SystemId">
+        <label>Equipamento<input readonly value="@detail.Asset"></label><input type="hidden" asp-for="Input.AssetId">
+        <label>Checklist<input readonly value="@detail.Checklist"></label><input type="hidden" asp-for="Input.ChecklistId">
+        <label>Tipo de visita<input readonly value="@detail.Visit.Kind"></label><input type="hidden" asp-for="Input.Kind">
+    }
+    else
+    {
+        <label>Unidade monitorada<select asp-for="Input.SiteId" data-site required><option value="">Selecione</option>
+            @foreach (var site in Model.Sites) { <option value="@site.Id">@site.Name</option> }
+        </select></label>
+        <label>Sistema instalado<select asp-for="Input.SystemId" data-system><option value="">A definir</option>
+            @foreach (var system in Model.Systems) { <option value="@system.Id" data-unit="@system.ParentId">@system.Name</option> }
+        </select></label>
+        <label>Equipamento<select asp-for="Input.AssetId" data-asset><option value="">Sem equipamento vinculado</option>
+            @foreach (var asset in Model.Assets)
+            { <option value="@asset.Id" data-unit="@asset.SiteId" data-system="@asset.SystemId">@asset.Label</option> }
+        </select></label>
+        <label>Checklist<select asp-for="Input.ChecklistId"><option value="">Checklist padrão da ordem</option>
+            @if (Model.Detail is { ChecklistId: Guid saved } row && !Model.Checklists.Any(item => item.Id == saved))
+            { <option value="@saved">@row.Checklist · revisão @row.Revision</option> }
+            @foreach (var item in Model.Checklists) { <option value="@item.Id">@item.Name · @item.SystemKind</option> }
+        </select></label>
+        <label>Tipo de visita<select asp-for="Input.Kind" required>@foreach (var kind in SecurityScheduling.VisitKinds) { <option>@kind</option> }</select></label>
+    }
+    <label>Responsável<select asp-for="Input.TechnicianId" required="@requiresTechnician"><option value="">@(requiresTechnician ? "Selecione" : "Sem técnico")</option>
+        @foreach (var technician in Model.Technicians) { <option value="@technician.Id">@technician.Name</option> }
+    </select></label>
+    <label>Data<input asp-for="Input.Date" type="date" required></label>
+    <label>Horário<input asp-for="Input.StartTime" type="time" asp-format="{0:HH:mm}" required></label>
+    <label>Duração (minutos)<input asp-for="Input.Duration" type="number" min="15" max="480" required></label>
+    <label class="wide">Observações<textarea asp-for="Input.Note" maxlength="2000" rows="3"></textarea></label>
+    <partial name="_FormActions" model="Model.Back" />
+</form></section>

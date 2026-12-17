@@ -1,0 +1,100 @@
+@model ExpansionModel
+@{
+    var root=Context.Request.PathBase+"/gestao/";
+    var kind=Model.ImportKind;
+    var url=root+"importar-planilha?tipo="+kind;
+    var label=Model.ImportTargets.First(r=>r.Key==kind).Label;
+}
+<section class="warehouse" data-import="@kind">
+    <nav aria-label="Tipo de planilha" class="wh-nav">
+        @foreach(var type in Model.ImportTargets)
+        {
+            <a href="@(root+"importar-planilha?tipo="+type.Key)" aria-current="@(kind==type.Key?"page":null)">@type.Label</a>
+        }
+    </nav>
+    @if (Model.ImportError is { } error)
+    { <p class="wh-alert" role="alert">@error</p> }
+    @if (Model.ImportPreview is { } preview)
+    {
+        <section class="panel expansion-panel">
+            <div class="eyebrow">@label · @preview.FileName</div>
+            <h2>Conferência de @preview.Lines.Length @(preview.Lines.Length==1?"linha":"linhas")</h2>
+            @if (preview.Depositor!=null)
+            { <p>Depositante <strong>@preview.Depositor</strong>. A reserva ocorre na separação ou liberação da onda.</p> }
+            @if (preview.Ticket is null)
+            { <p class="wh-alert" role="alert">Nenhum registro foi gravado. Corrija as linhas indicadas e confira o arquivo novamente.</p> }
+            else
+            { <p>Confira os @preview.Records registros antes de confirmar. A prévia expira em 20 minutos.</p> }
+            <div class="table-scroll" tabindex="0">
+                <table>
+                    <thead><tr><th>Linha</th><th>Registro</th><th>Conferência</th></tr></thead>
+                    <tbody>
+                    @foreach(var line in preview.Lines)
+                    {
+                        <tr><td>@line.Line</td><td>@line.Name</td><td>
+                            @if(line.Error is { } problem){ <strong class="wh-error">@problem</strong> }
+                            else { <span class="wh-ok">Válido</span> @line.Note }
+                        </td></tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            <form action="@(url+"&handler=Planilha")" method="post" asp-antiforgery="true" class="wh-nav">
+                <input type="hidden" name="company" value="@Model.Company" />
+                <input type="hidden" name="branch" value="@Model.Branch" />
+                @if(preview.Ticket is not null)
+                {
+                    <input type="hidden" name="ticket" value="@preview.Ticket" />
+                    <button type="submit" class="button primary" data-confirm-import>Confirmar importação</button>
+                }
+                <a class="button secondary" href="@url">Escolher outro arquivo</a>
+            </form>
+        </section>
+    }
+    else
+    {
+        <div class="wh-steps">
+            <section class="panel expansion-panel">
+                <div class="eyebrow">01 · Modelo</div>
+                <h2>@label</h2>
+                <p>Use a primeira aba da planilha e preserve os títulos das colunas. Formate códigos como texto para conservar os zeros iniciais.</p>
+                <div class="wh-nav">
+                    <a class="button secondary" href="@(url+"&modelo=xlsx")">Modelo Excel</a>
+                    <a class="button secondary" href="@(url+"&modelo=csv")">Modelo CSV</a>
+                </div>
+                <details>
+                    <summary>Campos da planilha</summary>
+                    <dl>
+                        @foreach(var column in Model.ImportColumns)
+                        { <dt>@column.Key</dt><dd>@column.Label @(column.Required?" · obrigatório":"")</dd> }
+                    </dl>
+                </details>
+            </section>
+            <form action="@(url+"&handler=Planilha")" method="post" enctype="multipart/form-data" asp-antiforgery="true" class="panel expansion-panel">
+                <div class="eyebrow">02 · Arquivo</div>
+                <h2>Conferir antes de gravar</h2>
+                <input type="hidden" name="company" value="@Model.Company" />
+                <input type="hidden" name="branch" value="@Model.Branch" />
+                @if (kind=="pedidos")
+                {
+                    <label>Depositante
+                        <select name="depositante" required>
+                            <option value="">Selecione</option>
+                            @foreach(var option in Model.Depositors){ <option value="@option.Value">@option.Label</option> }
+                        </select>
+                    </label>
+                }
+                <label>Planilha<input type="file" name="arquivo" accept=".csv,.txt,.xlsx" required /></label>
+                <p>Até 200 linhas e 3 MB. CSV ou TXT em UTF-8 com vírgula, ponto e vírgula ou tabulação. Use XLSX sem fórmulas.</p>
+                <div class="wh-nav">
+                    <button type="submit" class="button primary" data-preview-import>Conferir arquivo</button>
+                    <a class="button secondary" href="@(root+kind)">Voltar à lista</a>
+                </div>
+            </form>
+        </div>
+        @if(kind=="pedidos")
+        {
+            <p class="wh-info">Informe o SKU e a quantidade inteira. Sem lote indicado, o sistema segue FIFO ou FEFO e divide o pedido entre os lotes disponíveis do depositante. A data aceita dia/mês/ano ou ano-mês-dia.</p>
+        }
+    }
+</section>

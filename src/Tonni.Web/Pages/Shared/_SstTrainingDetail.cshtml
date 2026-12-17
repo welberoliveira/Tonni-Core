@@ -1,0 +1,83 @@
+@model SstTrainingDirectoryModel
+@{ var detail = Model.Detail!; var row = detail.Record; var url = $"/{row.Id:D}"; }
+<section class="panel">
+    <div class="section-title"><h2>@SstTrainings.Code(row) · @row.Title</h2><span class="pill">@row.Status</span></div>
+    <dl class="info">
+        <dt>Estabelecimento</dt><dd><a href="@Context.Request.PathBase/empregadores/@row.EstablishmentId">@row.Establishment</a></dd>
+        @if (row.Hours > 0)
+        {
+            <dt>Instrutor</dt><dd>@if (detail.InstructorId is Guid person) { <a href="@Context.Request.PathBase/profissionais/@person">@row.Instructor</a> } else { @row.Instructor }</dd>
+            <dt>Turma e sigla</dt><dd>@row.ClassName @row.Acronym</dd>
+            <dt>Data da turma</dt><dd>@SstTrainingPage.Display(row.Day)</dd><dt>Carga horária</dt><dd>@row.Hours.ToString("0.##") h</dd>
+            <dt>Vencimento</dt><dd>@SstTrainingPage.Display(row.ExpiresOn)</dd><dt>Conteúdo</dt><dd>@row.Curriculum</dd>
+        }
+        @if (row.ClosedAt is DateTimeOffset closed)
+        {
+            <dt>Encerramento</dt><dd>@row.ClosedBy · @Ui.Date(closed)</dd>
+            @if (row.CloseNote.Length > 0) { <dt>Motivo</dt><dd>@row.CloseNote</dd> }
+        }
+    </dl>
+    <div class="row-actions">
+        @if (Model.MayEdit) { <a class="button secondary" href="@Model.Link(url + "/editar")">@(row.Status == SstTrainings.Requested ? "Editar solicitação" : "Editar treinamento")</a> }
+        @if (Model.MaySchedule) { <a class="button primary" href="@Model.Link(url + "/programar")">Programar turma solicitada</a> }
+    </div>
+</section>
+@if (row.RequestedAt.HasValue)
+{
+    <section class="panel"><h2>Solicitação</h2>
+        <dl class="info"><dt>Título solicitado</dt><dd>@row.RequestTitle</dd><dt>Solicitado por</dt><dd>@row.RequestedBy · @Ui.Date(row.RequestedAt.Value)</dd>
+            @if (detail.FromPortal) { <dt>Origem</dt><dd>Portal de solicitações</dd> }
+            <dt>Data desejada</dt><dd>@SstTrainingPage.Display(row.RequestedFor)</dd><dt>Motivo ou observação</dt><dd>@row.RequestNote</dd></dl>
+    </section>
+}
+@if (detail.Participants.Count > 0)
+{
+    <section class="panel" id="presenca"><h2>Participantes e presença</h2>
+        @if (Model.MayComplete)
+        {
+            <form method="post" action="@Model.Link(url, handler: "Presenca")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@row.Version">
+                <fieldset><legend>Marque os trabalhadores presentes</legend>
+                    @foreach (var person in detail.Participants)
+                    { <label class="field-check"><input type="checkbox" name="present" value="@person.WorkerId" checked="@Model.Present.Contains(person.WorkerId)"> @person.Worker · @person.Registration</label> }
+                </fieldset>
+                <button class="button primary">Confirmar presença e concluir turma</button>
+            </form>
+        }
+        else
+        {
+            <ul>@foreach (var item in detail.Participants)
+            {
+                <li><a href="@Context.Request.PathBase/trabalhadores/@item.WorkerId">@item.Worker · @item.Registration</a>
+                    · @(item.Present is true ? "Presente" : item.Present is false ? "Ausente" : "Pendente")
+                    @if (item.Present is true && Model.MayReport)
+                    { <a href="@Model.Link(url, handler: "Certificado", person: item.WorkerId)">Baixar certificado em PDF</a> }
+                </li>
+            }</ul>
+        }
+    </section>
+}
+@if (detail.Files.Count > 0)
+{
+    <section class="panel"><h2>Comprovantes e certificados anexados</h2>
+        <ul>@foreach (var file in detail.Files)
+        {
+            <li>
+                @if (Model.MayReport) { <a href="@Model.Link(url, handler: "Arquivo", file: file.Id)">@file.Name</a> }
+                else { <span>@file.Name</span> }
+                · @file.Author · @Ui.Date(file.Created)
+            </li>
+        }</ul>
+    </section>
+}
+@if (Model.MayEdit)
+{
+    <section class="panel">
+        <h2>@(row.Status == SstTrainings.Requested ? "Cancelar solicitação" : "Cancelar turma")</h2>
+        <form method="post" action="@Model.Link(url, handler: "Cancelar")" asp-antiforgery="true" class="form-grid">
+            <input type="hidden" name="version" value="@row.Version">
+            <label class="wide">Motivo<textarea name="reason" maxlength="400" required>@Model.ClosingNote</textarea></label>
+            <button class="button secondary">Confirmar cancelamento</button>
+        </form>
+    </section>
+}

@@ -1,0 +1,66 @@
+@page
+@model ClimateStockWithdrawalModel
+@{ ViewData["Title"] = "Dar baixa no estoque"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1>
+    @if (Model.Options is { } customer) { <p>@customer.Client</p> }
+</div></div>
+<section class="panel">
+    @if (Model.Options is not { } options)
+    {
+        @if (Model.Customers.Count == 0) { <p class="empty-state">Nenhum cliente ativo tem peças cadastradas no estoque desta filial.</p> }
+        else
+        {
+            <form method="get" action="@Model.FormAction" class="filters">
+                <label>Cliente<select name="cliente" required>
+                    <option value="">Selecione</option>
+                    @foreach (var client in Model.Customers) { <option value="@client.Id">@client.Label</option> }
+                </select></label>
+                <button type="submit" class="button primary">Continuar</button>
+                <a class="button secondary" href="@Model.Link()">Cancelar</a>
+            </form>
+        }
+    }
+    else if (options.Parts.Count == 0)
+    {
+        <p class="empty-state">O cliente ainda não tem peças ativas no estoque.</p>
+        <a class="button secondary" href="@Model.Link()">Voltar ao estoque</a>
+    }
+    else
+    {
+        <form method="post" action="@Model.FormAction" asp-antiforgery="true" class="form-grid" data-climate-withdrawal>
+            @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+            <input asp-for="Input.Operation" type="hidden">
+            <label>Produto<select asp-for="Input.Product" data-stock-product required>
+                <option value="">Selecione</option>
+                @foreach (var piece in options.Parts)
+                {
+                    <option value="@ClimateStockWithdrawalModel.Key(piece)" data-location="@piece.Location" data-unit="@piece.Unit"
+                        data-balance="@ClimateStockModel.Quantity(piece.Balance)"
+                        data-unit-cost="@(piece.UnitCost is decimal cost ? Ui.Money(cost) : null)">
+                        @piece.Code · @piece.Name · @piece.Location
+                    </option>
+                }
+            </select></label>
+            <label>Local<select asp-for="Input.Location" data-stock-location required><option value="">Selecione</option>
+                @foreach (var location in Model.Locations) { <option value="@location">@location</option> }
+            </select></label>
+            <label>Quantidade<input asp-for="Input.Quantity" inputmode="decimal" maxlength="20" required
+                aria-describedby="withdrawal-balance"></label>
+            @if (Model.Finance)
+            {
+                <label>Custo unitário (R$)<input asp-for="Input.UnitCost" data-stock-unit-cost inputmode="decimal" maxlength="20">
+                    <small>Deixe em branco para usar o custo cadastrado para a peça.</small>
+                </label>
+            }
+            <p class="muted wide" id="withdrawal-balance" aria-live="polite" data-stock-balance></p>
+            <label class="wide">Observação<textarea asp-for="Input.Note" rows="3" maxlength="350"></textarea></label>
+            <div class="record-form-actions wide">
+                <button class="button primary" type="submit">Dar baixa</button>
+                <a class="button secondary" href="@Model.Link()">Cancelar</a>
+            </div>
+        </form>
+    }
+</section>
+@section Scripts {
+    <script src="~/js/climate-stock-withdrawal.js" asp-append-version="true" type="module"></script>
+}

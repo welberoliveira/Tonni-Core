@@ -1,0 +1,71 @@
+@page "/clientes/{id:guid}/editar"
+@model ClientFormModel
+@{
+    var record = Model.Sst ? "empregador" : "cliente";
+    var heading = Model.Client is null ? $"Cadastrar {record}" : $"Editar {record}";
+    ViewData["Title"] = heading;
+    var back = (Model.Client is null ? Model.OpeningFormUrl ?? Model.QuoteFormUrl ?? Model.OrderFormUrl ?? Model.RentalRequestUrl ?? Model.PublicRequestUrl ?? Model.PmocReturn : null)
+        ?? Model.EmployerReturnUrl ?? Model.RentalDirectoryReturnUrl ?? Model.SecurityReturnUrl ?? Model.ClimateDirectoryReturn
+        ?? Url.Page("/Clients", new { q = Model.Search, p = Model.PageNumber, arquivados = Model.Archived });
+}
+<div class="page-heading"><div><h1>@heading</h1><p>Ficha do @record na filial em uso.</p></div></div>
+<section class="panel">
+    @if (Model.Security)
+    {
+        <p>Nome, documento e nome fantasia identificam o cliente na empresa. Endereço, contatos e observações pertencem à filial em uso.</p>
+    }
+    else
+    {
+        <p>Nome e documento identificam o @record na empresa. Endereço, contato e e-mail pertencem à filial em uso.</p>
+    }
+    @if (Model.Climate && Model.Client is { } existing)
+    {
+        <p><a asp-page="/ClientDirectory" asp-route-directory="enderecos" asp-route-cliente="@existing.LocalId">Editar endereços detalhados da filial</a></p>
+    }
+    <form method="post" asp-antiforgery="true" class="form-grid">
+        <partial name="_RecordFormContext" />
+        @if (Model.PmocReturn is not null) { <input type="hidden" name="origemPmoc" value="true"> }
+        @if (Model.OrderDraft is Guid token) { <input type="hidden" name="rascunhoOrdem" value="@token"> }
+        @if (Model.QuoteDraft is Guid quoteToken) { <input type="hidden" name="@RentalQuoteClientDrafts.Parameter" value="@quoteToken"> }
+        @if (Model.OpeningDraft is Guid openingToken) { <input type="hidden" name="@RentalOpeningClientDraft.Parameter" value="@openingToken"> }
+        @if (Model.PublicRequest is Guid source && Model.Client is null) { <input type="hidden" name="solicitacao" value="@source"> }
+        @if (Model.RentalRequest.HasValue && Model.Client is null) { <input type="hidden" asp-for="RentalVersion"> }
+        @if (Model.RentalDirectoryReturnUrl is { } returnToDirectory)
+        { <input type="hidden" name="@RentalClientRoutes.ReturnParameter" value="@returnToDirectory"> }
+        <input type="hidden" name="version" value="@Model.Version">
+        <input type="hidden" name="companyVersion" value="@Model.CompanyVersion">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.ClimateRegistration)
+        {
+            <input type="hidden" asp-for="ClimateInitial.Operation">
+            <div class="wide" hidden="@(Model.ClimateReview is not null)">
+                <fieldset class="form-grid stage-field-group"><legend>Cliente</legend><partial name="_ClientFields" model="Model" /></fieldset>
+                <partial name="_ClimateClientInitialFields" model="Model" />
+            </div>
+        }
+        else { <partial name="_ClientFields" model="Model" /> }
+        @if (Model.MayRegisterEquipment) { <partial name="_SecurityInitialEquipment" model="Model" /> }
+        @if (Model.Sst)
+        {
+            <label>Grupo do empregador<input name="employerGroup" value="@Model.Fields.EmployerGroup" maxlength="100"></label>
+        }
+        @if (Model.ClimateReview is { } review)
+        {
+            <input type="hidden" name="ClimateConfirmation" value="@review.Confirmation">
+            <partial name="_ClimateClientInitialReview" model="review" />
+            <div class="record-form-actions wide">
+                <button type="submit" class="button primary" name="climateAction" value="salvar">Salvar</button>
+                <button type="submit" class="button secondary" name="climateAction" value="editar" formnovalidate>Voltar aos dados</button>
+                <a class="button secondary" href="@back">Cancelar</a>
+            </div>
+        }
+        else if (Model.ClimateRegistration)
+        {
+            <div class="record-form-actions wide">
+                <button type="submit" class="button primary" name="climateAction" value="revisar">Conferir cadastro</button>
+                <a class="button secondary" href="@back">Cancelar</a>
+            </div>
+        }
+        else { <partial name="_FormActions" model="back" /> }
+    </form>
+</section>

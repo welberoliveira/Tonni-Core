@@ -1,0 +1,8 @@
+@model ClimatePortalPreview
+<section class="panel" aria-label="Prévia de acesso">
+    <h2>Prévia de acesso</h2>
+    <dl class="info"><dt>Documento</dt><dd>@Model.Document</dd><dt>Cliente</dt><dd>@Model.Client</dd><dt>Local</dt><dd>@Model.Place</dd>
+        @if (Model.Equipment.Length > 0) { <dt>Equipamento</dt><dd>@Model.Equipment</dd> }
+        <dt>Acesso válido até</dt><dd>@Model.ExpiresOn.ToString("dd/MM/yyyy")</dd>
+    </dl>
+</section>

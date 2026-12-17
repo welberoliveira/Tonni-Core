@@ -1,0 +1,88 @@
+@page "/recargas-programadas/{id:guid?}"
+@model ExtinguisherRechargePlansModel
+@{
+    ViewData["Title"] = "Recargas programadas";
+    var statuses = new[] { ("ativos", "Ativos"), ("em-dia", "Em dia"), ("vencidos", "Vencidos"), ("cancelados", "Cancelados"), ("todos", "Todos") };
+}
+<div class="page-heading"><div><h1>Recargas programadas</h1><p>Planeje as próximas recargas por número de série e acompanhe os compromissos gerados.</p></div>
+    @if (Model.Detail is null)
+    { <a class="button primary" href="@RecordForm.Address(Request, "recargas-programadas", null, Model.Search, Model.PageNumber, false, status: Model.ListStatus)">Novo plano</a> }
+    else
+    {
+        var listAddress = ExtinguisherRechargePlansModel.Address(Request, null, Model.Search, Model.ListStatus, Model.ListPage);
+        <a class="button secondary" href="@listAddress">Voltar aos planos</a>
+    }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } plan)
+{
+    <section class="panel">
+        <div class="section-title"><h2>@plan.Serial · @plan.Client</h2><span class="pill">@plan.StatusOn(Model.Today)</span></div>
+        <dl class="info">
+            <dt>Periodicidade</dt><dd>@ExtinguisherRechargePlans.Period(plan.Months)</dd>
+            <dt>Próxima data</dt><dd>@ExtinguisherValidityModel.Day(plan.NextDay)</dd>
+            <dt>Técnico</dt><dd>@(plan.Technician ?? "A definir")</dd>
+            @if (Model.ShowPrice) { <dt>Valor previsto</dt><dd>@ExtinguisherRechargePlansModel.Money(plan.Price)</dd> }
+            @if (plan.Note is { Length: > 0 }) { <dt>Observações</dt><dd>@plan.Note</dd> }
+        </dl>
+        <div class="row-actions">
+            <a class="button secondary" href="@(Model.DocumentPath(plan.Id) + "?handler=Pdf")">Baixar PDF do plano</a>
+            @if (Model.CanContact || Model.ShowPrice)
+            { <a class="button secondary" href="@Model.DocumentPath(plan.Id)">Documento e envios</a> }
+            <a class="button secondary" asp-page="/OperationStage" asp-route-etapa="inspecoes" asp-route-id="@plan.SourceOrderId">Inspeção de origem</a>
+            @if (plan.Active)
+            {
+                <a class="button secondary" href="@RecordForm.Address(Request, "recargas-programadas", plan.Id, Model.Search, Model.PageNumber, false, status: Model.ListStatus)">Editar plano</a>
+                <form method="post" asp-page-handler="Programar" asp-route-id="@plan.Id" asp-route-q="@Model.Search" asp-route-situacao="@Model.ListStatus" asp-route-p="@Model.ListPage" asp-route-historico="@Model.HistoryPage"><input type="hidden" name="version" value="@plan.Version">
+                    <input type="hidden" name="operation" value="@Model.Operation"><button class="button primary">Programar próxima recarga</button></form>
+            }
+            <form method="post" asp-page-handler="Situacao" asp-route-id="@plan.Id" asp-route-q="@Model.Search" asp-route-situacao="@Model.ListStatus" asp-route-p="@Model.ListPage" asp-route-historico="@Model.HistoryPage"><input type="hidden" name="version" value="@plan.Version">
+                <input type="hidden" name="active" value="@(plan.Active ? "false" : "true")">
+                <button class="button secondary">@(plan.Active ? "Cancelar plano" : "Reativar plano")</button></form>
+        </div>
+    </section>
+    <section class="panel">
+        <h2>Histórico de compromissos</h2>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Data do plano</th><th scope="col">Data agendada</th><th scope="col">Situação</th>
+            @if (Model.ShowPrice) { <th scope="col">Valor previsto</th> }<th scope="col">Acompanhamento</th></tr></thead>
+            <tbody>@foreach (var item in Model.Occurrences)
+            {
+                <tr><th scope="row">@ExtinguisherValidityModel.Day(item.PlannedDay)</th><td>@ExtinguisherValidityModel.Day(item.ScheduledDay)</td><td>@item.Status</td>
+                    @if (Model.ShowPrice) { <td>@ExtinguisherRechargePlansModel.Money(item.Price)</td> }
+                    <td><a asp-page="/ExtinguisherAgenda" asp-route-id="@item.AppointmentId">Abrir compromisso</a>
+                        @if (item.OrderId.HasValue) { <a asp-page="/Orders" asp-route-id="@item.OrderId">Abrir ordem</a> }
+                        @if (Model.FiscalLink(item) is { } fiscal) { <a href="@fiscal">Preparar NFS-e</a> }</td></tr>
+            }</tbody></table></div>
+        @if (Model.Occurrences.Count == 0) { <p class="empty-state">Nenhum compromisso neste recorte.</p> }
+        <div class="pagination">
+            @if (Model.OccurrencePage > 1) { <a asp-route-id="@plan.Id" asp-route-q="@Model.Search" asp-route-situacao="@Model.ListStatus" asp-route-p="@Model.ListPage" asp-route-historico="@(Model.OccurrencePage - 1)">Anterior</a> }
+            @if (Model.Occurrences.Count == ExtinguisherRechargePlansModel.PageSize) { <a asp-route-id="@plan.Id" asp-route-q="@Model.Search" asp-route-situacao="@Model.ListStatus" asp-route-p="@Model.ListPage" asp-route-historico="@(Model.OccurrencePage + 1)">Próxima</a> }
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters" aria-label="Filtrar planos de recarga">
+            <label>Extintor ou cliente<input type="search" name="q" maxlength="150" value="@Model.Search"></label>
+            <label>Situação<select name="situacao">@foreach (var status in statuses) { <option selected="@(Model.Status == status.Item1)" value="@status.Item1">@status.Item2</option> }</select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Número de série</th><th scope="col">Cliente</th><th scope="col">Periodicidade</th>
+            <th scope="col">Próxima data</th>@if (Model.ShowPrice) { <th scope="col">Valor previsto</th> }<th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
+            <tbody>@foreach (var row in Model.Rows)
+            {
+                <tr><th scope="row"><a asp-page="/ExtinguisherRechargePlans" asp-route-id="@row.Id" asp-route-q="@Model.Search" asp-route-situacao="@Model.ListStatus" asp-route-p="@Model.ListPage">@row.Serial</a></th>
+                    <td>@row.Client</td><td>@ExtinguisherRechargePlans.Period(row.Months)</td><td>@ExtinguisherValidityModel.Day(row.NextDay)</td>
+                    @if (Model.ShowPrice) { <td>@ExtinguisherRechargePlansModel.Money(row.Price)</td> }<td>@row.StatusOn(Model.Today)</td>
+                    <td><div class="row-actions"><a href="@(Model.DocumentPath(row.Id) + "?handler=Pdf")">PDF</a>
+                        @if (Model.CanContact || Model.ShowPrice) { <a href="@Model.DocumentPath(row.Id)">Documento e envios</a> }</div></td></tr>
+            }</tbody></table></div>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum plano neste recorte.</p> }
+        <div class="pagination">
+            @if (Model.PageNumber > 1) { <a asp-route-q="@Model.Search" asp-route-situacao="@Model.Status" asp-route-p="@(Model.PageNumber - 1)">Anterior</a> }
+            @if (Model.Rows.Count == ExtinguisherRechargePlansModel.PageSize) { <a asp-route-q="@Model.Search" asp-route-situacao="@Model.Status" asp-route-p="@(Model.PageNumber + 1)">Próxima</a> }
+        </div>
+    </section>
+}

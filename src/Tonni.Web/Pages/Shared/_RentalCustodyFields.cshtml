@@ -1,0 +1,51 @@
+@model OperationStageModel
+@if (Model.Detail?.RentalCustody is { } custody)
+{
+    if (Model.IsRentalReturn)
+    {
+        var selected = (Model.FieldValue("equipamentos_devolvidos") ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        <label class="wide">Equipamentos devolvidos<select name="field_equipamentos_devolvidos" multiple size="4" required>
+            @foreach (var item in custody.ReturnOptions)
+            { <option value="@item.Code" selected="@(selected.Contains(item.Code))">@item.Code</option> }
+        </select><small>Selecione as unidades recebidas nesta devolução. A quantidade é calculada pela seleção.</small></label>
+    }
+    else if (Model.IsRentalInspection)
+    {
+        var selected = Model.FieldValue("equipamento");
+        <label class="wide">Equipamento<select name="field_equipamento" required><option value="">Selecione</option>
+            @foreach (var item in custody.InspectionOptions)
+            {
+                <option value="@item.Code" selected="@(selected == item.Code)">@item.Code@(item.ReturnedOn.HasValue
+                    ? $" · devolvido em {item.ReturnedOn:dd/MM/yyyy}" : " · identificar devolução anterior")</option>
+            }
+        </select></label>
+        if (custody.Returns.Any(lot => lot.Unidentified > 0))
+        {
+            <label class="wide">Devolução de origem<select name="@($"field_{WorkService.RentalReturnOrigin}")"><option value="">Usar a devolução vinculada</option>
+                @foreach (var lot in custody.Returns.Where(lot => lot.Unidentified > 0))
+                { <option value="@lot.Id" selected="@(Model.FieldValue(WorkService.RentalReturnOrigin) == lot.Id.ToString("D"))">@lot.Day.ToString("dd/MM/yyyy") · @lot.Unidentified unidade(s) a identificar</option> }
+            </select></label>
+        }
+    }
+}
+@if (Model.IntakePreview is { } returns)
+{
+    <div class="wide" role="status">
+        <h3>Prévia de devolução</h3>
+        <p>@returns.Type · @returns.Day.ToString("dd/MM/yyyy") · @returns.Units.Count unidade(s)</p>
+        <p>@string.Join(", ", returns.Units.Select(row => row.Code)). Restam @returns.Remaining unidade(s) a devolver.</p>
+        @if (returns.Location is { } location) { <p>@location.Name · @location.Address</p> }
+        @if (returns.Late > 0) { <p>Atraso de @returns.Late dia(s) em relação à data prevista.</p> }
+        @if (returns.Early > 0) { <p>Antecipação de @returns.Early dia(s) para conferência no acerto.</p> }
+    </div>
+}
+@if (Model.InspectionPreview is { } preview)
+{
+    <div class="wide" role="status">
+        <h3>Prévia de vistoria</h3>
+        <p>@preview.Unit.Code · @preview.Condition · @preview.Destination</p>
+        @if (preview.CleaningRequired) { <p>Limpeza adicional necessária.</p> }
+        <p>Devolução em @preview.Unit.ReturnedOn?.ToString("dd/MM/yyyy") · Previsão contratual @preview.Unit.ExpectedOn.ToString("dd/MM/yyyy")</p>
+        <p>Atraso de @preview.Unit.Late dia(s) · Antecipação de @preview.Unit.Early dia(s).</p>
+    </div>
+}

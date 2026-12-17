@@ -1,0 +1,36 @@
+@page
+@model ClimateCommissionBatchModel
+@{ ViewData["Title"] = "Gerar comissões retroativas"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Use as regras ativas para ordens concluídas com execução confirmada e sem comissão registrada.</p></div>
+    <a class="button secondary" href="@Request.PathBase/custos/comissoes">Voltar às comissões</a>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <form class="form-grid" method="post" action="@Model.Path" asp-antiforgery="true">
+        <label>Data inicial<input name="inicio" type="date" value="@Model.From?.ToString("yyyy-MM-dd")" required></label>
+        <label>Data final<input name="fim" type="date" value="@Model.To?.ToString("yyyy-MM-dd")" required></label>
+        <input type="hidden" asp-for="Confirmation">
+        <div class="row-actions wide">
+            <button type="submit" class="button secondary" formaction="@(Model.Path + "?handler=Previa")">Calcular prévia</button>
+            @if (Model.Batch is { Orders.Count: > 0 }) { <button class="button primary" type="submit">Confirmar geração</button> }
+        </div>
+    </form>
+</section>
+@if (Model.Batch is { } batch)
+{
+    <section class="panel"><h2>Prévia da geração</h2>
+        @if (batch.Orders.Count == 0) { <p>Nenhuma ordem elegível no período.</p> }
+        else
+        {
+            <p>@batch.Orders.Count ordem(ns) · @Ui.Money(batch.Orders.Sum(row => row.Amount))</p>
+            <div class="table-scroll"><table><thead><tr><th scope="col">Ordem</th><th scope="col">Técnico</th>
+                <th scope="col">Base</th><th scope="col">Regra</th><th scope="col">Comissão</th></tr></thead>
+                <tbody>@foreach (var row in batch.Orders)
+                {
+                    <tr><th scope="row">@row.Number</th><td>@row.Technician</td><td>@Ui.Money(row.Basis)</td>
+                        <td>@row.Mode · @ClimateCommissionsModel.RateLabel(row.Mode, row.Rate)</td><td>@Ui.Money(row.Amount)</td></tr>
+                }</tbody>
+            </table></div>
+        }
+    </section>
+}

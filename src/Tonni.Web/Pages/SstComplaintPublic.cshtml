@@ -1,0 +1,77 @@
+@page
+@model SstComplaintPublicModel
+@{
+    Layout = "_IdentityLayout";
+    ViewData["Title"] = SstComplaints.Title;
+}
+<h1>@SstComplaints.Title</h1>
+<p>@Model.Channel?.Name</p>
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error <a href="@Model.FormAddress">Abrir formulário</a></p> }
+@if (Model.Receipt is { } receipt)
+{
+    <section class="stack">
+        <h2 role="status">Relato registrado</h2>
+        <dl class="info"><dt>Protocolo</dt><dd>@receipt.Code</dd><dt>Recebimento</dt><dd>@SstWorkPermits.DisplayTime(receipt.Received) (Brasília)</dd></dl>
+        <p>Guarde a chave reservada. Você vai precisar dela para consultar o andamento.</p>
+        <label>Chave de acompanhamento<input readonly value="@receipt.Key" autocomplete="off" spellcheck="false"></label>
+        <form method="post" action="@(Model.FormAddress + "?handler=Acompanhar")" asp-antiforgery="true">
+            <input type="hidden" name="Chave" value="@receipt.Key">
+            <button class="button primary" type="submit">Acompanhar agora</button>
+        </form>
+    </section>
+}
+else if (Model.Tracking is { } tracking)
+{
+    <section class="stack">
+        <h2>Acompanhamento de @tracking.Code</h2>
+        <p>Situação <strong>@tracking.Status</strong></p>
+        @if (tracking.Messages.Length == 0) { <p>Ainda não há mensagens de acompanhamento.</p> }
+        else
+        {
+            <ul class="timeline">
+                @foreach (var entry in tracking.Messages)
+                {
+                    <li><strong>@entry.Author</strong> · @SstWorkPermits.DisplayTime(entry.At) (Brasília)<p class="preserve-lines">@entry.Text</p></li>
+                }
+            </ul>
+        }
+        @if (tracking.Status != SstComplaints.Closed)
+        {
+            <form class="stack" method="post" action="@(Model.FormAddress + "?handler=Complementar")" asp-antiforgery="true" autocomplete="off">
+                <input type="hidden" name="Chave" value="@Model.Chave">
+                <input type="hidden" name="complemento.Operation" value="@Model.SupplementOperation">
+                <input type="hidden" name="complemento.Version" value="@tracking.Version">
+                <label>Informação complementar<textarea name="complemento.Note" rows="4" maxlength="4000" required></textarea></label>
+                <label class="check"><input type="checkbox" name="complemento.Confirmed" value="true" required> Confirmo o envio da informação.</label>
+                <button class="button primary" type="submit">Enviar complemento</button>
+            </form>
+        }
+        <a class="button secondary" href="@Model.FormAddress">Sair do acompanhamento</a>
+    </section>
+}
+else
+{
+    @if (Model.Channel?.Open == true)
+    {
+        <form class="stack" method="post" action="@(Model.FormAddress + "?handler=Receber")" enctype="multipart/form-data" asp-antiforgery="true" autocomplete="off">
+            <input type="hidden" name="Ticket" value="@Model.Ticket">
+            <h2>Registrar relato anônimo</h2>
+            <label>Categoria<select asp-for="Categoria" required><option value="">Selecione</option>
+                @foreach (var category in SstComplaints.Categories) { <option>@category</option> }
+            </select></label>
+            <label>Relato reservado<textarea asp-for="Relato" rows="5" maxlength="6000" required></textarea></label>
+            <label>Evidência (PDF ou imagem, até 3 MB)<input asp-for="Evidencia" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp"></label>
+            <p>Se desejar preservar sua identidade, retire do texto e do arquivo informações que possam identificá-la. Arquivos podem conter dados em suas propriedades.</p>
+            <label class="check"><input type="checkbox" name="Confirmado" value="true" required> Conferi o relato e confirmo o envio reservado.</label>
+            <button class="button primary" type="submit">Registrar relato</button>
+        </form>
+    }
+    else { <p>O recebimento de novos relatos está pausado.</p> }
+    <section class="stack">
+        <h2>Acompanhar relato</h2>
+        <form class="stack" method="post" action="@(Model.FormAddress + "?handler=Acompanhar")" asp-antiforgery="true" autocomplete="off">
+            <label>Chave reservada<input type="password" name="Chave" minlength="64" maxlength="64" autocomplete="off" required></label>
+            <button class="button secondary" type="submit">Consultar andamento</button>
+        </form>
+    </section>
+}

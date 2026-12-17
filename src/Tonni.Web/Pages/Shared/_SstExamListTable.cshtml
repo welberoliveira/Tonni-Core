@@ -1,0 +1,12 @@
+@model SstExamListTable
+<div class="table-scroll"><table>
+    <thead><tr><th scope="col">Exame</th><th scope="col">Trabalhador</th><th scope="col">Estabelecimento</th>
+        <th scope="col">Data</th><th scope="col">Profissional</th><th scope="col">Situação</th></tr></thead>
+    <tbody>@foreach (var row in Model.Rows)
+    {
+        <tr><th scope="row"><a href="@Model.Details(row.Id)">@row.Code · @row.Kind</a>
+            @if (row.Procedure.Length > 0) { <small class="table-note">@row.Procedure</small> }
+        </th><td>@row.Worker · @row.Registration</td><td>@row.Establishment</td><td>@SstAgendaPage.Display(row.PerformedOn ?? row.Day)</td>
+            <td>@row.Professional</td><td>@row.Status</td></tr>
+    }</tbody>
+</table></div>

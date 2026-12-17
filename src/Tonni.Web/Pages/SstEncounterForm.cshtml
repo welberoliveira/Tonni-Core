@@ -1,0 +1,31 @@
+@page
+@model SstEncounterFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Novo atendimento clínico" : "Editar atendimento clínico"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Registro reservado da filial em uso.</p></div></div>
+<section class="panel">
+    @if (Model.Origin is { } source)
+    {
+        <dl class="info"><dt>Ordem</dt><dd>@source.Code · @source.Employer</dd>
+            <dt>Exame</dt><dd>@(source.Exam.HasValue ? $"{source.ExamType} · {SstAgendaPage.Display(source.ExamDay)}" : "Aguardando registro do exame")</dd></dl>
+    }
+    <form method="post" action="@Model.FormAddress" class="form-grid" enctype="multipart/form-data" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.Operation"><input type="hidden" name="Input.Order" value="@Model.Origin?.Id">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Trabalhador<select asp-for="Input.Worker" required disabled="@Model.FixedWorker.HasValue"><option value="">Selecione</option>
+            @foreach (var worker in Model.Workers) { <option value="@worker.Id">@worker.Label</option> }
+        </select></label>
+        @if (Model.FixedWorker.HasValue) { <input type="hidden" name="Input.Worker" value="@Model.FixedWorker"> }
+        <label>Data do atendimento<input asp-for="Input.Day" type="date" required max="@SstAgendaPage.Iso(SstTrainings.Today)"></label>
+        <label>Atendimento<input asp-for="Input.Title" maxlength="150" required></label>
+        <label>Profissional responsável<select asp-for="Input.Professional" required disabled="@Model.ManagedProfessional.HasValue"><option value="">Selecione</option>
+            @foreach (var person in Model.Professionals) { <option value="@person.Id">@person.Name · @person.Credential</option> }
+        </select></label>
+        @if (Model.ManagedProfessional.HasValue) { <input type="hidden" name="Input.Professional" value="@Model.ManagedProfessional"> }
+        <label class="wide">Etiquetas<input asp-for="Labels" maxlength="250" aria-describedby="encounter-labels-help">
+            <small id="encounter-labels-help">Até seis etiquetas separadas por vírgulas. Até 40 caracteres em cada uma.</small>
+        </label>
+        <label class="wide">Anotações clínicas<textarea asp-for="Input.Note" maxlength="8000" rows="7"></textarea></label>
+        <label class="wide">Anexo em PDF ou imagem de até 3 MB<input asp-for="Evidence" type="file" accept=".pdf,application/pdf,image/png,image/jpeg,image/webp"></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

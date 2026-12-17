@@ -1,0 +1,125 @@
+@page
+@model WaterRouteSettlementPageModel
+@{
+    ViewData["Title"] = WaterRouteSettlements.Title;
+    var state = Model.State;
+}
+<div class="page-heading">
+    <div><h1>@WaterRouteSettlements.Title</h1><p>Rota @state.Route.Code · @state.Route.Day.ToString("dd/MM/yyyy") · @state.Route.Courier</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar para a rota</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p role="status" class="record-form-notice">@notice</p> }
+@if (Model.Error is { } error) { <p role="alert" class="record-form-error">@error</p> }
+@if (Model.Report is { } report)
+{
+    <section class="panel" aria-labelledby="resumo-rota">
+        <div class="section-title">
+            <h2 id="resumo-rota">@(state.Document is { } document ? $"Revisão {document.Revision.Revision}" : Model.Preview is not null ? "Prévia da conciliação" : "Movimentos da rota")</h2>
+            <span>@report.Cutoff.ToString("dd/MM/yyyy")</span>
+        </div>
+        @if (state.Document is { Revision: var revision })
+        {
+            <p>Registrada por @revision.Author em @Ui.Date(revision.ClosedAt).</p>
+            @if (revision.ReopenedAt is DateTimeOffset reopened) { <p>Reaberta por @revision.ReopenedBy em @Ui.Date(reopened). @revision.ReopenReason</p> }
+        }
+        @if (report.PendingBilling > 0)
+        { <p class="record-form-error" role="status">Há @report.PendingBilling pedido(s) com recebível pendente ou divergente. Confira a lista de pedidos antes de fechar.</p> }
+        <dl class="metrics">
+            <div><dt>Valor entregue</dt><dd>@Ui.Money(report.Delivered)</dd></div>
+            <div><dt>Valor em recebíveis</dt><dd>@Ui.Money(report.Billed)</dd></div>
+            <div><dt>Recebido líquido</dt><dd>@Ui.Money(report.Received)</dd></div>
+            <div><dt>Saldo a prazo</dt><dd>@Ui.Money(report.Outstanding)</dd></div>
+        </dl>
+        <div class="table-scroll"><table><thead><tr><th>Meio ou saldo</th><th>Recebimentos</th><th>Estornos</th><th>Sistema</th><th>Conferido</th><th>Diferença</th></tr></thead>
+            <tbody>
+            @foreach (var row in report.Methods)
+            {
+                <tr><th scope="row">@row.Method</th><td>@Ui.Money(row.Receipts)</td><td>@Ui.Money(row.Reversals)</td><td>@Ui.Money(row.Expected)</td>
+                    <td>@(row.Declared.HasValue ? Ui.Money(row.Declared.Value) : "—")</td><td>@(row.Difference.HasValue ? Ui.Money(row.Difference.Value) : "—")</td></tr>
+            }
+            </tbody></table></div>
+        @if (!string.IsNullOrEmpty(report.Note)) { <p>Observação · @report.Note</p> }
+        @if (state.Document is { } saved)
+        {
+            <div class="record-form-actions">
+                <a class="button secondary" href="@Model.Link(saved.Revision.Revision, "Csv")">Baixar CSV da revisão</a>
+                <a class="button secondary" href="@Model.Link(saved.Revision.Revision, "Pdf")">Baixar PDF da revisão</a>
+            </div>
+        }
+    </section>
+    @if (state.MayClose)
+    {
+        <section class="panel">
+            <h2>Conferir valores</h2>
+            <p>Informe os valores conferidos até a data selecionada. Registre o motivo quando houver diferença.</p>
+            <form method="post" action="@Model.Link(handler: "Previa")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Fingerprint">
+                <label>Data de conferência<input asp-for="Input.Cutoff" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+                <label>Dinheiro (R$)<input asp-for="Input.Cash" inputmode="decimal" maxlength="18" required></label>
+                <label>Pix (R$)<input asp-for="Input.Pix" inputmode="decimal" maxlength="18" required></label>
+                <label>Cartão (R$)<input asp-for="Input.Card" inputmode="decimal" maxlength="18" required></label>
+                <label>Outros meios (R$)<input asp-for="Input.Other" inputmode="decimal" maxlength="18"></label>
+                <label>A prazo (R$)<input asp-for="Input.OnAccount" inputmode="decimal" maxlength="18" required></label>
+                <label class="wide">Motivo das diferenças<textarea asp-for="Input.Note" maxlength="450"></textarea></label>
+                @if (Model.Preview is { CanConfirm: false } && report.PendingBilling == 0)
+                { <p class="wide" role="status">Informe o motivo das diferenças e confira a prévia novamente.</p> }
+                <div class="record-form-actions wide">
+                    <button type="submit" class="button secondary">Gerar prévia da conciliação</button>
+                    @if (Model.Preview is { CanConfirm: true })
+                    { <button type="submit" class="button primary" formaction="@Model.Link(handler: "Fechar")">Confirmar conciliação</button> }
+                </div>
+            </form>
+        </section>
+    }
+    <section class="panel">
+        <h2>Pedidos da rota</h2>
+        <div class="table-scroll"><table><thead><tr><th>Parada</th><th>Pedido</th><th>Cliente</th><th>Recebível</th><th>Entregue</th><th>Recebido</th><th>Saldo</th><th>Situação</th></tr></thead><tbody>
+            @foreach (var row in report.Orders)
+            {
+                <tr><td>@row.Position</td><td><a href="@Request.PathBase/ordens/@row.Id">@row.Code</a></td><td>@row.Client</td>
+                    <td>@if (row.ReceivableId.HasValue) { <a href="@Request.PathBase/contas-a-receber/@row.ReceivableId">@row.Receivable</a> }
+                    else { <a href="@Request.PathBase/operacao/receber/@row.Id">Ver recebimento</a> }</td>
+                    <td>@Ui.Money(row.Delivered)</td><td>@Ui.Money(row.Received)</td><td>@Ui.Money(row.Outstanding)</td><td>@row.Status</td></tr>
+            }
+        </tbody></table></div>
+    </section>
+    <section class="panel">
+        <h2>Recebimentos e estornos</h2>
+        @if (report.Movements.Count == 0) { <p>Nenhum movimento até a data de conferência.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Data</th><th>Movimento</th><th>Pedido</th><th>Recebível</th><th>Meio</th><th>Valor</th></tr></thead><tbody>
+                @foreach (var row in report.Movements)
+                {
+                    <tr><td>@row.Day.ToString("dd/MM/yyyy")</td><td>@row.Code · @(row.Amount < 0 ? "Estorno" : "Recebimento")</td><td>@row.Order</td>
+                        <td>@row.Receivable</td><td>@row.Method</td><td>@Ui.Money(row.Amount)</td></tr>
+                }
+            </tbody></table></div>
+        }
+    </section>
+}
+else { <section class="panel"><p>Conclua as entregas da rota antes de conferir o caixa.</p></section> }
+@if (state.MayReopen && state.Document is { Revision: var active })
+{
+    <details class="panel">
+        <summary>Reabrir conciliação</summary>
+        <form method="post" action="@Model.Link(active.Revision, "Reabrir")" asp-antiforgery="true" class="form-grid">
+            <label class="wide">Motivo da reabertura<textarea name="reason" required maxlength="350"></textarea></label>
+            <div class="record-form-actions wide"><button class="button secondary">Reabrir para nova revisão</button></div>
+        </form>
+    </details>
+}
+@if (state.History.Count > 0)
+{
+    <section class="panel">
+        <h2>Histórico de revisões</h2>
+        @if (state.Document is not null) { <p><a href="@Model.Link()">Abrir situação atual</a></p> }
+        <div class="table-scroll"><table><thead><tr><th>Revisão</th><th>Conferência</th><th>Responsável</th><th>Registrada em</th><th>Situação</th></tr></thead><tbody>
+            @foreach (var entry in state.History)
+            {
+                <tr><td><a href="@Model.Link(entry.Revision)">Revisão @entry.Revision</a></td><td>@entry.Cutoff.ToString("dd/MM/yyyy")</td><td>@entry.Author</td>
+                    <td>@Ui.Date(entry.ClosedAt)</td><td>@(entry.ReopenedAt.HasValue ? "Reaberta" : "Ativa")</td></tr>
+            }
+        </tbody></table></div>
+    </section>
+}

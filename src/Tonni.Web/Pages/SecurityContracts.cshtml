@@ -1,0 +1,106 @@
+@page
+@model SecurityContractsModel
+@{ ViewData["Title"] = SecurityContracts.Title; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Acompanhe a cobertura contratada e programe a manutenção preventiva.</p></div>
+    @if (Model.Detail is null) { <a class="button primary" href="@Model.Link("/novo")">Novo contrato</a> }
+    else { <a class="button secondary" href="@Model.Link()">Voltar aos contratos</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var row = detail.Contract;
+    var path = $"/{row.Id:D}";
+    <section class="panel">
+        <div class="section-title"><h2>@row.Code · @row.Status</h2>
+            <div class="row-actions">
+                @if (row.State == SecurityContracts.Draft) { <a class="button secondary" href="@Model.Link(path + "/editar")">Editar contrato</a> }
+                <a class="button secondary" href="@Model.Link(path, handler: "Pdf")">@(row.State is SecurityContracts.Draft or SecurityContracts.Archived ? "Prévia do contrato em PDF" : "Baixar contrato em PDF")</a>
+                <a class="button secondary" href="@Request.PathBase/contas-a-receber?q=@row.Code">Cobranças do contrato</a>
+                @if (row.State == SecurityContracts.Active)
+                { <a class="button secondary" href="@Request.PathBase/contas-a-receber/nova?origem=contrato:@row.Id">Cadastrar cobrança do contrato</a> }
+            </div>
+        </div>
+        <dl class="info">
+            <dt>Cliente</dt><dd>@row.Client</dd>
+            <dt>Unidade</dt><dd><a href="@Request.PathBase/unidades?id=@row.SiteId">@row.Site</a></dd>
+            <dt>Endereço</dt><dd>@detail.Address</dd>
+            <dt>Serviço contratado</dt><dd>@row.Service</dd>
+            <dt>Cobertura</dt><dd>@(string.IsNullOrEmpty(detail.Coverage) ? "A definir" : detail.Coverage)</dd>
+            <dt>Periodicidade</dt><dd>@SecurityScheduling.Periodicity(row.Months)</dd>
+            <dt>Vigência</dt><dd>@row.StartsOn.ToString("dd/MM/yyyy") a @(row.EndsOn?.ToString("dd/MM/yyyy") ?? "prazo indeterminado")</dd>
+            @if (detail.QuoteId is Guid quote) { <dt>Orçamento de origem</dt><dd><a href="@Request.PathBase/orcamentos/@quote">@detail.QuoteCode</a></dd> }
+        </dl>
+        @if (row.State != SecurityContracts.Closed)
+        {
+            <details open="@(Model.Error is not null)"><summary>Alterar situação</summary>
+                <form method="post" action="@Model.Link(path, handler: "Decidir")" asp-antiforgery="true" class="form-grid">
+                    <input type="hidden" name="version" value="@row.Version">
+                    <label class="wide">Motivo<textarea asp-for="DecisionNote" maxlength="400" required></textarea></label>
+                    <div class="record-form-actions wide">
+                        @if (row.State == SecurityContracts.Draft)
+                        {
+                            <button class="button primary" name="decision" value="@SecurityContracts.Active">Ativar contrato</button>
+                            <button class="button secondary" name="decision" value="@SecurityContracts.Archived">Arquivar rascunho</button>
+                        }
+                        else if (row.State == SecurityContracts.Archived)
+                        { <button class="button secondary" name="decision" value="@SecurityContracts.Draft">Restaurar rascunho</button> }
+                        else
+                        { <button class="button secondary" name="decision" value="@SecurityContracts.Closed">Encerrar contrato</button> }
+                    </div>
+                </form>
+            </details>
+        }
+    </section>
+    <section class="panel">
+        <div class="section-title"><h2>Planos preventivos</h2>
+            @if (row.Status == SecurityContracts.Active)
+            { <a class="button primary" href="@Request.PathBase/preventivas/novo?contrato=@row.Id">Cadastrar plano preventivo</a> }
+        </div>
+        @if (detail.Plans.Count == 0) { <p class="empty-state">Nenhum plano vinculado ao contrato.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Plano</th><th>Próxima data</th><th>Situação</th></tr></thead><tbody>
+                @foreach (var plan in detail.Plans)
+                {
+                    <tr><th scope="row"><a href="@Request.PathBase/preventivas?id=@plan.Id">@plan.Name</a></th>
+                        <td>@plan.NextDate.ToString("dd/MM/yyyy")</td><td>@(plan.Active ? "Ativo" : "Arquivado")</td></tr>
+                }
+            </tbody></table></div>
+        }
+    </section>
+    <section class="panel"><h2>Histórico do contrato</h2>
+        <div class="table-scroll"><table><thead><tr><th>Data e hora</th><th>Responsável</th><th>Situação</th><th>Registro</th></tr></thead><tbody>
+            @foreach (var item in detail.History)
+            { <tr><td>@Ui.Date(item.Created)</td><td>@item.Author</td><td>@item.State</td><td>@item.Note</td></tr> }
+        </tbody></table></div>
+    </section>
+}
+else if (Model.Results is { } results)
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            <label>Código, cliente ou serviço<input type="search" name="q" value="@Model.Search"></label>
+            <label>Unidade<select name="unidade"><option value="">Todas</option>
+                @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(Model.SiteFilter == site.Id)">@site.Name · @site.Client</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas em carteira</option>
+                @foreach (var state in SecurityContracts.States) { <option selected="@(Model.Status == state)">@state</option> }
+            </select></label>
+            <button class="button secondary">Buscar</button>
+        </form>
+        <div class="table-scroll"><table><thead><tr><th>Contrato</th><th>Cliente</th><th>Unidade</th><th>Serviço</th><th>Início</th><th>Situação</th></tr></thead><tbody>
+            @foreach (var row in results.Items)
+            {
+                <tr><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@row.Code</a></th><td>@row.Client</td><td>@row.Site</td>
+                    <td>@row.Service</td><td>@row.StartsOn.ToString("dd/MM/yyyy")</td><td>@row.Status</td></tr>
+            }
+        </tbody></table></div>
+        @if (results.Items.Count == 0) { <p class="empty-state">Nenhum contrato neste recorte.</p> }
+        <div class="pagination">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (results.More) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </div>
+    </section>
+}

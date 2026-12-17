@@ -1,0 +1,42 @@
+@model WorkshopReceivablesModel
+@using System.Globalization
+@{
+    var portfolio = Model.RentalPortfolio!;
+    var culture = CultureInfo.GetCultureInfo("pt-BR");
+    var month = portfolio.Month;
+    var monthEnd = month.AddMonths(1).AddDays(-1);
+}
+<section class="panel stack" aria-labelledby="locacao-carteira-parcelas" data-rental-receivable-portfolio>
+    <div class="section-title">
+        <div><h2 id="locacao-carteira-parcelas">Carteira de parcelas</h2><p class="muted">Saldos principais da filial.</p></div>
+        <a href="@Context.Request.PathBase/contas-a-receber">Limpar filtros</a>
+    </div>
+    <div class="form-grid">
+        <article class="compact-card stack">
+            <h3><a data-rental-receivables-month href="@Model.RentalViewLink(WorkshopReceivables.WithBalance, month, monthEnd)">A receber no mês</a></h3>
+            <p><strong>@Ui.Money(portfolio.DueInMonth.Principal)</strong> · @portfolio.DueInMonth.Count @(portfolio.DueInMonth.Count == 1 ? "parcela" : "parcelas")</p>
+        </article>
+        <article class="compact-card stack">
+            <h3><a data-rental-receivables-overdue href="@Model.RentalViewLink(WorkshopPayables.Overdue)">Vencidas</a></h3>
+            <p><strong>@Ui.Money(portfolio.Overdue.Principal)</strong> · @portfolio.Overdue.Count @(portfolio.Overdue.Count == 1 ? "parcela" : "parcelas")</p>
+        </article>
+    </div>
+    <form class="filters" method="get">
+        <input type="hidden" name="q" value="@Model.Search">
+        <input type="hidden" name="situacao" value="@Model.Status">
+        @if (Model.ClientFilter.HasValue) { <input type="hidden" name="cliente" value="@Model.ClientFilter"> }
+        @if (!string.IsNullOrEmpty(Model.RentalSort)) { <input type="hidden" name="ordem" value="@Model.RentalSort"> }
+        <label>Mês de vencimento<input type="month" name="mes" min="1001-01" max="9998-12" value="@month.ToString("yyyy-MM", culture)" required></label>
+        <button class="button secondary" type="submit">Ver mês</button>
+    </form>
+    <nav class="row-actions" aria-label="Período de vencimento">
+        @if (month > new DateOnly(1001, 1, 1)) { <a href="@Model.RentalPeriodLink(month.AddMonths(-1))">Mês anterior</a> }
+        @if (month < new DateOnly(9998, 12, 1)) { <a href="@Model.RentalPeriodLink(month.AddMonths(1))">Próximo mês</a> }
+    </nav>
+    <nav class="row-actions" aria-label="Situação das parcelas">
+        <a class="button secondary" aria-current="@(Model.Status == WorkshopReceivables.WithBalance ? "page" : null)"
+           href="@Model.RentalViewLink(WorkshopReceivables.WithBalance, Model.From, Model.To)">Pendentes</a>
+        <a class="button secondary" aria-current="@(Model.Status == WorkshopPayables.Settled ? "page" : null)"
+           href="@Model.RentalViewLink(WorkshopPayables.Settled, Model.From, Model.To)">Pagas</a>
+    </nav>
+</section>

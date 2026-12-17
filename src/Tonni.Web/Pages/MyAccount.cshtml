@@ -1,0 +1,48 @@
+@page "/conta"
+@model MyAccountModel
+@{ Layout = "_IdentityLayout"; ViewData["Title"] = "Segurança da conta"; }
+<h1>Segurança da conta</h1>
+@if (TempData["SessaoEncerrada"] is string notice) { <p class="identity-message" role="status">@notice</p> }
+@if (Model.Message is not null) { <p class="identity-message" role="status">@Model.Message</p> }
+<h2>Sessões da conta</h2>
+<ul class="status-list">
+    @foreach (var session in Model.Sessions)
+    {
+        <li class="account-session">
+            <strong>@session.Device</strong><span class="pill">@session.Status</span>
+            <div>@(session.Current ? "Sessão atual · " : "")Último acesso <time datetime="@session.Seen.ToString("O")">@Ui.Date(session.Seen)</time></div>
+            @if (session.MayRevoke)
+            {
+                <form method="post" asp-page-handler="Encerrar">
+                    <input type="hidden" name="id" value="@session.Id">
+                    <button class="button secondary">Encerrar sessão</button>
+                </form>
+            }
+        </li>
+    }
+</ul>
+@if (Model.TwoFactorEnabled)
+{
+    <h2>Verificação em duas etapas</h2>
+    @if (Model.HasMfa)
+    {
+        <form method="post" asp-page-handler="Renovar" class="stack">
+            <label>Código do aplicativo autenticador<input name="codigo" maxlength="6" autocomplete="one-time-code" inputmode="numeric" required></label>
+            <button class="button secondary">Renovar verificação</button>
+        </form>
+    }
+    else
+    {
+        <form method="post" asp-page-handler="Configurar" class="stack">
+            <label>Senha atual<input type="password" name="atual" maxlength="128" autocomplete="current-password" required></label>
+            <button class="button secondary">Configurar verificação em duas etapas</button>
+        </form>
+    }
+}
+<h2 id="alterar-senha">Alterar senha</h2>
+<form method="post" asp-page-handler="Alterar" class="stack">
+    <label>Senha atual<input type="password" name="atual" maxlength="128" autocomplete="current-password" required></label>
+    <partial name="_NewPassword" />
+    <button class="button primary">Alterar senha</button>
+</form>
+<div class="row-actions"><a href="@Request.PathBase/conta/perfil">Meu perfil</a><a href="@Request.PathBase/contexto">Empresa e filial</a></div>

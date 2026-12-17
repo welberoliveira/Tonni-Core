@@ -1,0 +1,18 @@
+@page "/aprovacoes"
+@model ApprovalQueueModel
+@{ ViewData["Title"] = "Aprovações pendentes"; }
+<div class="page-heading"><div><h1>Aprovações pendentes</h1><p>Solicitações que você pode decidir na filial atual.</p></div></div>
+<section class="panel">
+    <div class="table-scroll"><table><thead><tr><th>Ordem</th><th>Etapa</th><th>Solicitante</th><th>Solicitada em</th></tr></thead><tbody>
+    @foreach (var row in Model.Rows)
+    {
+        <tr><th scope="row"><a asp-page="/Orders" asp-route-id="@row.Order">@row.Title</a></th><td>@row.Stage</td>
+            <td>@row.Requester</td><td>@Ui.Date(row.Requested)</td></tr>
+    }
+    </tbody></table></div>
+    @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma solicitação disponível para sua decisão.</p> }
+    <div class="pagination">
+        @if (Model.PageNumber > 1) { <a asp-route-p="@(Model.PageNumber - 1)">Anterior</a> }
+        @if (Model.Rows.Count == ApprovalQueueModel.PageSize) { <a asp-route-p="@(Model.PageNumber + 1)">Próxima</a> }
+    </div>
+</section>

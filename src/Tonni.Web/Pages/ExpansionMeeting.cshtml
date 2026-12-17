@@ -1,0 +1,49 @@
+@page
+@model ExpansionMeetingModel
+@{
+    ViewData["Title"] = Model.Room.Name;
+    var id = RouteData.Values["id"];
+}
+<link rel="stylesheet" href="@Url.Content("~/css/expansion.css")" asp-append-version="true">
+<div class="page-heading"><div><h1>@Model.Room.Name</h1><p>@Model.Room.State</p></div>
+    <a class="button secondary" href="@Request.PathBase/gestao/reunioes/@id">Voltar à reunião</a>
+</div>
+@if (Model.Credentials is { } media)
+{ <partial name="_ExpansionMedia" model="media" /> }
+else if (Model.Room.State == "Aberta" && Model.Room.MediaReady)
+{ <form method="post" asp-page-handler="Join"><button class="button primary" type="submit">Conectar câmera e áudio</button></form> }
+else if (!Model.Room.MediaReady)
+{ <p role="status">O servidor de mídia ainda precisa ser configurado neste ambiente.</p> }
+@if (Model.Room.State is "Aberta" or "Encerrada")
+{
+    var chat = new MeetingChatPanel($"{Request.PathBase}/sala/{id}?handler=Chat", true, Model.Room.State == "Encerrada");
+    @if(Model.Room.State=="Aberta"){ <partial name="_MeetingStage" model="chat" /> }
+    <partial name="_ExpansionMeetingChat" model="chat" />
+}
+@if (Model.Room.State is "Agendada" or "Aberta")
+{
+    <section class="panel expansion-panel">
+        <h2>Convidados</h2>
+        @if (Model.InviteLink is { } link)
+        { <p>Copie o link individual <input type="url" value="@link" readonly aria-label="Link do convidado"></p> }
+        <form method="post" asp-page-handler="Invite" class="expansion-search">
+            <label>Nome <input name="name" required maxlength="100"></label>
+            <label>Perfil <select name="role"><option>Participante</option><option>Ouvinte</option></select></label>
+            <button class="button secondary" type="submit">Gerar convite</button>
+        </form>
+        <div data-static-guest-list>
+        @foreach (var guest in Model.Room.Guests)
+        {
+            <div class="expansion-actions"><span>@guest.Name · @guest.Role · @guest.State</span>
+                @if (guest.State == "Aguardando" && Model.Room.State == "Aberta")
+                {
+                    <form method="post" asp-page-handler="Admit">
+                        <input name="guest" type="hidden" value="@guest.Id">
+                        <button class="button secondary" type="submit">Admitir</button>
+                    </form>
+                }
+            </div>
+        }
+        </div>
+    </section>
+}

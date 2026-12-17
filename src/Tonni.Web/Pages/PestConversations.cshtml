@@ -1,0 +1,53 @@
+@page
+@model PestConversationsModel
+@{ ViewData["Title"] = "Histórico de conversas"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>@Model.Opportunity.Code · @Model.Opportunity.Record.Client</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Model.OpportunityLink">Voltar à oportunidade</a>
+        <a class="button primary" href="@Model.Root/novo">Registrar conversa</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <div class="section-title"><h2>@(Model.ShowArchived ? "Conversas arquivadas" : "Conversas registradas")</h2>
+        <a href="@Model.Root?arquivadas=@(!Model.ShowArchived ? "true" : "false")">@(Model.ShowArchived ? "Mostrar ativas" : "Mostrar arquivadas")</a>
+    </div>
+    @if (Model.Conversations.Items.Count == 0) { <p class="empty-state">Nenhuma conversa neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <caption>Conversas da oportunidade</caption>
+            <thead><tr><th>Data e hora</th><th>Canal</th><th>Resumo</th><th>Registrado por</th><th>Ações</th></tr></thead>
+            <tbody>
+                @foreach (var item in Model.Conversations.Items)
+                {
+                    <tr>
+                        <td>@PestOriginReportOutput.LocalDateTime(item.Occurred)</td><td>@item.Channel</td>
+                        <td class="preline">@item.Summary</td><td>@item.ActorName</td>
+                        <td>
+                            <div class="row-actions">
+                                @if (!Model.ShowArchived) { <a href="@Model.Root/@item.Id/editar">Editar</a> }
+                                <form method="post" action="@Model.Root?handler=Situacao" asp-antiforgery="true">
+                                    <input type="hidden" name="conversa" value="@item.Id">
+                                    <input type="hidden" name="version" value="@item.Version">
+                                    <input type="hidden" name="arquivadas" value="@(Model.ShowArchived ? "true" : "false")">
+                                    <button class="button secondary">@(Model.ShowArchived ? "Restaurar" : "Arquivar")</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+    }
+    @if (Model.Index > 1 || Model.Conversations.HasNext)
+    {
+        <nav class="pagination" aria-label="Páginas de conversas">
+            @if (Model.Index > 1) { <a href="@Model.Root?arquivadas=@Model.ShowArchived&p=@(Model.Index - 1)">Anterior</a> }
+            <span>Página @Model.Index</span>
+            @if (Model.Conversations.HasNext) { <a href="@Model.Root?arquivadas=@Model.ShowArchived&p=@(Model.Index + 1)">Próxima</a> }
+        </nav>
+    }
+</section>

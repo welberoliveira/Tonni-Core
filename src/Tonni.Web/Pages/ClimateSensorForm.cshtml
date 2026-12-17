@@ -1,0 +1,49 @@
+@page
+@model ClimateSensorFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar sensor" : "Cadastrar sensor"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel">
+    <form method="post" action="@Model.Address" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label class="wide">Nome do sensor<input asp-for="Input.Name" maxlength="120" required></label>
+        <label class="wide">Ambiente ou equipamento<select asp-for="Input.Target" required>
+            <option value="">Selecione</option>
+            @foreach (var target in Model.Targets) { <option value="@(target.Equipment ?? target.Room)">@target.Label</option> }
+        </select></label>
+        <label>Tipo de conexão<select asp-for="Input.Connection">
+            @foreach (var connection in ClimateMonitoring.Connections) { <option>@connection</option> }
+        </select></label>
+        <label>Referência de hardware<input asp-for="Input.Hardware" maxlength="100"></label>
+        <label>Unidade de medida<select asp-for="Input.Unit"><option>°C</option><option>°F</option></select></label>
+        <label>Temperatura de referência<input asp-for="Input.Setpoint" inputmode="decimal" maxlength="15"></label>
+        <label>Faixa inferior<input asp-for="Input.Minimum" inputmode="decimal" maxlength="15" required></label>
+        <label>Faixa superior<input asp-for="Input.Maximum" inputmode="decimal" maxlength="15" required></label>
+        <label>Correção de calibração<input asp-for="Input.Offset" inputmode="decimal" maxlength="15"></label>
+        <label>Casas decimais<input asp-for="Input.Precision" type="number" min="0" max="3" required></label>
+        <label>Intervalo esperado de leitura<select asp-for="Input.SampleMinutes">
+            @foreach (var interval in ClimateMonitoring.Intervals) { <option value="@interval">@interval min</option> }
+        </select></label>
+        @if (!Model.Id.HasValue || Model.MayRetire)
+        { <label class="check"><input asp-for="Input.Active"> Sensor ativo</label> }
+        else { <input type="hidden" asp-for="Input.Active"> }
+        @if (Model.Preview is { } preview && Model.Selected is { } selected)
+        {
+            <div class="wide compact-card" role="status">
+                <h2>Prévia de conexão</h2>
+                <p>@preview.Name · @selected.Label</p>
+                <p>@preview.Connection · @ClimateMonitoringFields.Number(preview.Minimum) a @ClimateMonitoringFields.Number(preview.Maximum) @preview.Unit.</p>
+                @if (Model.BoardId is Guid board)
+                { <p><a href="@Request.PathBase/placas/@board">Consulte a credencial na placa vinculada.</a></p> }
+                else if (Model.MayPair && ClimateMonitoring.IsGateway(preview.Connection))
+                { <p>@(Model.Configured ? "A entrada autenticada foi configurada. Consulte o horário da última leitura no painel." : "A entrada externa exige credencial autorizada no servidor.")</p> }
+                else { <p>As leituras são registradas no painel do sensor.</p> }
+            </div>
+        }
+        <div class="record-form-actions wide">
+            <button class="button primary" type="submit">Salvar</button>
+            <button class="button secondary" type="submit" formaction="@(Model.Address + "?handler=Prever")">Prévia de conexão</button>
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+        </div>
+    </form>
+</section>

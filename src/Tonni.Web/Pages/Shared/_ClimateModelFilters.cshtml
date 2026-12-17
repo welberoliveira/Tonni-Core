@@ -1,0 +1,4 @@
+@model ClimatePage
+<input type="hidden" name="fabricante" value="@Model.ModelManufacturer">
+<input type="hidden" name="tipoModelo" value="@Model.ModelType">
+@if (Model.FavoriteModelsOnly) { <input type="hidden" name="favoritos" value="true"> }

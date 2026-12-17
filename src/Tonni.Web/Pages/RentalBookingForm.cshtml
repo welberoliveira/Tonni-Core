@@ -1,0 +1,35 @@
+@page
+@model RentalBookingFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar reserva" : "Nova reserva"; var fixedQuote = Model.Quote is not null; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<div class="stack">
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (fixedQuote) { <input type="hidden" asp-for="Input.Client" id="booking-client"> }
+        <label>Cliente<select asp-for="Input.Client" disabled="@fixedQuote" required><option value="">Selecione</option>
+            @foreach (var item in Model.Clients) { <option value="@item.LocalId">@item.Name</option> }
+        </select></label>
+        <div><p>Orçamento vinculado</p>
+            @if (Model.Quote is { } quote) { <a href="@Request.PathBase/orcamentos/@quote.Record.Id">@quote.Code · @quote.Record.Title</a> }
+            else if (!Model.Id.HasValue) { <a href="@Request.PathBase/orcamentos?situacao=Aprovado">Escolher um orçamento aprovado</a> }
+            else { <span>Reserva avulsa</span> }
+        </div>
+        <label>Início<input type="date" asp-for="Input.Starts" asp-format="{0:yyyy-MM-dd}" readonly="@fixedQuote" required></label>
+        <label>Devolução<input type="date" asp-for="Input.Ends" asp-format="{0:yyyy-MM-dd}" readonly="@fixedQuote" required></label>
+        @if (fixedQuote) { @foreach (var item in Model.Input.Assets) { <input type="hidden" name="Input.Assets" value="@item"> } }
+        <label class="wide">Equipamentos<select asp-for="Input.Assets" multiple size="5" disabled="@fixedQuote" required aria-describedby="reserva-quantidade">
+            @foreach (var asset in Model.Assets) { <option value="@asset.Id">@asset.Label</option> }
+        </select></label>
+        <p class="wide" id="reserva-quantidade">Cada código corresponde a uma unidade. Confira a quantidade na prévia.</p>
+        <label>Validade do bloqueio<input type="date" asp-for="Input.ValidUntil" asp-format="{0:yyyy-MM-dd}"></label>
+        <label>Valor acordado (R$)<input asp-for="Input.AgreedAmount" inputmode="decimal" maxlength="16" required="@(!fixedQuote)" disabled="@fixedQuote"
+            placeholder="@(fixedQuote ? "Valor do orçamento aprovado" : null)"></label>
+        <div class="row-actions wide"><button class="button primary" type="submit">Salvar</button>
+            <button class="button secondary" formaction="@Model.PreviewAddress" type="submit">Ver disponibilidade</button>
+            <a class="button secondary" href="@Model.Back">Cancelar</a></div>
+    </form>
+</section>
+@if (Model.Preview is { } preview) { <partial name="_RentalBookingPreview" model="preview" /> }
+</div>

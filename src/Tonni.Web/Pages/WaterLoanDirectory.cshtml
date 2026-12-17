@@ -1,0 +1,123 @@
+@page
+@model WaterLoanDirectoryModel
+@inject Access DocumentAccess
+@{ ViewData["Title"] = "Comodato de vasilhames"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Acompanhe vasilhames emprestados, prazos e devoluções.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar aos comodatos</a> }
+        else
+        {
+            <a class="button secondary" href="@Request.PathBase/vasilhames">Vasilhames e cascos</a>
+            <a class="button primary" href="@Model.Link("/novo")">Novo comodato</a>
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } row)
+{
+    var item = row.Item;
+    var suffix = $"/{item.Id:D}";
+    <section class="panel"><div class="section-title"><h2>@row.Code · @row.Status</h2>
+        @if (row.Status == WaterLoans.Draft) { <a class="button secondary" href="@Model.Link(suffix + "/editar")">Editar comodato</a> }
+        @if (item.Issued.HasValue)
+        {
+            <a class="button secondary" href="@Model.Link(suffix, handler: "Termo")">Baixar termo em PDF</a>
+            @if (DocumentAccess.Current is { } unit && WaterDocumentDeliveries.CanManage(unit))
+            { <a class="button secondary" asp-page="/WaterDocumentDispatch" asp-route-tipo="@WaterDocumentDeliveries.Loan" asp-route-id="@item.Id">Enviar termo</a> }
+            <a class="button secondary" href="@Request.PathBase/contratos?cliente=@item.ClientUnitId">Contratos do cliente</a>
+            <a class="button secondary" href="@Request.PathBase/contratos/novo?comodato=@item.Id">Criar contrato com este comodato</a>
+        }
+    </div>
+        <dl class="info">
+            <dt>Cliente</dt><dd>@item.ClientName</dd><dt>Vasilhame</dt><dd>@item.TypeName</dd>
+            <dt>Quantidade</dt><dd>@item.Quantity un.</dd><dt>Previsão de retorno</dt><dd>@item.Due.ToString("dd/MM/yyyy")</dd>
+            <dt>Data da entrega</dt><dd>@item.DeliveryDay.ToString("dd/MM/yyyy")</dd><dt>Responsável</dt><dd>@item.Responsible</dd>
+            <dt>Valor total de reposição</dt><dd>@(item.ReplacementValue.HasValue ? Ui.Money(item.ReplacementValue) : "Não informado")</dd>
+            @if (item.Issued.HasValue) { <dt>Restante em comodato</dt><dd>@row.Remaining un.</dd> }
+            @if (item.Terms.Length > 0) { <dt>Condições</dt><dd>@item.Terms</dd> }
+            @if (item.Cancelled.HasValue) { <dt>Cancelamento</dt><dd>@item.CancelReason · @Ui.Date(item.Cancelled.Value)</dd> }
+        </dl>
+    </section>
+    @if (row.Status == WaterLoans.Draft)
+    {
+        <section class="panel"><h2>Entregar os vasilhames</h2>
+            <form method="post" action="@Model.Link(suffix, handler: "Entregar")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" asp-for="Issue.Operation"><input type="hidden" asp-for="Issue.Version"><input type="hidden" asp-for="Issue.Confirmation">
+                @if (Model.IssuePreview is { } issue) { <partial name="_WaterVesselPreview" model="issue" /> }
+                <div class="record-form-actions wide">
+                    <button class="button primary" type="submit" formaction="@Model.Link(suffix, handler: "PreverEntrega")">Prévia da entrega</button>
+                    @if (Model.IssuePreview is not null) { <button class="button secondary">Confirmar entrega</button> }
+                </div>
+            </form>
+            <details><summary>Cancelar comodato</summary>
+                <form method="post" action="@Model.Link(suffix, handler: "Cancelar")" asp-antiforgery="true" class="form-grid">
+                    <input type="hidden" name="version" value="@item.Version">
+                    <label class="wide">Motivo do cancelamento<textarea name="reason" maxlength="300" required></textarea></label>
+                    <div class="wide"><button class="button secondary">Confirmar cancelamento</button></div>
+                </form>
+            </details>
+        </section>
+    }
+    @if (row.Remaining > 0)
+    {
+        <section class="panel"><h2>Registrar devolução</h2>
+            <form method="post" action="@Model.Link(suffix, handler: "Devolver")" asp-antiforgery="true" class="form-grid">
+                <input type="hidden" asp-for="Return.Operation"><input type="hidden" asp-for="Return.Version"><input type="hidden" asp-for="Return.Confirmation">
+                <label>Quantidade devolvida<input asp-for="Return.Quantity" type="number" min="1" max="@row.Remaining" required></label>
+                <label>Condição<input asp-for="Return.Condition" maxlength="300"></label>
+                @if (Model.ReturnPreview is { } returned) { <partial name="_WaterVesselPreview" model="returned" /> }
+                <div class="record-form-actions wide">
+                    <button class="button primary" type="submit" formaction="@Model.Link(suffix, handler: "PreverRetorno")">Prévia da devolução</button>
+                    @if (Model.ReturnPreview is not null) { <button class="button secondary">Confirmar devolução</button> }
+                </div>
+            </form>
+        </section>
+    }
+    <section class="panel"><h2>Histórico de movimentos</h2>
+        @if (Model.History.Count == 0) { <p class="empty-state">Nenhum movimento de comodato registrado.</p> }
+        else
+        {
+            <ul>@foreach (var entry in Model.History)
+                { <li><a href="@Request.PathBase/vasilhames/@entry.Movement.Id?comodato=@item.Id">@entry.Code · @entry.Movement.Kind</a>
+                    · @entry.Movement.Quantity un. · @entry.Actor · @Ui.Date(entry.Movement.Recorded)</li> }</ul>
+            <a class="button secondary" href="@Request.PathBase/vasilhames?comodato=@item.Id">Consultar todos os movimentos</a>
+        }
+    </section>
+}
+else if (Model.Results is { } results)
+{
+    <section class="panel">
+        <form method="get" action="@Model.Root" class="filters">
+            <label>Código, cliente ou vasilhame<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Cliente<select name="cliente"><option value="">Todos</option>
+                @foreach (var client in Model.Clients) { <option value="@client.Id" selected="@(Model.Client == client.Id)">@client.Name</option> }
+            </select></label>
+            <label>Vasilhame<select name="vasilhame"><option value="">Todos</option>
+                @foreach (var type in Model.Types) { <option value="@type.Id" selected="@(Model.Vessel == type.Id)">@type.Name</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var state in WaterLoans.Statuses) { <option selected="@(Model.Status == state)">@state</option> }
+            </select></label>
+            <button class="button secondary">Consultar</button>
+        </form>
+        @if (results.Items.Count == 0) { <p class="empty-state">Nenhum comodato neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Ficha</th><th scope="col">Cliente</th><th scope="col">Vasilhame</th>
+                <th scope="col">Quantidade</th><th scope="col">Previsão de retorno</th><th scope="col">Custo de reposição</th><th scope="col">Situação</th></tr></thead>
+                <tbody>@foreach (var listed in results.Items)
+                {
+                    var item = listed.Item;
+                    <tr><th scope="row"><a href="@Model.Link($"/{item.Id:D}")">@listed.Code</a></th><td>@item.ClientName</td><td>@item.TypeName</td>
+                        <td>@item.Quantity un.</td><td>@item.Due.ToString("dd/MM/yyyy")</td>
+                        <td>@(item.ReplacementValue.HasValue ? Ui.Money(item.ReplacementValue) : "—")</td><td>@listed.Status</td></tr>
+                }</tbody>
+            </table></div>
+        }
+        <div class="pagination">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (results.More) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </div>
+    </section>
+}

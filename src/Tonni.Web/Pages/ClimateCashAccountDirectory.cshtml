@@ -1,0 +1,104 @@
+@page
+@model ClimateCashAccountDirectoryModel
+@{ ViewData["Title"] = Model.Statement?.Account.Name ?? ClimateCashAccounts.Title; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>@(Model.Statement is null ? "Saldos e extratos das contas da filial." : "Movimentações da conta por data de baixa.")</p></div>
+    <div class="row-actions">
+        @if (Model.Statement is { } statement)
+        {
+            <a class="button secondary" href="@Model.DirectoryPath">Voltar às contas</a>
+            <a class="button secondary" href="@Model.Link(statement.Account.Id, csv: true)">Exportar extrato</a>
+        }
+        else
+        {
+            <a class="button secondary" href="@Request.PathBase/recebimentos">Lançamentos</a>
+            @if (Model.MayManage) { <a class="button primary" href="@Model.DirectoryPath/nova">Nova conta</a> }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Statement is { } data)
+{
+    var account = data.Account;
+    <section class="panel">
+        <dl class="info">
+            <dt>Tipo</dt><dd>@account.Kind</dd>
+            <dt>Saldo até hoje</dt><dd>@Ui.Money(account.Balance)</dd>
+            @if (account.Id != Guid.Empty)
+            {
+                <dt>Situação</dt><dd>@(account.Active ? "Ativa" : "Arquivada")</dd>
+                @if (account.OpeningOn is DateOnly opening)
+                { <dt>Saldo inicial</dt><dd>@Ui.Money(account.OpeningBalance) em @opening.ToString("dd/MM/yyyy")</dd> }
+            }
+        </dl>
+        @if (account.Id == Guid.Empty) { <p>Reúne as baixas cuja conta de origem ou destino ficou sem identificação.</p> }
+        else if (Model.MayManage)
+        {
+            <div class="row-actions">
+                <a class="button secondary" href="@Model.DirectoryPath/@account.Id/editar">Editar conta</a>
+                <form method="post" asp-antiforgery="true" action="@(Model.Link(account.Id) + (Model.From.HasValue || Model.To.HasValue ? "&handler=Situacao" : "?handler=Situacao"))">
+                    <input type="hidden" name="version" value="@account.Version">
+                    <input type="hidden" name="active" value="@(account.Active ? "false" : "true")">
+                    <button class="button secondary">@(account.Active ? "Arquivar conta" : "Restaurar conta")</button>
+                </form>
+            </div>
+        }
+    </section>
+    <section class="panel">
+        <h2>Extrato</h2>
+        <form method="get" class="filters" action="@Model.DirectoryPath/@account.Id">
+            <label>De<input type="date" name="inicio" value="@Model.From?.ToString("yyyy-MM-dd")"></label>
+            <label>Até<input type="date" name="fim" value="@Model.To?.ToString("yyyy-MM-dd")"></label>
+            <button class="button secondary" type="submit">Filtrar</button>
+            @if (Model.From.HasValue || Model.To.HasValue)
+            { <a class="button secondary" href="@Model.DirectoryPath/@account.Id">Limpar</a> }
+        </form>
+        <dl class="metrics" aria-label="Totais do período">
+            <div><dt>Saldo anterior</dt><dd>@Ui.Money(data.Previous)</dd></div>
+            @if (data.OpeningInPeriod != 0) { <div><dt>Saldo inicial no período</dt><dd>@Ui.Money(data.OpeningInPeriod)</dd></div> }
+            <div><dt>Entradas</dt><dd>@Ui.Money(data.Incoming)</dd></div>
+            <div><dt>Saídas</dt><dd>@Ui.Money(data.Outgoing)</dd></div>
+            <div><dt>Saldo no fim do período</dt><dd>@Ui.Money(data.Closing)</dd></div>
+        </dl>
+        @if (data.Rows.Count == 0) { <p class="empty-state">Nenhuma movimentação neste período.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Data</th><th scope="col">Movimento</th><th scope="col">Lançamento</th>
+                    <th scope="col">Forma e responsável</th><th scope="col">Valor</th></tr></thead>
+                <tbody>
+                @foreach (var row in data.Rows)
+                {
+                    <tr><td>@row.Date.ToString("dd/MM/yyyy")</td><th scope="row">@row.Number · @(row.ReversesId.HasValue ? "Estorno" : "Baixa")</th>
+                        <td><a href="@Request.PathBase/recebimentos/@row.BillId">@row.BillNumber · @row.Description</a></td>
+                        <td>@row.Method · @row.Actor<br><small>@Ui.Date(row.Created)</small></td><td>@Ui.Money(row.Amount)</td></tr>
+                }
+                </tbody>
+            </table></div>
+            <div class="pagination">
+                @if (data.Filter.Page > 1) { <a href="@Model.Link(account.Id, data.Filter.Page - 1)">Página anterior</a> }
+                @if (data.More) { <a href="@Model.Link(account.Id, data.Filter.Page + 1)">Próxima página</a> }
+            </div>
+        }
+    </section>
+}
+else
+{
+    <section class="panel">
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma conta cadastrada nesta filial.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Conta</th><th scope="col">Tipo</th><th scope="col">Saldo até hoje</th><th scope="col">Situação</th></tr></thead>
+                <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.DirectoryPath/@row.Id">@row.Name</a></th><td>@row.Kind</td>
+                        <td>@Ui.Money(row.Balance)</td><td>@(row.Id == Guid.Empty ? "Histórico" : row.Active ? "Ativa" : "Arquivada")</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    </section>
+}

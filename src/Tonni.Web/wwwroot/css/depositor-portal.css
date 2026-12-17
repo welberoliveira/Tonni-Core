@@ -1,0 +1,56 @@
+.dp-public { margin:0; background:#f1f5f9; color:#122e4d; font:16px/1.48 system-ui,sans-serif; }
+.dp-public *, .dp-card * { box-sizing:border-box; min-width:0; }
+.dp-width { width:min(1170px,92%); margin:auto; }
+.dp-public header { background:#102849; color:#fff; }
+.dp-public header div, .dp-heading, .dp-count { display:flex; align-items:center; flex-wrap:wrap; gap:14px; }
+.dp-public header div { padding:11px 0; }
+.dp-public header strong { font-size:1.85rem; letter-spacing:-1px; }
+.dp-public header strong span { color:#ff9946; }
+.dp-public header a { color:white; margin-left:auto; font-size:.9rem; }
+.dp-public main { padding:26px 0 52px; display:grid; gap:20px; overflow-wrap:anywhere; }
+.dp-heading,.dp-count { justify-content:space-between; }
+.dp-public h1 { font-size:clamp(1.55rem,3vw,2.1rem); margin:2px 0 0; line-height:1.15; }
+.dp-public h2 { margin:0 0 12px; font-size:1.22rem; }
+.dp-public small { color:#286497; letter-spacing:.12em; font-weight:700; }
+.dp-panel,.dp-metrics>div { padding:clamp(15px,2vw,25px); background:#fff; border:1px solid #d9e2ed; border-radius:16px; }
+.dp-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr)); gap:10px; }
+.dp-metrics>div { font-size:.9rem; }
+.dp-metrics>div:first-child { background:#153c67; color:white; border-color:#153c67; }
+.dp-metrics strong { display:block; font-size:1.55rem; margin-top:5px; }
+.dp-entry { margin:8vh auto; width:min(100%,520px); }
+.dp-entry form { display:grid; gap:18px; margin-top:22px; }
+.dp-form,.dp-tabs,.dp-tools { display:flex; align-items:end; flex-wrap:wrap; gap:10px; }
+.dp-public label { font-size:.87rem; font-weight:650; flex:1 0 min(145px,100%); }
+.dp-public input:not([type=checkbox]),.dp-public select { display:block; font:inherit; width:100%; border:1px solid #8ca4c0; border-radius:8px; padding:10px; color:inherit; background:white; margin-top:4px; }
+.dp-public button,.dp-secondary { border:1px solid transparent; background:#154e86; border-radius:9px; padding:11px 15px; color:white; font:600 .88rem system-ui,sans-serif; cursor:pointer; min-height:42px; }
+.dp-public .dp-secondary,.dp-tabs button { background:#fff; color:#184574; border-color:#bfd0df; }
+.dp-tabs [aria-current],.dp-public button:hover { background:#123a64; color:white; box-shadow:inset 0 -3px #ff9844; }
+.dp-count { margin:10px 0; flex:1 0 100%; font-size:.9rem; color:#415a72; }
+.dp-count span { margin-right:auto; }
+.dp-public [role=alert],.dp-public [role=status] { padding:12px 15px; margin:8px 0; background:#fff2dd; color:#813d0b; border-radius:9px; }
+.dp-public [role=status] { background:#dff4ec; color:#0e6148; }
+.dp-public summary,.dp-card summary { font-weight:700; cursor:pointer; }
+.dp-public table,.dp-card table { width:100%; border-collapse:collapse; font-size:.9rem; }
+.dp-public :is(th,td),.dp-card :is(th,td) { padding:12px 9px; text-align:left; border-bottom:1px solid #dce6f0; overflow-wrap:anywhere; }
+.dp-public th,.dp-card th { background:#eef4fa; }
+.dp-card { overflow-wrap:anywhere; min-width:0; }
+.dp-card .dp-tools label { flex:1 1 160px; }
+#dp-stock { flex-basis:100%; overflow-wrap:anywhere; padding:8px 12px; border-radius:8px; color:#133657; background:#edf5ff; }
+.dp-card .dp-tools input,.dp-card .dp-tools select { width:100%; }
+.dp-card details { padding:14px 0; border-bottom:1px solid #d5e3ef; }
+.dp-card h2 { margin:0 0 8px; }
+.dp-card [data-dp-link] { flex:1 1 270px; }
+.dp-card :is(p,li) { line-height:1.55; }
+.dp-card .dp-tools { margin:12px 0; }
+.dp-card .dp-links { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; }
+.dp-card table { margin-top:14px; }
+@media(max-width:800px) {
+    .dp-public table,.dp-public tbody,.dp-public tr,.dp-card table,.dp-card tbody,.dp-card tr { display:block; min-width:0; }
+    .dp-public thead,.dp-card thead { display:none; }
+    .dp-public td,.dp-card td { display:grid; grid-template-columns:minmax(90px,38%) minmax(0,1fr); gap:9px; padding:9px 0; white-space:normal; }
+    .dp-public td::before,.dp-card td::before { content:attr(data-label); font-weight:650; color:#435e78; }
+    .dp-public tr,.dp-card tr { padding:9px 0 16px; }
+    .dp-tabs button { flex:1 0 44%; font-size:.8rem; padding:9px 4px; }
+    .dp-public label { flex:1 1 100%; }
+    .dp-form button { flex:1 1 auto; }
+}

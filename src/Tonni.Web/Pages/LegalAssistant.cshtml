@@ -1,0 +1,87 @@
+@page "/escritorio/duvidas"
+@model LegalAssistantModel
+@{
+    ViewData["Title"]="Dúvidas jurídicas";
+    var root=Request.PathBase;
+    var briefs=new[]{
+        ("Próximos passos","Quais próximos passos precisam ser conferidos pela equipe?"),
+        ("Prazo para recurso","Quais dados e datas preciso conferir para calcular o prazo de um recurso? Não indique uma data final."),
+        ("Resumir movimentações","Resuma as movimentações informadas no contexto, sem inventar informações."),
+        ("Documentos necessários","Quais documentos estão mencionados e quais faltam confirmar?"),
+        ("Explicar artigo","Explique em linguagem simples o seguinte trecho de lei: ")
+    };
+}
+<link rel="stylesheet" href="~/css/legal-research.css" asp-append-version="true">
+<script defer src="~/js/legal-assistant.js" asp-append-version="true"></script>
+<section class="lr" data-assistant>
+    <header><span>Escritório · Assistente local</span><h1>Dúvidas jurídicas</h1></header>
+    <nav aria-label="Consultas do escritório">
+        <a href="@root/pesquisas/terceiros">Pesquisar terceiros</a>
+        <a href="@root/gestao/processos">Processos</a>
+        <a href="@root/escritorio/duvidas" aria-current="page">Nova conversa</a>
+    </nav>
+    @if(Model.Error!=null){<p class="lr-alert" role="alert" tabindex="-1" data-notice>@Model.Error</p>}
+    @if(!Model.Ready)
+    {<p class="lr-alert" role="status" data-unconfigured>Modelo local indisponível. Você pode conferir o contexto. Para conversar, solicite ao administrador a instalação dos modelos no servidor do escritório.</p>}
+    <form method="post" class="lr-box" enctype="multipart/form-data" autocomplete="off" data-ask>
+        <input type="hidden" name="filial" value="@Model.Branch">
+        <input type="hidden" name="conversa" value="@Model.Ticket">
+        <input type="hidden" name="prova" value="@Model.Preview.Proof">
+        <h2>Contexto da pergunta</h2>
+        <p>Selecione um cliente se a dúvida tratar de um caso. Trocar a seleção inicia outra conversa e limpa a pergunta e o anexo.</p>
+        <div class="lr-fields">
+            <label>Cliente (opcional)
+                <select name="cliente"><option value="">Sem cliente</option>
+                    @foreach(var c in Model.Choices.Clients)
+                    { <option value="@c.Value" selected="@(c.Value==Model.Selection.Client?.ToString())">@c.Label</option> }
+                </select>
+            </label>
+            <label>Processo (opcional)
+                <select name="processo" disabled="@(!Model.Selection.Client.HasValue)">
+                    <option value="">@(Model.Selection.Client.HasValue?"Sem processo":"Selecione um cliente primeiro")</option>
+                    @foreach(var item in Model.Choices.Processes.Where(p=>p.Client.Id==Model.Selection.Client))
+                    { <option value="@item.Id" selected="@(item.Id==Model.Selection.Process)">@item.Name</option> }
+                </select>
+            </label>
+        </div>
+        <template data-choices>
+            @foreach(var item in Model.Choices.Processes)
+            { <option value="@item.Id" data-owner="@item.Client.Id">@item.Name</option> }
+        </template>
+        <div class="lr-context" data-context aria-live="polite">@(Model.Preview.Summary==""?"Conversa sem dados de cliente.":Model.Preview.Summary)</div>
+        @if(Model.Ready)
+        {
+            <section data-conversation>
+                @foreach(var turn in Model.Turns)
+                {
+                    <article data-answer tabindex="-1">
+                        <strong>Sua pergunta</strong><p class="lr-text">@turn.Question</p>
+                        <strong>Rascunho da IA local · revisar</strong><p class="lr-text" data-response>@turn.Answer</p>
+                    </article>
+                }
+            </section>
+            <h2>O que deseja conferir?</h2>
+            <div class="lr-choices">
+                @foreach(var entry in briefs)
+                { <button type="button" class="secondary" data-question="@entry.Item2">@entry.Item1</button> }
+            </div>
+            @if(Model.Notice!=null){<p role="status" tabindex="-1" data-notice>@Model.Notice</p>}
+            <label>Sua dúvida
+                <textarea name="pergunta" maxlength="8000" rows="5" placeholder="Digite sua pergunta ou escolha uma sugestão.">@Model.Question</textarea>
+            </label>
+            <small>Enter envia a pergunta. Shift + Enter insere uma linha. A conversa conserva os três últimos pares de mensagens por até 30 minutos.</small>
+            <details>
+                <summary>Ler documento, imagem ou áudio</summary>
+                <p>Extraia o texto e revise antes de perguntar. Até 4 MiB por arquivo. PDF de até dez páginas, DOCX, TXT, JPG, PNG, WebP e GIF. Para imagens, o leitor reconhece o texto visível.</p>
+                <label>Documento ou imagem<input name="documento" type="file" accept=".pdf,.docx,.txt,.png,.jpeg,.jpg,.webp,.gif"></label>
+                <button class="secondary" name="acao" value="ler">Ler texto do anexo</button>
+                <label>Áudio de até três minutos<input name="audio" type="file" accept=".mp3,.m4a,.wav,.ogg,.aac,.flac,.webm,.mpeg"></label>
+                <button class="secondary" name="acao" value="transcrever">Transcrever áudio</button>
+            </details>
+            <label class="lr-check"><input type="checkbox" name="autorizo" value="sim" required>Conferi a seleção e autorizo o processamento local para esta finalidade.</label>
+            <button name="acao" value="perguntar" data-send>Enviar pergunta</button>
+            <p data-wait hidden role="status">Processando no servidor local…</p>
+            <small>A IA pode errar. Confira fatos, leis e prazos com um profissional antes de usar o texto. Nenhum ato é praticado pelo assistente.</small>
+        }
+    </form>
+</section>

@@ -1,0 +1,43 @@
+@page "/fap/novo"
+@model SstFapFormModel
+@{ ViewData["Title"] = Model.Editing ? "Editar FAP" : "Registrar FAP"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>@Model.Scope.CompanyName · @Model.Scope.BranchName</p></div>
+    <a class="button secondary" href="@Model.CancelLink">Voltar</a>
+</div>
+<section class="panel">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    <form method="post" class="record-form stack" asp-antiforgery="true">
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Company" type="hidden">
+        <input asp-for="Input.Branch" type="hidden"><input asp-for="Input.Version" type="hidden">
+        <div class="form-grid">
+            @if (Model.Current is { } row)
+            {
+                <label>Estabelecimento<input value="@row.Employer · @row.Site" readonly></label>
+                <input asp-for="Input.Establishment" type="hidden">
+                <label>Ano de vigência<input value="@row.Year" readonly></label>
+                <input asp-for="Input.Year" type="hidden">
+            }
+            else
+            {
+                <label>Estabelecimento<select asp-for="Input.Establishment" disabled="@Model.ContextChanged" required>
+                    <option value="">Selecione</option>
+                    @foreach (var site in Model.Sites)
+                    {
+                        <option value="@site.Id">@site.Employer · @site.Name</option>
+                    }
+                </select></label>
+                <label>Ano de vigência<input asp-for="Input.Year" type="number" min="2010" max="@SstFapRecords.MaximumYear" required></label>
+            }
+            <label>FAP do extrato<input asp-for="Input.Factor" inputmode="decimal" maxlength="12" placeholder="1,0000" required></label>
+            <label>Data da consulta<input asp-for="Input.ConsultedOn" type="date" max="@SstAgendaPage.Iso(SstEsocialProfiles.Today)" required></label>
+            <label>Referência do extrato<input asp-for="Input.Reference" maxlength="200"></label>
+            <label class="check"><input asp-for="Input.Blocked"> Bloqueio indicado no extrato</label>
+            <label class="check"><input asp-for="Input.SuspendedEffect"> Efeito suspensivo indicado no extrato</label>
+        </div>
+        <div class="row-actions">
+            <button class="button primary" disabled="@Model.ContextChanged">Salvar</button>
+            <a class="button secondary" href="@Model.CancelLink">Cancelar</a>
+        </div>
+    </form>
+</section>

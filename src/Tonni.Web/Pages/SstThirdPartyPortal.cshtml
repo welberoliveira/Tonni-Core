@@ -1,0 +1,71 @@
+@page "/area-terceirizada"
+@model SstThirdPartyPortalModel
+@{
+    Layout = "_SstThirdPartyLayout";
+    ViewData["Title"] = "Área do prestador";
+}
+<div class="page-heading"><div><h1>@Model.Company.Name</h1><p>@Model.Company.Code · @Model.Company.Employer</p></div></div>
+@if (TempData["RegistroSalvo"] is string message) { <p class="record-form-notice" role="status">@message</p> }
+<div class="row-actions">
+    <a class="button @(!Model.ShowDocuments ? "primary" : "secondary")" href="@Model.Link(false)">Trabalhadores cadastrados por mim</a>
+    <a class="button @(Model.ShowDocuments && Model.Person is null ? "primary" : "secondary")" href="@Model.Link(true)">Documentos do prestador</a>
+</div>
+@if (Model.People is { } list)
+{
+    <section class="panel">
+        <div class="section-title"><h2>Meus trabalhadores</h2><a class="button primary" href="@Model.Root/trabalhadores/novo">Cadastrar trabalhador</a></div>
+        <form method="get" class="filters" action="@Model.Root">
+            <label>Nome ou matrícula<input type="search" name="q" maxlength="120" value="@Model.Search"></label>
+            <button class="button secondary">Consultar</button>
+        </form>
+        @if (list.Workers.Count == 0) { <p class="empty-state">Nenhum trabalhador neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Trabalhador</th><th scope="col">Estabelecimento</th><th scope="col">Função</th><th scope="col">Opções</th></tr></thead>
+                <tbody>
+                @foreach (var worker in list.Workers)
+                {
+                    <tr><th scope="row">@worker.Name<small class="block">@worker.Registration</small></th>
+                        <td>@worker.Establishment</td><td>@worker.Function</td><td>
+                        <a href="@Model.Link(true, worker: worker.Id)">Documentos</a>
+                        @if (worker.Active) { <a class="block" href="@Model.Root/trabalhadores/@worker.Id/editar">Editar</a> }
+                        else { <small class="block">Arquivado</small> }
+                    </td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <nav class="pagination" aria-label="Páginas de trabalhadores">
+            @if (Model.Index > 1) { <a href="@Model.Link(false, Model.Index - 1)">Anterior</a> }
+            @if (list.HasNext) { <a href="@Model.Link(false, Model.Index + 1)">Próxima</a> }
+        </nav>
+    </section>
+}
+@if (Model.Documents is { } documents)
+{
+    var newLink = Model.Root + "/documentos/novo" + (Model.Worker.HasValue ? $"?trabalhador={Model.Worker:D}" : "");
+    <section class="panel">
+        <div class="section-title"><h2>@(Model.Person is { } person ? $"Documentos de {person.Name}" : "Documentos do prestador")</h2>
+            @if (Model.Person?.Active != false) { <a class="button primary" href="@newLink">Anexar documento</a> }
+        </div>
+        @if (documents.Rows.Count == 0) { <p class="empty-state">Nenhum documento neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Documento</th><th scope="col">Vigência</th><th scope="col">Situação</th></tr></thead>
+                <tbody>
+                @foreach (var document in documents.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Root/documentos/@document.Id">@document.Code · @document.Title</a></th>
+                        <td>@SstPpePage.Display(document.EndsOn)</td><td>@document.Status</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <nav class="pagination" aria-label="Páginas de documentos">
+            @if (Model.Index > 1) { <a href="@Model.Link(true, Model.Index - 1, Model.Worker)">Anterior</a> }
+            @if (documents.HasNext) { <a href="@Model.Link(true, Model.Index + 1, Model.Worker)">Próxima</a> }
+        </nav>
+    </section>
+}

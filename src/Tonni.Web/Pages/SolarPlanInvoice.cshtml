@@ -1,0 +1,121 @@
+@page "/administracao/assinatura/faturas/{id:guid}"
+@model SolarPlanInvoiceModel
+@{
+    var invoice = Model.Detail.Invoice;
+    ViewData["Title"] = "Fatura " + invoice.Number;
+}
+<div class="page-heading">
+    <div><h1>Fatura @invoice.Number</h1><p>@invoice.Name · @Model.Segment</p></div>
+    <div class="row-actions"><a class="button secondary" asp-page="/SolarPlan">Voltar à assinatura</a></div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+
+<section class="panel">
+    <div class="section-title"><h2>Dados da fatura</h2><span class="pill">@invoice.Status</span></div>
+    <dl class="info">
+        <dt>Emissão</dt><dd>@Ui.Date(Model.Detail.RequestedAt)</dd>
+        <dt>Vencimento</dt><dd>@invoice.DueOn.ToString("dd/MM/yyyy")</dd>
+        <dt>Valor</dt><dd>@Ui.Money(invoice.Amount)</dd>
+        @if (invoice.PaidOn is DateOnly paid)
+        {
+            <dt>Pagamento</dt><dd>@paid.ToString("dd/MM/yyyy") · @Model.Detail.PaymentReference</dd>
+            @if (Model.Detail.PixReceivedAt is { } received)
+            { <dt>Confirmação</dt><dd>Conciliação automática via Pix · @Ui.Date(received)</dd> }
+            <dt>Vigência registrada</dt><dd>@invoice.StartsOn?.ToString("dd/MM/yyyy") a @invoice.Through?.ToString("dd/MM/yyyy")</dd>
+        }
+        @if (invoice.ReplacedAt is { } replaced)
+        {
+            <dt>Troca confirmada em</dt><dd>@Ui.Date(replaced)</dd>
+        }
+    </dl>
+    @if (invoice.Upgrade is { } upgrade)
+    {
+        <div class="subpanel">
+            <h3>Troca proporcional de plano</h3>
+            <dl class="info">
+                <dt>Plano anterior</dt><dd>@upgrade.PreviousPlan · <a asp-page="/SolarPlanInvoice" asp-route-id="@upgrade.FromInvoice">Fatura @upgrade.PreviousNumber</a></dd>
+                <dt>Mensalidade anterior</dt><dd>@Ui.Money(upgrade.PreviousMonthly)</dd>
+                <dt>Nova mensalidade</dt><dd>@Ui.Money(upgrade.NewMonthly)</dd>
+                <dt>Período calculado</dt><dd>@upgrade.DaysRemaining de @upgrade.CycleDays dias · até @upgrade.Through.ToString("dd/MM/yyyy")</dd>
+            </dl>
+        </div>
+    }
+    @if (Model.ShowCancellationReview)
+    {
+        <section class="subpanel" aria-labelledby="cancelamento-assinatura">
+            <h3 id="cancelamento-assinatura">Confirmar cancelamento</h3>
+            <p>A vigência paga segue até @Model.PaidThrough?.ToString("dd/MM/yyyy"). As faturas e o histórico ficam disponíveis na assinatura.</p>
+            @if (Model.RestrictsOperationsAfterExpiry)
+            { <p>A matriz poderá confirmar um novo período para retomar a operação após o fim da vigência.</p> }
+            <form method="post" asp-page-handler="CancelarAssinatura" class="row-actions">
+                <input type="hidden" name="version" value="@invoice.Version">
+                <input type="hidden" name="confirmado" value="true">
+                <button class="button primary" type="submit">Confirmar cancelamento</button>
+                <a class="button secondary" asp-page="/SolarPlan">Voltar à assinatura</a>
+            </form>
+        </section>
+    }
+    else if (invoice.MayCancelInvoice || invoice.MayCancelSubscription || invoice.MayWithdrawCancellation)
+    {
+        <div class="row-actions">
+            @if(invoice.MayCancelInvoice)
+            {
+                <form method="post" asp-page-handler="CancelarFatura">
+                    <input type="hidden" name="version" value="@invoice.Version">
+                    <button class="button secondary" type="submit">Cancelar fatura</button>
+                </form>
+            }
+            @if (invoice.MayWithdrawCancellation)
+            {
+                <form method="post" asp-page-handler="RetirarCancelamento">
+                    <input type="hidden" name="version" value="@invoice.Version">
+                    <button class="button secondary" type="submit">Retirar cancelamento</button>
+                </form>
+            }
+            @if (invoice.MayCancelSubscription && Model.SchedulesCancellation)
+            {
+                <a class="button secondary" asp-page-handler="ConfirmarCancelamento" asp-route-id="@invoice.Id">Cancelar assinatura</a>
+            }
+            else if (invoice.MayCancelSubscription)
+            {
+                <form method="post" asp-page-handler="CancelarAssinatura">
+                    <input type="hidden" name="version" value="@invoice.Version">
+                    <button class="button secondary" type="submit">Cancelar assinatura</button>
+                </form>
+            }
+        </div>
+    }
+</section>
+
+@if (Model.Detail.PixPayload is { } payload)
+{
+    <section class="panel">
+        <h2>Pagamento por Pix</h2>
+        <p>@Model.Detail.PixReceiver · @Ui.Money(invoice.Amount)</p>
+        <img src="@QrLabel.Render(payload)" width="216" height="216" alt="Código QR Pix da fatura @invoice.Number">
+        <label>Pix Copia e Cola<textarea rows="4" readonly data-pix-payload>@payload</textarea></label>
+        <div class="row-actions"><button type="button" class="button secondary" data-copy-pix>Copiar código Pix</button></div>
+        <p role="status" data-pix-status></p>
+        @if (invoice.Upgrade is not null)
+        { <p>Use este código até @invoice.DueOn.ToString("dd/MM/yyyy").</p> }
+        <p>A fatura é atualizada quando o faturamento Tonni confirma o pagamento.</p>
+    </section>
+}
+else if (invoice.MayCancelInvoice)
+{
+    <section class="panel"><h2>Pagamento</h2>
+        @if (invoice.Upgrade is not null && invoice.Status == "Vencida")
+        { <p>O prazo para usar o Pix encerrou. Se já pagou, entre em contato pelo Suporte Técnico para o faturamento conferir o recebimento.</p> }
+        else { <p>O Pix está indisponível para esta fatura.</p> }
+    </section>
+}
+
+else if (invoice.Status == SolarPlanPix.ReviewStatus)
+{
+    <section class="panel"><h2>Pagamento em conferência</h2>
+        <p>O faturamento precisa conferir o recebimento desta fatura. Acompanhe a situação ou fale com o Suporte Técnico.</p>
+    </section>
+}
+
+@section Scripts { @if (Model.Detail.PixPayload is not null) { <script defer src="@Request.PathBase/js/receivable-pix.js"></script> } }

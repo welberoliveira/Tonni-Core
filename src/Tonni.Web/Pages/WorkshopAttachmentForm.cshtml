@@ -1,0 +1,66 @@
+@page
+@model WorkshopAttachmentFormModel
+@{
+    ViewData["Title"] = Model.Current is null ? "Enviar arquivo ou foto" : "Editar anexo";
+    var subject = Model.IsWater ? "pedido" : "ordem";
+    var field = Model.IsWater ? "Pedido" : "Ordem";
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel stack">
+@if (Model.Current is null && Model.Source is null)
+{
+    <form method="get" class="filters">
+        <label>Código ou assunto @((Model.IsWater ? "do " : "da ") + subject)<input name="q" type="search" value="@Model.Search" maxlength="150"></label>
+        <button class="button secondary" type="submit">Buscar @subject</button>
+    </form>
+    @if (Model.Orders.Count == 0) { <p class="empty-state">Nenhum registro disponível neste recorte.</p> }
+    else
+    {
+        <form method="get" class="form-grid">
+            <label class="wide">@field<select name="ordem" required>
+                <option value="">Selecione</option>
+                @foreach (var order in Model.Orders) { <option value="@order.Id">@order.Label</option> }
+            </select></label>
+            <div class="record-form-actions wide">
+                <button type="submit" class="button primary">Continuar</button>
+                <a class="button secondary" href="@Model.Back">Voltar</a>
+            </div>
+        </form>
+    }
+}
+else
+{
+    <form method="post" action="@Model.Action" enctype="multipart/form-data" asp-antiforgery="true" class="form-grid">
+        <input asp-for="Input.Operation" type="hidden">
+        <input asp-for="Input.Version" type="hidden">
+        <input asp-for="Input.Order" type="hidden">
+        @if (Model.Current is { } row)
+        {
+            <p class="wide">@row.FileName · @row.Origin · @row.OrderCode</p>
+        }
+        else if (Model.Source is { } source)
+        {
+            <p class="wide">@source.Label <a href="@(Request.PathBase + OrderAttachments.Path + "/novo")">Trocar @subject</a></p>
+            @if (source.Deliveries is { } deliveries)
+            {
+                <label>Origem<select asp-for="Input.DeliveryStop">
+                    <option value="">Pedido</option>
+                    @foreach (var item in deliveries) { <option value="@item.Id">@item.Label</option> }
+                </select></label>
+            }
+            else
+            {
+                <label>Origem<select asp-for="Input.Appointment"><option value="">Ordem de serviço</option>
+                    @foreach (var item in source.Appointments) { <option value="@item.Id">@item.Label</option> }
+                </select></label>
+            }
+            <label>Arquivo de até 3 MB<input asp-for="Upload" type="file" accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,.csv" required></label>
+        }
+        <label class="wide">Descrição<textarea asp-for="Input.Description" maxlength="500" rows="4"></textarea></label>
+        @if (Model.Current is not null)
+        { <label class="check"><input asp-for="Input.Archived">Anexo arquivado</label> }
+        <partial name="_FormActions" model="@Model.Back" />
+    </form>
+}
+</section>

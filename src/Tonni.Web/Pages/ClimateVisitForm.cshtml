@@ -1,0 +1,47 @@
+@page
+@model ClimateVisitFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar visita técnica" : "Agendar visita técnica"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1>@if (Model.OrderLabel is not null) { <p>@Model.OrderLabel</p> }</div></div>
+<section class="panel">
+    <form method="post" asp-antiforgery="true" class="form-grid">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden"><input asp-for="Input.OrderId" type="hidden">
+        <input type="hidden" name="ordem" value="@Model.SourceOrder"><input type="hidden" name="equipamento" value="@Model.SourceEquipment">
+        <input type="hidden" name="inicio" value="@Model.Start?.ToString("yyyy-MM-dd")"><input type="hidden" name="fim" value="@Model.End?.ToString("yyyy-MM-dd")">
+        <input type="hidden" name="tecnico" value="@Model.Technician"><input type="hidden" name="status" value="@Model.State">
+        <input type="hidden" name="q" value="@Model.Search"><input type="hidden" name="p" value="@Model.PageNumber">
+        @if (Model.LockClient) { <input type="hidden" name="Input.ClientId" value="@Model.Input.ClientId"> }
+        <label>Cliente<select asp-for="Input.ClientId" disabled="@Model.LockClient" required><option value="">Selecione</option>
+            @foreach (var client in Model.Clients) { <option value="@client.Id">@client.Label</option> }
+        </select></label>
+        @if (Model.LockAsset) { <input type="hidden" name="Input.EquipmentId" value="@Model.Input.EquipmentId"> }
+        <label>Equipamento<select asp-for="Input.EquipmentId" disabled="@Model.LockAsset"><option value="">Sem equipamento vinculado</option>
+            @if (Model.LockAsset && Model.EquipmentLabel is not null) { <option value="@Model.Input.EquipmentId">@Model.EquipmentLabel</option> }
+            @foreach (var asset in Model.Assets) { <option value="@asset.Id">@asset.Code · @asset.Client · @asset.Room</option> }
+        </select></label>
+        @if (Model.Opening is { } opening)
+        {
+            <input type="hidden" name="Input.RoomId" value="@opening.Location.RoomId">
+            <label>Local e ambiente<input value="@opening.Location.Place @(opening.Location.Room is null ? "" : "· " + opening.Location.Room)" readonly></label>
+            <label>Tipo de visita<input value="@opening.Category" readonly></label><input type="hidden" name="Input.Kind" value="@opening.Category">
+        }
+        else
+        {
+            @if (Model.QuotePlace is { } place) { <label>Local aprovado<input value="@place" readonly></label> }
+            @if (Model.LockAsset && Model.Input.EquipmentId.HasValue) { <input type="hidden" name="Input.RoomId" value="@Model.Input.RoomId"> }
+            <label>Ambiente<select asp-for="Input.RoomId" disabled="@(Model.LockAsset && Model.Input.EquipmentId.HasValue)">
+                <option value="">Sem ambiente selecionado</option>
+                @foreach (var room in Model.Rooms) { <option value="@room.Id">@room.Label</option> }
+            </select></label>
+            <label>Tipo de visita<select asp-for="Input.Kind" required>@foreach (var type in ClimateAgenda.Kinds) { <option>@type</option> }</select></label>
+        }
+        <label>Profissional responsável<select asp-for="Input.TechnicianId" required><option value="">Selecione</option>
+            @foreach (var person in Model.Technicians) { <option value="@person.Id">@person.Label</option> }
+        </select></label>
+        <label>Data<input asp-for="Input.Day" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+        <label>Horário de início<input asp-for="Input.Time" type="time" asp-format="{0:HH:mm}" required></label>
+        <label>Duração em minutos<input asp-for="Input.Minutes" type="number" min="15" max="480" required></label>
+        <label class="wide">Observações<textarea asp-for="Input.Note" rows="3" maxlength="1000"></textarea></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

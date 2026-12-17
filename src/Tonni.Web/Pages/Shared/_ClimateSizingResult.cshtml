@@ -1,0 +1,73 @@
+@model ClimateCalculatorsPageModel
+@if (Model.AirSizing is { } air)
+{
+    <section class="panel" aria-labelledby="resultado-btu">
+        <h2 id="resultado-btu">Estimativa preliminar de ar-condicionado</h2>
+        <dl class="info">
+            <dt>Carga estimada</dt><dd><strong>@ClimateMonitoringFields.Number(air.BtuPerHour) BTU/h</strong> · @ClimateMonitoringFields.Number(air.Kilowatts) kW térmicos</dd>
+            <dt>Área e exposição solar (@ClimateMonitoringFields.Number(air.Area) m²)</dt><dd>@ClimateMonitoringFields.Number(air.AreaLoad) BTU/h</dd>
+            <dt>Ocupação adicional</dt><dd>@ClimateMonitoringFields.Number(air.OccupantLoad) BTU/h</dd>
+            <dt>Equipamentos e outras fontes</dt><dd>@ClimateMonitoringFields.Number(air.EquipmentLoad) BTU/h</dd>
+            @if (air.NominalCapacity is int nominal)
+            {
+                <dt>Capacidade nominal de referência</dt><dd>@ClimateMonitoringFields.Number(nominal) BTU/h</dd>
+            }
+        </dl>
+        @if (air.NominalCapacity is null)
+        {
+            <p>A carga supera as capacidades nominais da tabela de referência.</p>
+        }
+        <h3>Modelos ativos da filial com capacidade suficiente</h3>
+        @if (air.MatchingModels.Count == 0)
+        {
+            <p>Nenhum modelo ativo da filial atinge a carga estimada.</p>
+        }
+        else
+        {
+            <ul>
+                @foreach (var item in air.MatchingModels)
+                {
+                    <li><a href="@Context.Request.PathBase/modelos-equipamentos/@item.Id" target="_blank" rel="noopener" aria-label="@item.Label (abre em outra aba)">@item.Label</a> · @ClimateMonitoringFields.Number(item.Capacity) BTU/h</li>
+                }
+            </ul>
+        }
+    </section>
+}
+@if (Model.ColdRoom is { } cold)
+{
+    <section class="panel" aria-labelledby="resultado-camara-fria">
+        <h2 id="resultado-camara-fria">Estimativa preliminar de câmara fria</h2>
+        <p><strong>@ClimateMonitoringFields.Number(cold.BtuPerHour) BTU/h</strong> · @ClimateMonitoringFields.Number(cold.Kilowatts) kW
+            · @ClimateMonitoringFields.Number(cold.KilocaloriesPerHour) kcal/h · @ClimateMonitoringFields.Number(cold.TonsOfRefrigeration) TR</p>
+        <dl class="info">
+            <dt>Transmissão pelo isolamento</dt><dd>@ClimateMonitoringFields.Number(cold.TransmissionWatts) W</dd>
+            <dt>Infiltração de ar</dt><dd>@ClimateMonitoringFields.Number(cold.InfiltrationWatts) W</dd>
+            <dt>Resfriamento ou congelamento dos produtos</dt><dd>@ClimateMonitoringFields.Number(cold.ProductWatts) W</dd>
+            <dt>Respiração dos produtos</dt><dd>@ClimateMonitoringFields.Number(cold.RespirationWatts) W</dd>
+            <dt>Ventiladores</dt><dd>@ClimateMonitoringFields.Number(cold.FanWatts) W</dd>
+            <dt>Iluminação</dt><dd>@ClimateMonitoringFields.Number(cold.LightingWatts) W</dd>
+            <dt>Pessoas</dt><dd>@ClimateMonitoringFields.Number(cold.PeopleWatts) W</dd>
+            <dt>Margem adicional (@ClimateMonitoringFields.Number(cold.MarginPercent)%)</dt><dd>@ClimateMonitoringFields.Number(cold.MarginWatts) W</dd>
+        </dl>
+        <details>
+            <summary>Premissas usadas</summary>
+            <dl class="info">
+                <dt>Volume interno</dt><dd>@ClimateMonitoringFields.Number(cold.Volume) m³</dd>
+                <dt>Área de paredes, teto e piso</dt><dd>@ClimateMonitoringFields.Number(cold.EnvelopeArea) m²</dd>
+                <dt>Transmitância do isolamento</dt><dd>@ClimateMonitoringFields.Number(cold.UValue) W/m²·K</dd>
+                <dt>Trocas de ar por 24 h</dt><dd>@ClimateMonitoringFields.Number(cold.AirChanges) · @(cold.EstimatedAirChanges ? "Estimadas" : "Informadas")</dd>
+                <dt>Umidade relativa externa e interna</dt><dd>@ClimateMonitoringFields.Number(cold.OutdoorHumidity)% e @ClimateMonitoringFields.Number(cold.IndoorHumidity)%</dd>
+                <dt>Pressão atmosférica de referência</dt><dd>101,325 kPa</dd>
+                @if (cold.RespirationRate > 0)
+                {
+                    <dt>Taxa de respiração</dt><dd>@ClimateMonitoringFields.Number(cold.RespirationRate) mW/kg · @(cold.EstimatedRespirationRate ? "Estimada" : "Informada")</dd>
+                }
+                <dt>Operação diária do compressor</dt><dd>@ClimateMonitoringFields.Number(cold.CompressorHours) h</dd>
+                @if (cold.CoolingHours.HasValue)
+                {
+                    <dt>Tempo de resfriamento do produto</dt><dd>@ClimateMonitoringFields.Number(cold.CoolingHours) h</dd>
+                }
+            </dl>
+        </details>
+    </section>
+}

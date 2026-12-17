@@ -1,0 +1,94 @@
+@page
+@model SstPpeSheetModel
+@{ ViewData["Title"] = "Fichas de entrega de EPI"; }
+<div class="page-heading"><div><h1>Fichas de entrega de EPI</h1><p>Confira e baixe as entregas confirmadas de EPIs e outros materiais.</p></div>
+    <a class="button secondary" href="@Model.BasePath">Voltar às entregas</a>
+</div>
+<section class="panel">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    <form method="get" class="form-grid">
+        <label>Projeto<select name="projeto"><option value="">Todos os projetos da filial</option>
+            @foreach (var project in Model.Projects) { <option value="@project.Id" selected="@(project.Id == Model.Project)">@project.Label</option> }
+        </select></label>
+        <label>Estabelecimento<select name="pai"><option value="">Todos da filial</option>
+            @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(site.Id == Model.Site)">@site.Label</option> }
+        </select></label>
+        <label>Trabalhadores<select name="trabalhador" multiple size="5">
+            @foreach (var worker in Model.Workers) { <option value="@worker.Id" selected="@Model.WorkerIds.Contains(worker.Id)">@worker.Label</option> }
+        </select></label>
+        <label>De<input type="date" name="de" value="@SstPpePage.Iso(Model.From)" required></label>
+        <label>Até<input type="date" name="ate" value="@SstPpePage.Iso(Model.To)" required></label>
+        <label class="field-check"><input type="checkbox" name="todos" checked="@Model.All" value="true"> Todos os trabalhadores do projeto ou estabelecimento</label>
+        <label class="field-check wide"><input type="checkbox" name="outrosProjetos" checked="@Model.OtherProjects" value="true"> Incluir entregas dos mesmos trabalhadores em outros projetos e estabelecimentos da filial</label>
+        <label class="field-check"><input type="checkbox" name="estabelecimentosInativos" checked="@Model.Inactivity.EmployersAndSites" value="true"> Considerar empregadores e estabelecimentos inativos</label>
+        <label class="field-check"><input type="checkbox" name="trabalhadoresInativos" checked="@Model.Inactivity.Workers" value="true"> Mostrar trabalhadores inativos</label>
+        <fieldset class="stage-field-group wide">
+            <legend>Mostrar materiais</legend>
+            <div class="row-actions">
+                <label class="field-check"><input type="radio" name="material" value="@SstPpe.AllMaterials" checked="@(Model.Material is null or "" or SstPpe.AllMaterials)"> Todos</label>
+                <label class="field-check"><input type="radio" name="material" value="@SstPpe.PpeMaterials" checked="@(Model.Material == SstPpe.PpeMaterials)"> Apenas EPI</label>
+                <label class="field-check"><input type="radio" name="material" value="@SstPpe.OtherMaterials" checked="@(Model.Material == SstPpe.OtherMaterials)"> Apenas Outros</label>
+            </div>
+        </fieldset>
+        <label class="field-check wide"><input type="checkbox" name="retroativas" checked="@Model.IncludeHistorical" value="true"> Anexar fichas retroativas em PDF (todos os materiais, com histórico além do projeto)</label>
+        <label class="field-check wide"><input type="checkbox" name="protocolos" checked="@Model.IncludeProtocols" value="true"> Anexar protocolos de assinatura</label>
+        <div class="record-form-actions wide">
+            <button class="button secondary">Atualizar opções</button>
+            <button class="button primary" name="acao" value="previa">Ver prévia</button>
+            <button class="button secondary" name="acao" value="pdf">Baixar PDF</button>
+        </div>
+    </form>
+</section>
+@if (Model.Rows is { } rows)
+{
+    <section class="panel"><h2>Prévia das fichas</h2>
+        @if (rows.Count == 0) { <p class="empty-state">Nenhuma entrega confirmada neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Entrega</th><th scope="col">Trabalhador</th><th scope="col">Local da entrega</th><th scope="col">Equipamento</th><th scope="col">Quantidade</th><th scope="col">Data</th><th scope="col">Recebido por</th></tr></thead>
+                <tbody>@foreach (var row in rows)
+                {
+                    <tr><th scope="row"><a href="@Model.BasePath/@row.Id">@SstPpePage.Code(row)</a></th><td>@row.Worker · @row.Registration</td>
+                        <td>@row.Establishment <small class="block">@(row.ProjectLabel ?? "Sem projeto vinculado")</small></td>
+                        <td>@row.Equipment <small class="block">@SstPpe.MaterialName(row.IsPpe) · @SstPpe.ApprovalLabel(row.Approval)</small></td><td>@row.Quantity</td><td>@SstPpePage.Display(row.DeliveredOn)</td><td>@row.ReceivedBy</td></tr>
+                }</tbody>
+            </table></div>
+        }
+    </section>
+    @if (Model.ShowHistorical)
+    {
+        <section class="panel"><h2>Fichas retroativas do Arquivo Digital</h2>
+            @if (Model.Historical.Count == 0) { <p class="empty-state">Nenhuma ficha retroativa disponível no recorte.</p> }
+            else
+            {
+                <div class="table-scroll"><table>
+                    <thead><tr><th>Ficha</th><th>Trabalhador</th><th>Estabelecimento</th><th>Período</th><th>Original</th></tr></thead>
+                    <tbody>@foreach (var row in Model.Historical)
+                    {
+                        <tr><td><a href="@($"{Request.PathBase}/arquivo-digital/{row.Id:D}")">@row.Code · @row.Title</a></td>
+                            <td>@row.Worker</td><td>@row.Establishment</td><td>@SstPpePage.Display(row.From)@(row.From == row.To ? "" : " a " + SstPpePage.Display(row.To))</td>
+                            <td><a href="@($"{Request.PathBase}/arquivo-digital/{row.Id:D}?handler=Arquivo&revisao={row.Revision}")">Baixar original</a></td></tr>
+                    }</tbody>
+                </table></div>
+            }
+        </section>
+    }
+    @if (Model.IncludeProtocols)
+    {
+        <section class="panel"><h2>Protocolos de assinatura</h2>
+            @if (Model.Protocols.Count == 0) { <p class="empty-state">Nenhuma ficha assinada no recorte.</p> }
+            else
+            {
+                <div class="table-scroll"><table>
+                    <thead><tr><th>Ficha</th><th>Trabalhador</th><th>Assinada em</th><th>Protocolo</th></tr></thead>
+                    <tbody>@foreach (var row in Model.Protocols)
+                    {
+                        <tr><th scope="row">@row.Code</th><td>@row.Signer</td><td>@Ui.Date(row.SignedAt)</td>
+                            <td><a href="@($"{Model.BasePath}/assinaturas?handler=Protocolo&assinatura={row.Id:D}")">Baixar protocolo</a></td></tr>
+                    }</tbody>
+                </table></div>
+            }
+        </section>
+    }
+}

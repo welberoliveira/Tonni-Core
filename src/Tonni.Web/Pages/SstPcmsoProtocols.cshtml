@@ -1,0 +1,47 @@
+@page
+@model SstPcmsoProtocolsModel
+@{ ViewData["Title"] = "Protocolos de exames"; }
+<div class="page-heading"><div><h1>Protocolos de exames</h1><p>Consulte os procedimentos da revisão publicada de cada programa.</p></div>
+    <div class="row-actions"><a class="button secondary" href="@Model.Link(page: 1)">PCMSO e vencimentos</a></div>
+</div>
+<section class="panel">
+    <form method="get" action="@Model.BasePath/protocolos" class="filters">
+        <label>Busca<input name="q" type="search" value="@Model.Search" placeholder="Procedimento, programa ou função" maxlength="150"></label>
+        <label>Estabelecimento<select name="pai"><option value="">Todos</option>
+            @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(Model.Site == site.Id)">@site.Employer · @site.Establishment</option> }
+        </select></label>
+        <label>Função<select name="funcao"><option value="">Todas</option>
+            @foreach (var role in Model.Roles) { <option value="@role.Id" selected="@(Model.Role == role.Id)">@role.Label</option> }
+        </select></label>
+        <label>Tipo de exame<select name="tipo"><option value="">Todos</option>
+            @foreach (var kind in SstExams.Kinds) { <option selected="@(Model.Kind == kind)">@kind</option> }
+        </select></label>
+        <button class="button primary">Consultar</button>
+    </form>
+</section>
+<section class="panel">
+    @if (Model.Results.Rows.Count == 0) { <p class="empty-state">Nenhum protocolo publicado neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Programa</th><th scope="col">Estabelecimento e recorte</th><th scope="col">Tipo</th>
+                <th scope="col">Procedimento</th><th scope="col">Periodicidade</th><th scope="col">Vigência</th></tr></thead>
+            <tbody>@foreach (var row in Model.Results.Rows)
+            {
+                <tr><th scope="row"><a href="@Model.Link($"/{row.Program:D}")">@row.Code · @row.Title</a><br><small>Revisão @row.Number</small></th>
+                    <td>@row.Site · @row.Scope</td><td>@row.Protocol.Kind</td><td>@row.Protocol.Procedure</td>
+                    <td>@(row.Protocol.IntervalMonths is int interval ? $"{interval} meses" : "—")
+                        @if (row.Protocol.AgeBands is { Length: > 0 } bands) { <small>@string.Join(" · ", bands.Select(band => band.Description))</small> }
+                    </td>
+                    <td>@SstAgendaPage.Display(row.StartsOn) a @SstAgendaPage.Display(row.EndsOn)</td></tr>
+            }</tbody>
+        </table></div>
+    }
+    @if (Model.Index > 1 || Model.Results.HasNext)
+    {
+        <nav class="row-actions" aria-label="Páginas de protocolos">
+            @if (Model.Index > 1) { <a class="button secondary" href="@Model.At(Model.Index - 1)">Anterior</a> }
+            @if (Model.Results.HasNext) { <a class="button secondary" href="@Model.At(Model.Index + 1)">Próxima</a> }
+        </nav>
+    }
+</section>

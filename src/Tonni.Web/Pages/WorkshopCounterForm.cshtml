@@ -1,0 +1,82 @@
+@page
+@using System.Globalization
+@model WorkshopCounterFormModel
+@{
+    var heading = Model.Detail is null ? "Nova venda" : "Editar venda";
+    ViewData["Title"] = heading;
+    var items = Model.Input.Items ?? [new WorkshopCounterItemInput(null, null, "1", null)];
+}
+<div class="page-heading"><div><h1>@heading</h1><p>@WorkshopCounter.Title</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAction()" asp-antiforgery="true" class="form-grid" data-counter-form data-limit="@WorkshopCounter.MaximumItems">
+        <input type="hidden" asp-for="Input.Operation">
+        <input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Cliente<select asp-for="Input.Client">
+            <option value="">Consumidor final</option>
+            @foreach (var client in Model.Clients) { <option value="@client.LocalId">@client.Name</option> }
+        </select></label>
+        <label>Pedido ou referência<input asp-for="Input.Reference" maxlength="120"></label>
+        <label>Forma de pagamento<select asp-for="Input.Method" required>
+            <option value="">Selecione</option>
+            @if (Model.Detail?.Values.Method is string recorded && !Model.Methods.Contains(recorded))
+            { <option value="@recorded">@recorded (histórico)</option> }
+            @foreach (var method in Model.Methods) { <option value="@method">@method</option> }
+        </select></label>
+        <label>Desconto em reais<input asp-for="Input.Discount" inputmode="decimal" maxlength="18" placeholder="0,00"></label>
+        <section class="wide" aria-labelledby="itens-venda">
+            <h2 id="itens-venda">Itens da venda</h2>
+            <p>Escolha um produto ou serviço e informe a quantidade. Confira o valor sugerido ou digite o valor da operação.</p>
+            <datalist id="materiais-balcao">
+                @foreach (var material in Model.Materials)
+                { <option value="@material.Code" data-price="@material.SalePrice?.ToString("0.00", CultureInfo.InvariantCulture)">@material.Name · saldo @material.Balance.ToString("0.###", CultureInfo.GetCultureInfo("pt-BR"))</option> }
+            </datalist>
+            <div data-counter-items>
+                @for (var i = 0; i < items.Count; i++)
+                {
+                    var item = items[i];
+                    var prior = Model.Detail?.Values.Items.FirstOrDefault(row => row.Catalog?.Id == item.CatalogServiceId)?.Catalog;
+                    var savedPrice = Model.Detail?.Values.Items.FirstOrDefault(row => row.MaterialId.HasValue && row.Material == item.Material)
+                        ?.UnitPrice.ToString("0.###", CultureInfo.InvariantCulture);
+                    <fieldset class="form-grid" data-counter-item>
+                        <legend>Item @(i + 1)</legend>
+                        <label>Código do produto<input name="Input.Items[@i].Material" data-field="Material" list="materiais-balcao" value="@item.Material" maxlength="40"></label>
+                        <partial name="_WorkshopCatalogServiceOption" model="@((Model.Services, $"Input.Items[{i}].CatalogServiceId", item.CatalogServiceId, prior))" />
+                        <label>Descrição do serviço<input name="Input.Items[@i].Service" data-field="Service" data-workshop-description value="@item.Service" maxlength="150"></label>
+                        <label>Quantidade<input name="Input.Items[@i].Quantity" data-field="Quantity" inputmode="decimal" value="@item.Quantity" maxlength="16" required></label>
+                        <label>Valor unitário<input name="Input.Items[@i].UnitPrice" data-field="UnitPrice" data-workshop-price inputmode="decimal" value="@item.UnitPrice" maxlength="18" data-suggested="@(savedPrice == item.UnitPrice ? savedPrice : null)"></label>
+                        <div class="wide"><button class="button secondary" type="button" data-counter-remove hidden>Remover item</button></div>
+                    </fieldset>
+                }
+            </div>
+            <button class="button secondary" type="button" data-counter-add hidden>Adicionar item</button>
+            <template data-counter-template>
+                <fieldset class="form-grid" data-counter-item>
+                    <legend>Item</legend>
+                    <label>Código do produto<input data-field="Material" list="materiais-balcao" maxlength="40"></label>
+                    <partial name="_WorkshopCatalogServiceOption" model="@((Model.Services, (string?)null, (Guid?)null, (WorkshopCatalogSnapshot?)null))" />
+                    <label>Descrição do serviço<input data-field="Service" data-workshop-description maxlength="150"></label>
+                    <label>Quantidade<input data-field="Quantity" inputmode="decimal" value="1" maxlength="16" required></label>
+                    <label>Valor unitário<input data-field="UnitPrice" data-workshop-price inputmode="decimal" maxlength="18"></label>
+                    <div class="wide"><button class="button secondary" type="button" data-counter-remove>Remover item</button></div>
+                </fieldset>
+            </template>
+        </section>
+        <div class="row-actions wide">
+            <button type="submit" class="button secondary" formaction="@Model.FormAction("Previa")">Prévia de venda</button>
+            <button type="submit" class="button primary">Salvar rascunho</button>
+            <a class="button secondary" href="@Model.Back(Model.Detail?.Sale.Id)">Cancelar</a>
+        </div>
+    </form>
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel" aria-labelledby="previa-recibo">
+        <h2 id="previa-recibo">Prévia de recibo</h2>
+        <partial name="_WorkshopCounterValues" model="preview" />
+    </section>
+}
+@section Scripts {
+    <script src="~/js/workshop-counter.js" type="module" asp-append-version="true"></script>
+    <script src="~/js/workshop-catalog-selection.js" asp-append-version="true" defer></script>
+}

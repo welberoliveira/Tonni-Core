@@ -1,0 +1,80 @@
+@page "/clientes/{cliente:guid}/espaco"
+@model ClimateCustomerSpacePageModel
+@{ ViewData["Title"] = "Espaço do cliente"; }
+<div class="page-heading">
+    <div><h1>Espaço do cliente</h1><p>@Model.Customer.Client · @Model.Customer.Branch</p></div>
+    <a class="button secondary" href="@($"{Request.PathBase}/clientes?id={Model.Customer.ClientId:D}")">Voltar à ficha</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<nav class="row-actions customer-space-tabs" aria-label="Seções do espaço do cliente">
+    @foreach (var tab in new[] { (ClimateCustomerSpace.Overview, "Visão geral"), (ClimateCustomerSpace.Locations, "Locais e equipamentos"),
+        (ClimateCustomerSpace.Members, "Acessos"), (ClimateCustomerSpace.Alerts, "Alertas") })
+    {
+        <a class="button @(Model.Area == tab.Item1 ? "primary" : "secondary")" href="@Model.View(tab.Item1)"
+           aria-current="@(Model.Area == tab.Item1 ? "page" : null)">@tab.Item2</a>
+    }
+</nav>
+@if (Model.Dashboard is { } preview)
+{
+    <partial name="_ClimateCustomerDashboard" model="preview" />
+}
+@if (Model.Members is { } list)
+{
+    <section class="panel">
+        <div class="section-title"><h2>Acessos do cliente</h2>
+            <a class="button primary" href="@Model.Root/acessos/novo">Convidar usuário</a>
+        </div>
+        <div class="form-grid" data-client-space-copy>
+            <label class="wide">Endereço de entrada<input type="url" readonly value="@Model.Login" data-copy-address></label>
+            <div class="wide row-actions">
+                <button class="button secondary" type="button" data-copy-button>Copiar endereço de entrada</button>
+                <span role="status" data-copy-result></span>
+            </div>
+        </div>
+        @if (list.Rows.Count == 0)
+        { <p>Nenhum usuário convidado para este cliente.</p> }
+        else
+        {
+            <div class="customer-space-table" role="region" aria-label="Lista de acessos" tabindex="0"><table>
+                <thead><tr><th>Nome</th><th>E-mail</th><th>Local</th><th>Situação</th><th>Último acesso</th><th>Ações</th></tr></thead>
+                <tbody>
+                @foreach (var item in list.Rows)
+                {
+                    <tr>
+                        <td>@item.Name</td><td>@item.Email</td><td>@(item.Place ?? "Todos os locais")</td>
+                        <td><strong>@item.Status</strong>
+                            @if (item.Status == "Convidado") { <small class="customer-space-date">Até @Ui.Date(item.InviteExpires)</small> }
+                        </td>
+                        <td>@(item.LastLogin is DateTimeOffset seen ? Ui.Date(seen) : "Sem acesso")</td>
+                        <td><div class="row-actions">
+                            @if (item.Revoked is null)
+                            { <a class="button secondary" href="@Model.Root/acessos/@item.Id/editar">Editar</a> }
+                            @if (item.Status != "Ativo")
+                            {
+                                <form method="post" action="@(Model.View(ClimateCustomerSpace.Members, list.Page) + "&handler=Situacao")" asp-antiforgery="true">
+                                    <input type="hidden" name="acesso" value="@item.Id"><input type="hidden" name="version" value="@item.Version">
+                                    <input type="hidden" name="renovar" value="true">
+                                    <button class="button secondary" type="submit" name="enviar" value="true">Renovar e enviar convite</button>
+                                </form>
+                            }
+                            @if (item.Revoked is null)
+                            {
+                                <form method="post" action="@(Model.View(ClimateCustomerSpace.Members, list.Page) + "&handler=Situacao")" asp-antiforgery="true">
+                                    <input type="hidden" name="acesso" value="@item.Id"><input type="hidden" name="version" value="@item.Version">
+                                    <button class="button secondary" type="submit">Revogar acesso</button>
+                                </form>
+                            }
+                        </div></td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <nav class="row-actions" aria-label="Páginas de acessos">
+            @if (list.Page > 1) { <a class="button secondary" href="@Model.View(ClimateCustomerSpace.Members, list.Page - 1)">Anterior</a> }
+            @if (list.More) { <a class="button secondary" href="@Model.View(ClimateCustomerSpace.Members, list.Page + 1)">Próxima</a> }
+        </nav>
+    </section>
+    <script src="~/js/climate-customer-space.js" asp-append-version="true" defer></script>
+}

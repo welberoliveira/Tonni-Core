@@ -1,0 +1,70 @@
+@page
+@model WaterFiscalAccountantModel
+@{ ViewData["Title"] = "Enviar ao contador"; }
+<div class="page-heading">
+    <div><h1>Enviar ao contador</h1><p>Confira o destinatário e os documentos antes de colocar o e-mail na fila.</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar à carteira fiscal</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel">
+    <h2>Preparar o envio</h2>
+    @if (Model.Document is { } document) { <p>Documento @document.Code · @document.Kind · @document.Environment</p> }
+    <form method="post" action="@Model.Action("Previa")" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Document">
+        <label class="wide">E-mail do contador<input type="email" asp-for="Input.Recipient" maxlength="180" required></label>
+        @if (Model.Document is null)
+        {
+            <label>Ambiente<select asp-for="Input.Environment" required><option value="">Selecione</option>
+                @foreach (var environment in FiscalDocuments.Environments) { <option>@environment</option> }
+            </select></label>
+        }
+        else { <input type="hidden" asp-for="Input.Environment"> }
+        <label>Conteúdo<select asp-for="Input.Format" required><option>@WaterFiscalAccountant.Pdf</option><option>@WaterFiscalAccountant.Xml</option></select>
+            <small>Até @WaterFiscalAccountant.DocumentLimit documentos e 5 MB por envio.</small></label>
+        @if (Model.Document is null)
+        {
+            <label>Cadastrado a partir de<input type="date" asp-for="Input.From" asp-format="{0:yyyy-MM-dd}" required></label>
+            <label>Cadastrado até<input type="date" asp-for="Input.To" asp-format="{0:yyyy-MM-dd}" required></label>
+        }
+        <div class="record-form-actions wide"><button class="button primary">Conferir envio</button></div>
+    </form>
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel" aria-labelledby="previa-contador">
+        <h2 id="previa-contador">Prévia do envio</h2>
+        <dl class="info">
+            <div><dt>Destinatário</dt><dd style="overflow-wrap:anywhere">@preview.Recipient</dd></div>
+            <div><dt>Ambiente</dt><dd>@preview.Environment</dd></div>
+            <div><dt>Conteúdo</dt><dd>@(preview.Format == WaterFiscalAccountant.Pdf ? "Prévias em PDF sem valor fiscal" : preview.Format)</dd></div>
+            <div><dt>Documentos</dt><dd>@preview.Documents.Count</dd></div>
+        </dl>
+        <div class="table-scroll"><table><thead><tr><th>Documento</th><th>Tipo</th><th>Cliente</th><th>Data de cadastro</th><th>Valor</th></tr></thead><tbody>
+            @foreach (var row in preview.Documents)
+            {
+                <tr><th scope="row"><a href="@Request.PathBase/fiscal/@row.Id">@row.Code</a></th><td>@row.Kind</td><td>@row.Client</td><td>@Ui.Date(row.Created)</td><td>@Ui.Money(row.Total)</td></tr>
+            }
+        </tbody></table></div>
+        <form method="post" action="@Model.Action("Confirmar")" asp-antiforgery="true" class="record-form-actions">
+            <input type="hidden" name="confirmation" value="@preview.Confirmation">
+            <input type="hidden" name="document" value="@Model.Document?.Id">
+            <button class="button primary">Confirmar envio</button>
+        </form>
+    </section>
+}
+<section class="panel">
+    <h2>Envios recentes da filial</h2>
+    @if (Model.History.Count == 0) { <p>Nenhum envio registrado.</p> }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr><th>Solicitação</th><th>Responsável</th><th>Destinatário</th><th>Ambiente e conteúdo</th><th>Documentos</th><th>Situação</th></tr></thead><tbody>
+            @foreach (var row in Model.History)
+            {
+                <tr><td>@Ui.Date(row.Requested)</td><td>@row.Author</td><td>@row.Recipient</td><td>@row.Environment · @row.Format</td>
+                    <td>@row.Count</td><td>@row.Status @if (row.Delivered is { } delivered) { <small>· @Ui.Date(delivered)</small> }
+                        else if (row.Attempts > 0) { <small>· @row.Attempts tentativa(s)</small> }</td></tr>
+            }
+        </tbody></table></div>
+    }
+</section>

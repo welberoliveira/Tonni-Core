@@ -1,0 +1,52 @@
+@using System.Globalization
+@model FiscalSnapshot
+@{ var item = Model.Item; }
+<dl class="info">
+    <dt>Tipo de documento</dt><dd>@Model.Kind</dd>
+    <dt>Ambiente pretendido</dt><dd>@Model.Environment</dd>
+    <dt>Empresa</dt><dd>@Model.Company</dd>
+    @if (!string.IsNullOrEmpty(Model.CompanyTaxId)) { <dt>Documento cadastrado da empresa</dt><dd>@Model.CompanyTaxId</dd> }
+    <dt>Filial</dt><dd>@Model.Branch · @Model.City</dd>
+    @if (Model.ClimateService is { } service)
+    {
+        <dt>Emitente</dt><dd>@service.Issuer.Name · CNPJ @service.Issuer.Cnpj</dd>
+        <dt>Município do emitente (IBGE)</dt><dd>@service.Issuer.Municipality</dd>
+        @if (service.Issuer.MunicipalRegistration.Length > 0) { <dt>Inscrição municipal</dt><dd>@service.Issuer.MunicipalRegistration</dd> }
+        <dt>Endereço fiscal</dt><dd>@service.Issuer.Address · CEP @service.Issuer.PostalCode</dd>
+        <dt>Código nacional do serviço</dt><dd>@service.Code</dd><dt>Discriminação</dt><dd style="white-space: pre-wrap">@service.Description</dd>
+        @if (service.Tax is { } tax)
+        {
+            @foreach (var field in tax.Fields()) { <dt>@field.Label</dt><dd>@field.Value</dd> }
+        }
+    }
+    <dt>Origem</dt><dd>@item.SourceCode · @item.Date.ToString("dd/MM/yyyy")</dd>
+    <dt>Cliente</dt><dd>@item.Client</dd>
+    @if (!string.IsNullOrEmpty(item.ClientTaxId)) { <dt>Documento do cliente</dt><dd>@item.ClientTaxId</dd> }
+    @if (!string.IsNullOrEmpty(item.DeliveryAddress)) { <dt>Endereço da entrega</dt><dd>@item.DeliveryAddress</dd> }
+    @if (item.Period is DateOnly period) { <dt>Competência</dt><dd>@period.ToString("dd/MM/yyyy")</dd> }
+    @if (item.Lines is null)
+    {
+        <dt>Item da operação</dt><dd>@item.Product</dd>
+        <dt>Quantidade</dt><dd>@item.Quantity</dd>
+        <dt>Valor unitário</dt><dd>@Ui.Money(item.UnitPrice)</dd>
+        <dt>Taxa de entrega</dt><dd>@Ui.Money(item.DeliveryFee)</dd>
+        <dt>Total da operação</dt><dd>@Ui.Money(item.Total)</dd>
+    }
+</dl>
+@if (item.Lines is { } lines)
+{
+    <div class="table-scroll"><table>
+        <thead><tr><th>Item</th><th>Quantidade</th><th>Valor unitário</th><th>Total do item</th></tr></thead>
+        <tbody>
+            @foreach (var line in lines)
+            {
+                <tr><td>@line.Description</td><td>@line.Quantity.ToString("0.###", CultureInfo.GetCultureInfo("pt-BR"))</td>
+                    <td>@Ui.Money(line.UnitPrice)</td><td>@Ui.Money(line.Total)</td></tr>
+            }
+        </tbody>
+    </table></div>
+    <dl class="info">
+        <dt>Desconto aplicado aos itens</dt><dd>@Ui.Money(item.Discount)</dd>
+        <dt>Total do documento</dt><dd><strong>@Ui.Money(item.Total)</strong></dd>
+    </dl>
+}

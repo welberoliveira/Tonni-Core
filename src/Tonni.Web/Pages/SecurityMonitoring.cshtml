@@ -1,0 +1,41 @@
+@page "/integracao-central"
+@model SecurityMonitoringModel
+@{ ViewData["Title"] = "Entrada de eventos de monitoramento"; }
+<div class="page-heading"><div><h1>Entrada de eventos de monitoramento</h1><p>Centrais vinculadas à filial, protocolos e ocorrências geradas.</p></div></div>
+<section class="panel"><h2>Registrar evento de teste</h2>
+    @if (Model.Sources.Count == 0)
+    {
+        <p class="empty-state">Preencha a referência da central em um <a asp-page="/SecuritySystems">sistema instalado</a> para receber eventos de teste.</p>
+    }
+    else
+    {
+        <form method="post" asp-antiforgery="true" class="form-grid">
+            @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+            <label>Central<select asp-for="Input.Reference" required><option value="">Selecione</option>
+                @foreach (var source in Model.Sources) { <option value="@source.Reference">@source.Name · @source.Reference</option> }
+            </select></label>
+            <label>Protocolo<input asp-for="Input.Protocol" maxlength="100" required></label>
+            <label>Ambiente<select asp-for="Input.Environment">@foreach (var item in SecurityOperations.Environments) { <option>@item</option> }</select></label>
+            <label>Categoria<select asp-for="Input.Category">@foreach (var item in SecurityOperations.Categories) { <option>@item</option> }</select></label>
+            <label>Prioridade<select asp-for="Input.Priority">@foreach (var item in SecurityOperations.Priorities) { <option>@item</option> }</select></label>
+            <label class="wide">Descrição<textarea asp-for="Input.Description" maxlength="2000" rows="3"></textarea></label>
+            <div class="record-form-actions wide"><button class="button primary">Receber evento</button></div>
+        </form>
+    }
+</section>
+<section class="panel"><h2>Protocolos recebidos</h2>
+    <form method="get" class="filters"><label>Protocolo, ocorrência ou unidade<input name="q" value="@Model.Search" type="search"></label><button class="button secondary">Buscar</button></form>
+    <div class="table-scroll"><table><thead><tr><th>Protocolo</th><th>Central</th><th>Unidade</th><th>Ambiente</th><th>Data e hora</th><th>Ocorrência</th></tr></thead><tbody>
+    @foreach (var row in Model.Rows)
+    {
+        var entry = row.Occurrence;
+        <tr><th scope="row">@entry.ExternalProtocol</th><td>@entry.ExternalSource</td><td>@row.Site</td><td>@entry.SourceEnvironment</td>
+            <td>@Ui.Date(entry.Occurred)</td><td><a asp-page="/SecurityOccurrences" asp-route-id="@entry.Id">@entry.Number</a></td></tr>
+    }
+    </tbody></table></div>
+    @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum protocolo neste recorte.</p> }
+    <div class="pagination">
+        @if (Model.PageNumber > 1) { <a asp-page="/SecurityMonitoring" asp-route-q="@Model.Search" asp-route-p="@(Model.PageNumber - 1)">Anterior</a> }
+        @if (Model.Rows.Count == SecurityMonitoringModel.PageSize) { <a asp-page="/SecurityMonitoring" asp-route-q="@Model.Search" asp-route-p="@(Model.PageNumber + 1)">Próxima</a> }
+    </div>
+</section>

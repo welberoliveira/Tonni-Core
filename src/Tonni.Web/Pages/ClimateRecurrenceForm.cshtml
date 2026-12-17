@@ -1,0 +1,42 @@
+@page
+@model ClimateRecurrenceFormModel
+@{ ViewData["Title"] = Model.EditId.HasValue ? "Editar recorrência" : "Nova recorrência"; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1></div>
+    <a class="button secondary" href="@Model.Back">Voltar</a>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <form class="form-grid" method="post" action="@Model.FormPath" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.HasBills)
+        {
+            <p class="wide">Tipo, frequência, dia do vencimento e início ficam fixos após a primeira emissão.</p>
+            <input type="hidden" name="Input.Kind" value="@Model.Input.Kind">
+            <input type="hidden" name="Input.Frequency" value="@Model.Input.Frequency">
+        }
+        <label>Tipo<select asp-for="Input.Kind" disabled="@Model.HasBills" required>
+            <option value="@ClimateBilling.Income">Receita</option><option value="@ClimateBilling.Expense">Despesa</option>
+        </select></label>
+        <label>Valor em reais<input asp-for="Input.Amount" maxlength="15" inputmode="decimal" required></label>
+        <label class="wide">Descrição<input asp-for="Input.Description" maxlength="250" required></label>
+        <partial name="_ClimateFinancialCategoryField" model="Model.CategoryField" />
+        <partial name="_ClimateSupplierField" model="(Model.Input.SupplierId, Model.SupplierChoices)" />
+        <partial name="_ClimateCostCenterField" model="(Model.Input.CostCenterId, Model.CenterChoices)" />
+        <label>Cliente (opcional)<select asp-for="Input.ClientId"><option value="">Sem cliente</option>
+            @foreach (var item in Model.Clients) { <option value="@item.Id">@item.Label</option> }
+        </select></label>
+        <label>Frequência<select asp-for="Input.Frequency" disabled="@Model.HasBills" required>
+            @foreach (var frequency in ClimateBilling.RecurrenceFrequencies) { <option value="@frequency">@frequency</option> }
+        </select></label>
+        <label>Dia de vencimento<input asp-for="Input.DueDay" type="number" min="1" max="31" readonly="@Model.HasBills" required></label>
+        <label>Data de início<input asp-for="Input.StartsOn" type="date" asp-format="{0:yyyy-MM-dd}" readonly="@Model.HasBills" required></label>
+        <label>Data de encerramento (opcional)<input asp-for="Input.EndsOn" type="date" asp-format="{0:yyyy-MM-dd}"></label>
+        <label class="wide"><input asp-for="Input.Automatic" type="checkbox"> Gerar automaticamente no vencimento</label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@section Scripts {
+    <script src="~/js/climate-financial-category.js" asp-append-version="true" type="module"></script>
+    <script src="~/js/climate-expense-supplier.js" asp-append-version="true" type="module"></script>
+}

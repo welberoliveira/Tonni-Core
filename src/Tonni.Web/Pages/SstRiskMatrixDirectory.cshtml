@@ -1,0 +1,81 @@
+@page "/matrizes-de-risco/{id:guid?}"
+@model SstRiskMatrixDirectoryModel
+@{ ViewData["Title"] = "Matrizes de risco"; }
+<div class="page-heading"><div><h1>Matrizes de risco</h1></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.BasePath">Voltar à lista</a> }
+        else
+        {
+            <a class="button secondary" href="@Request.PathBase/inventario-riscos">Abrir inventário</a>
+            @if (Model.MayMaintain) { <a class="button primary" href="@Model.BasePath/nova">Nova matriz</a> }
+        }
+    </div>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail && Model.Revision is { } revision)
+{
+    <section class="panel">
+        <div class="section-title"><h2>@detail.Matrix.Code · @revision.Name</h2><span class="pill">@(detail.Matrix.Active ? "Ativa" : "Arquivada")</span></div>
+        <p>Revisão @revision.Revision</p>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Probabilidade / Gravidade</th>
+                @for (byte severity = 1; severity <= 3; severity++) { <th scope="col">@SstPrevention.LevelLabel(severity)</th> }
+            </tr></thead>
+            <tbody>@for (byte probability = 1; probability <= 3; probability++)
+            {
+                <tr><th scope="row">@SstPrevention.LevelLabel(probability)</th>
+                    @for (byte severity = 1; severity <= 3; severity++)
+                    { <td>@SstPrevention.RiskBandLabel(SstPrevention.RiskMatrixCell(revision.Cells, probability, severity))</td> }
+                </tr>
+            }</tbody>
+        </table></div>
+        @if (Model.MayMaintain)
+        {
+            <div class="row-actions">
+                @if (detail.Matrix.Active) { <a class="button primary" href="@Model.BasePath/@detail.Matrix.Id/editar">Editar matriz</a> }
+                <form method="post" asp-page-handler="Situacao">
+                    <input type="hidden" name="version" value="@detail.Matrix.Version">
+                    <input type="hidden" name="active" value="@(detail.Matrix.Active ? "false" : "true")">
+                    <button type="submit" class="button secondary">@(detail.Matrix.Active ? "Arquivar" : "Restaurar")</button>
+                </form>
+            </div>
+        }
+    </section>
+    <section class="panel"><h2>Histórico de revisões</h2><ul>
+        @foreach (var entry in detail.History)
+        {
+            <li><a href="@Model.BasePath/@detail.Matrix.Id?revisao=@entry.Revision">Revisão @entry.Revision · @entry.Name</a>
+                @if (entry.Revision == detail.Matrix.Revision) { <span class="pill">Atual</span> }
+            </li>
+        }
+    </ul></section>
+}
+else
+{
+    <section class="panel">
+        <p>Padrão Tonni 3 × 3 disponível em todas as avaliações.</p>
+        <form method="get" class="filters">
+            <label>Situação<select name="arquivados">
+                <option value="false" selected="@(!Model.Archived)">Ativas</option>
+                <option value="true" selected="@Model.Archived">Arquivadas</option>
+            </select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma matriz personalizada neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Matriz</th><th scope="col">Revisão</th></tr></thead>
+                <tbody>@foreach (var matrix in Model.Rows)
+                { <tr><td><a href="@Model.BasePath/@matrix.Id">@matrix.Code · @matrix.Name</a></td><td>@matrix.Revision</td></tr> }</tbody>
+            </table></div>
+        }
+        @if (Model.Index > 1 || Model.Rows.Count == SstPrevention.PageSize)
+        {
+            <nav class="row-actions" aria-label="Paginação">
+                @if (Model.Index > 1) { <a class="button secondary" href="@Model.BasePath?arquivados=@Model.Archived&p=@(Model.Index - 1)">Anterior</a> }
+                @if (Model.Rows.Count == SstPrevention.PageSize) { <a class="button secondary" href="@Model.BasePath?arquivados=@Model.Archived&p=@(Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

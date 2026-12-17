@@ -1,0 +1,24 @@
+@page
+@model ClimateServiceCatalogFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar serviço" : "Novo serviço"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="panel"><form method="post" action="@Model.FormPath" asp-antiforgery="true" class="form-grid">
+    <input asp-for="Operation" type="hidden">
+    <input asp-for="Version" type="hidden">
+    @if (Model.OrderDraft is Guid draft)
+    {
+        <input name="rascunhoItem" value="@draft" type="hidden">
+        <input asp-for="DraftVersion" type="hidden">
+        <input asp-for="Active" type="hidden">
+        <p class="wide">O serviço cadastrado será incluído no rascunho da ordem.</p>
+    }
+    @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+    <label>Nome do serviço<input asp-for="Name" maxlength="120" required></label>
+    <label>Cobrado por<select asp-for="Unit" required>
+        <option value="">Selecione</option>
+        @foreach (var unit in ClimateServiceCatalog.Units) { <option value="@unit">@unit</option> }
+    </select></label>
+    <label>Valor padrão em reais<input asp-for="DefaultPrice" inputmode="decimal" maxlength="16" placeholder="A definir no orçamento"></label>
+    @if (!Model.OrderDraft.HasValue) { <label class="check"><input asp-for="Active"> Serviço ativo</label> }
+    <partial name="_FormActions" model="Model.Back" />
+</form></section>

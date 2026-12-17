@@ -1,0 +1,108 @@
+@page
+@model ClimateAgendaModel
+@{ ViewData["Title"] = "Agenda técnica"; }
+<div class="page-heading"><div><h1>Agenda técnica</h1></div><div class="row-actions">
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar à agenda</a> }
+    else
+    {
+        <a class="button secondary" href="@($"{Request.PathBase}{ClimateServiceVisits.Path}")">Visitas conjuntas</a>
+        @if (Model.MayManage) { <a class="button primary" href="@Model.Link("/novo")">Agendar visita técnica</a> }
+    }
+</div></div>
+@if (TempData["RegistroSalvo"] is string message) { <p class="record-form-notice" role="status">@message</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var visit = detail.Visit;
+    <section class="panel">
+        <div class="section-title"><h2>@detail.Client</h2><span class="pill">@detail.Status</span></div>
+        <dl class="info">
+            <dt>Data e horário</dt><dd>@ClimateAgenda.LocalDay(visit.Starts).ToString("dd/MM/yyyy") · @ClimateAgenda.LocalTime(visit.Starts).ToString("HH:mm")–@ClimateAgenda.LocalTime(visit.Ends).ToString("HH:mm")</dd>
+            <dt>Profissional</dt><dd>@detail.Technician</dd>
+            <dt>Tipo</dt><dd>@visit.Kind</dd>
+            @if (visit.Place is not null) { <dt>Local e ambiente</dt><dd>@visit.Place · @visit.Room</dd> }
+            @if (detail.EquipmentId is Guid asset) { <dt>Equipamento</dt><dd><a href="@($"{Request.PathBase}/equipamentos/{asset:D}")">@detail.EquipmentCode</a></dd> }
+            @if (visit.Note.Length > 0) { <dt>Observações</dt><dd>@visit.Note</dd> }
+            @if (visit.Cancelled.HasValue) { <dt>Cancelamento</dt><dd>@Ui.Date(visit.Cancelled.Value)</dd> }
+        </dl>
+        <div class="row-actions">
+            @if (detail.CanOpenOrder)
+            { <a class="button primary" asp-page="/Orders" asp-route-id="@visit.OrderId">Abrir ordem @RecordCode.Format(detail.OrderNumber, RecordCode.OrderPrefix)</a> }
+            @if (detail.CanOpenOrder && detail.Status == "Realizada")
+            { <a class="button secondary" href="@($"{Request.PathBase}/visitas/{visit.OrderId:D}")">Consultar visita realizada</a> }
+            @if (Model.MayEdit && detail.Status == "Agendada")
+            {
+                <a class="button secondary" href="@Model.Link($"/{visit.Id:D}/editar")">Editar visita técnica</a>
+                <form method="post" action="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.Link($"/{visit.Id:D}"), "handler", "Cancelar")">
+                    @Html.AntiForgeryToken()<input type="hidden" name="version" value="@visit.Version">
+                    <button class="button secondary">Cancelar visita</button>
+                </form>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters">
+            <label>Data inicial<input name="inicio" type="date" value="@Model.Start?.ToString("yyyy-MM-dd")"></label>
+            <label>Data final<input name="fim" type="date" value="@Model.End?.ToString("yyyy-MM-dd")"></label>
+            <label>Cliente, local, equipamento ou ordem<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            @if (Model.MayFilterTechnicians)
+            {
+                <label>Profissional<select name="tecnico"><option value="">Todos</option>
+                    @foreach (var person in Model.Technicians) { <option value="@person.Id" selected="@(person.Id == Model.Technician)">@person.Label</option> }
+                </select></label>
+            }
+            <label>Situação<select name="status"><option value="">Todas</option>
+                @foreach (var state in ClimateAgenda.States) { <option value="@state" selected="@(state == Model.State)">@state</option> }
+            </select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+    </section>
+    <section class="panel" aria-labelledby="calendario-clima">
+        <div class="section-title"><h2 id="calendario-clima">Calendário de visitas</h2>
+            <div class="row-actions">
+                @if (Model.Start!.Value.AddDays(-7).Year >= 2000) { <a class="button secondary" href="@Model.ShiftWeek(-7)">Semana anterior</a> }
+                @if (Model.Start.Value.AddDays(13).Year <= 2100) { <a class="button secondary" href="@Model.ShiftWeek(7)">Próxima semana</a> }
+            </div>
+        </div>
+        <div class="table-scroll"><table class="climate-calendar"><thead><tr>
+            @foreach (var day in Model.Days)
+            { <th scope="col">@day.Date.ToString("ddd dd/MM", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))</th> }
+        </tr></thead><tbody><tr>
+            @foreach (var day in Model.Days)
+            {
+                <td>
+                    @if (day.Visits.Count == 0) { <span class="empty-state">Sem visitas</span> }
+                    else
+                    {
+                        <ul>@foreach (var entry in day.Visits)
+                        {
+                            <li><a href="@Model.Link($"/{entry.Visit.Id:D}")"><strong>@ClimateAgenda.LocalTime(entry.Visit.Starts).ToString("HH:mm")</strong> @entry.Client</a>
+                            <small>@entry.Visit.Kind · @entry.Status</small></li>
+                        }</ul>
+                    }
+                </td>
+            }
+        </tr></tbody></table></div>
+        @if (Model.WeekTruncated) { <p>Há mais visitas nesta semana. Use o filtro por profissional para refinar a consulta.</p> }
+    </section>
+    <section class="panel"><h2>Visitas no período</h2>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma visita neste período.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Data e horário</th><th scope="col">Cliente e local</th><th scope="col">Tipo</th><th scope="col">Profissional</th><th scope="col">Situação</th></tr></thead><tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Link($"/{row.Visit.Id:D}")">@ClimateAgenda.LocalDay(row.Visit.Starts).ToString("dd/MM/yyyy") · @ClimateAgenda.LocalTime(row.Visit.Starts).ToString("HH:mm")</a></th>
+                    <td>@row.Client @if (row.Visit.Place is not null) { <small>· @row.Visit.Place</small> }</td><td>@row.Visit.Kind</td><td>@row.Technician</td><td>@row.Status</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="pagination">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (Model.Rows.Count == 30) { <a href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </div>
+    </section>
+}

@@ -1,0 +1,49 @@
+@page "/ordens/rascunhos"
+@model ClimateOrderDraftDirectoryModel
+@{ ViewData["Title"] = "Meus rascunhos"; }
+<div class="page-heading">
+    <div><h1>Meus rascunhos</h1><p>Retome as ordens de Climatização que você iniciou nesta filial.</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar para ordens</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel">
+    @if (Model.Directory.Rows.Count == 0)
+    {
+        <p>Nenhum rascunho nesta filial.</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table>
+                <thead><tr><th>Título</th><th>Atualizado em</th><th>Ações</th></tr></thead>
+                <tbody>
+                @foreach (var draft in Model.Directory.Rows)
+                {
+                    var title = draft.Title.Length == 0 ? "Ordem sem título" : draft.Title;
+                    <tr>
+                        <td><a href="@Model.DraftLink(draft.Id)">@title</a></td>
+                        <td>@ClimateOrderTiming.Stamp(draft.UpdatedAt)</td>
+                        <td>
+                            <form method="post" asp-page-handler="Descartar">
+                                <input type="hidden" name="id" value="@draft.Id">
+                                <input type="hidden" name="version" value="@draft.Version">
+                                <input type="hidden" name="p" value="@Model.Directory.Page">
+                                <button type="submit" class="button secondary" aria-label="Descartar rascunho @title">Descartar</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    @if (Model.Directory.Pages > 1)
+    {
+        <nav class="row-actions" aria-label="Páginas de rascunhos">
+            @if (Model.Directory.Page > 1) { <a class="button secondary" href="@Model.PageLink(Model.Directory.Page - 1)">Anterior</a> }
+            <span>Página @Model.Directory.Page de @Model.Directory.Pages</span>
+            @if (Model.Directory.Page < Model.Directory.Pages) { <a class="button secondary" href="@Model.PageLink(Model.Directory.Page + 1)">Próxima</a> }
+        </nav>
+    }
+</section>

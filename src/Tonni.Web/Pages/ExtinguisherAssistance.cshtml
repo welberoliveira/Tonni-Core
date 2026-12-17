@@ -1,0 +1,75 @@
+@page "/relatorios/assistencias"
+@model ExtinguisherAssistanceModel
+@{
+    ViewData["Title"] = ExtinguisherAssistanceReport.Title;
+    var report = Model.Report;
+    string Link(int page) => Url.Page("/ExtinguisherAssistance", new { filial = report.Branch, q = report.Search,
+        inicio = WorkshopReceivablePage.Iso(report.From), fim = WorkshopReceivablePage.Iso(report.To), situacao = report.Status, p = page })!;
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Consulte os próximos atendimentos por cliente e extintor.</p></div>
+    <div class="row-actions">
+        <a class="button secondary" asp-page="/Reports">Voltar aos relatórios</a>
+        <a class="button secondary" asp-page="/ExtinguisherValidity" asp-route-filial="@report.Branch">Painel de validades</a>
+    </div>
+</div>
+<section class="panel stack">
+    <form method="get" class="filters" aria-label="Filtrar assistências">
+        <label>Filial<select name="filial">
+            @foreach (var branch in Model.Branches)
+            { <option value="@branch.BranchId" selected="@(branch.BranchId == report.Branch)">@branch.Branch</option> }
+        </select></label>
+        <label>Cliente, equipamento ou série<input type="search" name="q" value="@report.Search" maxlength="150"></label>
+        <label>Início<input type="date" name="inicio" value="@WorkshopReceivablePage.Iso(report.From)"></label>
+        <label>Fim<input type="date" name="fim" value="@WorkshopReceivablePage.Iso(report.To)"></label>
+        <label>Situação<select name="situacao">
+            @foreach (var option in ExtinguisherAssistanceReport.Statuses)
+            { <option value="@option.Key" selected="@(option.Key == report.Status)">@option.Label</option> }
+        </select></label>
+        <button class="button primary">Consultar</button>
+        <button class="button secondary" name="formato" value="csv">Exportar CSV</button>
+        <button class="button secondary" name="formato" value="pdf">Exportar PDF</button>
+    </form>
+    <p>O agendamento de recarga tem prioridade. Na sequência, a data vem do plano ativo ou do prazo de revisão.</p>
+    @if (report.Rows.Count == 0) { <p class="empty-state">Nenhuma assistência encontrada neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <caption>@report.Total @(report.Total == 1 ? "assistência" : "assistências")</caption>
+            <thead><tr><th scope="col">Cliente</th>
+                @if (report.ShowContacts) { <th scope="col">Telefones</th><th scope="col">Cidade</th> }
+                <th scope="col">Extintor</th><th scope="col">Próxima assistência</th><th scope="col">Situação</th>
+                @if (Model.CanOpen) { <th scope="col">Ações</th> }
+            </tr></thead>
+            <tbody>
+            @foreach (var row in report.Rows)
+            {
+                <tr><th scope="row">@row.Client</th>
+                    @if (report.ShowContacts)
+                    { <td>@(row.Phones.Count == 0 ? "—" : string.Join(" · ", row.Phones))</td><td>@(row.City ?? "—")</td> }
+                    <td>@row.Serial<br><small>@row.Equipment</small></td>
+                    <td>@ExtinguisherValidityModel.Day(row.Day)<br><small>@row.Source</small></td>
+                    <td><span class="pill">@row.Status</span></td>
+                    @if (Model.CanOpen)
+                    {
+                        <td><div class="row-actions">
+                            <a asp-page="/Catalog" asp-route-id="@row.AssetId">Abrir ficha</a>
+                            @if (row.AppointmentId is Guid appointment)
+                            { <a asp-page="/ExtinguisherAgenda" asp-route-id="@appointment">Ver agendamento</a> }
+                            @if (row.PlanId is Guid plan)
+                            { <a asp-page="/ExtinguisherRechargePlans" asp-route-id="@plan">Ver plano</a> }
+                        </div></td>
+                    }
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+    @if (report.Page > 1 || report.Page * ExtinguisherAssistanceReport.PageSize < report.Total)
+    {
+        <nav class="pagination" aria-label="Páginas de assistências">
+            @if (report.Page > 1) { <a href="@Link(report.Page - 1)">Anterior</a> }
+            @if (report.Page * ExtinguisherAssistanceReport.PageSize < report.Total) { <a href="@Link(report.Page + 1)">Próxima</a> }
+        </nav>
+    }
+</section>

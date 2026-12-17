@@ -1,0 +1,74 @@
+@page "/operacao/saidas"
+@model RentalDispatchDirectoryModel
+@{ ViewData["Title"] = RentalDeliveries.HandoffTitle; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div><div class="row-actions">
+    <a class="button secondary" href="@Request.PathBase/locacoes">Locações e orçamentos</a>
+    <a class="button primary" href="@Request.PathBase/entregas">Agenda de entregas</a>
+</div></div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Directory is { Counts: var counts })
+{
+    var metrics = new (string Status, string Label, int Count)[]
+    {
+        (RentalDeliveries.PendingDispatch, "Pendentes", counts.Pending),
+        (RentalDeliveries.FinishedDispatch, "Despachados", counts.Dispatched),
+        (RentalDeliveries.LateDispatch, "Atrasados", counts.Overdue)
+    };
+    <nav class="metrics filter-metrics" aria-label="Indicadores de saídas" data-dispatch-metrics>
+        @foreach (var metric in metrics)
+        {
+            <a class="product-card" aria-current="@(Model.Status == metric.Status ? "true" : null)" href="@Model.List(metric.Status)">
+                <strong>@metric.Count</strong><span>@metric.Label</span>
+            </a>
+        }
+    </nav>
+}
+<section class="panel stack">
+    <form method="get" action="@Model.Base" class="filters">
+        <label>Nome, CPF/CNPJ, código, produto ou patrimônio<input type="search" name="q" maxlength="150" value="@Model.Search"></label>
+        <label>Situação<select name="situacao">
+            <option value="">Todas</option>
+            <option value="pendentes" selected="@(Model.Status == RentalDeliveries.PendingDispatch)">Pendentes</option>
+            <option value="despachados" selected="@(Model.Status == RentalDeliveries.FinishedDispatch)">Despachados</option>
+            <option value="atrasados" selected="@(Model.Status == RentalDeliveries.LateDispatch)">Atrasados</option>
+        </select></label>
+        <label>Tipo<select name="tipo">
+            <option value="">Todos</option>
+            <option value="loja" selected="@(Model.Type == RentalDeliveries.PickupFilter)">@RentalDeliveries.StorePickup</option>
+            <option value="obra" selected="@(Model.Type == RentalDeliveries.DeliveryFilter)">@RentalDeliveries.SiteDelivery</option>
+        </select></label>
+        <label>Período · início<input type="date" name="inicio" value="@RentalDispatchDirectoryModel.Date(Model.From)"></label>
+        <label>Período · fim<input type="date" name="fim" value="@RentalDispatchDirectoryModel.Date(Model.To)"></label>
+        <button class="button primary">Consultar</button>
+        @if (Model.HasFilters || Model.Error is not null) { <a class="button secondary" href="@Model.Base">Limpar filtros</a> }
+    </form>
+    @if (Model.Directory is { } directory)
+    {
+        if (directory.Rows.Count == 0) { <p class="empty-state">Nenhuma saída neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Locação</th><th scope="col">Cliente</th><th scope="col">Equipamentos</th>
+                <th scope="col">Tipo e situação</th><th scope="col">Prevista</th><th scope="col">Realizada</th></tr></thead>
+                <tbody>@foreach (var row in directory.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Base/@row.Order">@row.Code · @row.Title</a></th><td>@row.Client</td>
+                        <td><partial name="_RentalDirectoryEquipment" model="row.Assets" /></td>
+                        <td>@row.Status<br><small>@row.Type</small></td>
+                        <td>@(row.Appointment is { } appointment ? Ui.Date(appointment) : row.PlannedDay?.ToString("dd/MM/yyyy") ?? "—")
+                            @if (row.Delivery is Guid delivery) { <br><a href="@Request.PathBase/entregas/@delivery">Ficha da entrega</a> }
+                        </td>
+                        <td>@(row.DispatchedOn?.ToString("dd/MM/yyyy") ?? "—")</td>
+                    </tr>
+                }</tbody>
+            </table></div>
+        }
+        @if (directory.Page > 1 || directory.More)
+        {
+            <nav class="row-actions" aria-label="Páginas de saídas">
+                @if (directory.Page > 1) { <a class="button secondary" href="@Model.List(Model.Status, directory.Page - 1)">Anterior</a> }
+                <span>Página @directory.Page</span>
+                @if (directory.More) { <a class="button secondary" href="@Model.List(Model.Status, directory.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    }
+</section>

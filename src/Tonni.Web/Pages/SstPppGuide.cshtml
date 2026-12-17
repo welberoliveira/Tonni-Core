@@ -1,0 +1,23 @@
+@page
+@model SstPppGuideModel
+@{ ViewData["Title"] = "Como funciona o PPP"; var reports = Request.PathBase + "/laudos"; }
+<div class="page-heading"><div><h1>Como funciona o PPP</h1><p>Perfil Profissiográfico Previdenciário</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@(reports + "?tipo=PPP")">Consultar PPPs</a>
+        <a class="button primary" href="@(reports + "/novo?tipo=PPP")">Novo PPP</a>
+    </div>
+</div>
+<section class="panel stack">
+    <h2>Preparar a conferência no Tonni</h2>
+    <ol>
+        <li>Selecione o empregador, o estabelecimento, o grupo de exposição e o trabalhador.</li>
+        <li>Informe o responsável técnico, o período de exposição, a classificação BR/PDH e o regime de revezamento, quando houver.</li>
+        <li>Confira na prévia os dados do trabalhador e os registros ambientais. Baixe a cópia interna em PDF ou Word.</li>
+        <li>Publique a revisão conferida no Arquivo digital. A ficha reúne as revisões e dá acesso à preparação do S-2240 conforme as permissões da filial.</li>
+    </ol>
+</section>
+<section class="panel stack">
+    <h2>Consultar o PPP eletrônico no Meu INSS</h2>
+    <p>O PPP eletrônico reúne as informações declaradas sobre as condições de trabalho e a exposição a agentes nocivos. No Meu INSS, pesquise pelo serviço de PPP eletrônico, selecione a empresa e baixe o documento.</p>
+    <div><a class="button secondary" href="https://www.gov.br/pt-br/servicos/emitir-ppp-eletronico-perfil-profissiografico-previdenciario" target="_blank" rel="noopener noreferrer">Abrir orientações oficiais do INSS (nova aba)</a></div>
+</section>

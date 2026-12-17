@@ -1,0 +1,80 @@
+# Prompt para integrar os sete módulos ao Tonni Core
+
+Implemente no Tonni Core os sete produtos descritos a seguir. A raiz do projeto é `C:\Welber\2022\GitHubDesktop\Tonni Core`. Use os protótipos, os inventários e as análises como especificação funcional. Entregue módulos operacionais sobre o servidor do Core, com dados persistidos, permissões, histórico, fluxos completos, testes e instruções de implantação.
+
+**Decisão de lançamento.** Publique os sete módulos juntos, em uma única virada, após homologação conjunta. Use ciclos internos para desenvolver e testar em homologação. O catálogo público só passa de 8 para 15 produtos na virada. Prepare a publicação e a reversão como parte do trabalho. Execute a virada em produção na janela, no ambiente e com a autorização de implantação aplicáveis.
+
+| Produto | Prefixo no Core | Protótipo de referência |
+|---|---|---|
+| Logística | `/logistica` | `protótipo/logistica/index.html` |
+| Advocacia | `/advocacia` | `protótipo/advocacia/index.html` |
+| Contabilidade | `/contabilidade` | `protótipo/contabilidade/index.html` |
+| Recarga de veículos elétricos | `/recarga` | `protótipo/recarga/index.html` |
+| Busca de editais | `/editais` | `protótipo/editais/index.html` |
+| Videoconferência corporativa | `/videoconferencia` | `protótipo/videoconferencia/index.html` |
+| Óticas | `/oticas` | `protótipo/oticas/index.html` |
+
+## 1. Levante o estado real e use a matriz para controlar o escopo
+
+1. Leia as instruções aplicáveis, o `README.md`, o `protótipo/README.md` e os guias de autenticação, cobertura, operação e rastreabilidade em `docs/`. Confira mudanças em andamento e reaproveite o que já estiver implementado. Se a pasta estiver disponível sem metadados do Git, use o código e os testes como evidência do estado atual.
+2. Confira a estrutura em `src/Tonni.Modules`, `src/Tonni.Application`, `src/Tonni.Infrastructure`, `src/Tonni.Web` e `src/Tonni.Worker`. Inspecione o registro de produtos, as permissões de empresa e filial, o modelo MySQL por segmento, o suporte, as filas, o provisionamento e a recuperação. Verifique também as listas de produtos usadas pela web, pelo proxy e pelos scripts de infraestrutura.
+3. Leia os dois planos de protótipo em `Sistemas/`, a matriz dos seis segmentos e `Sistemas/Analises/oticas/ssotica/comparativo-tonni.md`. Para cada rotina, abra as análises e capturas vinculadas quando forem necessárias para confirmar um campo, uma condição ou um efeito.
+4. A base conhecida reúne **618 referências dos seis segmentos** e **668 de Óticas**, incluindo **183 estados internos da SSÓtica**. Recalcule a partir dos inventários atuais. Esses totais representam telas e estados de origem. Consolide referências que descrevem o mesmo comportamento em uma rotina do Core e preserve os vínculos individuais, inclusive quando abrirem uma aba ou um estado específico da mesma página.
+5. Estenda as matrizes em `docs/rastreabilidade/` e a validação correspondente em `infra/rastreabilidade.mjs`. Para cada ocorrência, registre produto, origem, identificador, rota ou seção do Core, campos, validações, ações, papéis, dependências, resultado persistido e evidência de teste. Use estados que distingam **verificado**, **a verificar**, **parcial**, **ausente**, **sem evidência de origem** e **dependente de homologação externa**. Abrir uma prévia comprova a existência daquela prévia. Uma ação operacional só recebe aceite após conferir seu efeito nas telas e nos dados.
+6. Execute cada incremento na ordem **implementar → testar → corrigir → repetir os testes afetados → atualizar a matriz**. Quando uma dependência externa bloquear um cenário, registre a configuração ou o acesso necessários e continue com as rotinas independentes. Antes de encerrar, confira as pendências contra a matriz e os critérios de publicação.
+
+## 2. Implemente a base comum do Core
+
+- **Arquitetura.** Use .NET 10, Razor Pages, C#, EF Core e MySQL. Modele as entidades e regras de cada domínio e exponha APIs sob `/{segmento}/api/v1` onde houver consumidores. Páginas, formulários, APIs e relatórios devem consultar os mesmos serviços de aplicação. Use o IndexedDB do protótipo apenas para entender os cenários de demonstração. A importação de dados reais será explícita, com prévia, validação por empresa e filial, erros por linha e relatório de resultado.
+- **Provisão e isolamento.** Registre cada produto e mantenha a correspondência entre catálogo, configuração da web, proxy, provisionador, worker e testes. Use tabelas prefixadas no `tonni_core`, credenciais web e worker com concessões mínimas, chaves e armazenamento privado por produto. Crie migrações aditivas e repetíveis pelo mecanismo atual. Preserve as rotas, a configuração e os dados dos oito produtos existentes.
+- **Identidade e acesso.** Reuse login próprio, convites, seleção de empresa e filial, sessões revogáveis, suporte e auditoria. Valide no servidor o produto, a empresa, a filial, a ação e o acesso ao registro em todas as gravações, consultas, anexos e exportações. Modele perfis conforme os fluxos de cada produto. Separe acesso financeiro, clínico óptico e jurídico sigiloso. A busca de editais é pública. Alertas salvos exigem sessão. Convidados de reunião usam convite limitado à sala e ao papel concedido.
+- **Interface.** Adote a identidade visual dos protótipos e os componentes Tonni. Mantenha a navegação fluida em desktop, tablet e celular, com português do Brasil, foco por teclado, rótulos e feedback de erro próximos aos campos. Preserve filtros, página e aba ao sair da lista para o detalhe e voltar. Cubra carregamento, ausência de dados, acesso restrito, falhas recuperáveis e estados condicionais. Reaproveite o mesmo formulário de página inteira para Novo e Editar conforme o padrão do Core.
+- **CRUD e transições.** Mostre **Editar** e **Excluir** na coluna de ações e no detalhe quando o perfil puder gerenciar aquele cadastro. Se estado ou vínculo impedir a mutação, informe o motivo. Solicite confirmação para exclusão e mostre o registro afetado. Quando houver baixa, saldo aplicado, emissão ou outro efeito confirmado, use cancelamento, estorno, devolução, reabertura controlada ou nova versão conforme o domínio. Relatórios, históricos e consultas oferecem leitura, filtros e exportação. As preferências e os alertas salvos têm gestão própria.
+- **Consistência e integrações.** Use transações nas contrapartidas, controle de versão nas edições concorrentes e chaves de operação nos reenvios. Estoque, títulos, caixa, lançamentos e medições devem produzir o mesmo resultado no detalhe, no histórico e nos relatórios. Reuse o worker e a fila transacional para efeitos externos registráveis, com tentativas, conciliação e estados claros de falha. Proteja credenciais e anexos, e mantenha dados sigilosos fora dos logs. Use configuração por ambiente para simular provedores em teste.
+
+## 3. Execute os ciclos internos e os cenários de aceite
+
+Construa primeiro a base comum. Depois avance com **Busca de editais e Logística**, em seguida **Óticas, Advocacia e Contabilidade**, depois **Recarga elétrica e Videoconferência**. A matriz continua sendo o escopo integral. Use os cenários abaixo para validar as cadeias críticas em cada ciclo.
+
+### Busca de editais
+
+Integre a consulta pública do PNCP e os dados abertos de Compras.gov.br. Guarde identificadores de origem, atualização, vínculo com o documento e histórico de sincronização. Consolide registros com identificação oficial comum e preserve as fontes associadas. A consulta pública cobre as três esferas, filtros, ordenação, paginação, itens, documentos, atas e contratos. Alertas salvos e preferências ficam no contexto autenticado. Teste a mesma busca nas três esferas, o retorno ao recorte original, a exportação e a indisponibilidade de uma fonte com indicação da última atualização. [PNCP](https://www.gov.br/pncp/pt-br/pncp/manuais) · [Compras.gov.br](https://www.gov.br/compras/pt-br/acesso-a-informacao/manuais)
+
+### Logística
+
+Implemente recebimento manual e por documento, alocação posterior, lotes e posições, docas, paletes, inventário, transferência, pedidos, separação, expedição e devoluções. Cubra cotação, frete, romaneio, entrega, ocorrências, comprovantes, manutenção e demais rotinas de frota, faturamento e portal do depositante. Receba um lote sem posição, aloque, reserve para um pedido, separe, faça a expedição e registre a entrega. Confira saldo, extrato e histórico. Teste dois pedidos disputando o mesmo lote e uma devolução parcial com contrapartidas.
+
+### Óticas
+
+Implemente atendimento, agenda, fichas PF/PJ, contatos e consentimentos, grade de receitas e medidas, catálogos de lentes e armações, orçamentos, O.S., produção, laboratório, PDV, compra, estoque por loja, tesouraria, fiscal, pós-venda, campanhas, metas, relatórios, portal e captura móvel. Inclua as diferenças registradas no comparativo com a SSÓtica. Faça **cliente → receita versionada → orçamento → O.S. → reserva → laboratório → conferência → venda → baixa parcial → pós-venda**. Exercite a redistribuição de saldo, o cancelamento de renegociação, a compra com lançamentos e estornos independentes, o inventário em lote, a zeragem de posições sem reserva, a transferência entre caixas e a captura por QR. Valide em separado as permissões para receitas, caixa e envio de comunicações.
+
+### Advocacia
+
+Implemente clientes, processos, partes, andamentos, publicações, agenda, prazos, audiências, documentos, tarefas, honorários e portal. Consulte publicações do DJEN para as fontes aplicáveis e mantenha identificação, data e vínculo com o processo. Use revisão humana antes de confirmar o prazo originado de uma publicação. Faça **publicação → vínculo com processo → revisão de prazo → tarefa → acompanhamento**, com uma publicação repetida, alteração de responsável e tentativa de consulta ao relato sigiloso por perfil sem acesso. [API pública do DJEN](https://hcomunicaapi.cnj.jus.br/swagger/index.html)
+
+### Contabilidade
+
+Implemente carteira, empresa cliente, plano de contas, centros de custo, competências, escrituração, razão, diário, balancete, DRE, conciliação, módulos fiscal e financeiro, folha, patrimônio, obrigações, documentos e portal. Os lançamentos confirmados devem alimentar os relatórios a partir da mesma base. Teste rejeição de partidas desequilibradas, contabilização válida, fechamento de competência, tentativa de alteração após o fechamento, estorno auditado e isolamento entre duas empresas clientes.
+
+### Recarga de veículos elétricos
+
+Implemente estações, carregadores, conectores, mapa, motoristas, tarifas, monitoramento, sessões, transações, comprovantes e relatórios. Valide o adaptador OCPP 1.6J com simulador e depois com uma estação piloto compatível. Faça **conector disponível → autorização → início confirmado → medição → encerramento → cálculo → conciliação**, incluindo concorrência pelo mesmo conector, perda de comunicação, evento atrasado ou duplicado e tentativa de iniciar em manutenção. Homologue a cobrança no ambiente de testes do provedor antes de ativar pagamentos reais. [Open Charge Alliance](https://openchargealliance.org/protocols/open-charge-point-protocol/)
+
+### Videoconferência corporativa
+
+Use LiveKit para mídia real, em infraestrutura própria para vídeo. O Core mantém agenda, reuniões, convites, papéis, sala de espera, admissão, chat, moderação, salas simultâneas e autorizações. Emita acesso de curta duração à sala e ao papel já autorizados. Institua as permissões para gravação e acesso ao arquivo privado. Teste com dois navegadores em redes distintas, usando câmera, microfone, compartilhamento, troca de sala, reconexão e encerramento. Exercite convidado não admitido, papel de ouvinte, permissão de dispositivo negada e acesso a gravação por pessoa sem autorização. [Implantação LiveKit](https://docs.livekit.io/transport/self-hosting/deployment/) · [Gravação](https://docs.livekit.io/transport/self-hosting/egress/)
+
+## 4. Homologue o conjunto e prepare a virada única
+
+1. **Banco e regras.** Rode compilação e testes .NET, incluindo integração com MySQL isolado. Teste migração em base vazia e sobre uma cópia de esquema anterior, reaplicação, concessões de cada segmento e restauração. Confira que referências válidas continuam acessíveis e que o servidor recusa mutações com versão desatualizada ou contexto externo ao registro.
+2. **HTTP e navegador.** Verifique as rotas públicas e autenticadas dos 15 produtos. Percorra os cenários críticos dos sete novos com dados fictícios, perfis autorizados e perfis restritos. Confira login e revogação, filtros, CRUD, botões no detalhe e na lista, anexos, exportações, estados de erro e recuperação. Execute a regressão dos oito produtos anteriores. Quando a suíte falhar, diagnostique, reproduza e registre o resultado integral e qualquer teste isolado.
+3. **Contratos externos.** Teste sucesso, falha e retentativa de cada adaptador. Homologue separadamente fontes públicas, mídias, carregadores, pagamentos, retornos bancários, emissão fiscal, mensageria e conectores de laboratório aplicáveis. Indique na matriz se a evidência veio do ambiente real ou de homologação. Mantenha integrações simuladas no ambiente de teste. Uma dependência essencial sem acesso, configuração ou homologação impede a virada conjunta.
+4. **Prepare a publicação.** Gere o artefato do Core, a lista de migrações, as configurações de instância e proxy, o procedimento de backup e o ensaio de restauração. Suba as sete instâncias em homologação com acesso restrito. Verifique as instâncias e os workers de todos os produtos. Exija aprovação dos cenários críticos dos sete módulos, da regressão dos oito atuais, do ensaio de recuperação e das integrações essenciais. Após aprovação conjunta, libere as sete entradas e rotas na mesma janela e confira o catálogo com 15 produtos, a autenticação, a consulta pública, as filas e as operações de leitura.
+5. **Prepare a reversão.** Se a validação após a virada falhar, retire as sete entradas e bloqueie novas operações e envios externos dos sete módulos novos. Preserve os registros já gravados, os eventos, as filas e os anexos para conciliação. Restabeleça a exposição dos oito produtos anteriores. Registre a revisão publicada, o ponto da falha, os efeitos pendentes e a validação necessária antes de tentar de novo.
+
+## 5. Organize os arquivos de trabalho e a entrega
+
+- Use `E:\Codex-Trabalho\Tonni Core\integracao-sete-modulos` para builds, caches configuráveis, downloads, logs, capturas, perfis de navegador, bancos de teste, chaves locais, arquivos de e-mail e cópias de ensaio. Crie subpastas identificáveis por ciclo. Configure os caminhos temporários no processo da tarefa e use uma instância MySQL de teste com diretório de dados e porta próprios.
+- Confira os scripts antes de iniciar. `infra/start-local.mjs` pode resolver `.tonni-local` e os binários a partir da raiz do projeto. Se necessário, acrescente parâmetros de pasta, caminhos de artefato e portas para que os testes usem o diretório de trabalho e a origem isolada. Preserve os valores padrão para os fluxos que já usam esses scripts. Caso uma ferramenta exija outro local, informe o caminho e a razão. Se o E: estiver indisponível, avise antes de usar outra unidade.
+- Guarde o código nos diretórios do Core e atualize as matrizes e os guias nos diretórios de documentação usados pelo projeto. Inclua roteiro de homologação, checklist da virada e reversão. Ao concluir, confirme que as entregas ficaram no projeto, encerre os processos que abriu e limpe apenas os intermediários descartáveis da pasta desta tarefa. Preserve o material necessário para recuperação ou retomada e descreva quando poderá ser removido.
+- Na resposta final, informe por módulo as rotas entregues, os cenários verificados, as integrações homologadas e os bloqueios remanescentes. Cite os comandos e resultados efetivamente executados, os links para o código e a documentação, a situação da publicação e a relação do que foi excluído ou mantido na pasta de trabalho. Diferencie compilação, teste de protótipo e homologação operacional.

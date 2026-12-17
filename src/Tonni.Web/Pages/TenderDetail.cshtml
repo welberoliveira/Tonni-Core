@@ -1,0 +1,29 @@
+@page
+@model TenderDetailModel
+@{ ViewData["Title"] = "Detalhe da contratação"; }
+<link rel="stylesheet" href="@Url.Content("~/css/expansion.css")" asp-append-version="true">
+<div class="page-heading"><div><h1>Detalhe da contratação</h1></div><a class="button secondary" href="@Model.Back">Voltar à busca</a></div>
+@if (Model.Notice is not null) { <p role="alert">@Model.Notice</p> }
+@if (Model.Tender is { } tender)
+{
+    <section class="panel expansion-panel">
+        <h2>@tender.Title</h2><p>@tender.Number · @tender.Organization · @tender.Status</p><p>@tender.Published</p>
+        <a href="@tender.Link" rel="noopener noreferrer">Abrir contratação no PNCP</a>
+        @if (tender.Partial) { <p role="status">Há listas temporariamente indisponíveis na origem.</p> }
+    </section>
+    <section class="panel expansion-panel">
+        <h2>Itens consultados</h2>
+        <div class="table-scroll"><table><thead><tr><th>Item</th><th>Descrição</th><th>Quantidade</th><th>Unidade</th></tr></thead>
+            <tbody>@foreach (var item in tender.Items)
+                { <tr><td>@item.Number</td><td>@item.Description</td><td>@item.Quantity</td><td>@item.Unit</td></tr> }
+                @if (tender.Items.Count == 0) { <tr><td colspan="4">Nenhum item retornado.</td></tr> }
+            </tbody>
+        </table></div>
+    </section>
+    <section class="panel expansion-panel">
+        <h2>Documentos</h2>
+        @if (tender.Documents.Count == 0) { <p>Nenhum documento retornado.</p> }
+        else { <ul>@foreach (var item in tender.Documents)
+            { <li>@if (item.Link is not null) { <a href="@item.Link" rel="noopener noreferrer">@item.Title</a> } else { @item.Title }</li> }</ul> }
+    </section>
+}

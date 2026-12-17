@@ -1,0 +1,34 @@
+@page
+@model RentalRateFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar tabela de preços" : "Cadastrar tabela de preços"; var fixedAsset = Model.Id.HasValue || Model.Source.HasValue; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div></div>
+<div class="stack"><section class="panel">
+    @if (Model.Assets.Count == 0) { <p><a href="@Request.PathBase/cadastros/novo">Cadastrar equipamento</a> para definir tarifas.</p> }
+    <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true">
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (fixedAsset) { <input asp-for="Input.Asset" type="hidden" id="asset-origin"> }
+        <label>Equipamento<select asp-for="Input.Asset" disabled="@fixedAsset" required><option value="">Selecione</option>
+            @foreach (var item in Model.Assets) { <option value="@item.Id">@item.Label</option> }
+        </select></label>
+        <label>Início de vigência<input asp-for="Input.StartsOn" type="date" asp-format="{0:yyyy-MM-dd}" min="2000-01-01" max="2100-12-31" required readonly="@Model.Id.HasValue"></label>
+        <label>Diária (R$)<input asp-for="Input.Daily" inputmode="decimal" maxlength="16"></label>
+        <label>Semana, 7 dias (R$)<input asp-for="Input.Weekly" inputmode="decimal" maxlength="16"></label>
+        <label>Quinzena, 15 dias (R$)<input asp-for="Input.Fortnightly" inputmode="decimal" maxlength="16"></label>
+        <label>Mês, 30 dias (R$)<input asp-for="Input.Monthly" inputmode="decimal" maxlength="16"></label>
+        <label>Taxa de frete (R$)<input asp-for="Input.Freight" inputmode="decimal" maxlength="16"></label>
+        <label>Dias para a prévia<input asp-for="Input.Days" type="number" min="1" max="365"></label>
+        <p class="wide">Informe ao menos uma tarifa. A prévia mostra a combinação de menor valor que cobre o período.</p>
+        <div class="row-actions wide"><button class="button primary">Salvar</button>
+            <button class="button secondary" formaction="@Model.PreviewAddress">Prévia de tarifa</button><a class="button secondary" href="@Model.Back">Cancelar</a></div>
+    </form>
+</section>
+@if (Model.Preview is { } preview)
+{
+    <section class="panel"><h2>Prévia para @preview.Days dias de locação</h2>
+        <ul>@foreach (var line in preview.Packages) { <li>@line.Count × @line.Label de @Ui.Money(line.Price)</li> }</ul>
+        <dl class="info"><dt>Dias cobertos pelas tarifas</dt><dd>@preview.ChargedDays</dd><dt>Locação</dt><dd>@Ui.Money(preview.Subtotal)</dd>
+            <dt>Frete</dt><dd>@Ui.Money(preview.Freight)</dd><dt>Total da prévia</dt><dd>@Ui.Money(preview.Subtotal + preview.Freight)</dd></dl>
+    </section>
+}
+</div>

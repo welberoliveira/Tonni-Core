@@ -1,0 +1,54 @@
+@model WorkshopStockModel
+@{
+    var lot = Model.Detail!;
+    var forecast = Model.Forecast!;
+    var suffix = $"/{lot.Id:D}";
+    string Units(decimal quantity) => $"{WorkshopStockModel.Quantity(quantity)} {lot.Unit}";
+    string PageLink(int? incoming = null, int? outgoing = null) => Model.Link(suffix, history: Model.HistoryPage,
+        incoming: incoming ?? Model.IncomingPage, outgoing: outgoing ?? Model.OutgoingPage) + "#previsao-lote";
+}
+<section class="panel" id="previsao-lote" aria-labelledby="previsao-lote-titulo" data-stock-forecast>
+    <h2 id="previsao-lote-titulo">Previsão do lote</h2>
+    <dl class="info">
+        <dt>Chegando</dt><dd>@Units(forecast.Incoming)</dd>
+        <dt>Saindo em rascunhos</dt><dd>@Units(forecast.Outgoing)</dd>
+    </dl>
+    @if (forecast.Purchases.Rows.Count > 0)
+    {
+        <h3>Compras com saldo a receber</h3>
+        <ul class="record-list">
+        @foreach (var row in forecast.Purchases.Rows)
+        {
+            <li><span><a href="@($"{Context.Request.PathBase}/compras/{row.Id:D}")">Compra @row.Number</a>
+                · @(row.Day?.ToString("dd/MM/yyyy") ?? "Sem previsão de data")</span><strong>@Units(row.Quantity)</strong></li>
+        }
+        </ul>
+    }
+    @if (forecast.Purchases.Page > 1 || forecast.Purchases.More)
+    {
+        <nav class="pagination" aria-label="Páginas das compras pendentes">
+            @if (forecast.Purchases.Page > 1) { <a href="@PageLink(incoming: forecast.Purchases.Page - 1)">Anterior</a> }
+            @if (forecast.Purchases.More) { <a href="@PageLink(incoming: forecast.Purchases.Page + 1)">Próxima</a> }
+        </nav>
+    }
+    @if (forecast.Drafts is { } drafts)
+    {
+        @if (drafts.Rows.Count > 0)
+        {
+            <h3>Vendas de balcão em rascunho</h3>
+            <ul class="record-list">
+            @foreach (var row in drafts.Rows)
+            {
+                <li><a href="@($"{Context.Request.PathBase}/balcao/{row.Id:D}")">Venda @row.Number</a><strong>@Units(row.Quantity)</strong></li>
+            }
+            </ul>
+        }
+        @if (drafts.Page > 1 || drafts.More)
+        {
+            <nav class="pagination" aria-label="Páginas dos rascunhos">
+                @if (drafts.Page > 1) { <a href="@PageLink(outgoing: drafts.Page - 1)">Anterior</a> }
+                @if (drafts.More) { <a href="@PageLink(outgoing: drafts.Page + 1)">Próxima</a> }
+            </nav>
+        }
+    }
+</section>

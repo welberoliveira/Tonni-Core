@@ -1,0 +1,5 @@
+@model Tonni.Web.Pages.ExpansionModel
+<input type="hidden" name="company" value="@Model.Company">
+<input type="hidden" name="branch" value="@Model.Branch">
+<input type="hidden" name="operation" value="@Guid.NewGuid()">
+<input type="hidden" name="version" value="@(Model.Billing?.Version ?? Model.MenuSetup!.Version)">

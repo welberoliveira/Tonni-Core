@@ -1,0 +1,64 @@
+@page
+@using Tonni.Infrastructure
+@model SstSmtpModel
+@{ ViewData["Title"] = SstSmtpSettings.Title; }
+<div class="page-heading">
+    <div><h1>@SstSmtpSettings.Title</h1><p>Configure o remetente dos avisos de Medicina e SST para esta filial.</p></div>
+    <a class="button secondary" href="@Request.PathBase/integracoes">Integrações da empresa</a>
+</div>
+@{ var notice = TempData["RegistroSalvo"] as string; }
+<p id="smtp-notice" class="record-form-notice" role="status" hidden="@(notice is null)">@notice</p>
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+<section class="panel">
+    <div class="section-title"><h2>Servidor de e-mail</h2>
+        @if (Model.Settings.Updated is { } updated) { <span class="pill">Salvo em @Ui.Date(updated)</span> }
+    </div>
+    <form id="smtp-settings" method="post" action="@Model.Root" class="form-grid" asp-antiforgery="true" autocomplete="off">
+        <input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Operation">
+        <label>Servidor SMTP<input asp-for="Input.Host" maxlength="253" placeholder="smtp.exemplo.com.br" required></label>
+        <label>Porta SMTP<input type="number" asp-for="Input.Port" min="1" max="65535" required></label>
+        <label>Segurança<select asp-for="Input.Security">
+            <option value="@SstSmtpPolicy.StartTls">STARTTLS</option>
+            <option value="@SstSmtpPolicy.ImplicitTls">TLS implícito (SMTP seguro)</option>
+            <option value="@SstSmtpPolicy.Plain">Sem criptografia</option>
+        </select></label>
+        <label>Usuário SMTP<input asp-for="Input.Username" maxlength="254"></label>
+        <label>Senha SMTP<input type="password" name="Input.Password" maxlength="512" autocomplete="new-password"
+            placeholder="@(Model.Settings.PasswordSaved ? "Senha já salva" : null)"></label>
+        <label>Nome do remetente<input asp-for="Input.SenderName" maxlength="120"></label>
+        <label>E-mail do remetente<input type="email" asp-for="Input.SenderEmail" maxlength="254" required></label>
+        <label class="field-check"><input type="checkbox" asp-for="Input.Enabled"> Usar este servidor nos avisos de SST</label>
+        <p class="wide">A implantação autoriza relays privados ou em portas personalizadas. A senha salva pode ser reutilizada no mesmo servidor, porta, segurança e usuário.</p>
+        <div class="wide row-actions">
+            <button class="button primary">Salvar configuração</button>
+        </div>
+        <fieldset class="wide">
+            <legend>Testar o envio</legend>
+            <p>O teste usa os campos preenchidos no formulário. Salve a configuração para aplicá-la aos avisos da filial.</p>
+            <div class="filters">
+                <label>E-mail de destino<input type="email" asp-for="Recipient" maxlength="254"></label>
+                <button class="button secondary" data-smtp-test formaction="@(Model.Root + "?handler=Testar")">Testar envio</button>
+            </div>
+        </fieldset>
+    </form>
+</section>
+<section id="smtp-results" class="panel">
+    <div class="section-title">
+        <h2>Últimos testes</h2>
+        @if (Model.Settings.Tests.Any(item => item.Finished is null)) { <a class="button secondary" data-smtp-refresh href="@Model.Root">Atualizar resultado</a> }
+    </div>
+    @if (Model.Settings.Tests.Count == 0) { <p class="empty-state">Nenhum teste de envio nesta filial.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Solicitado em</th><th scope="col">Situação</th><th scope="col">Resultado</th></tr></thead>
+            <tbody>@foreach (var test in Model.Settings.Tests)
+            {
+                <tr><td>@Ui.Date(test.Requested)</td><td>@test.Status</td><td>@test.Result</td></tr>
+            }</tbody>
+        </table></div>
+    }
+</section>
+@section Scripts {
+    <script src="@Request.PathBase/js/sst-smtp.js" defer></script>
+}

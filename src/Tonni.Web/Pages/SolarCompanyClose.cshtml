@@ -1,0 +1,22 @@
+@page "/administracao/dados-da-empresa/encerrar"
+@model SolarCompanyCloseModel
+@{ ViewData["Title"] = "Encerrar a conta da empresa"; }
+
+<div class="page-heading">
+    <div><h1>Encerrar a conta da empresa</h1><p>@Model.Company.Name · Energia Solar</p></div>
+    <div class="row-actions"><a class="button secondary" asp-page="/SolarCompanyExports">Voltar a seus dados</a></div>
+</div>
+
+<section class="panel">
+    <p>O acesso da matriz e das filiais desta empresa será suspenso imediatamente, assim como os links compartilhados e as tarefas em fila.</p>
+    <p>O encerramento cancela as faturas em aberto e encerra a assinatura e os acessos por cupom. A reativação volta ao plano Gratuito.</p>
+    <p>Um administrador com vínculo ativo pode reativar a empresa por até 30 dias na tela <strong>Empresa e filial</strong>. Após esse prazo, o Tonni exclui definitivamente os registros e os anexos da empresa de Energia Solar.</p>
+    <p>Você pode <a asp-page="/SolarCompanyExports">solicitar uma cópia dos dados</a> antes de confirmar.</p>
+    <form method="post" class="form-grid">
+        <input type="hidden" asp-for="Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Digite ENCERRAR para confirmar<input asp-for="Confirmacao" required maxlength="20" autocomplete="off"></label>
+        <div class="row-actions"><button class="button primary" type="submit">Confirmar encerramento</button>
+            <a class="button secondary" asp-page="/SolarCompanyExports">Cancelar</a></div>
+    </form>
+</section>

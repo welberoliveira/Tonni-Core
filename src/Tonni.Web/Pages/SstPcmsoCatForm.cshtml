@@ -1,0 +1,63 @@
+@page
+@model SstPcmsoCatFormModel
+@{
+    var editing = Model.Detail is not null;
+    ViewData["Title"] = editing ? $"Editar CAT · {Model.Detail!.Code}" : "Registrar CAT emitida";
+}
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>@Model.ProgramInfo.Employer · @Model.ProgramInfo.Site · @Model.ProgramInfo.Scope</p></div>
+    <a class="button secondary" href="@Model.DirectoryPath">Voltar à lista</a>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (!editing)
+{
+    <section class="panel">
+        <form class="filters" method="get" action="@Model.FormPath">
+            <label>Nome ou matrícula<input type="search" name="q" value="@Model.Search" maxlength="120"></label>
+            <button class="button secondary">Buscar empregado</button>
+        </form>
+    </section>
+}
+<section class="panel">
+    <p>@SstPcmso.CatReportBasis</p>
+    <form class="form-grid" method="post" action="@Model.FormPath" asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (editing)
+        {
+            <input type="hidden" asp-for="Input.Worker">
+            <label>Empregado<input readonly value="@Model.Detail!.Worker · @Model.Detail.Registration"></label>
+        }
+        else
+        {
+            <label>Empregado<select asp-for="Input.Worker" required><option value="">Selecione</option>
+                @foreach (var option in Model.Options.Workers) { <option value="@option.Id">@option.Label</option> }
+            </select></label>
+        }
+        <label>Função na data da emissão<select asp-for="Input.Role" required><option value="">Selecione</option>
+            @foreach (var role in Model.Options.Roles) { <option value="@role.Id">@role.Label</option> }
+        </select></label>
+        <label>Grupo de exposição na data da emissão<select asp-for="Input.Group" required="@Model.Options.FixedGroup.HasValue">
+            @if (!Model.Options.FixedGroup.HasValue) { <option value="">Sem grupo informado</option> }
+            @foreach (var group in Model.Options.Groups) { <option value="@group.Id">@group.Label</option> }
+        </select></label>
+        <label>Data oficial de emissão<input type="date" asp-for="Input.IssuedOn" required></label>
+        <label>Tipo da comunicação<select asp-for="Input.Communication" required><option value="">Selecione</option>
+            @foreach (var type in SstPcmso.CatCommunications) { <option value="@type">@type</option> }
+        </select></label>
+        <label>Tipo do evento<select asp-for="Input.Occurrence" required><option value="">Selecione</option>
+            @foreach (var type in SstPcmso.CatOccurrences) { <option value="@type">@type</option> }
+        </select></label>
+        <label>Recibo do eSocial<input asp-for="Input.Receipt" autocomplete="off" maxlength="23" readonly="@editing" required></label>
+        <label>Recibo da CAT inicial<input asp-for="Input.InitialReceipt" autocomplete="off" maxlength="23">
+            <small>Obrigatório em reabertura e comunicação de óbito.</small>
+        </label>
+        <label>CID da doença informada<input asp-for="Input.DiseaseCode" autocomplete="off" maxlength="5">
+            <small>Obrigatório quando o tipo do evento é doença.</small>
+        </label>
+        @if (!editing)
+        {
+            <label class="wide"><input type="checkbox" asp-for="Input.Confirmed" required> Conferi o recibo da CAT emitida em produção pelo empregador.</label>
+        }
+        <div class="row-actions wide"><button type="submit" class="button primary">Salvar registro</button></div>
+    </form>
+</section>

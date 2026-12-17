@@ -1,0 +1,26 @@
+@page "/marketing/publicacoes"
+@model SolarMetaPublicationsModel
+@{ ViewData["Title"] = SolarMetaConnections.PostsTitle; }
+<div class="page-heading">
+    <div><h1>@SolarMetaConnections.PostsTitle</h1>@if (Model.Results is { } result) { <p>@result.Page.Name</p> }</div>
+    <div class="row-actions">
+        @if (Model.CanConfigure) { <a class="button secondary" href="@(Request.PathBase + SolarMetaConnections.Path)">Conexão Meta</a> }
+        <a class="button secondary" href="@Request.PathBase/marketing">Voltar ao marketing</a>
+    </div>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Results is { } posts)
+{
+    <section class="panel stack">
+        @if (posts.Rows.Length == 0) { <p>Nenhuma publicação disponível neste recorte da página vinculada.</p> }
+        @foreach (var post in posts.Rows)
+        {
+            <article class="message">
+                <header><strong>@Ui.Date(post.Published)</strong></header>
+                <p class="preline">@(!string.IsNullOrWhiteSpace(post.Text) ? post.Text : "Publicação sem texto")</p>
+                @if (post.Link is not null) { <a href="@post.Link" target="_blank" rel="noopener noreferrer">Abrir publicação no Facebook</a> }
+            </article>
+        }
+        @if (posts.Next is { } next) { <nav class="pagination" aria-label="Páginas de publicações"><a href="@Model.Next(next)">Próxima página</a></nav> }
+    </section>
+}

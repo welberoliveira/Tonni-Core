@@ -1,0 +1,300 @@
+@page
+@model SstEsocialEventDirectoryModel
+@{
+    var title = Model.Returns ? "Protocolos e retificações" : SstEsocialEvents.Title;
+    if (Model.Detail is null && (Model.Medical || Model.Exposure)) title = $"{Model.Kind} · {SstEsocialSources.Kinds[Model.Kind!]}";
+    ViewData["Title"] = title;
+    var detail = Model.Detail;
+}
+<div class="page-heading"><div><h1>@title</h1><p>@(Model.Returns ? "Acompanhe o processamento por protocolo e preserve o histórico de cada revisão." : "Prepare eventos de SST, confira o XML assinado e acompanhe a transmissão.")</p></div>
+    <div class="row-actions">
+    @if (detail is not null && Model.DashboardReturn is { } dashboard)
+    { <a class="button secondary" href="@dashboard">Voltar ao painel</a> }
+    else
+    { <a class="button secondary" href="@(detail is null ? Model.Returns ? Model.EventsPath : Model.ReturnsPath : Model.Address(Model.PageIndex))">@(detail is null ? Model.Returns ? SstEsocialEvents.Title : "Protocolos e retificações" : "Voltar à lista")</a> }
+    @if (detail is null) { <a class="button secondary" href="@(Request.PathBase + SstEsocialEvents.DashboardPath)">@SstEsocialEvents.DashboardTitle</a> }
+    @if (detail is null && !Model.Returns) { <a class="button primary" href="@(Model.EventsPath + "/novo")">Preparar evento</a> }</div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (detail is null)
+{
+    @if (!Model.Returns)
+    {
+        <nav class="row-actions" aria-label="Carteiras do eSocial">
+            <a class="button secondary" href="@Model.EventsPath" aria-current="@(string.IsNullOrEmpty(Model.Kind) ? "page" : null)">Todos os eventos</a>
+            <a class="button secondary" href="@Request.PathBase/acidentes">S-2210 · Acidentes</a>
+            <a class="button secondary" href="@Model.EventsPath?tipo=S-2220" aria-current="@(Model.Medical ? "page" : null)">S-2220 · ASO</a>
+            <a class="button secondary" href="@Model.EventsPath?tipo=S-2230" aria-current="@(Model.Kind == SstEsocialSources.Absence ? "page" : null)">S-2230 · Afastamentos</a>
+            @if (Model.MayExportExposure)
+            {
+                <a class="button secondary" href="@Model.EventsPath?tipo=S-2240" aria-current="@(Model.Exposure ? "page" : null)">S-2240 · Condições ambientais</a>
+            }
+        </nav>
+    }
+    <section class="panel"><form method="get" action="@Model.BasePath" class="filters" aria-label="Filtros da carteira">
+        <label>Buscar<input name="q" type="search" value="@Model.Search" maxlength="150" placeholder="Código, empregador ou protocolo"></label>
+        <label>Tipo<select name="tipo"><option value="">Todos</option>@foreach (var kind in SstEsocialSources.Kinds.Keys)
+        { <option value="@kind" selected="@(Model.Kind == kind)">@kind</option> }</select></label>
+        <label>Empregador<select name="empregador"><option value="">Todos</option>@foreach (var employer in Model.Employers)
+        { <option value="@employer.Id" selected="@(Model.Employer == employer.Id)">@employer.Name</option> }</select></label>
+        <label>Ambiente<select name="ambiente"><option value="">Todos</option>@foreach (var environment in SstEsocialProfiles.Environments)
+        { <option selected="@(Model.Environment == environment)">@environment</option> }</select></label>
+        <label>Situação<select name="situacao"><option value="">Todas</option>@foreach (var status in SstEsocialEvents.Statuses)
+        { <option selected="@(Model.Status == status)">@status</option> }</select></label>
+        @if (Model.Medical || Model.Exposure)
+        {
+            <label>Estabelecimento<input name="estabelecimento" type="search" maxlength="150" value="@Model.Establishment"></label>
+            <label>Trabalhador<input name="trabalhador" type="search" maxlength="150" value="@Model.Worker"></label>
+            @if (Model.Medical)
+            {
+                <label>Grupo de empregadores<select name="grupo"><option value="">Todos</option>
+                    @foreach (var group in Model.EmployerGroups)
+                    { <option value="@group" selected="@(Model.EmployerGroup == group)">@group</option> }
+                </select></label>
+                <label>Médico ASO<input name="medico" type="search" maxlength="150" value="@Model.Professional"></label>
+                <label>Tipo de exame<select name="exame"><option value="">Todos</option>@foreach (var kind in SstExams.Kinds)
+                { <option selected="@(Model.ExamKind == kind)">@kind</option> }</select></label>
+            }
+            else
+            {
+                <label>Ambiente / GHE<input name="ghe" type="search" maxlength="150" value="@Model.Group"></label>
+                <label class="check"><input type="checkbox" name="inativos" value="true" checked="@Model.IncludeInactive"> Mostrar origens inativas</label>
+            }
+            <label>@(Model.Medical ? "Emissão do ASO a partir de" : "Início da exposição a partir de")
+                <input name="de" type="date" value="@(Model.From?.ToString("yyyy-MM-dd"))"></label>
+            <label>Até<input name="ate" type="date" value="@(Model.Through?.ToString("yyyy-MM-dd"))"></label>
+            <label>Linhas por página<select name="limite">@foreach (var size in SstEsocialEvents.PageSizes)
+            { <option value="@size" selected="@(Model.RowsPerPage == size)">@size</option> }</select></label>
+        }
+        <button class="button secondary">Filtrar</button>
+        @if (Model.Exposure && Model.MayExportExposure)
+        {
+            <button class="button secondary" name="handler" value="Planilha">Baixar S-2240 em XLSX</button>
+        }
+    </form></section>
+    <section class="panel">
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum evento neste recorte.</p> }
+        else
+        {
+        @if (Model.MayDispatch)
+        {
+            <form id="esocial-dispatch" method="post" asp-page="/SstExposureDispatchForm" asp-page-handler="Verificar" class="filters">
+                <input type="hidden" name="voltar" value="@Model.Address(Model.PageIndex)">
+                <input type="hidden" name="tipo" value="@Model.Kind">
+                <label>Ações em massa<select name="operacao" required>
+                    <option value="">Selecione a ação</option>
+                    <option value="@SstEsocialEvents.SendExposure">Enviar XMLs validados</option>
+                    <option value="@SstEsocialEvents.QueryExposure">Consultar protocolos</option>
+                </select></label>
+                @if (Model.Medical)
+                {
+                    <label>Abrangência<select name="abrangencia">
+                        <option value="marcados">Eventos marcados nesta página</option>
+                        <option value="recorte">Todos os elegíveis no recorte</option>
+                    </select></label>
+                    <input type="hidden" name="filtro.Search" value="@Model.Search">
+                    <input type="hidden" name="filtro.Employer" value="@Model.Employer">
+                    <input type="hidden" name="filtro.Environment" value="@Model.Environment">
+                    <input type="hidden" name="filtro.Status" value="@Model.Status">
+                    <input type="hidden" name="filtro.Establishment" value="@Model.Establishment">
+                    <input type="hidden" name="filtro.Worker" value="@Model.Worker">
+                    <input type="hidden" name="filtro.Professional" value="@Model.Professional">
+                    <input type="hidden" name="filtro.ExamKind" value="@Model.ExamKind">
+                    <input type="hidden" name="filtro.EmployerGroup" value="@Model.EmployerGroup">
+                    <input type="hidden" name="filtro.From" value="@Model.From?.ToString("yyyy-MM-dd")">
+                    <input type="hidden" name="filtro.Through" value="@Model.Through?.ToString("yyyy-MM-dd")">
+                }
+                <button type="submit" class="button secondary">Verificar seleção</button>
+                <p class="muted">A prévia usa até @Model.DispatchLimit eventos de produção restrita.</p>
+            </form>
+        }
+        <div class="table-scroll"><table><thead><tr>
+        @if (Model.MayDispatch) { <th scope="col">Selecionar</th> }
+        <th>Evento</th><th>Origem</th><th>Empregador</th>
+        @if (Model.Medical || Model.Exposure) { <th>Estabelecimento</th><th>Trabalhador</th> }
+        @if (Model.Medical) { <th>Médico ASO</th><th>Tipo de exame</th><th>Emissão do ASO</th><th>Vencimento do ASO</th> }
+        @if (Model.Exposure) { <th>Ambiente / GHE</th><th>Agentes nocivos</th><th>Início da exposição</th> }
+        <th>Referência de envio</th><th>Ambiente do eSocial</th><th>Protocolo</th><th>Situação</th></tr></thead><tbody>
+        @foreach (var row in Model.Rows)
+        {
+            <tr>
+                @if (Model.MayDispatch)
+                {
+                    <td>
+                        @if (SstEsocialEventDirectoryModel.CanSelect(row))
+                        { <input type="checkbox" form="esocial-dispatch" name="eventos" value="@row.Id" aria-label="Selecionar @row.Code"> }
+                    </td>
+                }
+                <th scope="row"><a href="@Model.Address(Model.PageIndex, row.Id)">@row.Code · @row.Kind</a>
+                    @if (row.Kind == SstEsocialSources.Absence)
+                    { <small>@(row.AbsenceEndOn is DateOnly endOn ? $"Término em {endOn:dd/MM/yyyy}" : "Início")</small> }
+                </th>
+                <td>@row.Reference @if (row.Origin?.Active == false) { <small>Origem inativa</small> }</td><td>@row.Employer</td>
+                @if (row.Origin is { } origin)
+                {
+                    <td>@origin.Establishment</td><td>@origin.Worker</td>
+                    @if (Model.Medical)
+                    {
+                        <td>@origin.Professional</td><td>@origin.ExamKind</td><td>@origin.Day.ToString("dd/MM/yyyy")</td>
+                        <td>@(origin.ValidUntil?.ToString("dd/MM/yyyy") ?? "Não informado")</td>
+                    }
+                    @if (Model.Exposure) { <td>@(string.IsNullOrWhiteSpace(origin.Group) ? "Não informado" : origin.Group)</td><td>@origin.Hazards</td><td>@origin.Day.ToString("dd/MM/yyyy")</td> }
+                }
+                <td>@(row.Deadline?.Day?.ToString("dd/MM/yyyy") ?? "A conferir")
+                    @if (row.Deadline is { } deadline) { <small class="block">@deadline.Basis</small> }
+                </td><td>@row.Environment</td><td>@(row.Protocol.Length == 0 ? "Aguardando" : row.Protocol)</td>
+                <td><span class="pill">@row.Status</span></td></tr>
+        }
+        </tbody></table></div>
+        }
+        <nav class="row-actions" aria-label="Páginas da carteira">
+            @if (Model.PageIndex > 1) { <a class="button secondary" href="@Model.Address(Model.PageIndex - 1)">Anterior</a> }
+            @if (Model.HasNext) { <a class="button secondary" href="@Model.Address(Model.PageIndex + 1)">Próxima</a> }
+        </nav>
+    </section>
+}
+else
+{
+    var id = detail.Row.Id;
+    var current = detail.Revisions[0];
+    var address = Model.DetailAddress(id, Model.Returns);
+    var sourcePath = detail.Row.Kind switch
+    {
+        SstEsocialSources.Accident => $"{Request.PathBase}/acidentes/{detail.SourceId:D}",
+        SstEsocialSources.Medical => $"{Request.PathBase}/operacao/aso/{detail.Source.Order:D}/documentos",
+        SstEsocialSources.Absence => $"{Request.PathBase}/atestados/{detail.SourceId:D}",
+        _ => $"{Request.PathBase}/laudos/{detail.SourceId:D}"
+    };
+    <section class="panel"><div class="section-title"><h2>@detail.Row.Code · @detail.Row.Kind</h2><span class="pill">@detail.Row.Status</span></div>
+        <dl class="detail-grid">
+            <div><dt>Empregador e estabelecimento</dt><dd>@detail.Row.Employer · @detail.Source.Establishment</dd></div>
+            <div><dt>Registro de origem</dt><dd><a href="@sourcePath">@detail.Source.Reference</a></dd></div>
+            <div><dt>Trabalhador</dt><dd>@detail.Source.Worker · @detail.Source.Registration</dd></div>
+            <div><dt>Data de referência</dt><dd>@detail.Source.EventDay.ToString("dd/MM/yyyy")</dd></div>
+            @if (detail.Row.Deadline is { } deadline) { <partial name="_SstEsocialDeadline" model="deadline" /> }
+            @if (detail.Row.Kind == SstEsocialSources.Medical)
+            {
+                <div><dt>Vencimento do ASO</dt><dd>@(detail.Source.ValidUntil?.ToString("dd/MM/yyyy") ?? "Não informado")</dd></div>
+            }
+            @if (detail.Source.AbsenceThrough is DateOnly through)
+            { <div><dt>Último dia no atestado</dt><dd>@through.ToString("dd/MM/yyyy")</dd></div> }
+            @if (detail.Source.AbsenceEnding is { } ending)
+            {
+                <div><dt>Último dia comunicado</dt><dd>@ending.Day.ToString("dd/MM/yyyy")</dd></div>
+                <div><dt>Início aceito</dt><dd><a href="@($"{Model.EventsPath}/{ending.StartEvent:D}")">@ending.StartCode</a> · Recibo @ending.StartReceipt</dd></div>
+            }
+            @if (detail.Source.AccidentType is { } type)
+            { <div><dt>Tipo de ocorrência</dt><dd>@type</dd></div> }
+            <div><dt>Ambiente</dt><dd>@detail.Row.Environment</dd></div>
+            <div><dt>Revisão do evento</dt><dd>@current.Number · @current.Reviewer</dd></div>
+        </dl>
+        @if (detail.Source.Context.Length > 0) { <p>@detail.Source.Context</p> }
+        <div class="row-actions">
+            @if (!Model.Returns && detail.CanEdit) { <a class="button secondary" href="@(address + "/editar")">Editar rascunho</a> }
+            @if (detail.MayPrepareAbsenceEnd)
+            { <a class="button primary" href="@($"{Model.EventsPath}/novo?encerrar={id:D}")">Preparar término do afastamento</a> }
+            @if (detail.AbsenceEndId is Guid endingId)
+            { <a class="button secondary" href="@($"{Model.EventsPath}/{endingId:D}")">Abrir comunicação de término</a> }
+            <a class="button secondary" href="@Model.DetailAddress(id, !Model.Returns)">@(Model.Returns ? "Abrir evento" : "Ver protocolos e retificações")</a>
+            @if (Model.MayConfigure) { <a class="button secondary" href="@($"{Request.PathBase}/config-esocial")">Empregador e certificado do eSocial</a> }
+        </div>
+    </section>
+    @if (!Model.Returns && detail.CanEdit)
+    {
+        @if (detail.Row.Environment == IntegrationCatalog.Testing)
+        {
+            <section class="panel"><h2>Assinatura com certificado A1</h2>
+                @if (detail.Signing)
+                {
+                    <p>Assinatura em processamento. O resultado aparece no histórico da revisão.</p>
+                    <a class="button secondary" href="@address">Atualizar situação</a>
+                }
+                else if (detail.CanSign)
+                {
+                    <form method="post" action="@Model.DetailAddress(id, Model.Returns, "Assinar")" asp-antiforgery="true" class="stack" enctype="multipart/form-data">
+                        <input type="hidden" name="Input.Operation" value="@Guid.NewGuid()"><input type="hidden" name="Input.Version" value="@detail.Version">
+                        <label>Arquivo XML sem assinatura <input type="file" name="arquivo" accept=".xml,application/xml,text/xml" required></label>
+                        <label class="check"><input type="checkbox" name="Input.Confirmed" value="true" required> Confirmo o uso do certificado do empregador para assinar o evento.</label>
+                        <div class="row-actions"><button class="button primary">Assinar e validar XML</button></div>
+                    </form>
+                }
+                else { <p>Conclua a conferência vigente do certificado de homologação do empregador.</p> }
+            </section>
+        }
+        <section class="panel"><h2>Validação do XML assinado</h2>
+            @if (!detail.CanValidate) { <p>Cadastre um perfil ativo do empregador no ambiente selecionado.</p> }
+            else
+            {
+                <form method="post" action="@Model.DetailAddress(id, Model.Returns, "ValidarXml")" asp-antiforgery="true" class="stack" enctype="multipart/form-data">
+                    <input type="hidden" name="version" value="@detail.Version">
+                    <label>Arquivo XML assinado <input type="file" name="arquivo" accept=".xml,application/xml,text/xml" required></label>
+                    <div class="row-actions"><button class="button secondary" formaction="@Model.DetailAddress(id, Model.Returns, "PreviaXml")">Prévia de validação</button>
+                        <button class="button primary">Validar e salvar XML</button></div>
+                </form>
+            }
+        </section>
+        @if (detail.Row.Status == SstEsocialEvents.Validated)
+        {
+            <section class="panel"><h2>Prévia de transmissão</h2><p>@detail.Row.Kind · revisão @current.Number · @detail.Row.Employer · @detail.Row.Environment</p>
+                @if (detail.CanSend)
+                {
+                    <p>Destino · Produção restrita do eSocial. O processamento gera um protocolo para consulta.</p>
+                    <form method="post" action="@Model.DetailAddress(id, Model.Returns, "Enviar")" asp-antiforgery="true" class="stack">
+                        <input type="hidden" name="Input.Operation" value="@Guid.NewGuid()"><input type="hidden" name="Input.Version" value="@detail.Version">
+                        <label class="check"><input type="checkbox" name="Input.Confirmed" value="true" required> Confirmo o envio desta revisão.</label>
+                        <button class="button primary">Enfileirar envio</button>
+                    </form>
+                }
+                else if (detail.Row.Environment == IntegrationCatalog.Testing) { <p>Conclua a conferência vigente do certificado de homologação para enviar.</p> }
+                else { <p>Produção disponível para conferência do XML. O envio desta versão funciona em produção restrita.</p> }
+            </section>
+        }
+    }
+    @if (Model.Returns && detail.CanQuery)
+    {
+        <section class="panel"><h2>Consultar processamento</h2><p>Protocolo do lote · @current.Protocol</p>
+            <form method="post" action="@Model.DetailAddress(id, Model.Returns, "Consultar")" asp-antiforgery="true">
+                <input type="hidden" name="Input.Operation" value="@Guid.NewGuid()"><input type="hidden" name="Input.Version" value="@detail.Version">
+                <input type="hidden" name="Input.Confirmed" value="true"><button class="button primary">Consultar protocolo</button>
+            </form>
+        </section>
+    }
+    @if (Model.Returns && detail.CanCorrect)
+    {
+        <section class="panel"><h2>@(current.Status == SstEsocialEvents.Accepted ? "Retificar evento aceito" : "Revisar evento")</h2>
+            <form method="post" action="@Model.DetailAddress(id, Model.Returns, "Revisar")" asp-antiforgery="true" class="stack">
+                <input type="hidden" name="Input.Operation" value="@Guid.NewGuid()"><input type="hidden" name="Input.Version" value="@detail.Version">
+                <label>Motivo da nova revisão<textarea name="Input.Reason" maxlength="500" required>@Model.Reason</textarea></label>
+                <div class="row-actions"><button class="button secondary" formaction="@Model.DetailAddress(id, Model.Returns, "PreviaRevisao")">Prévia da revisão</button>
+                    <button class="button primary" name="Input.Confirmed" value="true">Criar revisão</button></div>
+            </form>
+        </section>
+    }
+    @if (Model.Preview is { } preview) { <partial name="_SstEsocialEventPreview" model="preview" /> }
+    <section class="panel"><h2>Histórico de revisões</h2>
+        @foreach (var revision in detail.Revisions)
+        {
+            <article><h3>Revisão @revision.Number · @revision.Status</h3><p>@revision.Reviewer · @Ui.Date(revision.Updated)</p>
+                <p>Origem · @revision.Source.Reference · @revision.Source.EventDay.ToString("dd/MM/yyyy")</p>
+                @if (revision.Source.ValidUntil is DateOnly validUntil) { <p>Vencimento do ASO · @validUntil.ToString("dd/MM/yyyy")</p> }
+                @if (revision.Source.AbsenceEnding is { } closed) { <p>Último dia comunicado · @closed.Day.ToString("dd/MM/yyyy") · Recibo do início @closed.StartReceipt</p> }
+                @if (revision.Protocol.Length > 0) { <p>Protocolo · @revision.Protocol</p> }
+                @if (revision.Receipt.Length > 0) { <p>Recibo do evento · @revision.Receipt</p> }
+                @if (revision.PreviousReceipt.Length > 0) { <p>Recibo retificado · @revision.PreviousReceipt</p> }
+                @if (revision.Reason.Length > 0) { <p>Motivo · @revision.Reason</p> }
+                @if (revision.XmlId.Length > 0)
+                {
+                    <a class="button secondary" href="@($"{Request.PathBase}/api/v1/eventos-esocial/{id:D}/revisoes/{revision.Number}/xml")">Baixar XML assinado</a>
+                }
+                <ul class="status-list">@foreach (var attempt in revision.Attempts)
+                {
+                    <li>@(attempt.Kind switch { "esocial.envio" => "Envio", SstEsocialEvents.SignatureJob => "Assinatura", _ => "Consulta" }) · @(attempt.Failed is not null ? "Falha" : attempt.Completed is not null ? "Processada" : "Na fila")
+                        <small>@attempt.Code @attempt.Note</small>
+                        @if (attempt.Occurrences is { Count: > 0 }) { <ul>@foreach (var occurrence in attempt.Occurrences) { <li>@occurrence</li> }</ul> }
+                    </li>
+                }</ul>
+            </article>
+        }
+    </section>
+}

@@ -1,0 +1,132 @@
+@page
+@model PestOriginReportDirectoryModel
+@{
+    ViewData["Title"] = PestReports.OriginTitle;
+    var report = Model.Data;
+    var filter = report.Filter;
+    var total = report.Totals;
+    var maxWeek = report.Weeks.Count == 0 ? 1 : report.Weeks.Max(week => week.Opportunities);
+    var ticket = total.Approved is > 0 ? total.ApprovedValue / total.Approved : null;
+}
+<div class="page-heading">
+    <div><h1>@PestReports.OriginTitle</h1><p>@report.Company · @report.Branch</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Request.PathBase/oportunidades">Funil de oportunidades</a>
+        <a class="button secondary" href="@Request.PathBase/relatorios/atendimento?visao=comercial">@PestReportOutput.Title</a>
+    </div>
+</div>
+<section class="panel">
+    <form method="get" action="@Model.Root" class="filters">
+        <label>Período<select name="todos">
+            <option value="false" selected="@(!filter.All)">Entre as datas</option><option value="true" selected="@filter.All">Todos os períodos</option>
+        </select></label>
+        <label>Período inicial<input type="date" name="inicio" value="@PestReportOutput.Iso(filter.From)"></label>
+        <label>Período final<input type="date" name="fim" value="@PestReportOutput.Iso(filter.To)"></label>
+        <label>Origem<select name="origem"><option value="">Todas as origens</option>
+            @foreach (var origin in PestCommercial.Origins.Append(PestReports.UnknownOrigin)) { <option selected="@(origin == filter.Origin)">@origin</option> }
+        </select></label>
+        <label>Buscar oportunidade<input type="search" name="q" value="@filter.Search" placeholder="Nome, telefone, cidade ou protocolo" maxlength="150"></label>
+        <button class="button primary">Consultar</button>
+        <button class="button secondary" name="formato" value="previa">Prévia de exportação</button>
+        <a class="button secondary" href="@Model.Root">Limpar filtros</a>
+    </form>
+    <p>O período seleciona a entrada das oportunidades. Conversões, conversas, agendamentos e valores mostram a situação atual dos vínculos dessas oportunidades.</p>
+</section>
+<section class="metrics" aria-label="Indicadores por origem">
+    <article><span>Oportunidades</span><strong>@total.Opportunities</strong></article>
+    <article><span>Convertidas em ordem</span><strong>@total.Converted · @PestOriginReportOutput.Rate(total.ConversionRate)</strong></article>
+    @if (report.Finance)
+    {
+        <article><span>Orçamentos aprovados</span><strong>@total.Approved de @total.Quotes</strong></article>
+        <article><span>Valor aprovado</span><strong>@Ui.Money(total.ApprovedValue)</strong></article>
+        <article><span>Valor médio por aprovado</span><strong>@Ui.Money(ticket)</strong></article>
+        <article><span>Receita faturada</span><strong>@Ui.Money(total.Billed)</strong></article>
+    }
+</section>
+<section class="panel">
+    <h2>Evolução semanal</h2>
+    @if (report.Weeks.Count == 0) { <p class="empty-state">Nenhuma oportunidade neste recorte.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <caption>Semanas com entrada de oportunidades</caption>
+            <thead><tr><th>Semana de</th><th>Oportunidades</th><th>Convertidas</th></tr></thead>
+            <tbody>
+                @foreach (var week in report.Weeks)
+                {
+                    <tr><th scope="row">@PestReportOutput.Day(week.Start)</th>
+                        <td><meter min="0" max="@maxWeek" value="@week.Opportunities" aria-label="Oportunidades na semana"></meter> @week.Opportunities</td>
+                        <td>@week.Converted</td></tr>
+                }
+            </tbody>
+        </table></div>
+    }
+</section>
+<section class="panel">
+    <h2>Distribuição e detalhamento por origem</h2>
+    <div class="table-scroll"><table>
+        <caption>Oportunidades e conversão no recorte</caption>
+        <thead><tr><th>Origem</th><th>Oportunidades</th><th>Participação</th><th>Convertidas</th><th>Taxa de conversão</th>
+            @if (report.Finance) { <th>Orçamentos</th><th>Aprovados</th><th>Taxa de aprovação</th><th>Valor aprovado</th><th>Receita faturada</th> }
+        </tr></thead>
+        <tbody>
+            @foreach (var origin in report.Origins.Append(total))
+            {
+                <tr><th scope="row">@origin.Name</th><td>@origin.Opportunities</td>
+                    <td>@PestOriginReportOutput.Rate(origin.Share)</td><td>@origin.Converted</td><td>@PestOriginReportOutput.Rate(origin.ConversionRate)</td>
+                    @if (report.Finance)
+                    {
+                        <td>@origin.Quotes</td><td>@origin.Approved</td><td>@PestOriginReportOutput.Rate(origin.ApprovalRate)</td>
+                        <td>@Ui.Money(origin.ApprovedValue)</td><td>@Ui.Money(origin.Billed)</td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table></div>
+</section>
+<section class="panel">
+    <div class="section-title">
+        <div><h2>@(Model.Preview ? "Prévia de exportação" : "Detalhamento das oportunidades")</h2>
+            <p>@total.Opportunities @(total.Opportunities == 1 ? "oportunidade" : "oportunidades")</p></div>
+        <div class="row-actions">
+            <a class="button secondary" href="@Model.Link(format: "csv")">Exportar CSV</a>
+            <a class="button secondary" href="@Model.Link(format: "pdf")">Exportar PDF</a>
+        </div>
+    </div>
+    @if (report.Rows.Count == 0) { <p class="empty-state">Nenhuma oportunidade nesta página.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <caption>Oportunidades do recorte</caption>
+            <thead><tr><th>Entrada</th><th>Nome e contato</th><th>Cidade/UF</th><th>Origem</th><th>Estágio</th><th>Primeira conversa</th>
+                <th>Última conversa</th><th>Primeiro agendamento</th>@if (report.Finance) { <th>Orçamento</th> }<th>Ações</th>
+            </tr></thead>
+            <tbody>
+                @foreach (var row in report.Rows)
+                {
+                    <tr>
+                        <td>@PestReportOutput.Day(row.Day)</td><th scope="row">@row.Name <small>@row.Contact @row.Phone</small></th>
+                        <td>@PestOriginReportOutput.Location(row)</td><td>@row.Origin</td><td>@row.Stage</td>
+                        <td>@PestOriginReportOutput.LocalDateTime(row.FirstConversation)</td><td>@PestOriginReportOutput.LocalDateTime(row.LastConversation)</td>
+                        <td>@PestOriginReportOutput.LocalDateTime(row.FirstAppointment)</td>
+                        @if (report.Finance)
+                        {
+                            <td>@if (row.QuoteId.HasValue) { <a href="@Request.PathBase/orcamentos/@row.QuoteId">@row.QuoteCode</a> <small>@row.QuoteStatus</small> }</td>
+                        }
+                        <td><a href="@Request.PathBase/oportunidades/@row.Id">Abrir @row.Code</a>
+                            <a href="@Request.PathBase/oportunidades/@row.Id/conversas">Conversas</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+    }
+    @if (report.Page > 1 || report.HasNext)
+    {
+        var mode = Model.Preview ? "previa" : null;
+        <nav class="pagination" aria-label="Páginas de oportunidades">
+            @if (report.Page > 1) { <a href="@Model.Link(page: report.Page - 1, format: mode)">Anterior</a> }
+            <span>Página @report.Page</span>
+            @if (report.HasNext) { <a href="@Model.Link(page: report.Page + 1, format: mode)">Próxima</a> }
+        </nav>
+    }
+</section>

@@ -1,0 +1,151 @@
+# Homologação conjunta local dos sete módulos
+
+**14 de dezembro de 2026 · Ondas de separação e painel de Óticas**
+
+**Resultado técnico local aprovado nos cenários executados.** O catálogo ativou os sete módulos juntos, mantendo os oito anteriores. A reversão retirou os sete e conservou o acesso aos demais. O ensaio foi feito em ambiente local de teste com dados fictícios, sem publicação em produção.
+
+## Ondas de separação no Chrome
+
+| Cenário | Resultado verificado |
+|---|---|
+| Seleção e edição | Dois pedidos permaneceram selecionados mesmo após uma busca sem resultado. A edição conservou a seleção e as instruções. |
+| Reserva e endereço | A liberação agrupou dois pedidos no endereço A-01 e reservou quatro das nove unidades. |
+| Disputa entre rascunhos | Dois rascunhos incluíam os mesmos pedidos. Quando o primeiro foi liberado, o segundo foi recusado. Os vínculos ficaram com a primeira onda, o terceiro pedido permaneceu livre e a exclusão do rascunho recusado preservou a operação original. |
+| Divergência | O sistema rejeitou uma unidade conferida para duas esperadas sem justificativa. Com motivo, registrou a divergência e bloqueou a conclusão antecipada. A recontagem permitiu concluir os dois pedidos e manteve a única divergência no histórico. |
+| Ficha final | Os dois pedidos passaram para separado. A ficha concluída manteve Editar e Excluir visíveis e desabilitados. As tabelas couberam na tela de 1.280 px. |
+| Cancelamento no celular | A 390 px, o cancelamento devolveu o terceiro pedido à fila e reduziu a reserva de seis para quatro unidades. O saldo livre voltou a cinco. |
+| Limite e integridade do lote | Foram carregados 51 pedidos em páginas de 25, 25 e um. A tela impediu a seleção vazia e limitou o lote a 50. Sem saldo para liberar a onda, o servidor preservou o rascunho, o saldo livre e a reserva anterior. |
+| Conferência independente | Em outra onda, duas contas separaram e conferiram sem exposição prévia das quantidades esperadas ao conferente. |
+
+[Seleção](onda-selecao.png) · [Onda concluída](onda-concluida.png) · [Onda com conferência independente](onda-conferencia-cega.png) · [Divergência mantida](onda-divergencia.png) · [Cancelamento no celular](onda-cancelada-celular.png) · [Limite da seleção](onda-limite.png)
+
+## Painel e vendas de Óticas
+
+O painel da filial apresenta as vendas de hoje, da competência escolhida, do mês anterior, do mesmo mês do ano anterior e dos últimos 12 meses. A meta é a soma das metas de loja da competência. As ocorrências do dia e os saldos da carteira aberta continuam atuais ao trocar a competência.
+
+| Verificação | Resultado |
+|---|---|
+| Venda no Chrome | O ponto de venda pré-selecionou uma unidade da armação de R$ 100,00. O desconto de 10% resultou em R$ 90,00 vendidos. O cliente usou R$ 15,00 de crédito e pagou R$ 75,00 no Pix. |
+| Conferência do painel | O teste comparou o acumulado antes e depois. O total do mês aumentou R$ 90,00 e uma venda. Os comparativos de outros meses permaneceram iguais. A base preserva os demais ensaios, então as capturas mostram valores acumulados. |
+| Estoque e acompanhamento | O disponível passou de três para duas unidades, abaixo do mínimo de três. Os alertas de validade, estoque, aniversário e pós-venda estavam presentes. A consulta de estoque abriu pelo cartão a 390 px. |
+| Caixa e exportação | A venda, o estoque e o extrato foram filtrados pelo identificador do teste. Os três arquivos CSV continham os valores exibidos. O caixa registrou R$ 75,00. |
+| Crédito e parcelas | Os testes com MySQL verificaram crédito por cliente e validade, consumo pelo vencimento mais próximo, novo cashback, pagamento integral em crédito sem entrada fictícia e baixa parcial de R$ 20,00 sobre R$ 90,01. A projeção manteve R$ 70,01 em aberto. |
+| Itens e regras | A confirmação somou linhas repetidas do mesmo produto antes de baixar estoque. A suíte conferiu recusa por saldo, preços negociados, ajustes fixos e percentuais, simulação da comissão individual e serviço sem estoque. |
+| Perfis e filial | O técnico recebeu acesso clínico individual durante o ensaio e perdeu o acesso após a revogação. O administrador sem essa permissão recebeu HTTP 403 para os relatórios clínicos, inclusive na exportação e API testadas. Os aniversários foram conferidos na virada do ano, em 28 de fevereiro e em outra filial. |
+| Consultas | As 24 visões especializadas abriram pela página e pela API. As 22 tabulares exportaram o mesmo número de linhas e os 39 atalhos distintos do painel e da central de relatórios responderam com HTTP 200. |
+
+No Chrome, o teste associou uma profissional a um cliente, editou a cidade, confirmou a permanência do vínculo e arquivou os dois registros de teste. O formulário de exame ofereceu os profissionais ativos da filial sem expor a ficha salarial ao técnico.
+
+[Painel](painel-oticas.png) · [Painel a 390 px](painel-oticas-celular.png) · [Vendas](oticas-vendas.png) · [Estoque](oticas-estoque.png) · [Caixa](oticas-caixa.png) · [Ficha de cliente](oticas-cliente.png) · [Ficha no celular](oticas-celular.png)
+
+### Regras que ainda dependem de aceite
+
+O cashback gerado vence em 30 dias. A comissão simulada usa o valor dos itens após ajustes da linha e antes dos ajustes gerais. O resultado financeiro representa caixa e saldos em aberto. Produtos usam a validade do cadastro. Vendas antigas sem data utilizam a última alteração como referência. Sem itens históricos identificáveis, essas vendas ficam fora da apuração por produto. As regras comerciais e as exceções precisam de aceite funcional.
+
+## Regressão conjunta
+
+A solução compilou sem avisos ou erros. Os **516 testes .NET** passaram, sem falhas e sem casos ignorados. O total inclui 13 testes de Contabilidade, sete testes de Recarga e OCPP, oito de Advocacia, 17 de Logística, dos quais nove específicos da frota, nove de Editais, dez de Óticas e três de Videoconferência. Na varredura HTTP, cada um dos sete produtos completou um ciclo de cadastro, consulta, edição e exclusão. A conferência dos formulários de criação verificou a presença e a unicidade dos controles definidos para a tela e para as grades.
+
+| Módulo | Rotinas | Formulários | Controles | Cadastros distintos com CRUD |
+|---|---:|---:|---:|---|
+| [Logística](../../../docs/rastreabilidade/expansao-inventario.md#logistica) | 43 | 34 | 380 | 33 |
+| [Advocacia](../../../docs/rastreabilidade/expansao-inventario.md#advocacia) | 21 | 17 | 127 | 17 |
+| [Contabilidade](../../../docs/rastreabilidade/expansao-inventario.md#contabilidade) | 27 | 18 | 123 | 17 |
+| [Recarga](../../../docs/rastreabilidade/expansao-inventario.md#recarga) | 20 | 13 | 68 | 12 |
+| [Editais](../../../docs/rastreabilidade/expansao-inventario.md#editais) | 5 | 1 | 4 | 1 |
+| [Videoconferência](../../../docs/rastreabilidade/expansao-inventario.md#videoconferencia) | 3 | 1 | 6 | 1 |
+| [Óticas](../../../docs/rastreabilidade/expansao-inventario.md#oticas) | 112 | 84 | 1.177 | 84 |
+| **Total** | **231** | **168** | **1.885** | **165** |
+
+A varredura autenticada executou **169 ciclos de criação, leitura, edição e exclusão em 165 cadastros distintos**. A repetição de quatro cadastros verificou o retorno à busca e à página filtrada. O [resultado detalhado](resultado.json) identifica os cadastros de cada ciclo em `verificacaoHttp[].ciclosCrud`. A varredura usa os formulários HTML e confere a persistência. O teste visual no Chrome cobre os fluxos especificados neste relatório. Os ciclos usam dados válidos e não esgotam todas as combinações de campos.
+
+Três formulários criam operações com regras próprias. A transferência de endereço confirmada muda a localização e preserva o histórico. O lançamento contábil confirmado exige estorno. A sessão de recarga passa pelas ações de controle da operação. Esses três formulários entram na contagem de campos e ficam fora do total de cadastros editáveis.
+
+As 84 verificações de páginas compartilhadas cobriram login, recuperação, segurança da conta, perfil pessoal, administração, aparência, perfis, equipe, permissões, convites, chamados e auditoria em cada produto. Também foi verificado o cabeçalho do CSV de auditoria com filtros por dia e resultado. Os formulários de configuração foram consultados sem salvar mudanças de aparência ou dados da empresa. A verificação da página de aparência usou a rota direta.
+
+### Logística, estoque e frota
+
+O teste HTTP do armazém verificou 13 cadastros editáveis, incluindo o recebimento, o pedido, a onda e a devolução. O arquivamento do recebimento zerou o estoque dessa entrada. Em outro lote, a entrega de cinco das 15 unidades manteve dez em estoque após a exclusão de um rascunho de devolução de duas unidades.
+
+A conferência cega exigiu nova contagem após a divergência. A recontagem chegou ao operador sem a previsão ou os valores anteriores. A aprovação gerou dois lotes. Na saída, o lote incorreto bloqueou a geração do romaneio. A entrega de cinco unidades e a devolução de duas deixaram 14 unidades físicas e livres.
+
+[Contagem](contagem-operador.png) · [Divergência](conferencia-divergencia.png) · [Recebimento](conferencia-recebida.png) · [Saída](saida-operador.png) · [Conferência de saída](saida-conferida.png) · [Devolução](devolucao-parcial.png)
+
+| Etapa verificada | Resultado observado |
+|---|---|
+| Motorista | O operador pôde reservar pelo nome sem ver CPF, CNH ou anexos. A equipe sem financeiro não abriu o resultado nem o cadastro de receitas e despesas. |
+| Cadastro de veículo | O sistema rejeitou a mesma placa com hífen e caixa diferentes. A tentativa de liberar um veículo em uso ou alterar manualmente a leitura confirmada foi recusada. |
+| Reserva | O teste rejeitou horários coincidentes para o motorista ou veículo e permitiu a troca no mesmo minuto do término da reserva anterior. |
+| Viagem e checklist | A reserva preencheu o formulário da viagem. A confirmação da saída vinculou o veículo e a reserva. O teste integrado recusou uma saída sem aprovação obrigatória, com KM divergente ou anterior à inspeção. |
+| Romaneio | A expedição com um veículo em viagem foi recusada e o mesmo veículo pôde ser usado depois do retorno. A entrega liberou o veículo. |
+| Combustível | A primeira carga de 20 L iniciou a medição em 100 km. Foram incluídos 10 L na carga parcial e 20 L ao completar em 340 km. Os 240 km divididos por 30 L produziram 8 km/L. O alerta abaixo da meta de 9 km/L ficou disponível no CSV filtrado. |
+| Retorno | A tentativa com 330 km após a leitura de 340 km foi recusada. A leitura de 360 km concluiu o percurso de 260 km, encerrou a reserva e liberou o veículo. |
+| Resultado | A R$ 3,50 por km, a receita somou R$ 910,00. As três cargas de 50 L no total custaram R$ 225,00 após o desconto de 10%. Com R$ 32,00 de pedágio, o resultado foi R$ 653,00. |
+| Vencimentos | O veículo com 360 km ultrapassou o limite de revisão de 300 km. O alerta levou à ficha correta em tela de 390 px. |
+| Pneus, seguros e documentos | A suíte verificou a ocupação de posição, o desgaste na remoção, a vigência da apólice, o vínculo ao veículo, os descontos, os pagamentos internos e os prazos. |
+
+[Saída da viagem](viagem-saida.png) · [Consumo](frota-consumo.png) · [Resultado](frota-resultado.png) · [Histórico do veículo](frota-historico.png) · [Vencimentos no celular](frota-vencimentos-celular.png) · [Consumo no celular](frota-consumo-celular.png)
+
+### Editais
+
+A busca avançada permite combinar objeto, processo, órgão, município, situação publicada e prazo para envio de propostas. A ordenação usa a data de publicação, o encerramento ou o órgão. Os critérios aplicam-se à página recebida e seguem na paginação, no detalhe e no CSV. A falta de prazo conhecido exclui a publicação dos filtros de prazo. Os testes automatizados conferiram fusos, textos com acentos, registros sem data e rejeição de critérios inválidos. A situação oficial pode continuar como divulgada após o fim das propostas.
+
+A repetição pela interface pública do Tonni passou sem credenciais. A consulta de 1º e 2 de junho de 2026 devolveu identificador, link e detalhe da contratação e CSV. O teste comparou a sequência de identificadores da página com o arquivo após ordenar por publicação e filtrar propostas encerradas. O filtro por CNPJ na consulta de atas de 1º de junho de 2025 e a exportação de contratos de 1º e 2 de junho de 2025 corresponderam aos órgãos pesquisados. O ensaio confirma os resultados dessas consultas. Ele não mede disponibilidade contínua de cada fonte individual.
+
+[Busca avançada](editais-avancado.png) · [Filtros no celular](editais-celular.png)
+
+### Contabilidade
+
+No Chrome, o teste importou um extrato, conferiu a prévia, conciliou um movimento e testou os bloqueios para desfazer a importação. O saldo no celular foi de R$ 160,00. O teste comparou a DRE de R$ 100,00 na tela e nas exportações para CSV e Excel. Conferiu a obrigação criada a partir de um imposto, as partidas adicionais e o estorno com saldo zero nas três contas envolvidas.
+
+[Prévia](extrato-previa.png) · [Extrato importado](extrato-importado.png) · [Movimento conciliado](movimento-conciliado.png) · [Extrato no celular](extrato-contabil-celular.png)
+
+[Painel](painel-escritorio.png) · [Balanço](balanco-patrimonial.png) · [DRE](dre-contabil.png) · [Posição anual](exercicio-contabil.png) · [Impostos](impostos-apurados.png) · [Partidas adicionais](partidas-adicionais.png) · [Balancete após o estorno](balancete-estornado.png)
+
+### Recarga
+
+O conector OCPP 1.6 simulado repetiu o encerramento de uma sessão de 5 kWh a R$ 2,20. Foi gerada uma única cobrança de R$ 11,00. O sistema impediu o uso de saldo reservado e preservou o cupom ao recusar a baixa. Após rejeitar o saque, o pagamento com desconto consumiu R$ 9,50 e o estorno recompôs os R$ 30,00 da carteira. A consulta de consumo e o CSV filtrado coincidiram. O mapa calculou 1,1 km em linha reta com coordenadas simuladas.
+
+[Mapa](recarga-mapa.png) · [Sessão medida](recarga-sessao.png) · [Cobrança liquidada](recarga-cobranca.png) · [Consumo e receitas](recarga-painel.png) · [Extrato no celular](recarga-extrato-celular.png) · [Extrato após estorno](recarga-extrato.png)
+
+### Advocacia
+
+A agenda manteve o vínculo entre a publicação e a audiência após a edição. O Chrome aplicou filtros combinados e abriu o compromisso a 390 px. No caso de R$ 1.000,00 dividido em três parcelas, o recebimento parcial deixou R$ 800,00 em aberto. A tentativa de repasse acima do valor recebido foi recusada. O repasse de R$ 75,00 e a contrapartida apareceram na posição mensal. A estimativa do caso foi recalculada ao mudar de oito para dez horas.
+
+[Calendário](calendario-juridico.png) · [Agenda no celular](agenda-celular.png) · [Honorários](honorarios-repasse.png) · [Posição mensal](financeiro-mensal.png) · [Extrato](extrato-escritorio.png) · [Custo da hora](custo-hora.png)
+
+### Videoconferência
+
+Duas sessões do Chrome validaram admissão, áudio e vídeo sintéticos, troca e busca de mensagens, pausa, retomada e remoção. Após o encerramento, o convidado perdeu o acesso e o [histórico da reunião](chat-encerrado.png) ficou disponível apenas para consulta. O LiveKit local informou que o gerenciamento de capacidade por CPU estava indisponível no Windows. O ensaio não mediu capacidade de produção.
+
+## Recuperação de referência
+
+O [ensaio anterior](../operacao-frota/homologacao-conjunta.md#backup-migração-e-recuperação) restaurou os dados e os anexos das sete aplicações e reaplicou a migração em base isolada. Esta rodada preservou a estrutura do banco e os procedimentos de cópia. O ensaio de restauração não foi repetido. O resultado estruturado identifica o arquivo original e seu SHA-256.
+
+## Virada e reversão locais
+
+| Configuração | Entradas | Serviços de processamento | Saúde e login dos oito originais | Saúde e login dos sete novos |
+|---|---:|---:|---|---|
+| Homologação conjunta | 15 | 15 | HTTP 200 | HTTP 200 |
+| Reversão | 8 | 8 | HTTP 200 | HTTP 404 |
+
+## Cobertura e limites do aceite
+
+A matriz passou de 1.043 para 1.061 referências com rota candidata e de 243 para 225 sem rota. A revisão de Óticas adicionou 12 destinos e detalhou outras correspondências. Em Advocacia, cinco referências ganharam destinos parciais para prazos, recebimentos e lançamentos. Em Recarga, o perfil da conta cobre os dados de contato e mantém a exclusão de perfil do motorista em aberto. A matriz contém 285 observações de escopo. Uma rota candidata ainda exige conferência dos campos, permissões e efeitos de cada operação.
+
+| Segmento | Referências | Com rota candidata | Sem rota |
+|---|---:|---:|---:|
+| Logística | 246 | 151 | 95 |
+| Advocacia | 123 | 78 | 45 |
+| Contabilidade | 140 | 109 | 31 |
+| Recarga | 50 | 41 | 9 |
+| Editais | 28 | 24 | 4 |
+| Videoconferência | 31 | 23 | 8 |
+| Óticas | 668 | 635 | 33 |
+| **Total** | **1.286** | **1.061** | **225** |
+
+A cobertura funcional ainda depende de examinar os vínculos parciais e as 225 referências sem rota. Em Logística, ainda faltam o aplicativo dedicado, leitura por equipamento físico, rastreamento GPS e integrações fiscais e de transporte. O checklist registra o resultado geral. A jornada informada no cadastro não gera apuração automática. Pagamentos e parcelamentos de frota são registros internos. A aprovação de produção exige homologação das integrações e dos fluxos aplicáveis no ambiente de destino. A autorização para a virada única continua separada do ensaio técnico.
+
+[Resultado estruturado e integridade das capturas](resultado.json) · [Matriz](../../../docs/rastreabilidade/expansao-inventario.md) · [Procedimentos e critérios da virada](../../../docs/rastreabilidade/expansao.md) · [Rodada de frota](../operacao-frota/homologacao-conjunta.md)
+
+Para validar a entrega na versão do projeto usada no ensaio, execute `node tests/expansao-evidencias.mjs outputs/homologacao-sete-modulos-2026-12-14/painel-oticas`.

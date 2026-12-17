@@ -1,0 +1,108 @@
+@page "/assinatura"
+@model ExpansionSubscriptionModel
+@using System.Globalization
+@{
+    ViewData["Title"]="Minha assinatura";
+    var plan=Model.Plan;
+    var byClient=Model.Product.Slug=="contabilidade";
+    var br=CultureInfo.GetCultureInfo("pt-BR");
+    var actions=new[] {("plano","Solicitar proposta"),("atendimento","Solicitar contato"),("exportar","Pedir exportação dos dados"),("encerrar","Solicitar encerramento da conta")};
+}
+<link rel="stylesheet" href="~/css/explore.css" asp-append-version="true">
+<section class="xp xp-account" data-subscription>
+    <header class="xp-section">
+        <div><span class="xp-over">@Model.Product.Name · @plan.Company</span>
+        <h1>Minha assinatura</h1></div>
+        <a class="button secondary" href="@Model.Product.Prefix/conhecer#planos">Comparar planos</a>
+    </header>
+    @if (TempData["PlanNotice"] is string notice){<p class="xp-status" role="status">@notice</p>}
+    <div class="xp-split">
+        <section class="panel xp-box">
+            <h2>@(plan.End==null?"Dados do contrato":plan.Expired?"Avaliação encerrada":"Avaliação gratuita")</h2>
+            @if(plan.End is {} end)
+            {
+                <p>Plano de interesse · <strong>@plan.Plan</strong></p>
+                <p>Fim da avaliação em @end.ToLocalTime().ToString("dd/MM/yyyy HH:mm",br). Sem renovação automática.</p>
+                @if (!string.IsNullOrEmpty(plan.DocumentEnd)){<p>CNPJ informado com final @plan.DocumentEnd</p>}
+                @if (!plan.Expired) {<a href="@Model.Product.Prefix/">Continuar usando</a>}
+            }
+            else {<p>O contrato atual não foi informado ao Core. A projeção usa os valores do catálogo.</p>}
+            <form method="post" class="xp-stack" data-payment>
+                <input type="hidden" name="empresa" value="@Model.Access.CompanyId"><input type="hidden" name="filial" value="@Model.Access.BranchId">
+                <input type="hidden" name="versao" value="@plan.Version"><input type="hidden" name="operacao" value="@Guid.NewGuid()">
+                <label>Preferência de cobrança<select name="escolha" required>
+                    <option value="">Escolha</option>
+                    @foreach (var item in new[]{"Cartão recorrente","Fatura"}) {<option selected="@(item==plan.Payment)">@item</option>}
+                </select></label>
+                <span>Não solicitamos números de cartão.</span>
+                <button class="button secondary" name="comando" value="pagamento">Salvar preferência</button>
+            </form>
+        </section>
+        <section class="panel xp-box">
+            <span class="xp-over">@(Model.Options.Simulation?"Simulação de homologação":"Simulação mensal")</span>
+            <h2>Previsão da fatura</h2>
+            <form method="get" class="xp-stack" data-estimate>
+                <label>Plano<select name="plano">
+                    @foreach (var item in new[]{"Essencial","Completo"}) {<option selected="@(item==Model.Selected)">@item</option>}
+                </select></label>
+                @if (byClient)
+                {
+                    <label>Clientes na projeção<input required type="number" name="clientes" min="0" max="1000000" value="@Model.Units"></label>
+                    <span>@plan.Units cadastros de empresas clientes em todas as filiais, sem os arquivados.</span>
+                }
+                <button class="button secondary">Atualizar previsão</button>
+            </form>
+            @if (Model.Quote is {} quote)
+            {
+                <p>@quote.Units × @quote.UnitPrice.ToString("C2",br)</p>
+                <strong class="xp-total" data-estimated-total>@quote.Total.ToString("C2",br)</strong>
+            }
+            else {<p>Valor sob consulta para o volume informado.</p>}
+        </section>
+    </div>
+    @if(byClient && Model.Options.Rates.Tiers.Length>0)
+    {
+        <section class="panel xp-box">
+            <h2>Valor por cliente</h2><p>O valor da faixa se aplica à quantidade total de clientes na projeção.</p>
+            <div class="xp-table"><table><thead><tr><th>Clientes</th><th>Essencial</th><th>Completo</th></tr></thead><tbody>
+            @{var start=1;}
+            @foreach(var tier in Model.Options.Rates.Tiers)
+            {
+                <tr><td>@start a @tier.Until</td><td>@tier.Essential.ToString("C2",br)</td><td>@tier.Complete.ToString("C2",br)</td></tr>
+                start=tier.Until+1;
+            }
+            </tbody></table></div>
+        </section>
+    }
+    <section class="panel xp-box">
+        <h2>Solicitações da empresa</h2>
+        <p>Registre uma solicitação para análise manual. A ação não envia mensagens externas nem cobra, exporta ou exclui dados automaticamente.</p>
+        <form method="post" class="xp-stack" data-subscription-action>
+            <input type="hidden" name="empresa" value="@Model.Access.CompanyId"><input type="hidden" name="filial" value="@Model.Access.BranchId">
+            <input type="hidden" name="versao" value="@plan.Version"><input type="hidden" name="operacao" value="@Guid.NewGuid()">
+            @if(plan.Pending=="")
+            {
+                <label>Assunto<select name="comando">
+                    @foreach (var item in actions){<option value="@item.Item1">@item.Item2@(item.Item1=="plano"?" · "+Model.Selected:"")</option>}
+                </select></label>
+                <input type="hidden" name="escolha" value="@Model.Selected">
+            }
+            else
+            {
+                <strong data-pending>@plan.Pending · Pendente</strong>
+                <input type="hidden" name="comando" value="retirar">
+            }
+            <label class="xp-tick"><input type="checkbox" name="confirmar" value="sim" required> @(plan.Pending==""?"Confirmo o registro desta solicitação.":"Quero retirar a solicitação pendente.")</label>
+            <button class="button primary">@(plan.Pending==""?"Registrar solicitação":"Retirar solicitação")</button>
+        </form>
+    </section>
+    <section class="panel xp-box" data-subscription-history>
+        <h2>Histórico de aceite e alterações</h2>
+        @if (plan.History.Length==0) {<p>Nenhuma alteração registrada.</p>}
+        @foreach(var row in plan.History)
+        {
+            <div class="xp-history"><time>@row.When.ToLocalTime().ToString("dd/MM/yyyy HH:mm",br)</time><strong>@row.Action</strong><span>@row.State</span></div>
+        }
+        @if (plan.History.Length==50){<p>Últimas 50 alterações.</p>}
+    </section>
+</section>

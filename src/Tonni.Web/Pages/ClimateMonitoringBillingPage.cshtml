@@ -1,0 +1,91 @@
+@page "/transferencia-cobranca/{id:guid?}"
+@model ClimateMonitoringBillingPageModel
+@{ ViewData["Title"] = ClimateMonitoringBilling.Title; }
+<div class="page-heading">
+    <div><h1>@ViewData["Title"]</h1><p>Propostas de pagamento mensal direto ao Tonni por pontos monitorados.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Base">Voltar à carteira</a> }
+        else
+        {
+            @if (Model.MayManage) { <a class="button primary" href="@Model.Base/novo">Passar a cobrança</a> }
+            @if (Model.MayCreateOwnAccount) { <a class="button secondary" href="@(Request.PathBase + ClimateOwnAccounts.Path)">Conta própria</a> }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var row = detail.Subscription;
+    var path = $"{Model.Base}/{row.Id:D}";
+    <section class="panel">
+        <div class="section-title"><h2>@row.Code · @row.Client</h2><span class="pill">@row.Status</span></div>
+        <dl class="info">
+            <dt>Responsável pelo aceite</dt><dd>@row.Payer</dd>
+            <dt>Pontos monitorados</dt><dd>@row.Points</dd>
+            <dt>Valor mensal</dt><dd>@Ui.Money(row.Amount)</dd>
+            @if (row.Plan is { } plan) { <dt>Plano</dt><dd>@plan.Name · Até @plan.PointLimit ponto(s)</dd> }
+            @if (detail.EmailNotice is { } email) { <dt>Aviso por e-mail</dt><dd>@email</dd> }
+            @if (detail.WhatsAppNotice is { } whatsapp) { <dt>Aviso por WhatsApp</dt><dd>@whatsapp</dd> }
+            @if (row.FirstPeriod.HasValue) { <dt>Primeira competência</dt><dd>@row.FirstPeriod.Value.ToString("MM/yyyy")</dd> }
+        </dl>
+        <ul>@foreach (var point in detail.Points) { <li>@point.Name · @point.Place</li> }</ul>
+        @if (Model.MayManage)
+        {
+        <div class="row-actions">
+            @if (row.Status == ClimateMonitoringBilling.Pending) { <a class="button secondary" href="@path/editar">Editar proposta</a> }
+            @if (row.Status is ClimateMonitoringBilling.Pending or ClimateMonitoringBilling.Current)
+            {
+                <form method="post" action="@(path + "?handler=Encerrar")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version">
+                    <button class="button secondary" type="submit">@(row.Status == ClimateMonitoringBilling.Pending ? "Retirar proposta" : "Encerrar cobrança futura")</button>
+                </form>
+            }
+        </div>
+        }
+    </section>
+    <section class="panel">
+        <h2>Faturas do Tonni</h2>
+        @if (detail.Invoices.Count == 0) { <p>Nenhuma fatura emitida.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th>Competência</th><th>Vencimento</th><th>Valor</th><th>Situação</th></tr></thead>
+                <tbody>
+                @foreach (var invoice in detail.Invoices)
+                {
+                    <tr><th scope="row">@invoice.Period.ToString("MM/yyyy")</th><td>@invoice.DueOn.ToString("dd/MM/yyyy")</td>
+                        <td>@Ui.Money(invoice.Amount)</td><td>@invoice.Status</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    </section>
+}
+else if (Model.Directory is { } directory)
+{
+    <section class="panel">
+        <form method="get" class="filters" action="@Model.Base">
+            <label>Cliente, responsável ou código<input type="search" name="q" maxlength="120" value="@Model.Search"></label>
+            <button class="button secondary" type="submit">Buscar</button>
+        </form>
+        @if (directory.Rows.Count == 0) { <p class="empty-state">Nenhuma cobrança encontrada.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th>Cliente</th><th>Pontos</th><th>Valor por mês</th><th>Situação</th></tr></thead>
+                <tbody>
+                @foreach (var row in directory.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Base/@row.Id">@row.Client</a><br><small>@row.Code</small></th>
+                        <td>@row.Points</td><td>@Ui.Money(row.Amount)</td><td>@row.Status</td></tr>
+                }
+                </tbody>
+            </table></div>
+        }
+        <div class="pagination">
+            @if (directory.Page > 1) { <a href="@Model.PageLink(directory.Page - 1)">Página anterior</a> }
+            @if (directory.More) { <a href="@Model.PageLink(directory.Page + 1)">Próxima página</a> }
+        </div>
+    </section>
+}

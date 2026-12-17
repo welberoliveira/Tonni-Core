@@ -1,0 +1,60 @@
+@page "/administracao"
+@model AdminModel
+@{ ViewData["Title"] = "Administração"; }
+<div class="page-heading"><div><h1>Administração da empresa</h1><p>@Model.Access.Unit.Company · @Model.Access.Unit.Branch</p></div>
+    <div class="row-actions"><a class="button secondary" asp-page="/Branches">Matriz e filiais</a><a class="button secondary" asp-page="/AuditLog">Auditoria</a></div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+<section class="panel">
+    <div class="section-title"><h2>Dados da empresa</h2>
+        @if (Model.Product.Slug == "energia-solar" && Model.Access.CanManageCompany)
+        {
+            <div class="row-actions"><a class="button secondary" asp-page="/SolarCompanyExports">Seus dados e sua conta</a>
+                @if (SolarPlanPortal.CanRead(Model.Access.Unit)) { <a class="button secondary" asp-page="/SolarPlan">Assinatura</a> }
+            </div>
+        }
+        @if (Model.Product.Slug == "climatizacao" && SolarPlanPortal.CanRead(Model.Access.Unit, Model.Product.Slug))
+        { <a class="button secondary" asp-page="/SolarPlan">Assinatura</a> }
+        @if (Model.HasCommercialProfile)
+        {
+            <div class="row-actions">
+                <a class="button secondary" asp-page="/AccountProfile">E-mail de acesso</a>
+                @if (Model.MayEditCompany) { <a class="button secondary" asp-page="/Appearance">Logotipo e aparência</a> }
+            </div>
+        }
+    </div>
+    @if (Model.MayEditCompany)
+    {
+        <form method="post" asp-page-handler="Empresa" class="form-grid">
+            <input type="hidden" name="version" value="@Model.Draft.Version">
+            @if (Model.CompanyError is not null) { <p role="alert" class="record-form-error wide">@Model.CompanyError</p> }
+            <label>Razão social<input name="name" maxlength="150" required value="@Model.Draft.Name"></label>
+            <label>CPF ou CNPJ<input name="document" maxlength="18" value="@Model.Draft.Document"></label>
+            @if (Model.HasCommercialProfile) { <partial name="_SecurityCompanyFields" model="Model" /> }
+            <button class="button secondary">Salvar dados da empresa</button>
+        </form>
+    }
+    else if (Model.HasCommercialProfile)
+    {
+        var contact = Model.Commercial;
+        var address = contact?.Address;
+        <dl class="info">
+            <dt>Razão social</dt><dd>@Model.Profile.Name</dd><dt>CPF ou CNPJ</dt><dd>@(Model.Profile.TaxId ?? "Não informado")</dd>
+            <dt>Nome fantasia</dt><dd>@(contact?.TradeName ?? "Não informado")</dd>
+            <dt>E-mail comercial</dt><dd>@(contact?.Email ?? "Não informado")</dd>
+            <dt>Celular ou WhatsApp</dt><dd>@(contact?.Mobile ?? "Não informado")</dd>
+            @if (address is not null)
+            {
+                <dt>Endereço comercial</dt><dd>@string.Join(" · ", new[] { address.PostalCode, address.Street, address.Number, address.District, address.City, address.State }.OfType<string>())</dd>
+            }
+        </dl>
+    }
+    else { <p>@Model.Profile.Name · @Model.Profile.TaxId</p> }
+</section>
+@if (Model.Product.Slug != "climatizacao" || ClimatePermissions.CanTeam(Model.Access.Unit, ClimatePermissions.TeamRead))
+{
+    <section class="panel stack"><h2>Acessos</h2>
+        <div class="row-actions"><a class="button secondary" asp-page="/Team">Equipe e convites</a>
+            <a class="button secondary" asp-page="/AccessProfiles">Perfis de acesso</a>
+            <a class="button secondary" asp-page="/Grants">Permissões</a></div>
+    </section>
+}

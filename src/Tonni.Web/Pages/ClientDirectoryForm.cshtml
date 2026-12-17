@@ -1,0 +1,59 @@
+@page "/{directory:regex(^(contatos|enderecos)$)}/{id:guid}/editar"
+@model ClientDirectoryFormModel
+@{
+    var title = Model.Contacts ? (Model.Editing ? "Editar contato" : "Cadastrar contato")
+        : (Model.Editing ? "Editar endereço" : "Cadastrar endereço");
+    ViewData["Title"] = title;
+    var back = Model.OrderReturn ?? Url.Page("/ClientDirectory", new { directory = Model.Directory, cliente = Model.ClientFilter, q = Model.Search,
+        p = Model.PageNumber, arquivados = Model.Archived, tipo = Model.ContactType, marcador = Model.Tag, favoritos = Model.FavoritesOnly ? true : (bool?)null });
+}
+<div class="page-heading"><div><h1>@title</h1><p>Vincule o registro a uma ficha de cliente da filial atual.</p></div></div>
+<section class="panel">
+    <form method="post" asp-antiforgery="true" class="form-grid">
+        <partial name="_RecordFormContext" />
+        <input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Cliente<select asp-for="Input.ClientId" required disabled="@Model.RequiredClient.HasValue"><option value="">Selecione</option>
+            @foreach (var client in Model.Clients) { <option value="@client.LocalId">@client.Name</option> }
+        </select></label>
+        @if (Model.RequiredClient.HasValue)
+        { <input type="hidden" name="Input.ClientId" value="@Model.RequiredClient.Value"> }
+        <label>@(Model.Contacts ? "Nome" : "Nome do local")<input asp-for="Input.Name" maxlength="150" required></label>
+        @if (Model.Contacts)
+        {
+            <label>Função<input asp-for="Input.JobTitle" maxlength="100"></label>
+            <label>E-mail<input asp-for="Input.Email" type="email" maxlength="254"></label>
+            <label>Telefone<input asp-for="Input.Phone" type="tel" maxlength="30"></label>
+            <label>Canal preferido<select asp-for="Input.PreferredChannel"><option value="">Sem preferência</option>
+                @foreach (var channel in Model.Channels) { <option>@channel</option> }
+            </select></label>
+            @if (Model.SstContacts)
+            {
+                <label>Tipo<select asp-for="Input.ContactType"><option value="">Sem classificação</option>
+                    @foreach (var type in ClientDirectory.ContactTypes) { <option>@type</option> }
+                </select></label>
+                <label>Marcadores<input asp-for="Input.Tags" maxlength="300"><small>Separe os marcadores por vírgula.</small></label>
+                <label class="check"><input asp-for="Input.Favorite">Contato favorito</label>
+            }
+        }
+        else
+        {
+            <label>CEP<input asp-for="Input.PostalCode" inputmode="numeric" maxlength="9" autocomplete="postal-code"></label>
+            <label>Logradouro<input asp-for="Input.Street" maxlength="150" required="@(!Model.ClimateAddress)"></label>
+            <label>Número<input asp-for="Input.Number" maxlength="20" required="@(!Model.ClimateAddress)"></label>
+            @if (Model.HasComplement) { <label>Complemento<input asp-for="Input.Complement" maxlength="100"></label> }
+            <label>Bairro<input asp-for="Input.District" maxlength="100" required="@Model.RequiredClient.HasValue"></label>
+            <label>Cidade<input asp-for="Input.City" maxlength="100" required="@(!Model.ClimateAddress)"></label>
+            <label>UF<select asp-for="Input.State" required="@(!Model.ClimateAddress)"><option value="">Selecione</option>
+                @foreach (var state in ClientDirectory.States) { <option>@state</option> }
+            </select></label>
+            @if (Model.PestLocation)
+            {
+                <label>Tipo de local<select asp-for="Input.PestType"><option value="">Sem classificação</option>
+                    @foreach (var type in PestPlaces.Types) { <option>@type</option> }
+                </select></label>
+            }
+        }
+        <partial name="_FormActions" model="back" />
+    </form>
+</section>

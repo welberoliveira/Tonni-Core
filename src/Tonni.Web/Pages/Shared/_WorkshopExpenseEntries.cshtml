@@ -1,0 +1,23 @@
+@model IReadOnlyList<WorkshopExpenseEntry>
+@if (Model.Count == 0)
+{
+    <p class="empty-state">Nenhum lançamento encontrado neste recorte.</p>
+}
+else
+{
+    <div class="table-scroll"><table>
+        <thead><tr><th scope="col">Conta</th><th scope="col">Emissão</th><th scope="col">Descrição</th><th scope="col">Fornecedor</th>
+            <th scope="col">Categoria</th><th scope="col">Valor</th><th scope="col">Origem</th><th scope="col">Situação</th></tr></thead>
+        <tbody>
+        @foreach (var item in Model)
+        {
+            <tr><th scope="row"><a asp-page="/WorkshopPayables" asp-route-id="@item.Id">@item.Code</a></th>
+                <td>@ExtinguisherValidityModel.Day(item.Day)</td><td>@item.Description</td><td>@item.Supplier</td>
+                <td>@(item.Category ?? "Sem categoria")</td><td>@Ui.Money(item.Total)</td>
+                <td>@if (item.PlanId is Guid plan)
+                    { <a href="@($"{Context.Request.PathBase}{WorkshopExpenses.Path}/recorrentes/{plan:D}")">Recorrente</a> }
+                    else { <span>Avulsa</span> }</td><td>@item.Status</td></tr>
+        }
+        </tbody>
+    </table></div>
+}

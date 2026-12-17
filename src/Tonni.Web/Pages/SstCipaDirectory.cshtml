@@ -1,0 +1,284 @@
+@page
+@model SstCipaDirectoryModel
+@{ ViewData["Title"] = SstCipa.Title; }
+<div class="page-heading"><div><h1>@SstCipa.Title</h1><p>Comissão Interna de Prevenção de Acidentes e de Assédio</p></div>
+    @if (Model.Detail is null)
+    {
+        <div class="row-actions">
+            <a class="button secondary" href="@(new SstPeopleNavigation(null, Model.Establishment, Model.Employer).Address(Request.PathBase.Value, SstPeopleNavigation.Candidates))">Consultar candidaturas</a>
+            <a class="button primary" href="@(Model.Root + "/novo")">Abrir ciclo da CIPA</a>
+        </div>
+    }
+    else if (Model.CandidatesBack is { } back) { <a class="button secondary" href="@back">Voltar às candidaturas</a> }
+    else { <a class="button secondary" href="@Model.Root">Voltar aos ciclos</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is { } error) { <p class="record-form-error" role="alert">@error</p> }
+@if (Model.Detail is not { } detail)
+{
+    <section class="panel"><form class="filters" method="get" action="@Model.Root">
+        <label>Buscar ciclo<input name="q" type="search" value="@Model.Search" maxlength="150" placeholder="Código, descrição ou local"></label>
+        <label>Trabalhador<input name="trabalhador" type="search" maxlength="50" value="@Model.Worker"></label>
+        <label>Empregador<select name="empregador"><option value="">Todos</option>
+            @foreach (var site in Model.Sites.DistinctBy(row => row.EmployerId)) { <option value="@site.EmployerId" selected="@(Model.Employer == site.EmployerId)">@site.Employer</option> }
+        </select></label>
+        <label>Estabelecimento<select name="estabelecimento"><option value="">Todos</option>
+            @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(Model.Establishment == site.Id)">@site.Employer · @site.Name</option> }
+        </select></label>
+        <label>Situação<select name="situacao"><option value="">Todas</option>
+            @foreach (var state in SstCipa.States) { <option selected="@(Model.Status == state)">@state</option> }
+        </select></label>
+        <label class="check"><input type="checkbox" name="arquivados" value="true" checked="@Model.Archived"> Arquivados</label>
+        <button class="button secondary">Buscar</button><a class="button secondary" href="@Model.Root">Limpar</a>
+    </form></section>
+    <section class="panel">
+        @if (Model.Rows.Length == 0) { <p class="empty-state">Nenhum ciclo no recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Ciclo</th><th>Estabelecimento</th><th>Candidaturas</th><th>Eleitores</th><th>Data da votação</th><th>Situação</th></tr></thead><tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr><th scope="row"><a href="@Model.PathFor(row.Id)">@row.Code · @row.Title</a></th><td>@row.Employer · @row.Establishment</td><td>@row.Candidates</td>
+                    <td>@(row.Workers > 0 ? row.Workers : "A definir")</td><td>@row.EventDay.ToString("dd/MM/yyyy")</td><td><span class="pill">@row.Status</span></td></tr>
+            }
+            </tbody></table></div>
+        }
+        <nav class="row-actions" aria-label="Páginas dos ciclos da CIPA">
+            @if (Model.CurrentPage > 1) { <a class="button secondary" href="@Model.LinkPage(Model.CurrentPage - 1)">Anterior</a> }
+            @if (Model.HasNext) { <a class="button secondary" href="@Model.LinkPage(Model.CurrentPage + 1)">Próxima</a> }
+        </nav>
+    </section>
+}
+else
+{
+    var cycle = detail.Cycle;
+    var path = Model.PathFor(cycle.Id);
+    var election = SstCipaBallotBox.VotingDay(cycle);
+    var voteLink = $"{Request.PathBase}/votacao-cipa/{cycle.Id:D}";
+    <section class="panel">
+        <div class="section-title"><h2>@SstCipa.Code(cycle) · @cycle.Title</h2><span class="pill">@(cycle.Active ? cycle.Status : "Arquivado")</span></div>
+        <dl class="info">
+            <dt>Estabelecimento</dt><dd><a href="@Request.PathBase/empregadores/@detail.Site.Id">@detail.Site.Employer · @detail.Site.Name</a></dd>
+            <dt>Comissão eleitoral</dt><dd>@cycle.Commission</dd>
+            <dt>Edital</dt><dd>@cycle.NoticeDay.ToString("dd/MM/yyyy")</dd>
+            <dt>Inscrições</dt><dd>@cycle.RegistrationStart.ToString("dd/MM/yyyy") a @cycle.RegistrationEnd.ToString("dd/MM/yyyy")</dd>
+            <dt>Votação</dt><dd>@election.ToString("dd/MM/yyyy") · @detail.Input.Opens?.ToString("HH:mm") a @detail.Input.Closes?.ToString("HH:mm") (Brasília)</dd>
+            <dt>Vagas dos empregados</dt><dd>@cycle.Seats titular(es) · @cycle.Alternates suplente(s)</dd>
+            <dt>Comunicação sindical</dt><dd>@(string.IsNullOrWhiteSpace(cycle.UnionNotice) ? "A registrar" : cycle.UnionNotice)</dd>
+        </dl>
+        <div class="row-actions">
+            @if (cycle.Active && cycle.Status == SstCipa.Draft) { <a class="button secondary" href="@(path + "/editar")">Editar ciclo</a> }
+            @if (Model.MayExport) { <a class="button secondary" href="@(path + "?handler=Documento&tipo=edital&previa=true")">Prévia do edital</a> }
+            @if (Model.MayManage && (!cycle.Active || cycle.Status == SstCipa.Canceled || cycle.Status == SstCipa.Seated && cycle.MandateEnd < Model.Today))
+            {
+                <form method="post" action="@(path + "?handler=Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@cycle.Version"><input type="hidden" name="active" value="@(!cycle.Active ? "true" : "false")">
+                    <button class="button secondary">@(cycle.Active ? "Arquivar ciclo" : "Restaurar ciclo")</button>
+                </form>
+            }
+        </div>
+    </section>
+
+    @if (cycle.Active && cycle.Status == SstCipa.Draft && Model.MayManage)
+    {
+        <section class="panel"><h2>Inscrições</h2><p>Confirme a divulgação do edital e o registro da comunicação sindical.</p>
+            <form class="stack" method="post" action="@(path + "?handler=Abrir")" asp-antiforgery="true">
+                <partial name="_SstCipaAction" model="cycle.Version" />
+                <label class="check"><input type="checkbox" name="input.Confirmed" value="true" required> Confirmo a divulgação e a comunicação.</label>
+                <div><button class="button primary">Abrir inscrições</button></div>
+            </form>
+        </section>
+    }
+    @if (cycle.Active && cycle.Status == SstCipa.Registration)
+    {
+        var day = Model.Today < cycle.RegistrationEnd ? Model.Today : cycle.RegistrationEnd;
+        <section class="panel"><h2>Registrar candidatura</h2>
+            <form class="form-grid" method="post" action="@(path + "?handler=Inscrever")" asp-antiforgery="true">
+                <partial name="_SstCipaAction" model="cycle.Version" />
+                <label class="wide">Trabalhador<select name="input.Worker" required><option value="">Selecione</option>
+                    @foreach (var worker in detail.Workers.Where(row => !detail.Candidates.Any(candidate => candidate.WorkerId == row.Id)))
+                    { <option value="@worker.Id">@worker.Name · @worker.Registration</option> }
+                </select></label>
+                <label>Data da inscrição<input type="date" name="input.RegisteredOn" required value="@day.ToString("yyyy-MM-dd")"
+                    min="@cycle.RegistrationStart.ToString("yyyy-MM-dd")" max="@day.ToString("yyyy-MM-dd")"></label>
+                <label>Início no estabelecimento<input type="date" name="input.ServiceSince" required max="@day.ToString("yyyy-MM-dd")"></label>
+                <div class="wide"><button class="button primary">Registrar candidatura</button></div>
+            </form>
+            @if (Model.MayManage)
+            {
+                <form class="stack" method="post" action="@(path + "?handler=Preparar")" asp-antiforgery="true">
+                    <partial name="_SstCipaAction" model="cycle.Version" />
+                    <label class="check"><input type="checkbox" name="input.Confirmed" value="true" required> Conferi a relação de candidaturas e os trabalhadores do estabelecimento.</label>
+                    <div><button class="button primary">Preparar votação</button></div>
+                </form>
+            }
+        </section>
+    }
+    @if (detail.Candidates.Length > 0)
+    {
+        <section class="panel"><div class="section-title"><h2>Candidaturas</h2>
+            @if (Model.MayExport && cycle.Status is not (SstCipa.Draft or SstCipa.Registration))
+            { <a class="button secondary" href="@(path + "?handler=Documento&tipo=candidaturas")">Relação de candidaturas</a> }</div>
+            <div class="table-scroll"><table><thead><tr><th>Candidatura</th><th>Trabalhador</th><th>Inscrição</th><th>Situação</th><th>Documentos e ações</th></tr></thead><tbody>
+            @foreach (var candidate in detail.Candidates)
+            {
+                <tr id="@($"candidato-{candidate.Id:D}")"><th scope="row">@RecordCode.Format(candidate.Number, "CA")</th><td>@candidate.Worker · @candidate.Registration</td><td>@candidate.RegisteredOn.ToString("dd/MM/yyyy")</td>
+                    <td>@(candidate.Withdrawn ? "Retirada" : "Registrada")</td><td>
+                    @if (Model.MayExport) { <a href="@($"{path}?handler=Documento&tipo=inscricao&candidato={candidate.Id:D}")">Comprovante em PDF</a> }
+                    @if (Model.MayManage && cycle.Active && cycle.Status == SstCipa.Registration && !candidate.Withdrawn)
+                    {
+                        <details><summary>Retirar candidatura</summary><form class="stack" method="post" action="@($"{path}?handler=Retirar&candidato={candidate.Id:D}")" asp-antiforgery="true">
+                            <partial name="_SstCipaAction" model="cycle.Version" />
+                            <label>Motivo<input name="input.Note" maxlength="500" required></label>
+                            <button class="button secondary" name="input.Confirmed" value="true">Confirmar retirada</button>
+                        </form></details>
+                    }
+                    </td></tr>
+            }
+            </tbody></table></div>
+        </section>
+    }
+    @if (cycle.Status is SstCipa.Voting or SstCipa.Ready)
+    {
+        <section class="panel"><h2>Votação e quórum</h2>
+            <dl class="info"><dt>Dia de votação</dt><dd>@cycle.Round</dd><dt>Eleitores</dt><dd>@cycle.Eligible</dd>
+                <dt>Participação acumulada</dt><dd>@detail.Participation</dd><dt>Mínimo para este dia</dt><dd>@detail.RequiredForRound</dd></dl>
+            @if (cycle.Active && cycle.Status == SstCipa.Voting)
+            {
+                <div class="row-actions"><a class="button secondary" href="@voteLink" target="_blank" rel="noopener">Abrir link da votação</a>
+                    <a class="button secondary" href="@path">Atualizar participação</a></div>
+                @if (Model.MayManage && !detail.MayClose)
+                {
+                    <form class="stack" method="post" action="@(path + "?handler=Codigos")" asp-antiforgery="true">
+                        <partial name="_SstCipaAction" model="cycle.Version" />
+                        <label class="check"><input type="checkbox" name="input.Confirmed" value="true" required> Confirmo a emissão ou substituição dos códigos dos eleitores que ainda não votaram.</label>
+                        <div><button class="button secondary">Baixar códigos individuais (CSV)</button></div>
+                    </form>
+                    <p>Após baixar, atualize esta ficha. A comissão entrega um código a cada eleitor.</p>
+                }
+                @if (Model.MayManage && detail.MayClose)
+                {
+                    <form class="stack" method="post" action="@(path + "?handler=Proxima")" asp-antiforgery="true">
+                        <partial name="_SstCipaAction" model="cycle.Version" />
+                        @if (detail.Participation < detail.RequiredForRound) { <label>Referência da comunicação da prorrogação ao sindicato<input name="input.Note" maxlength="160" required></label> }
+                        <div><button class="button primary" name="input.Confirmed" value="true">@(detail.Participation < detail.RequiredForRound ? "Prorrogar para o dia seguinte" : "Encerrar votação")</button></div>
+                    </form>
+                }
+            }
+            @if (Model.MayManage && cycle.Active && cycle.Status == SstCipa.Ready)
+            { <div class="row-actions"><a class="button primary" href="@(path + "?handler=Apurar")">Conferir apuração</a></div> }
+        </section>
+    }
+    @if ((Model.Preview ?? detail.Result) is { } result)
+    {
+        var ties = result.Rows.Where(row => row.Votes > 0).GroupBy(row => (row.Votes, row.ServiceSince)).Where(group => group.Count() > 1)
+            .SelectMany(group => group.Select(row => row.Candidate)).ToHashSet();
+        <section class="panel"><h2>@(Model.Preview is null ? "Resultado publicado" : "Prévia da apuração")</h2>
+            <p>@result.Voted de @result.Eligible eleitores · @result.Blank em branco · @result.Void nulo(s)</p>
+            <div class="table-scroll"><table><thead><tr><th>Trabalhador</th><th>Votos</th><th>Início no estabelecimento</th>@if (Model.Preview is null) { <th>Resultado</th> }</tr></thead><tbody>
+            @foreach (var row in result.Rows)
+            { <tr><th scope="row">@row.Name</th><td>@row.Votes</td><td>@row.ServiceSince.ToString("dd/MM/yyyy")</td>@if (Model.Preview is null) { <td>@row.Result</td> }</tr> }
+            </tbody></table></div>
+            @if (Model.Preview is not null && Model.MayManage)
+            {
+                <form class="stack" method="post" action="@(path + "?handler=Publicar")" asp-antiforgery="true">
+                    <partial name="_SstCipaAction" model="cycle.Version" />
+                    @if (ties.Count > 0)
+                    {
+                        <p>Registre a ordem decidida pela comissão nos empates de votos e tempo no estabelecimento.</p>
+                        var index = 0;
+                        @foreach (var row in result.Rows.Where(row => ties.Contains(row.Candidate)))
+                        {
+                            <input type="hidden" name="input.TieOrder[@index].Candidate" value="@row.Candidate">
+                            <label>Ordem de @row.Name<input name="input.TieOrder[@index].Order" type="number" min="1" max="65535" required></label>
+                            index++;
+                        }
+                        <label>Decisão da comissão<textarea name="input.Note" maxlength="500" rows="2" required></textarea></label>
+                    }
+                    <label class="check"><input type="checkbox" name="input.Confirmed" value="true" required> Confirmo a apuração acompanhada pelos representantes da organização e dos empregados.</label>
+                    <div class="row-actions"><button class="button primary">Publicar resultado</button>
+                        @if (Model.MayExport) { <a class="button secondary" href="@(path + "?handler=Documento&tipo=apuracao&previa=true")">Prévia da ata em PDF</a> }
+                    </div>
+                </form>
+            }
+            else if (Model.MayExport) { <a class="button secondary" href="@(path + "?handler=Documento&tipo=apuracao")">Ata de apuração em PDF</a> }
+        </section>
+    }
+    @if (cycle.Status == SstCipa.Counted && cycle.Active && Model.MayManage && detail.Result is { } confirmed)
+    {
+        var nominees = detail.Workers.Where(row => !confirmed.Rows.Any(candidate => candidate.Worker == row.Id && candidate.Result is SstCipa.Elected or SstCipa.Alternate)).ToArray();
+        <section class="panel"><h2>Posse e composição</h2>
+            <form class="form-grid" action="@(path + "?handler=Mandato")" method="post" asp-antiforgery="true">
+                <partial name="_SstCipaAction" model="cycle.Version" />
+                <label>Data da posse<input type="date" name="input.Starts" required></label>
+                <label>Vice-presidente eleito<select name="input.VicePresident" required><option value="">Selecione</option>
+                    @foreach (var row in confirmed.Rows.Where(row => row.Result == SstCipa.Elected)) { <option value="@row.Worker">@row.Name</option> }
+                </select></label>
+                <label>Presidente entre os titulares designados<select name="input.President" required><option value="">Selecione</option>
+                    @foreach (var row in nominees) { <option value="@row.Id">@row.Name · @row.Registration</option> }
+                </select></label>
+                <label>Titulares da organização (@cycle.Seats)<select name="input.EmployerMembers" multiple required>
+                    @foreach (var row in nominees) { <option value="@row.Id">@row.Name · @row.Registration</option> }
+                </select></label>
+                @if (cycle.Alternates > 0)
+                {
+                    <label>Suplentes da organização (@cycle.Alternates)<select name="input.EmployerAlternates" multiple required>
+                        @foreach (var row in nominees) { <option value="@row.Id">@row.Name · @row.Registration</option> }
+                    </select></label>
+                }
+                <label class="check wide"><input type="checkbox" name="input.Confirmed" value="true" required> Confirmo a composição da CIPA e a data da posse.</label>
+                <div class="wide"><button class="button primary">Registrar mandato</button></div>
+            </form>
+        </section>
+    }
+    @if (detail.Mandate is { } mandate)
+    {
+        <section class="panel"><h2>Mandato e posse</h2><dl class="info">
+            <dt>Vigência</dt><dd>@mandate.Starts.ToString("dd/MM/yyyy") a @mandate.Ends.ToString("dd/MM/yyyy")</dd>
+            <dt>Presidente</dt><dd>@mandate.President</dd><dt>Vice-presidente</dt><dd>@mandate.VicePresident</dd>
+            <dt>Titulares da organização</dt><dd>@string.Join(", ", mandate.EmployerMembers)</dd><dt>Suplentes da organização</dt><dd>@string.Join(", ", mandate.EmployerAlternates)</dd>
+        </dl>
+        @if (Model.MayExport) { <a class="button secondary" href="@(path + "?handler=Documento&tipo=posse")">Ata de posse em PDF</a> }</section>
+    }
+
+    @if (Model.MayExport)
+    {
+        <section class="panel"><h2>Arquivo digital do ciclo</h2>
+            <div class="row-actions">
+                <a class="button secondary" href="@($"{Request.PathBase}/arquivo-digital?cipa={cycle.Id:D}&vinculo=CIPA")">Consultar documentos registrados</a>
+                @if (cycle.Active && cycle.Status != SstCipa.Canceled && detail.Site.Active)
+                {
+                    <a class="button primary" href="@($"{Request.PathBase}/arquivo-digital/novo?origemCipa={cycle.Id:D}")">Cadastrar documento no Arquivo digital</a>
+                }
+            </div>
+        </section>
+    }
+    <section class="panel"><h2>Documentos do ciclo</h2>
+        @if (cycle.Active)
+        {
+            <form class="filters" method="post" action="@(path + "?handler=Anexar")" enctype="multipart/form-data" asp-antiforgery="true">
+                <input type="hidden" name="operacao" value="@Guid.NewGuid()">
+                <label>Tipo de documento<select name="tipo" required>@foreach (var kind in SstCipa.DocumentKinds) { <option>@kind</option> }</select></label>
+                <label>Arquivo de até 3 MB<input type="file" name="arquivo" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv" required></label>
+                <button class="button secondary">Anexar documento</button>
+            </form>
+        }
+        @if (detail.Documents.Length == 0) { <p class="empty-state">Nenhum documento anexado.</p> }
+        else { <ul class="status-list">@foreach (var document in detail.Documents)
+        { <li>@document.Kind · @document.Actor · @Ui.Date(document.At)
+            @if (Model.MayExport) { <a href="@($"{path}?handler=Arquivo&arquivo={document.Id:D}")">@document.Name</a> }
+        </li> }</ul> }
+    </section>
+    <section class="panel"><h2>Histórico do ciclo</h2><ul class="status-list">@foreach (var item in detail.History)
+        { <li>@item.Action · @item.Actor · @Ui.Date(item.At) @if (item.Detail is not null) { <small>@item.Detail</small> }</li> }
+    </ul>
+    @if (Model.MayManage && cycle.Active && detail.Participation == 0 && cycle.Status is SstCipa.Draft or SstCipa.Registration or SstCipa.Voting)
+    {
+        <details><summary>Cancelar ciclo</summary><form class="stack" method="post" action="@(path + "?handler=Cancelar")" asp-antiforgery="true">
+            <partial name="_SstCipaAction" model="cycle.Version" />
+            <label>Motivo do cancelamento<textarea name="input.Note" maxlength="500" required></textarea></label>
+            <div><button class="button secondary" name="input.Confirmed" value="true">Confirmar cancelamento</button></div>
+        </form></details>
+    }
+    </section>
+}

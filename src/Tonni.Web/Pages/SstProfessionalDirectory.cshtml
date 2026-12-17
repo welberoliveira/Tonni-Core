@@ -1,0 +1,149 @@
+@page
+@model SstProfessionalDirectoryModel
+@{ ViewData["Title"] = Model.Heading; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Credenciais, escopo de atuação e vínculos com empregadores da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a href="@Model.Link()" class="button secondary">Voltar à lista</a> }
+        else { <a href="@Model.Link("/novo")" class="button primary">@(Model.InstructorView ? "Novo instrutor" : "Novo profissional")</a> }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var row = detail.Record;
+    var url = $"/{row.Id:D}";
+    <section class="panel">
+        <div class="section-title"><h2>@detail.Code · @row.Name</h2><span class="pill">@SstProfessionalDirectoryModel.Status(detail)</span></div>
+        <dl class="info">
+            <dt>Categoria</dt><dd>@row.Category</dd>
+            <dt>Empregador</dt><dd>@(row.ClientUnitId.HasValue ? detail.Employer : "Todos os empregadores da filial")</dd>
+            <dt>Credencial ou número de inscrição</dt><dd>@(row.Credential.Length > 0 ? row.Credential : "—")</dd>
+            <dt>Vencimento da credencial</dt><dd>@SstAgendaPage.Display(row.ExpiresOn)</dd>
+            <dt>Escopo de atuação</dt><dd>@row.Scope</dd>
+            @if (detail.Instructor is { } coverage && (Model.InstructorView || row.Category == SstRelationships.InstructorCategory
+                 || coverage.States.Length > 0 || coverage.Courses.Length > 0))
+            {
+                <dt>UFs de atuação</dt><dd>@(coverage.States.Length == 0 ? "Todas" : string.Join(", ", coverage.States))</dd>
+                <dt>Modelos de treinamento</dt>
+                <dd>
+                    @if (Model.InstructorModels.Count == 0) { <span>Todos</span> }
+                    else
+                    {
+                        <ul>@foreach (var option in Model.InstructorModels) { <li>@option.Label@(option.Active ? "" : " (indisponível)")</li> }</ul>
+                    }
+                </dd>
+            }
+        </dl>
+        <div class="row-actions">
+            @if (row.Active) { <a href="@Model.Link(url + "/editar")" class="button secondary">Editar profissional</a> }
+            @if (row.Active && (Model.InstructorView || row.Category == SstRelationships.InstructorCategory))
+            { <a href="@Model.PlanTraining(row.Id)" class="button secondary">Programar turma</a> }
+            @if (Model.MayStartAuthorization)
+            { <a href="@Request.PathBase/permissoes-clinicas/nova?profissional=@row.Id" class="button secondary">Revisar autorização clínica</a> }
+            @if (Model.Administrator)
+            {
+                <form method="post" action="@Model.Link(url, handler: "Situacao")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="active" value="@(row.Active ? "false" : "true")">
+                    <button class="button secondary">@(row.Active ? "Arquivar profissional" : "Restaurar profissional")</button>
+                </form>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <partial name="_SstPeopleNavigation" model="new SstPeopleNavigation(Model.InstructorView ? SstPeopleNavigation.Instructors : Model.HealthView ? SstPeopleNavigation.Health : null, Employer: Model.Employer)" />
+    <section class="panel">
+        <form class="filters" method="get" action="@Model.BasePath">
+            @if (Model.ViewName is not null) { <input type="hidden" name="visao" value="@Model.ViewName"> }
+            @if (Model.CardsView) { <input type="hidden" name="apresentacao" value="cartoes"> }
+            <label>Busca<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Nome, escopo ou código"></label>
+            <label>Categoria<select name="categoria"><option value="">Todas</option>
+                @foreach (var item in Model.Categories) { <option selected="@(item == Model.Category)">@item</option> }
+            </select></label>
+            <label>Empregador<select name="empregador"><option value="">Todos</option>
+                @foreach (var item in Model.Employers) { <option value="@item.Id" selected="@(item.Id == Model.Employer)">@item.Name</option> }
+            </select></label>
+            <label>Credencial ou inscrição<input name="credencial" maxlength="80" value="@Model.Credential"></label>
+            <label class="field-check"><input type="checkbox" name="vencidos" value="true" checked="@Model.Expired"> Credenciais vencidas</label>
+            <label class="field-check"><input type="checkbox" name="arquivados" value="true" checked="@Model.Archived"> Arquivados</label>
+            <button class="button primary">Consultar</button>
+        </form>
+    </section>
+    <section class="panel stack">
+        <nav class="row-actions" aria-label="Apresentação dos profissionais">
+            <a class="button @(Model.CardsView ? "secondary" : "primary")" aria-current="@(!Model.CardsView ? "true" : null)"
+                href="@Model.Link(displayFilter: ("apresentacao", null))">Lista</a>
+            <a class="button @(Model.CardsView ? "primary" : "secondary")" aria-current="@(Model.CardsView ? "true" : null)"
+                href="@Model.Link(displayFilter: ("apresentacao", "cartoes"))">Cartões</a>
+        </nav>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum profissional neste recorte.</p> }
+        else
+        {
+            @if (Model.Administrator)
+            {
+                <form id="professional-batch" method="post" action="@Model.Link(handler: "Lote")" asp-antiforgery="true" class="row-actions">
+                    <label class="field-check"><input type="checkbox" data-professional-select-all> Selecionar todos desta página</label>
+                    <button class="button secondary" type="submit">@(Model.Archived ? "Restaurar selecionados" : "Arquivar selecionados")</button>
+                    <span role="status" data-professional-count></span>
+                </form>
+            }
+            @if (Model.CardsView)
+            {
+                <div class="professional-cards">
+                    @foreach (var item in Model.Rows)
+                    {
+                        var name = $"{item.Code} · {item.Record.Name}";
+                        <article class="professional-card">
+                            <div class="section-title">
+                                <h2><a href="@Model.Link($"/{item.Record.Id:D}")">@name</a></h2>
+                                <span class="pill">@SstProfessionalDirectoryModel.Status(item)</span>
+                            </div>
+                            <dl class="info">
+                                <dt>Categoria</dt><dd>@item.Record.Category</dd>
+                                <dt>Empregador</dt><dd>@(item.Record.ClientUnitId.HasValue ? item.Employer : "Todos da filial")</dd>
+                                <dt>Credencial</dt><dd>@(item.Record.Credential.Length > 0 ? item.Record.Credential : "—")</dd>
+                                <dt>Vencimento</dt><dd>@SstAgendaPage.Display(item.Record.ExpiresOn)</dd>
+                            </dl>
+                            @if (Model.Administrator)
+                            {
+                                <label class="field-check"><input type="checkbox" name="selecionados" form="professional-batch"
+                                    value="@($"{item.Record.Id:D}:{item.Record.Version}")" aria-label="Selecionar @name"> Selecionar</label>
+                            }
+                        </article>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="table-scroll"><table>
+                    <thead><tr>
+                        @if (Model.Administrator) { <th scope="col">Selecionar</th> }
+                        <th scope="col">Profissional</th><th scope="col">Categoria</th><th scope="col">Empregador</th>
+                        <th scope="col">Credencial</th><th scope="col">Vencimento</th><th scope="col">Situação</th></tr></thead>
+                    <tbody>
+                    @foreach (var item in Model.Rows)
+                    {
+                        var name = $"{item.Code} · {item.Record.Name}";
+                        <tr>
+                            @if (Model.Administrator)
+                            {
+                                <td><input type="checkbox" name="selecionados" form="professional-batch"
+                                    value="@($"{item.Record.Id:D}:{item.Record.Version}")" aria-label="Selecionar @name"></td>
+                            }
+                            <th scope="row"><a href="@Model.Link($"/{item.Record.Id:D}")">@name</a></th>
+                            <td>@item.Record.Category</td><td>@(item.Record.ClientUnitId.HasValue ? item.Employer : "Todos da filial")</td>
+                            <td>@item.Record.Credential</td><td>@SstAgendaPage.Display(item.Record.ExpiresOn)</td><td>@SstProfessionalDirectoryModel.Status(item)</td></tr>
+                    }
+                    </tbody>
+                </table></div>
+            }
+        }
+        <nav class="row-actions" aria-label="Páginas de profissionais">
+            @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+            @if (Model.HasNext) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+        </nav>
+    </section>
+}
+@section Scripts { <script defer src="@Request.PathBase/js/sst-professional-batch.js"></script> }

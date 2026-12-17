@@ -1,0 +1,59 @@
+@model PestAssetDirectoryModel
+@{
+    var detail = Model.Detail!;
+    var item = detail.Item;
+    var row = item.Record;
+    var suffix = $"/{row.Id:D}";
+    var root = Context.Request.PathBase;
+}
+<section class="panel">
+    <div class="section-title"><h2>@item.Code · @row.Name</h2><span class="pill">@(row.Active ? "Ativo" : "Arquivado")</span></div>
+    <dl class="info">
+        <dt>Identificação</dt><dd>@row.Reference</dd><dt>Categoria</dt><dd>@row.Category</dd>
+        <dt>Cliente e local</dt><dd>@item.Client · @(item.Address ?? "Local do cliente")</dd>
+        @if (row.AreaId is Guid parent) { <dt>Área de origem</dt><dd><a href="@root/areas-pragas/@parent">@item.Area</a></dd> }
+        @if (row.Notes.Length > 0) { <dt>Descrição</dt><dd>@row.Notes</dd> }
+    </dl>
+    <div class="row-actions">
+        @if (row.Active && Model.MayManage) { <a class="button secondary" href="@Model.Link(suffix + "/editar")">Editar cadastro de manejo</a> }
+        @if (row.Category == PestMonitoring.Area)
+        {
+            <a class="button secondary" href="@root/mip?area=@row.Id">Inspeções desta área</a>
+            @if (row.Active && Model.MayManage)
+            {
+                <a class="button secondary" href="@Model.Link("/novo", client: row.ClientUnitId, area: row.Id, category: PestMonitoring.Point)">Novo ponto da área</a>
+                <a class="button secondary" href="@Model.Link("/novo", client: row.ClientUnitId, area: row.Id, category: PestMonitoring.Target)">Nova praga-alvo da área</a>
+            }
+        }
+        @if (row.Category == PestMonitoring.Point)
+        {
+            <a class="button secondary" href="@root/mip?ponto=@row.Id">Evolução do ponto</a>
+            @if (row.Active) { <a class="button primary" href="@root/mip/novo?ponto=@row.Id">Registrar inspeção deste ponto</a> }
+        }
+    </div>
+</section>
+@if (row.Category == PestMonitoring.Area)
+{
+    <section class="panel">
+        <h2>Pontos e pragas-alvo da área</h2>
+        @if (detail.Children.Count == 0) { <p class="empty-state">Nenhum cadastro ativo nesta área.</p> }
+        else
+        {
+            <ul>@foreach (var child in detail.Children)
+            { <li><a href="@root/areas-pragas/@child.Record.Id">@child.Code · @child.Record.Reference · @child.Record.Name</a> · @child.Record.Category</li> }</ul>
+            <a href="@root/areas-pragas?area=@row.Id">Consultar todos os registros da área</a>
+        }
+    </section>
+}
+<section class="panel">
+    <h2>Histórico do cadastro</h2>
+    <ul>@foreach (var itemHistory in detail.History)
+    { <li>@Ui.AuditAction(Products.Find("dedetizacao")!, itemHistory.Action) · @itemHistory.Author · @Ui.Date(itemHistory.At) @itemHistory.Detail</li> }</ul>
+    @if (Model.MayManage)
+    {
+        <form method="post" action="@Model.Link(suffix, handler: "Situacao")" asp-antiforgery="true">
+            <input type="hidden" name="version" value="@row.Version">
+            <button class="button secondary" name="active" value="@(row.Active ? "false" : "true")">@(row.Active ? "Arquivar cadastro" : "Restaurar cadastro")</button>
+        </form>
+    }
+</section>

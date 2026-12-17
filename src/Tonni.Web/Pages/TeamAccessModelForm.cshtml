@@ -1,0 +1,34 @@
+@page
+@model TeamAccessModelFormModel
+@{
+    ViewData["Title"] = Model.UsesPermissionGroups
+        ? Model.Id.HasValue ? "Editar grupo de permissões" : "Novo grupo de permissões"
+        : Model.Id.HasValue ? "Editar modelo de acesso" : "Novo modelo de acesso";
+    var back = Model.Back;
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Reutilize as mesmas permissões em convites e vínculos da filial.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAction" asp-antiforgery="true" class="form-grid">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <input type="hidden" asp-for="Input.Version">
+        <label>@(Model.UsesPermissionGroups ? "Nome do grupo" : "Nome do modelo")<input asp-for="Input.Name" maxlength="120" required></label>
+        <label>Perfil de negócio<select asp-for="Input.Role" required>
+            @foreach (var role in TeamAdministration.RolesAvailable) { <option value="@role">@role</option> }
+        </select></label>
+        @if (Model.Current is { } current)
+        {
+            <input type="hidden" asp-for="Input.Branch">
+            <label>Unidade<input value="@Model.Units.Single(unit => unit.Id == current.Branch).Name" readonly></label>
+        }
+        else
+        {
+            <label>Unidade<select asp-for="Input.Branch" required>
+                @foreach (var unit in Model.Units) { <option value="@unit.Id">@unit.Name</option> }
+            </select></label>
+        }
+        <label class="check"><input asp-for="Input.Active">@(Model.UsesPermissionGroups ? "Grupo ativo" : "Modelo ativo")</label>
+        <label class="wide">Descrição<textarea asp-for="Input.Description" rows="3" maxlength="500"></textarea></label>
+        <partial name="_TeamPermissions" model="@(new TeamPermissionFields(Model.Options, Model.Input.Permissions))" />
+        <partial name="_FormActions" model="back" />
+    </form>
+</section>

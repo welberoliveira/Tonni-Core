@@ -1,0 +1,82 @@
+@page
+@model ClimateCommissionsModel
+@{ ViewData["Title"] = "Comissões de serviço"; var ledger = Model.Ledger; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div><div class="row-actions">
+    <a class="button secondary" href="@Request.PathBase/custos?categoria=Comiss%C3%A3o">Relatório de custos</a>
+    @if (Model.Manage)
+    {
+        <a class="button secondary" href="@Model.BasePath/regras">Regras de comissão</a>
+        <a class="button primary" href="@Model.BasePath/retroativas">Gerar retroativas</a>
+    }
+</div></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+<section class="panel stack">
+    <dl class="metrics" aria-label="Totais do período, por cliente e técnico selecionados">
+        <div><dt>Saldo pendente</dt><dd>@Ui.Money(ledger.Totals.Pending)</dd></div>
+        <div><dt>Valor repassado</dt><dd>@Ui.Money(ledger.Totals.Paid)</dd></div>
+        <div><dt>Saldo cancelado ou arquivado</dt><dd>@Ui.Money(ledger.Totals.Cancelled)</dd></div>
+    </dl>
+    <form method="get" class="filters">
+        <label>Data inicial<input name="inicio" type="date" value="@Model.From?.ToString("yyyy-MM-dd")" required></label>
+        <label>Data final<input name="fim" type="date" value="@Model.To?.ToString("yyyy-MM-dd")" required></label>
+        <label>Técnico<select name="tecnico"><option value="">Todos</option>
+            @foreach (var option in Model.Technicians) { <option value="@option.Id" selected="@(Model.Technician == option.Id)">@option.Label</option> }
+        </select></label>
+        <label>Cliente<select name="cliente"><option value="">Todos</option>
+            @foreach (var option in Model.Clients) { <option value="@option.Id" selected="@(Model.Client == option.Id)">@option.Label</option> }
+        </select></label>
+        <label>Situação<select name="situacao"><option value="">Todas (@ledger.Overall)</option>
+            @foreach (var option in ClimateCosts.CommissionStatuses)
+            {
+                <option value="@option.Key" selected="@(Model.Status == option.Key)">@option.Value (@ledger.Counts.GetValueOrDefault(option.Key))</option>
+            }
+        </select></label>
+        <label>Itens por página<select name="tamanho">
+            @foreach (var size in ClimateCosts.CommissionPageSizes)
+            { <option value="@size" selected="@(ledger.Size == size)">@size</option> }
+        </select></label>
+        <button class="button primary" type="submit">Filtrar</button>
+        <a class="button secondary" href="@Model.BasePath">Limpar filtros</a>
+    </form>
+    @if (Model.HasClient)
+    {
+        <div class="row-actions">
+            <a class="button secondary" href="@Model.PageLink(1, removeClient: true)">Remover filtro de cliente</a>
+            <a class="button secondary" asp-page="/Clients" asp-route-id="@Model.Client">Voltar ao cliente</a>
+        </div>
+    }
+    @if (ledger.Rows.Count == 0) { <p class="empty-state">Nenhuma comissão nesta página. Revise os filtros ou volte à página anterior.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Data</th><th scope="col">Técnico</th><th scope="col">Cliente</th><th scope="col">Ordem</th>
+                <th scope="col">Regra aplicada</th><th scope="col">Base</th><th scope="col">Comissão</th><th scope="col">Situação</th>
+                <th scope="col">Ações</th></tr></thead>
+            <tbody>
+                @foreach (var row in ledger.Rows)
+                {
+                    <tr>
+                        <td>@row.Day.ToString("dd/MM/yyyy")</td><td>@row.Technician</td><td>@row.Client</td>
+                        <td>
+                            @if (Model.CanOpenOrder)
+                            { <a asp-page="/Orders" asp-route-id="@row.Order">@row.OrderNumber</a> }
+                            else { @row.OrderNumber }
+                        </td>
+                        <td>@row.Mode · @ClimateCommissionsModel.RateLabel(row.Mode, row.Rate)</td><td>@Ui.Money(row.Basis)</td>
+                        <th scope="row">@row.Code · @Ui.Money(row.Amount)</th><td>@row.Status</td>
+                        <td><a href="@Model.DetailLink(row.Id)" aria-label="Ver comissão @row.Code">Ver detalhes</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+    }
+    <p class="muted">Itens @Model.FirstItem a @Model.LastItem de @ledger.Total</p>
+    @if (Model.Index > 1 || Model.HasNext)
+    {
+        <nav class="pagination" aria-label="Páginas das comissões">
+            @if (Model.Index > 1) { <a href="@Model.PageLink(Model.Index - 1)">Anterior</a> }
+            <span aria-current="page">Página @Model.Index</span>
+            @if (Model.HasNext) { <a href="@Model.PageLink(Model.Index + 1)">Próxima</a> }
+        </nav>
+    }
+</section>

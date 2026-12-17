@@ -1,0 +1,12 @@
+@model IReadOnlyList<SecurityMovementRow>
+<div class="table-scroll"><table><thead><tr><th>Data</th><th>Peça</th><th>Movimento</th><th>Quantidade</th><th>Saldo após</th><th>Ordem</th><th>Usuário</th><th>Motivo</th></tr></thead><tbody>
+@foreach (var row in Model)
+{
+    var item = row.Movement;
+    <tr><td>@Ui.Date(item.Created)</td><th scope="row"><a asp-page="/SecurityParts" asp-route-id="@row.Part.Id">@row.Part.Number · @row.Part.Name</a></th>
+        <td>@item.Kind</td><td>@(item.Quantity > 0 ? "+" : "")@item.Quantity</td><td>@item.BalanceAfter</td>
+        <td>@if (row.OrderId is Guid order) { <a asp-page="/Orders" asp-route-id="@order">@row.OrderNumber</a> }</td>
+        <td>@(row.Actor ?? "Conta indisponível")</td><td>@item.Reason</td></tr>
+}
+</tbody></table></div>
+@if (Model.Count == 0) { <p class="empty-state">Nenhuma movimentação neste recorte.</p> }

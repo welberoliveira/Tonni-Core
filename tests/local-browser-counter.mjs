@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { openExpansionPage } from "./local-browser-expansion.mjs";
+
+export async function verifyOpticalCounter(browser) {
+    const {js,until,screenshot}=browser;
+    const {root,create,click,inspect,send,navigate,id,size,fits,q,action}=await openExpansionPage(browser,"oticas");
+    const key=randomUUID().slice(0,8);
+    const date=new Date();
+    const day=n=>new Date(date.getFullYear(),date.getMonth(),date.getDate()+n,12).toISOString().slice(0,10);
+    await size(1440,1070);
+    const staff=await create("equipe",{nome:"Sofia "+key,cargo:"Consultora",status:"Ativo",pin:"3156"});
+    const person=id(staff);
+    const privateData=(await inspect(staff)).fields;
+    assert.ok(!("pin" in privateData || "pinHash" in privateData));
+    const client=id(await create("clientes",{nome:"Carla "+key,tipo:"Física",status:"Ativo"}));
+    const schedule=n=>root+"/atendimento-dia?dia="+day(n)+"&pessoa="+person+"&de=08:00&ate=13:00&minutos=30";
+    const more={nome:"Ajuste de armação",cliente:client,tipo:"Ajuste",origem:"Existente",status:"Agendada"};
+    const slot='[data-slot="09:00"]';
+    await navigate(schedule(1));
+    const url=await js("document.querySelector("+q(slot)+").getAttribute('href')");
+    await click(slot);
+    await until("location.pathname.endsWith('/agenda/novo') && document.readyState==='complete'","Abrir horário livre");
+    for(const [key,value] of Object.entries({responsavel:person,inicio:day(1)+"T09:00",duracao:"30"}))
+        assert.equal(await js("document.getElementsByName("+q("f."+key)+")[0]?.value"),value,key);
+    const future=await send("[data-expansion-form]",more,"Agendada");
+    await navigate(url);
+    await send("[data-expansion-form]",more,null,"Horário ocupado");
+    await navigate(schedule(1));
+    assert.ok(!await js("!!document.querySelector("+q(slot)+")"));
+    assert.equal(await js("document.querySelector('.optical-day li a')?.pathname"),future);
+    assert.ok(await fits());
+    await screenshot("oticas-horarios");
+    const today=await create("agenda",{...more,inicio:day(0)+"T10:00",responsavel:person,duracao:"30",nome:"Retirada de óculos",tipo:"Retirada"},"Agendada");
+    await action("registrar-chegada",{},"Na fila");
+    const item=(await inspect(today)).fields.fila;
+    const counter=root+"/fila-balcao/"+item;
+    assert.equal(await js("document.querySelector('[data-open-counter]')?.pathname"),counter);
+    await size(390,1200);
+    await navigate(schedule(0));
+    const target='[data-slot-id="'+item+'"]';
+    assert.ok(await fits(),"Grade diária no celular");
+    await js("document.querySelector("+q(target)+").scrollIntoView({block:'center'})");
+    await screenshot("oticas-fila-celular");
+    await click(target);
+    await until("location.pathname==="+q(counter)+" && document.readyState==='complete'","Abrir a fila do dia");
+    assert.ok(await fits(),"Ficha da fila no celular");
+    await action("chamar",{pin:"3156"},"Em atendimento");
+    assert.equal((await inspect(today)).record.state,"Em atendimento");
+    await action("encerrar-atendimento",{resultado:"Ganho"},"Encerrado");
+    await click("[data-open-booking]");
+    await until("location.pathname==="+q(today)+" && document.readyState==='complete'","Voltar ao agendamento");
+    assert.equal(await js("document.querySelector('.page-heading p')?.innerText"),"Concluída");
+    assert.equal((await inspect(counter)).fields.resultado,"Ganho");
+    await size(1440,1070);
+    console.log("Balcão de Óticas no Chrome · horário livre, conflito recusado, chegada, fila a 390 px, PIN, chamada e conclusão sincronizada.");
+}

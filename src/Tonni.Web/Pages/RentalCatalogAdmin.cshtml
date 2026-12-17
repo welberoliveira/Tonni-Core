@@ -1,0 +1,84 @@
+@page "/catalogo-publico/{id:guid?}"
+@model RentalCatalogAdminModel
+@using Microsoft.AspNetCore.WebUtilities
+@{ ViewData["Title"] = RentalPublicCatalog.Title; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Equipamentos e solicitações da filial em uso.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Back">Voltar</a> }
+        else
+        {
+            <a class="button secondary" href="@Request.PathBase/meu-site">Meu site</a>
+            <a class="button secondary" href="@Model.Base/solicitacoes">Solicitações do catálogo</a>
+            <a class="button primary" href="@Model.NewLink">Novo equipamento no catálogo</a>
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<div class="stack">
+@if (Model.Detail is { } item)
+{
+    <section class="panel">
+        <div class="section-title"><div><h2>@item.Name</h2><p>@item.Code · @(item.Archived ? "Arquivada" : item.Visible && item.AssetActive ? "Visível na página publicada" : "Oculta")</p></div>
+            @if (!item.Archived) { <a class="button secondary" href="@Model.Edit(item.Id)">Editar ficha</a> }
+        </div>
+        <dl class="info">
+            <dt>Categoria</dt><dd>@(item.Category.Length == 0 ? "Sem categoria" : item.Category)</dd>
+            <dt>Texto de apresentação</dt><dd>@(item.Description.Length == 0 ? "Sem texto" : item.Description)</dd>
+            <dt>Canal de contato</dt><dd>@(item.Contact.Length == 0 ? "Pelo pedido de orçamento" : item.Contact)</dd>
+        </dl>
+        <div class="row-actions">
+            <a class="button secondary" href="@Request.PathBase/cadastros?id=@item.Asset">Abrir ficha do acervo</a>
+            <form method="post" action="@QueryHelpers.AddQueryString(Model.Open(item.Id), "handler", "Arquivar")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@item.Version">
+                <button type="submit" class="button secondary" name="archived" value="@(!item.Archived ? "true" : "false")">@(item.Archived ? "Restaurar ficha" : "Arquivar ficha")</button>
+            </form>
+        </div>
+    </section>
+}
+else
+{
+    var publication = Model.Listings.Publication;
+    <section class="panel">
+        <div class="section-title"><div><h2>Página pública</h2><p>@(publication.Active ? "Publicada" : "Fora do ar")</p></div>
+            <a class="button secondary" href="@Model.Base/previa">Prévia da página própria</a>
+        </div>
+        @if (publication.Key is Guid key)
+        {
+            @if (publication.Active) { <label>Endereço público<input type="url" readonly value="@Model.Storefront(key)"></label> }
+            <div class="row-actions">
+                @if (publication.Active) { <a class="button secondary" href="@Model.Storefront(key)" target="_blank" rel="noopener">Abrir catálogo publicado</a> }
+                <form method="post" action="@QueryHelpers.AddQueryString(Model.List(Model.Listings.Page), "handler", "Publicar")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@publication.Version">
+                    <button type="submit" class="button @(publication.Active ? "secondary" : "primary")" name="active" value="@(!publication.Active ? "true" : "false")">@(publication.Active ? "Retirar do ar" : "Publicar catálogo")</button>
+                </form>
+            </div>
+        }
+        else { <p>Cadastre um equipamento e marque a ficha como visível para publicar.</p> }
+    </section>
+    <section class="panel">
+        <form method="get" class="filters">
+            <label>Buscar equipamento ou categoria<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativas</option><option value="true" selected="@Model.Archived">Arquivadas</option></select></label>
+            <button class="button secondary">Consultar</button><a class="button secondary" href="@Model.Base">Limpar filtros</a>
+        </form>
+        <h2>Equipamentos no catálogo</h2>
+        @if (Model.Listings.Rows.Count == 0) { <p>Nenhum equipamento encontrado neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th scope="col">Equipamento</th><th scope="col">Categoria</th><th scope="col">Situação</th></tr></thead><tbody>
+                @foreach (var row in Model.Listings.Rows)
+                {
+                    <tr><th scope="row"><a href="@Model.Open(row.Id)">@row.Code · @row.Name</a></th>
+                        <td>@(row.Category.Length == 0 ? "—" : row.Category)</td>
+                        <td>@(row.Archived ? "Arquivada" : !row.AssetActive ? "Equipamento arquivado no acervo" : row.Visible ? "Visível na página publicada" : "Oculta")</td></tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="pagination">
+            @if (Model.Listings.Page > 1) { <a href="@Model.List(Model.Listings.Page - 1)">Página anterior</a> }
+            @if (Model.Listings.More) { <a href="@Model.List(Model.Listings.Page + 1)">Próxima página</a> }
+        </div>
+    </section>
+}
+</div>

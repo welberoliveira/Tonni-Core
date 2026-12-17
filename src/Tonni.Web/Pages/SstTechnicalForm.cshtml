@@ -1,0 +1,88 @@
+@page
+@model SstTechnicalFormModel
+@{
+    var saved = Model.Detail?.Record;
+    var editing = saved is not null;
+    var ppp = Model.Input.Kind == SstTechnicalReports.Ppp;
+    var insalubrity = Model.Input.Kind == SstTechnicalReports.Insalubrity;
+    ViewData["Title"] = ppp ? (editing ? "Editar PPP" : "Novo PPP") : (editing ? "Editar laudo" : "Novo laudo");
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Selecione a origem e registre os dados para a revisão técnica.</p></div>
+    @if (ppp) { <a class="button secondary" href="@(Request.PathBase + SstTechnicalReports.PppGuidePath)">Como funciona o PPP</a> }
+</div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid" enctype="multipart/form-data" data-sst-structure>
+        <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Tipo de documento<select asp-for="Input.Kind" required data-sst-technical-kind disabled="@editing"><option value="">Selecione</option>
+            @foreach (var kind in SstTechnicalReports.Kinds) { <option value="@kind">@kind</option> }
+        </select></label>
+        <label>Título<input asp-for="Input.Title" maxlength="120" required></label>
+        <label>Empregador<select asp-for="Input.Employer" required data-sst-employer-parent disabled="@editing"><option value="">Selecione</option>
+            @foreach (var employer in Model.Employers) { <option value="@employer.Id">@employer.Name</option> }
+        </select></label>
+        <label>Estabelecimento<select asp-for="Input.Site" required data-sst-parent data-sst-employer-choices disabled="@editing"><option value="">Selecione</option>
+            @foreach (var site in Model.Sites) { <option value="@site.Id" data-employer="@site.EmployerId">@site.Establishment</option> }
+        </select></label>
+        <label>Inventário de origem<select asp-for="Input.Group" data-sst-choices><option value="">Todos os grupos ativos do estabelecimento</option>
+            @foreach (var group in Model.Groups) { <option value="@group.Id" data-establishment="@group.Establishment">@group.Label</option> }
+        </select></label>
+        <fieldset class="wide record-fieldset" data-sst-ghe-color="@SstTechnicalReports.Insalubrity" hidden="@(!insalubrity)" disabled="@(!insalubrity)">
+            <legend>Apresentação do grupo de exposição</legend>
+            <label>Cor do GHE<input name="Input.GroupColor" type="color" value="@(Model.Input.GroupColor ?? SstTechnicalReports.DefaultGroupColor)"
+                                  aria-describedby="sst-ghe-color-help"></label>
+            <p id="sst-ghe-color-help">Use a cor para destacar o grupo de exposição na prévia, no PDF e no Word.</p>
+        </fieldset>
+        <label data-sst-ppp>Trabalhador do PPP<select asp-for="Input.Worker" data-sst-choices disabled="@editing"><option value="">Selecione</option>
+            @foreach (var worker in Model.Workers) { <option value="@worker.Id" data-establishment="@worker.Establishment">@worker.Label</option> }
+        </select></label>
+        @if (saved is not null)
+        {
+            <input type="hidden" name="Input.Kind" value="@saved.Kind">
+            <input type="hidden" name="Input.Employer" value="@saved.ClientUnitId">
+            <input type="hidden" name="Input.Site" value="@saved.EstablishmentId">
+            <input type="hidden" name="Input.Worker" value="@saved.WorkerId">
+        }
+        <label>Responsável técnico<select asp-for="Input.Professional" required data-sst-employer-choices><option value="">Selecione</option>
+            @foreach (var person in Model.People)
+            { <option value="@person.Id" data-employer="@(person.Employer?.ToString("D") ?? "")">@person.Name · @person.Credential</option> }
+        </select></label>
+        <label>Responsável legal<input asp-for="Input.Representative" maxlength="150"></label>
+        <label>Modelo publicado<select asp-for="Input.Template"><option value="">Modelo padrão Tonni</option>
+            @foreach (var template in Model.Templates) { <option value="@template.Id">@template.Name · Revisão @template.Revision</option> }
+        </select></label>
+        <label>Data de referência<input asp-for="Input.Day" type="date" required></label>
+        <label>Início da exposição<input asp-for="Input.ExposureFrom" type="date" data-sst-ppp-date></label>
+        <label>Fim da exposição<input asp-for="Input.ExposureTo" type="date" data-sst-ppp-date></label>
+        <fieldset class="wide record-fieldset" data-sst-ppp-work hidden="@(!ppp)" disabled="@(!ppp)">
+            <legend>Dados do PPP</legend>
+            <label>Classificação BR/PDH<select asp-for="Input.Ppp!.Classification" required>
+                <option value="">Selecione</option>
+                @foreach (var option in SstTechnicalReports.PppClassifications) { <option value="@option">@option</option> }
+            </select></label>
+            <label>Regime de revezamento<input asp-for="Input.Ppp!.ShiftRotation" maxlength="150"></label>
+        </fieldset>
+        <label class="check wide"><input asp-for="Input.IncludeWorkerCount"> Mostrar quantidade de trabalhadores no recorte</label>
+        <label class="wide">Metodologia, medições e referências<textarea asp-for="Input.Method" maxlength="3000" rows="4"></textarea></label>
+        <label class="wide">Conclusão técnica<textarea asp-for="Input.Conclusion" maxlength="4000" rows="4"></textarea></label>
+        <label class="wide">Descrição da revisão<textarea asp-for="Input.Note" maxlength="1000" rows="3" required="@(saved?.Published > 0)"></textarea></label>
+        <fieldset class="wide record-fieldset" data-sst-ltcat hidden="@(Model.Input.Kind != SstTechnicalReports.Ltcat)"
+                  disabled="@(Model.Input.Kind != SstTechnicalReports.Ltcat)">
+            <legend>Capa do LTCAT</legend>
+            <label class="check"><input type="checkbox" name="Input.IncludeCompanyLogo" value="true" checked="@(Model.Input.IncludeCompanyLogo == true)">
+                Incluir o logotipo cadastrado em Aparência da empresa</label>
+            <input type="hidden" name="Input.IncludeCompanyLogo" value="false">
+            <label for="Cover">Imagem da capa personalizada</label>
+            <input asp-for="Cover" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" aria-describedby="ltcat-cover-help">
+            <p id="ltcat-cover-help">PNG ou JPEG de até 3 MB e 16 megapixels. Confira o resultado na prévia antes de publicar.</p>
+            @if (saved?.CoverName is string coverName)
+            {
+                <p>Capa atual · @coverName</p>
+                <label class="check"><input type="checkbox" name="Input.RemoveCover" value="true" checked="@Model.Input.RemoveCover">
+                    Remover a capa personalizada</label>
+            }
+        </fieldset>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@section Scripts { <script defer src="@Url.Content("~/js/sst-structure.js")" asp-append-version="true"></script> }

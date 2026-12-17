@@ -1,0 +1,18 @@
+@page "/pcmso/conferencia/{id:guid}/convocacao"
+@model SstPcmsoNoticeSettingsModel
+@{ ViewData["Title"] = "Convocação automática da unidade"; }
+<div class="page-heading"><div><h1>Convocação automática da unidade</h1><p>@Model.Detail.Site</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is { } message) { <p class="record-form-error wide" role="alert">@message</p> }
+        <label class="check wide"><input asp-for="Input.Enabled"> Enfileirar convocação ao confirmar agendamento pelo PCMSO</label>
+        <label class="check wide"><input asp-for="NotifyEmployer"> Avisar o empregador quando um lote for agendado</label>
+        <label class="wide">E-mail autorizado pelo empregador<input asp-for="EmployerEmail" type="email" maxlength="254" aria-describedby="aviso-empregador-ajuda">
+            <small id="aviso-empregador-ajuda">O aviso do lote informa unidade, data, horário, local e quantidade de agendamentos ativos.</small>
+        </label>
+        <label>Horário de comparecimento<input asp-for="Input.Time" type="time" asp-format="{0:HH:mm}"></label>
+        <label>Local de comparecimento<input asp-for="Input.Place" maxlength="250"></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

@@ -1,0 +1,20 @@
+@page
+@model WorkshopServiceCatalogFormModel
+@{ ViewData["Title"] = Model.Id.HasValue ? "Editar serviço" : "Novo serviço"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@WorkshopServiceCatalog.Title</p></div></div>
+<section class="panel">
+    <form class="form-grid" method="post" action="@Model.FormPath" asp-antiforgery="true">
+        <input asp-for="Operation" type="hidden"><input asp-for="Version" type="hidden">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label class="wide">Nome do serviço<input asp-for="Name" maxlength="150" required></label>
+        <label>Tipo<select asp-for="Kind" required>
+            <option value="">Selecione</option>
+            @foreach (var kind in WorkshopServiceCatalog.Kinds) { <option value="@kind">@kind</option> }
+        </select></label>
+        <label>Valor padrão<input asp-for="DefaultPrice" inputmode="decimal" maxlength="18" placeholder="0,00"></label>
+        <label>Código de tributação nacional<input asp-for="TaxCode" inputmode="numeric" maxlength="6" pattern="[0-9]{6}"></label>
+        <label>Alíquota de ISS cadastrada (%)<input asp-for="IssRate" inputmode="decimal" maxlength="6"></label>
+        <label class="check wide"><input asp-for="Active"> Serviço ativo para novas seleções</label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

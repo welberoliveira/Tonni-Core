@@ -1,0 +1,101 @@
+@page
+@model SecurityAssetDirectoryModel
+@{ ViewData["Title"] = SecurityAssets.Title; }
+<div class="page-heading"><div><h1>@SecurityAssets.Title</h1><p>Identifique centrais, câmeras e outros equipamentos por unidade e sistema instalado.</p></div>
+    <a class="button primary" href="@Model.Link("/novo")">Cadastrar equipamento</a>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } detail)
+{
+    var asset = detail.Asset;
+    <section class="panel">
+        <div class="section-title"><h2>@asset.Number · @asset.Name</h2>
+            <a class="button secondary" href="@Model.Link()">Voltar à lista</a></div>
+        <dl class="info">
+            <dt>Unidade</dt><dd><a asp-page="/SecuritySites" asp-route-id="@asset.SiteId">@detail.Site</a></dd>
+            <dt>Sistema</dt><dd><a asp-page="/SecuritySystems" asp-route-id="@asset.SystemId">@detail.System</a></dd>
+            <dt>Cliente</dt><dd>
+                @if (Model.MayReadClient) { <a asp-page="/Clients" asp-route-id="@detail.ClientUnitId">@detail.Client</a> }
+                else { @detail.Client }
+            </dd>
+            <dt>Endereço da unidade</dt><dd>@detail.SiteAddress</dd>
+            @if (asset.Manufacturer is { } manufacturer) { <dt>Fabricante</dt><dd>@manufacturer</dd> }
+            @if (asset.Brand is { } brand) { <dt>Marca</dt><dd>@brand</dd> }
+            @if (asset.Model is { } modelName) { <dt>Modelo</dt><dd>@modelName</dd> }
+            <dt>Número de série</dt><dd>@(asset.Serial ?? "Não informado")</dd>
+            <dt>Canais ou zonas</dt><dd>@asset.Channels</dd>
+            @if (asset.ConnectedPoints is int connectedPoints) { <dt>Pontos ligados</dt><dd>@connectedPoints</dd> }
+            <dt>Comunicação</dt><dd>@asset.Communication</dd>
+            <dt>IP ou identificador do acesso remoto</dt><dd>@asset.TechnicalReference</dd>
+            @if (asset.CctvTechnology is { } technology) { <dt>Tecnologia do CFTV</dt><dd>@technology</dd> }
+            <dt>Armazenamento</dt><dd>@asset.Storage</dd>
+            <dt>Retenção informada</dt><dd>@asset.Retention</dd>
+            @if (asset.Battery is { } battery) { <dt>Bateria</dt><dd>@battery</dd> }
+            @if (asset.Ownership is { } ownership) { <dt>Propriedade do equipamento</dt><dd>@ownership</dd> }
+            @if (asset.InstallationSpot is { } spot) { <dt>Local de instalação</dt><dd>@spot</dd> }
+            @if (asset.InstalledOn is DateOnly installedOn) { <dt>Instalação</dt><dd>@installedOn.ToString("dd/MM/yyyy")</dd> }
+            <dt>Garantia até</dt><dd>@asset.WarrantyUntil?.ToString("dd/MM/yyyy")</dd>
+            @if (asset.Description is { } description) { <dt>Descrição do equipamento</dt><dd class="preserve-lines">@description</dd> }
+            <dt>Situação</dt><dd><span class="pill">@(asset.Active ? "Ativo" : "Inativo")</span></dd>
+        </dl>
+        <div class="row-actions">
+            <a class="button secondary" href="@Model.Link($"/{asset.Id:D}/editar")">Editar</a>
+            @if (asset.Active)
+            {
+                <a class="button secondary" href="@($"{Request.PathBase}/ocorrencias/novo?equipamento={asset.Id:D}")">Abrir ocorrência</a>
+                @if (Model.MaySchedule)
+                {
+                    <a class="button secondary" href="@($"{Request.PathBase}/agenda/novo?equipamento={asset.Id:D}")">Agendar visita</a>
+                    <a class="button secondary" href="@($"{Request.PathBase}/preventivas/novo?equipamento={asset.Id:D}")">Criar plano preventivo</a>
+                }
+            }
+            <a class="button secondary" href="@($"{Request.PathBase}/historico?unidade={asset.SiteId:D}&sistema={asset.SystemId:D}&equipamento={asset.Id:D}")">Histórico do equipamento</a>
+            <form method="post" asp-antiforgery="true" action="@Model.Link($"/{asset.Id:D}", handler: "Situacao")">
+                <input type="hidden" name="id" value="@asset.Id"><input type="hidden" name="version" value="@asset.Version">
+                <input type="hidden" name="active" value="@(!asset.Active ? "true" : "false")">
+                <button class="button secondary">@(asset.Active ? "Arquivar" : "Restaurar")</button>
+            </form>
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters" data-security-sites data-security-directory>
+            <label>Nome, série, fabricante, marca ou modelo<input type="search" name="q" value="@Model.Filter.Search"></label>
+            <label>Cliente<select name="cliente" data-client-filter><option value="">Todos</option>
+                @foreach (var client in Model.Clients) { <option value="@client.Id" selected="@(client.Id == Model.Filter.ClientUnitId)">@client.Name</option> }
+            </select></label>
+            <label>Unidade<select name="unidade" data-site><option value="">Todas</option>
+                @foreach (var site in Model.Sites) { <option value="@site.Id" data-customer="@site.ParentId" selected="@(site.Id == Model.Filter.SiteId)">@site.Name</option> }
+            </select></label>
+            <label>Sistema instalado<select name="sistema" data-system><option value="">Todos</option>
+                @foreach (var system in Model.Systems) { <option value="@system.Id" data-unit="@system.ParentId" selected="@(system.Id == Model.Filter.SystemId)">@system.Name</option> }
+            </select></label>
+            <label>Situação<select name="situacao">
+                <option value="ativos" selected="@(Model.Filter.Active == true)">Ativos</option>
+                <option value="arquivados" selected="@(Model.Filter.Active == false)">Inativos (arquivados)</option>
+                <option value="todos" selected="@(Model.Filter.Active is null)">Todos</option>
+            </select></label>
+            <button class="button secondary">Buscar</button>
+        </form>
+        <div class="table-scroll"><table><thead><tr><th>Equipamento</th><th>Número de série</th><th>Cliente</th><th>Instalação</th><th>Cidade</th><th>Sistema</th><th>Garantia até</th><th>Situação</th></tr></thead><tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr><th scope="row"><a href="@Model.Link($"/{row.Asset.Id:D}")">@row.Asset.Number · @row.Asset.Name</a></th>
+                    <td>@row.Asset.Serial</td><td>@row.Client</td>
+                    <td>@row.Site @if (row.Asset.InstallationSpot is { } spot) { <span>· @spot</span> }</td>
+                    <td>@row.AddressDetails?.City</td><td>@row.System</td><td>@row.Asset.WarrantyUntil?.ToString("dd/MM/yyyy")</td>
+                    <td><span class="pill">@(row.Asset.Active ? "Ativo" : "Inativo")</span></td></tr>
+            }
+        </tbody></table></div>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum equipamento neste recorte.</p> }
+        <div class="pagination">
+            @foreach (var link in new[] { (Visible: Model.PageNumber > 1, Number: Model.PageNumber - 1, Text: "Anterior"),
+                (Visible: Model.HasNextPage, Number: Model.PageNumber + 1, Text: "Próxima") })
+            {
+                if (link.Visible) { <a href="@Model.Link(page: link.Number)">@link.Text</a> }
+            }
+        </div>
+    </section>
+}

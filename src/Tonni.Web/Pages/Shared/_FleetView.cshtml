@@ -1,0 +1,80 @@
+@model FleetView
+@using System.Globalization
+@{
+    var root=Context.Request.PathBase+"/gestao";
+    var f=Model.Filter;
+    var ledger=Model.Key=="resultado-frota";
+    var fuel=Model.Key=="consumo-frota";
+    var due=Model.Key=="vencimentos-frota";
+    var br=CultureInfo.GetCultureInfo("pt-BR");
+    var links=new[]{("historico-frota","Histórico"),("consumo-frota","Consumo"),("vencimentos-frota","Vencimentos"),("resultado-frota","Resultado")};
+}
+<section data-fleet>
+    <nav class="expansion-actions" aria-label="Consultas da frota">
+        @foreach (var (key,name) in links.Where(x=>x.Item1!="resultado-frota" || Model.Finance))
+        {
+            <a class="button @(Model.Key==key?"primary":"secondary")" aria-current="@(Model.Key==key?"page":null)"
+               href="@root/@key?veiculo=@f.Vehicle">@name</a>
+        }
+    </nav>
+    <form method="get" class="panel expansion-panel fleet-filter">
+        <label>Veículo
+            <select name="veiculo">
+                <option value="">Toda a frota</option>
+                @foreach (var v in Model.Vehicles)
+                { <option value="@v.Value" selected="@(v.Value==f.Vehicle)">@v.Label</option> }
+            </select>
+        </label>
+        <label>Início<input name="inicio" type="date" value="@f.Start"></label>
+        <label>Fim<input name="fim" type="date" value="@f.End"></label>
+        @if (!fuel)
+        {
+            <label>Tipo<select name="tipo"><option value="">Todos</option>
+                @foreach(var t in Model.Types)
+                { <option selected="@(t==f.Type)">@t</option> }
+            </select></label>
+        }
+        <label>Buscar<input type="search" name="q" value="@f.Search" maxlength="120" placeholder="Nome ou detalhe"></label>
+        @if (due || fuel)
+        { <label class="fleet-flag"><input type="checkbox" name="alertas" value="1" checked="@f.Alerts"> Só alertas</label> }
+        <div class="expansion-actions">
+            <button class="button primary" type="submit">Filtrar</button>
+            <button class="button secondary" type="submit" name="csv" value="1">Exportar CSV</button>
+            <a href="@root/@Model.Key">Limpar</a>
+        </div>
+    </form>
+    <dl class="fleet-stats">
+        @foreach (var total in Model.Totals)
+        { <div class="panel"><dt>@total.Key</dt><dd>@total.Value</dd></div> }
+    </dl>
+    <section class="panel expansion-panel">
+        @if (fuel)
+        { <p>A média usa os quilômetros e litros dos ciclos encerrados no período. O primeiro tanque completo inicia o cálculo. A soma abastecida inclui as cargas parciais.</p> }
+        @if (ledger)
+        { <p>O resultado inclui percursos concluídos, lançamentos, abastecimentos, manutenção, pneus instalados, apólices, pagamentos de multas e documentos, franquias e indenizações de sinistros encerrados.</p> }
+        @if (due)
+        { <p>Alertas de documentos vencidos, prazos dos próximos 30 dias e limites de quilometragem atingidos. Para incluir revisões sem data, deixe o período em branco.</p> }
+        @if (Model.Lines.Count==0)
+        { <p>Nenhum registro para os filtros selecionados.</p> }
+        else
+        {
+            <ul class="fleet-list">
+            @foreach(var line in Model.Lines)
+            {
+                <li>
+                    <span>@(DateOnly.TryParseExact(line.Date,"yyyy-MM-dd",out var date)?date.ToString("dd/MM/yyyy"):"Por KM")<small>@line.Type</small></span>
+                    <span><a href="@root/@line.Kind/@line.Id">@line.Name</a><small>@line.Vehicle</small></span>
+                    <span class="@(line.Alert?"fleet-alert":null)">@line.Status<small>@line.Info</small></span>
+                    @if (Model.Finance && !due)
+                    {
+                        <span class="fleet-amount">
+                            @if (line.Income>0) { <strong>+ @line.Income.ToString("C2",br)</strong> }
+                            @if (line.Cost>0) { <span>− @line.Cost.ToString("C2",br)</span> }
+                        </span>
+                    }
+                </li>
+            }
+            </ul>
+        }
+    </section>
+</section>

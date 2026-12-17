@@ -1,0 +1,23 @@
+@page "/contas-a-receber/{id:guid}/recibos/{payment:guid}"
+@model WorkshopReceiptPreviewModel
+@{ ViewData["Title"] = "Recibo de recebimento"; }
+<div class="page-heading"><div><h1>Recibo @Model.Payment.Number</h1><p>Recebimento da cobrança @Model.Record.Number</p></div>
+    <div class="row-actions">
+        <a class="button secondary" href="@Model.Back">Voltar à cobrança</a>
+        <a class="button primary" href="@Model.Pdf">Baixar recibo em PDF</a>
+    </div>
+</div>
+<section class="panel">
+    @if (Model.Payment.Reversed) { <p class="record-form-error">Recebimento estornado. O PDF preserva o recibo original.</p> }
+    <dl class="info">
+        <dt>Cliente</dt><dd>@Model.Record.Client</dd>
+        <dt>Cobrança</dt><dd>@Model.Record.Description</dd>
+        @if (Model.PartCount > 1) { <dt>Parcela</dt><dd>@Model.Payment.PartNumber/@Model.PartCount</dd> }
+        <dt>Valor recebido</dt><dd>@Ui.Money(Model.Payment.Amount)</dd>
+        <dt>Data</dt><dd>@ExtinguisherValidityModel.Day(Model.Payment.ReceivedOn)</dd>
+        <dt>Forma</dt><dd>@Model.Payment.Method</dd>
+        @if (Model.Payment.Reference.Length > 0) { <dt>Referência</dt><dd>@Model.Payment.Reference</dd> }
+        <dt>Responsável</dt><dd>@Model.Payment.Actor</dd>
+    </dl>
+    @if (Model.Payment.ReceiptFooter is { Length: > 0 } footer) { <p>@footer</p> }
+</section>

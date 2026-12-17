@@ -1,0 +1,61 @@
+@page "/configuracao/campos"
+@model WorkflowFieldsModel
+@{ ViewData["Title"] = "Campos obrigatórios"; }
+<div class="page-heading"><div><h1>Campos obrigatórios</h1><p>Versão atual @Model.Settings.Version. As mudanças valem desde a abertura de novas ordens.</p></div>
+    @if (Model.MayEdit)
+    { <a class="button primary" href="@RecordForm.Address(Request,"configuracao/campos",null,null,null,false)">Novo campo</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel stack">
+    <form method="get" class="filters">
+        <label>Versão do formulário<select name="versao">@foreach (var version in Model.Settings.Versions)
+            { <option value="@version" selected="@(version == Model.Settings.Selected)">Versão @version</option> }
+        </select></label>
+        <label>Comparar com<select name="comparar"><option value="">Selecione uma versão</option>@foreach (var version in Model.Settings.Versions)
+            { <option value="@version" selected="@(version == Model.Compare)">Versão @version</option> }
+        </select></label>
+        <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativos</option><option value="true" selected="@Model.Archived">Arquivados</option></select></label>
+        <button class="button secondary">Consultar ou comparar versões</button>
+    </form>
+    <h2>Campos da versão @Model.Settings.Selected</h2>
+    <div class="table-scroll"><table><thead><tr><th>Campo</th><th>Formulário</th><th>Tipo</th><th>Obrigatoriedade</th><th>Ações</th></tr></thead><tbody>
+    @foreach (var row in Model.Settings.Fields.Where(item => item.Definition.Active != Model.Archived))
+    {
+        var definition = row.Definition;
+        <tr><th scope="row">@definition.Name</th><td>@row.StageTitle</td><td>@WorkflowFields.Kinds[definition.Kind]</td><td>@Model.Rule(row)</td><td>
+        @if (Model.MayEdit && Model.Settings.Selected == Model.Settings.Version)
+        {
+            <div class="row-actions">
+                @if (definition.Active) { <a class="button secondary" href="@RecordForm.Address(Request,"configuracao/campos",definition.Id,null,null,false)">Editar e visualizar</a> }
+                <form method="post" asp-page-handler="Situacao" asp-route-arquivados="@Model.Archived">
+                    <input type="hidden" name="id" value="@definition.Id"><input type="hidden" name="version" value="@Model.Settings.Version">
+                    <input type="hidden" name="active" value="@(!definition.Active ? "true" : "false")">
+                    <button class="button secondary">@(definition.Active ? "Arquivar" : "Restaurar")</button>
+                </form>
+            </div>
+        }
+        </td></tr>
+    }
+    </tbody></table></div>
+    @if (!Model.Settings.Fields.Any(row => row.Definition.Active != Model.Archived)) { <p class="empty-state">Nenhum campo personalizado neste recorte.</p> }
+</section>
+@if (Model.Settings.Comparison is { } other)
+{
+    var left = Model.Settings.Fields.ToDictionary(item => item.Definition.Id);
+    var right = other.ToDictionary(item => item.Definition.Id);
+    <section class="panel stack"><h2>Comparação de versões</h2>
+        <div class="table-scroll"><table><thead><tr><th>Versão @Model.Settings.Selected</th><th>Versão @Model.Compare</th></tr></thead><tbody>
+        @foreach (var id in left.Keys.Union(right.Keys))
+        {
+            <tr>@foreach (var row in new[] { left.GetValueOrDefault(id), right.GetValueOrDefault(id) })
+                { <td>@if (row is null) { <span>Campo ausente</span> }
+                    else { <strong>@row.Definition.Name</strong><div>@row.StageTitle · @WorkflowFields.Kinds[row.Definition.Kind]</div><div>@Model.Rule(row)</div>
+                        @if (!row.Definition.Active) { <small>Arquivado</small> }
+                        @if (row.Definition.Options.Length > 0) { <div>@string.Join(", ", row.Definition.Options)</div> } }
+                </td> }</tr>
+        }
+        </tbody></table></div>
+        @if (left.Count == 0 && right.Count == 0) { <p class="empty-state">As duas versões estão sem campos personalizados.</p> }
+    </section>
+}

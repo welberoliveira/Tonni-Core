@@ -1,0 +1,327 @@
+@page "/contas-a-receber/{id:guid?}"
+@model WorkshopReceivablesModel
+@inject Access RentalAccess
+@{ ViewData["Title"] = Model.IsSecurity ? WorkshopReceivables.SecurityTitle : Model.IsWater ? "Recebíveis e venda a prazo"
+    : Model.Aging && Model.Detail is null ? "Inadimplência" : Model.IsRental ? "Parcelas e recebimentos" : "Contas a receber"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Consulte cobranças, vencimentos e recebimentos da filial.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is { } receivable)
+        {
+            <a class="button secondary" href="@Model.Link()">@(Model.Aging ? "Voltar à inadimplência" : "Voltar às cobranças")</a>
+            @if (Model.SupportsPix)
+            { <a class="button secondary" href="@(Request.PathBase + ReceivableReminders.Path)/historico?cobranca=@receivable.Header.Id">Avisos da cobrança</a> }
+        }
+        else
+        {
+            <a class="button secondary" href="@Model.Link(format: "csv")">Exportar CSV</a>
+            @if (Model.IsRental) { <a class="button secondary" href="@Model.Link(format: "pdf")">Exportar PDF</a> }
+            @if (Model.IsRental && RentalAccess.RentalModuleEnabled(RentalModules.ReportSchedules) && RentalReportSchedules.MayManage(RentalAccess.Unit))
+            {
+                var filters = new RentalReportSelection(Model.Search, Client: Model.ClientFilter, TitleStatus: Model.Aging ? WorkshopPayables.Overdue : Model.Status);
+                <a class="button secondary" href="@RentalManagementReportsModel.ScheduleAddress(Request, RentalManagementReports.Receivables, filters: filters)">Agendar relatório</a>
+            }
+            @if (Model.HasAging && Model.Aging) { <a class="button secondary" href="@Request.PathBase/contas-a-receber">Contas a receber</a> }
+            @if (Model.HasAging && !Model.Aging) { <a class="button secondary" href="@Request.PathBase/inadimplencia">Ver inadimplência</a> }
+            @if (Model.IsPest)
+            {
+                <a class="button secondary" href="@Request.PathBase/financeiro">Contas a pagar</a>
+                @if (PestReports.CanReadFinanceDashboard(RentalAccess.Unit))
+                { <a class="button secondary" href="@(Request.PathBase + PestReports.FinanceDashboardPath)">@PestReports.FinanceDashboardTitle</a> }
+            }
+            @if (Model.IsWater) { <a class="button secondary" href="@Request.PathBase/caixa">Caixa, despesas e pagamentos</a> }
+            @if (Model.SupportsPix && Model.MayManage) { <a class="button secondary" href="@Request.PathBase/contas-a-receber/pix">Configurar Pix</a> }
+            @if (Model.SupportsPix)
+            { <a class="button secondary" href="@(Request.PathBase + ReceivableReminders.Path)/historico">@ReceivableReminders.Title</a> }
+            @if (Model.IsRental && Model.MayManage) { <a class="button secondary" asp-page="/RentalLateChargeSettings">@RentalLateCharges.Title</a> }
+            @if (Model.IsSst) { <a class="button secondary" href="@Request.PathBase/contratos/fechamento">Fechamento de contratos</a> }
+            @if (Model.MayViewSecurityReport) { <a class="button secondary" href="@Request.PathBase/relatorios">Relatório de faturamento</a> }
+            @if (Model.MayCreate && !Model.Aging) { <a class="button primary" href="@Model.Link("/nova")">Nova cobrança</a> }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var title = detail.Header;
+    var currentBalance = detail.ChargeTerms is null ? title.Balance : detail.Parts.Sum(part => part.Charges?.Total ?? 0);
+    <section class="panel">
+        <div class="section-title"><h2>@title.Number · @title.Description</h2><span class="pill">@title.Status</span></div>
+        <dl class="info">
+            <dt>Cliente</dt><dd>@title.Client</dd>
+            <dt>Emissão</dt><dd>@ExtinguisherValidityModel.Day(title.IssuedOn)</dd>
+            <dt>@(detail.Parts.Count < 2 ? "Vencimento" : currentBalance > 0 ? "Próximo vencimento em aberto" : "Último vencimento")</dt>
+            <dd>@ExtinguisherValidityModel.Day(title.DueOn)</dd>
+            <dt>Valor da cobrança</dt><dd>@Ui.Money(title.Amount)</dd>
+            <dt>@(detail.ChargeTerms is null ? "Recebido" : "Principal recebido")</dt><dd>@Ui.Money(title.Received)</dd>
+            @if (detail.ChargeTerms is { } terms && !title.Cancelled)
+            {
+                var culture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+                <dt>Saldo principal</dt><dd>@Ui.Money(title.Balance)</dd>
+                <dt>Multa (@terms.PenaltyRate.ToString("0.####", culture)%)</dt><dd>@Ui.Money(detail.Parts.Sum(part => part.Charges?.Penalty ?? 0))</dd>
+                <dt>Juros (@terms.MonthlyInterestRate.ToString("0.####", culture)% ao mês)</dt><dd>@Ui.Money(detail.Parts.Sum(part => part.Charges?.Interest ?? 0))</dd>
+                <dt>Saldo atualizado</dt><dd>@Ui.Money(currentBalance)</dd>
+            }
+            else { <dt>Saldo em aberto</dt><dd>@Ui.Money(title.Balance)</dd> }
+            @if (title.ExpectedMethod.Length > 0) { <dt>Forma prevista</dt><dd>@title.ExpectedMethod</dd> }
+            @if (detail.BankDeposit is { } deposit) { <dt>Dados bancários para depósito</dt><dd>@deposit</dd> }
+            @if (title.Reference.Length > 0) { <dt>Referência</dt><dd>@title.Reference</dd> }
+            @if (title.SecurityOrigin is { } security)
+            {
+                <dt>Unidade monitorada</dt><dd>@security.Site</dd>
+                <dt>Origem</dt><dd>
+                    @if (security.ContractId is Guid contract && Model.MayCreate)
+                    { <a href="@Request.PathBase/contratos/@contract">Contrato @security.Code</a> }
+                    else if (title.OrderId is Guid securityOrder && Model.MayReadOrders)
+                    { <a href="@Request.PathBase/ordens/@securityOrder">Ordem @security.Code</a> }
+                    else { @security.Code }
+                </dd>
+                @if (security.Period is DateOnly month) { <dt>Competência</dt><dd>@month.ToString("MM/yyyy")</dd> }
+            }
+            else if (title.OrderId is Guid order)
+            {
+                <dt>Origem</dt><dd>
+                @if (Model.MayReadOrders) { <a asp-page="/OperationStage" asp-route-etapa="@Model.BillingStage" asp-route-id="@order">@(Model.IsRental ? "Acerto da locação" : "Cobrança da ordem") @title.OrderNumber</a> }
+                else { <span>Ordem @title.OrderNumber</span> }
+                </dd>
+            }
+            @if (title.CounterSale is { } sale)
+            {
+                <dt>Origem</dt><dd>@if (sale.CanOpen) { <a href="@Request.PathBase/balcao/@sale.Id">Venda de balcão @sale.Code</a> }
+                    else { <span>Venda de balcão @sale.Code</span> }</dd>
+            }
+            @if (title.SupplyCharge is { } supply)
+            {
+                <dt>Contrato de fornecimento</dt><dd>
+                    @if (Model.MayManage && Model.MayReadOrders) { <a href="@Request.PathBase/contratos/@supply.Contract">@supply.Code</a> }
+                    else { @supply.Code }
+                </dd>
+                <dt>Competência</dt><dd>@supply.Period.ToString("dd/MM/yyyy")</dd>
+            }
+            @if (title.SstMonth is { } sstMonth)
+            {
+                <dt>Contrato de SST</dt><dd><a href="@Request.PathBase/contratos/@sstMonth.Project">@sstMonth.Code</a></dd>
+                <dt>Competência</dt><dd><a href="@($"{Request.PathBase}/contratos/{sstMonth.Project:D}/fechamento?competencia={sstMonth.Period:yyyy-MM}")">@sstMonth.Period.ToString("MM/yyyy")</a></dd>
+            }
+            @if (title.Origin is { } source)
+            {
+                <dt>Atendimento em</dt><dd>@ExtinguisherValidityModel.Day(source.ServedOn)</dd>
+                @if (source.Contract.Length > 0)
+                {
+                    <dt>Contrato</dt><dd>@if (Model.MayReadOrders) { <a href="@Request.PathBase/ordens/@source.Order">@source.Contract</a> } else { @source.Contract }</dd>
+                }
+                @if (source.Period is DateOnly period) { <dt>Competência</dt><dd>@period.ToString("MM/yyyy")</dd> }
+                @if (Model.MayReadOrders && source.Visit is Guid visit) { <dt>Vínculo</dt><dd><a href="@Request.PathBase/visitas/@visit">Visita recorrente realizada</a></dd> }
+            }
+            @if (title.Cancelled) { <dt>Motivo do cancelamento</dt><dd>@title.CancelReason</dd> }
+        </dl>
+        @if (Model.HasClientBalance) { <p><a href="@Request.PathBase/contas-a-receber?cliente=@title.ClientUnitId">Ver saldo do cliente</a></p> }
+        @if (Model.ShowRentalReminders && Model.MayManage && Model.MayReadOrders && !title.Cancelled && currentBalance > 0)
+        { <p><a class="button secondary" href="@($"{Request.PathBase}/lembretes/novo?cobranca={title.Id:D}&voltar={Uri.EscapeDataString($"{Request.PathBase}/contas-a-receber/{title.Id:D}")}")">Agendar lembrete da cobrança</a></p> }
+        @if (title.SupplyCharge is not null && !title.Cancelled && Model.MayReadOrders && Model.MayManage)
+        { <p><a href="@Request.PathBase/fiscal/novo?origem=contrato:@title.Id">Preparar documento fiscal</a></p> }
+        @if (Model.MayPrepareWorkshopFiscal && title.OrderId.HasValue && !title.Cancelled)
+        { <p><a href="@Request.PathBase/fiscal/novo?origem=cobranca:@title.Id">Preparar NFS-e</a></p> }
+        @if (Model.IsPest && (title.Origin is not null || title.OrderId.HasValue))
+        { <a class="button secondary" href="@Request.PathBase/financeiro?cobranca=@title.Id&voltar=cobranca">Comissões desta cobrança</a> }
+        @if (Model.MayManage)
+        {
+            <div class="row-actions">
+                @if (Model.IsPest && !title.Cancelled && (title.Origin is not null || title.OrderId.HasValue))
+                { <a class="button secondary" href="@Request.PathBase/financeiro/novo?cobranca=@title.Id&voltar=cobranca">Lançar comissão desta cobrança</a> }
+                @if (!title.Cancelled && currentBalance > 0 && detail.Parts.Count == 1)
+                { <a class="button primary" href="@Model.Link($"/{title.Id:D}/baixar")">Registrar recebimento</a> }
+                @if (Model.SupportsPix)
+                { <a class="button secondary" href="@Request.PathBase/contas-a-receber/@title.Id/pix">@(title.Cancelled || title.Balance <= 0 ? "Consultar Pix" : "Cobrar Pix")</a> }
+                @if (!title.Cancelled && !title.ActivityRecorded && title.SupplyCharge is null && title.SstMonth is null)
+                { <a class="button secondary" href="@Model.Link($"/{title.Id:D}/parcelar")">Parcelar cobrança</a> }
+                @if (Model.MayCreate && !title.Cancelled && (Model.IsSecurity || !title.OrderId.HasValue) && !title.ActivityRecorded && title.CounterSale is null && title.SupplyCharge is null)
+                { <a class="button secondary" href="@Model.Link($"/{title.Id:D}/editar")">Editar cobrança</a> }
+                @if (title.Cancelled && title.CounterSale is null)
+                {
+                    <form method="post" action="@Model.Link($"/{title.Id:D}", handler: "Restaurar")" asp-antiforgery="true">
+                        <partial name="_ReceivableFilters" model="Model" />
+                        <input type="hidden" name="version" value="@title.Version">
+                        <button class="button secondary">Restaurar cobrança</button>
+                    </form>
+                }
+            </div>
+        }
+    </section>
+    @if (detail.Parts.Count > 1)
+    {
+        <section class="panel" id="parcelas" aria-labelledby="parcelas-titulo">
+            <h2 id="parcelas-titulo">Parcelas da cobrança</h2>
+            <div class="table-scroll"><table><thead><tr>
+                <th scope="col">Parcela</th><th scope="col">Vencimento</th><th scope="col">Valor</th><th scope="col">Recebido</th>
+                <th scope="col">Saldo</th><th scope="col">Situação</th><th scope="col">Ação</th>
+            </tr></thead><tbody>
+                @foreach (var part in detail.Parts)
+                {
+                    var partBalance = part.Charges?.Total ?? part.Balance;
+                    <tr><th scope="row">@part.Number/@detail.Parts.Count</th><td>@ExtinguisherValidityModel.Day(part.DueOn)</td><td>@Ui.Money(part.Amount)</td>
+                        <td>@Ui.Money(part.Received)</td><td>@Ui.Money(partBalance)
+                            @if (part.Charges is { } charges && charges.Penalty + charges.Interest > 0)
+                            { <small>Multa @Ui.Money(charges.Penalty) · juros @Ui.Money(charges.Interest)</small> }
+                        </td><td>@part.Status</td><td>
+                            @if (Model.MayManage && partBalance > 0)
+                            { <a href="@Model.Link($"/{title.Id:D}/parcelas/{part.Number}/baixar")">Registrar recebimento da parcela @part.Number</a> }
+                            @if (Model.SupportsPix && Model.MayManage && !title.Cancelled && part.Balance > 0)
+                            { <a href="@($"{Request.PathBase}/contas-a-receber/{title.Id:D}/pix?parcela={part.Number}")">Cobrar parcela @part.Number por Pix</a> }
+                        </td></tr>
+                }
+            </tbody></table></div>
+        </section>
+    }
+    <section class="panel">
+        <h2>Histórico de recebimentos</h2>
+        @if (detail.Payments.Count == 0) { <p class="empty-state">Nenhum recebimento registrado.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr>
+                <th scope="col">Lançamento</th>@if (detail.Parts.Count > 1) { <th scope="col">Parcela</th> }
+                <th scope="col">Data</th><th scope="col">Valor</th><th scope="col">Forma</th>
+                <th scope="col">Referência</th><th scope="col">Responsável</th><th scope="col">Ações</th>
+            </tr></thead><tbody>
+                @foreach (var row in detail.Payments)
+                {
+                    <tr><th scope="row">@row.Number</th>@if (detail.Parts.Count > 1) { <td>@row.PartNumber/@detail.Parts.Count</td> }
+                        <td>@ExtinguisherValidityModel.Day(row.ReceivedOn)</td><td>@Ui.Money(row.Amount)
+                            @if (row.Allocation is { } allocation)
+                            { <small>Principal @Ui.Money(allocation.Principal) · multa @Ui.Money(allocation.Penalty) · juros @Ui.Money(allocation.Interest)</small> }
+                        </td>
+                        <td>@row.Method @if (row.CashAccount is { } account) { <small>@account</small> }</td><td>@row.Reference</td><td>@row.Actor</td><td>
+                        @if (row.ReversesId is Guid original)
+                        {
+                            <a href="@Model.Link($"/{title.Id:D}/recibos/{original:D}")">Recibo original</a>
+                            <span> · Estorno</span>
+                        }
+                        else
+                        {
+                            <a href="@Model.Link($"/{title.Id:D}/recibos/{row.Id:D}")">Ver recibo</a>
+                            @if (row.Reversed) { <span> · Estornado</span> }
+                            else if (Model.MayManage && !title.Cancelled)
+                            {
+                                <details><summary>Estornar recebimento</summary>
+                                    <form method="post" action="@Model.Link($"/{title.Id:D}", handler: "Estornar")" asp-antiforgery="true">
+                                        <partial name="_ReceivableFilters" model="Model" />
+                                        <input type="hidden" name="payment" value="@row.Id">
+                                        <input type="hidden" name="operation" value="@Guid.NewGuid()">
+                                        <input type="hidden" name="version" value="@title.Version">
+                                        <label>Motivo do estorno<textarea name="reason" maxlength="350" rows="2" required></textarea></label>
+                                        <button class="button secondary">Registrar estorno</button>
+                                    </form>
+                                </details>
+                            }
+                        }
+                        </td></tr>
+                }
+            </tbody></table></div>
+        }
+    </section>
+    @if (Model.MayManage && (Model.IsPest || Model.IsSecurity || !title.OrderId.HasValue) && !title.Cancelled && title.Received == 0
+        && title.CounterSale is null && (detail.ChargeTerms is null || detail.Payments.Sum(payment => payment.Amount) == 0))
+    {
+        <details class="panel"><summary>Cancelar cobrança</summary>
+            <form method="post" action="@Model.Link($"/{title.Id:D}", handler: "Cancelar")" asp-antiforgery="true" class="form-grid">
+                <partial name="_ReceivableFilters" model="Model" />
+                <input type="hidden" name="version" value="@title.Version">
+                <label class="wide">Motivo do cancelamento<textarea name="reason" maxlength="350" rows="2" required></textarea></label>
+                <div class="record-form-actions wide"><button class="button secondary">Confirmar cancelamento</button></div>
+            </form>
+        </details>
+    }
+}
+else
+{
+    @if (Model.RentalPortfolio is not null)
+    { <partial name="_RentalReceivablePortfolio" model="Model" /> }
+    @if (Model.ClientBalance is { } balance)
+    {
+        <section class="panel"><div class="section-title"><h2>Saldo de @balance.Client</h2><a href="@Request.PathBase/contas-a-receber">Todas as cobranças</a></div>
+            <dl class="info"><dt>Em aberto</dt><dd>@Ui.Money(balance.Open)</dd><dt>Vencido</dt><dd>@Ui.Money(balance.Overdue)</dd>
+                <dt>Recebido</dt><dd>@Ui.Money(balance.Received)</dd></dl>
+        </section>
+    }
+    <section class="panel">
+        <form method="get" class="filters">
+            @if (Model.Aging) { <input type="hidden" name="visao" value="inadimplencia"> }
+            @if (Model.ClientFilter.HasValue) { <input type="hidden" name="cliente" value="@Model.ClientFilter"> }
+            <label>@(Model.IsRental ? "Cliente, equipamento, cobrança ou referência" : "Protocolo, cliente, descrição ou referência")<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+            @if (!Model.Aging)
+            {
+                <label>Situação<select name="situacao"><option value="">Todas</option>
+                    @if (Model.IsWorkshop || Model.IsRental) { <option selected="@(Model.Status == WorkshopReceivables.WithBalance)">@WorkshopReceivables.WithBalance</option> }
+                    @foreach (var status in WorkshopReceivables.Statuses) { <option selected="@(Model.Status == status)">@status</option> }
+                </select></label>
+            }
+            @if (Model.IsPest)
+            {
+                <label>Categoria<select name="categoria"><option value="">Todas</option>
+                    @foreach (var category in WorkshopReceivables.Categories) { <option selected="@(Model.Category == category)">@category</option> }
+                </select></label>
+            }
+            @if (Model.IsWorkshop)
+            {
+                <label>Origem<select name="origem"><option value="">Todas</option>
+                    <option value="@WorkshopReceivables.WorkshopOrder" selected="@(Model.ChargeOrigin == WorkshopReceivables.WorkshopOrder)">Ordem de serviço</option>
+                    <option value="@WorkshopReceivables.ManualCharge" selected="@(Model.ChargeOrigin == WorkshopReceivables.ManualCharge)">Cobrança avulsa</option>
+                </select></label>
+                <label>Data usada no período<select name="emissao">
+                    <option value="false" selected="@(!Model.ByIssueDate)">Vencimento</option>
+                    <option value="true" selected="@Model.ByIssueDate">Emissão</option>
+                </select></label>
+            }
+            @if (Model.IsRental)
+            {
+                <label>Ordenar por<select name="ordem">
+                    @foreach (var option in RentalReceivableOrder.Options)
+                    { <option value="@option.Value" selected="@((Model.RentalSort ?? RentalReceivableOrder.Due) == option.Value)">@option.Label</option> }
+                </select></label>
+            }
+            <label>@(Model.IsWorkshop ? "Data inicial" : "Vencimento inicial")<input type="date" name="inicio" value="@WorkshopReceivablePage.Iso(Model.From)"></label>
+            <label>@(Model.IsWorkshop ? "Data final" : "Vencimento final")<input type="date" name="fim" value="@WorkshopReceivablePage.Iso(Model.To)"></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        @if (Model.Aging)
+        {
+            <h2>Saldo em atraso por faixa</h2>
+            <div class="table-scroll"><table><thead><tr><th scope="col">Tempo de atraso</th><th scope="col">Parcelas</th>
+                <th scope="col">@(Model.IsRental ? "Principal" : "Saldo")</th>
+                @if (Model.IsRental) { <th scope="col">Encargos</th><th scope="col">Total atualizado</th> }
+            </tr></thead><tbody>
+                @foreach (var band in Model.Bands)
+                {
+                    <tr><th scope="row">@band.Name</th><td>@band.Count</td><td>@Ui.Money(band.Balance)</td>
+                        @if (band.LateCharges is decimal late) { <td>@Ui.Money(late)</td><td>@Ui.Money(band.Balance + late)</td> }
+                    </tr>
+                }
+            </tbody></table></div>
+        }
+        <div class="table-scroll"><table><thead><tr>
+            <th scope="col">Cobrança</th><th scope="col">Parcela</th><th scope="col">Cliente</th><th scope="col">Descrição</th><th scope="col">Origem</th>
+            @if (Model.IsPest) { <th scope="col">Categoria</th> }
+            <th scope="col">Vencimento</th><th scope="col">Valor</th><th scope="col">Recebido</th><th scope="col">@(Model.IsRental ? "Saldo principal" : "Saldo")</th>
+            @if (Model.Aging) { <th scope="col">Dias em atraso</th> }
+            <th scope="col">Situação</th><th scope="col">Último recebimento</th><th scope="col">Forma</th>
+        </tr></thead><tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@row.Number</a></th>
+                    <td>@row.PartNumber/@row.PartCount</td><td>@row.Client</td><td>@row.Description</td>
+                    <td>@(row.SecurityOrigin?.Code ?? row.OrderNumber ?? row.Origin?.Contract ?? row.CounterSale?.Code ?? "Manual")
+                        @if (row.SecurityOrigin is { } security) { <small>@security.Site</small> }
+                    </td>
+                    @if (Model.IsPest) { <td>@(row.Origin?.Period is null ? WorkshopReceivables.Categories[0] : WorkshopReceivables.Categories[1])</td> }
+                    <td>@ExtinguisherValidityModel.Day(row.DueOn)</td><td>@Ui.Money(row.Amount)</td><td>@Ui.Money(row.Received)</td>
+                    <td>@Ui.Money(row.Balance)</td>@if (Model.Aging) { <td>@row.DaysLate</td> }
+                    <td>@row.Status</td><td>@ExtinguisherValidityModel.Day(row.LastPayment)</td><td>@row.LastMethod</td></tr>
+            }
+        </tbody></table></div>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma parcela neste recorte.</p> }
+        <div class="pagination">
+            @if (Model.CurrentPage > 1) { <a href="@Model.Link(page: Model.CurrentPage - 1)">Anterior</a> }
+            @if (Model.HasMore) { <a href="@Model.Link(page: Model.CurrentPage + 1)">Próxima</a> }
+        </div>
+    </section>
+}

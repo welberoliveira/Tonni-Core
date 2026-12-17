@@ -1,0 +1,67 @@
+@model SstCompanyDashboardModel
+@{
+    var rates = Model.Data!.AccidentRates;
+    var pt = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+}
+<section class="panel" id="taxas-acidentes">
+    <div class="section-title">
+        <h2>Acidentes e taxas de exposição</h2>
+        @if (Model.MayRegisterExposure)
+        {
+            <a class="button secondary" href="@Model.ExposureLink()">Registrar horas de exposição</a>
+        }
+    </div>
+    <p>Os indicadores usam as horas de exposição apuradas no período. Acidentes típicos e doenças ocupacionais entram no cálculo. Acidentes de trajeto são apresentados à parte.</p>
+    <dl class="info">
+        <dt>Acidentes típicos e doenças ocupacionais</dt><dd>@rates.OccupationalCases</dd>
+        <dt>Acidentes de trajeto</dt><dd>@rates.CommutingCases</dd>
+        <dt>Ocorrências sem classificação</dt><dd>@rates.UnclassifiedCases</dd>
+        <dt>Estabelecimentos com apuração completa</dt><dd>@rates.CoveredEstablishments de @rates.Establishments</dd>
+        <dt>Horas de exposição</dt><dd>@(rates.Hours?.ToString("N2", pt) ?? "A apurar")</dd>
+        <dt>Taxa de frequência</dt><dd data-sst-frequency>@(rates.Frequency?.ToString("N2", pt) ?? "A apurar")</dd>
+        @if (rates.Severity is { } severity)
+        {
+            <dt>Dias perdidos</dt><dd>@(severity.LostDays?.ToString("N0", pt) ?? "A apurar")</dd>
+            <dt>Dias debitados</dt><dd>@(severity.DebitedDays?.ToString("N0", pt) ?? "A apurar")</dd>
+            <dt>Taxa de gravidade</dt><dd data-sst-severity>@(severity.Rate?.ToString("N0", pt) ?? "A apurar")</dd>
+        }
+    </dl>
+    @if (rates.CoveredEstablishments != rates.Establishments)
+    {
+        <p>Para calcular o recorte, registre apurações consecutivas para cada estabelecimento ou ajuste as datas aos períodos registrados.</p>
+    }
+    @if (rates.Hours == 0)
+    {
+        <p>As taxas exigem um total de horas maior que zero.</p>
+    }
+    @if (rates.CasesWithoutHours > 0)
+    {
+        <p>Confira as horas dos estabelecimentos que têm acidentes ou doenças ocupacionais e total de exposição igual a zero.</p>
+    }
+    @if (rates.UnclassifiedCases > 0)
+    {
+        <p>Classifique as ocorrências pendentes no <a href="@Model.SourceLink("/acidentes/painel")">painel de acidentes</a> para concluir o cálculo.</p>
+    }
+    @if (rates.Severity is { MissingSitePeriods: > 0 })
+    {
+        <p>Complete os dias perdidos e debitados das apurações do período para calcular a gravidade.</p>
+    }
+    <details>
+        <summary>Como as taxas são calculadas</summary>
+        <p>A frequência é o número de ocorrências por milhão de horas de exposição. A gravidade é a soma de dias perdidos e debitados por milhão de horas, com arredondamento para um número inteiro.</p>
+    </details>
+    @if (rates.Selected is { Records.Count: > 0 } selected)
+    {
+        <div class="table-scroll"><table>
+            <caption>Apurações de @selected.Site que coincidem com o período consultado</caption>
+            <thead><tr><th scope="col">Período</th><th scope="col">Horas</th><th scope="col">Situação</th></tr></thead>
+            <tbody>
+            @foreach (var row in selected.Records)
+            {
+                <tr><th scope="row"><a href="@Model.ExposureLink(row.Id)">@SstAgendaPage.Display(row.From) a @SstAgendaPage.Display(row.Through)</a></th>
+                    <td>@row.Hours.ToString("N2", pt)</td><td>@(row.Archived ? "Arquivada" : "Ativa")</td></tr>
+            }
+            </tbody>
+        </table></div>
+    }
+</section>

@@ -1,0 +1,57 @@
+@page "/ordens/{id:guid}/documentos"
+@model StageDocumentsModel
+@{ ViewData["Title"] = Model.Title; var root = Request.PathBase; var here = root.Add(Request.Path).ToUriComponent(); }
+<div class="page-heading"><div><h1>@Model.Title</h1><p>@Model.Overview.Number · @Model.Overview.Title</p></div>
+    <div class="row-actions">
+        @if (Model.IsPest) { <a href="@root/laudos?ordem=@Model.Order" class="button secondary">Central de documentos da ordem</a> }
+        @if (Model.Stage is not null) { <a asp-page="/OperationStage" asp-route-etapa="@Model.Stage" asp-route-id="@Model.Order" class="button secondary">Voltar à etapa</a> }
+        <a asp-page="/Orders" asp-route-id="@Model.Order" class="button secondary">Voltar à operação</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel stack">
+    <h2>Emissão</h2>
+    @foreach (var row in Model.Overview.Options)
+    {
+        <section class="compact-card"><h3>@row.Definition.Title@(row.SourceLabel is null ? "" : $" · {row.SourceLabel}")</h3>
+            @if (row.Registered is DateTimeOffset registered) { <p>Etapa registrada em @Ui.Date(registered) · versão @row.SourceVersion</p> }
+            @if (row.Source is Guid source && row.CanIssue)
+            {
+                var preview = $"{here}?handler=Previa&kind={row.Definition.Key}&source={source:D}";
+                <form method="post" action="@here" asp-antiforgery="true" class="row-actions">
+                    <input type="hidden" name="kind" value="@row.Definition.Key"><input type="hidden" name="source" value="@source">
+                    <a href="@preview" target="_blank" rel="noopener" class="button secondary">Prévia em PDF</a>
+                    <button type="submit" class="button primary">Emitir e registrar</button>
+                </form>
+            }
+            else if (row.Source is null) { <p class="empty-state">Aguardando o registro da etapa e as suas dependências.</p> }
+            else if (!Model.Overview.Issued.Any(issued => issued.Kind == row.Definition.Key && issued.Source == row.Source))
+            { <p class="empty-state">Restaure a operação para emitir o documento.</p> }
+            else { <p>Emissão disponível no histórico.</p> }
+        </section>
+    }
+    @if (Model.Overview.Options.Count == 0) { <p class="empty-state">Nenhum documento disponível nas permissões atuais.</p> }
+</section>
+<section class="panel stack">
+    <h2>Histórico de emissões</h2>
+    @if (Model.Overview.Issued.Count == 0) { <p class="empty-state">Nenhuma emissão registrada.</p> }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr><th>Documento</th><th>Emitido por</th><th>Data e hora</th><th>Arquivo</th></tr></thead><tbody>
+        @foreach (var row in Model.Overview.Issued)
+        {
+            var sourceLabel = Model.Overview.Options.FirstOrDefault(option => option.Source == row.Source && option.Definition.Key == row.Kind)?.SourceLabel;
+            <tr><th scope="row">@row.Name@(sourceLabel is null ? "" : $" · {sourceLabel}")</th><td>@row.Author</td><td>@Ui.Date(row.Issued)</td>
+                <td><a href="@(root + $"/api/v1/ordens/{Model.Order:D}/documentos/{row.Id:D}/pdf")">Baixar PDF</a>
+                    @if (row.Kind == "aso") { <a href="@(root + $"/eventos-esocial/novo?tipo=S-2220&origem={row.Id:D}")">Preparar S-2220</a> }
+                    @if (Model.Shareable.Contains(row.Id)) { <a href="@(root + $"{ClimatePortal.Path}/novo?origem={ClimatePortal.StageOrigin}&documento={row.Id:D}")">Preparar link para o cliente</a> }
+                    @if (Model.CanShareWorkshop && WorkshopCertificateLinks.Supports(row.Kind))
+                    { <a href="@(root + $"{WorkshopCertificateLinks.Path}/novo?documento={row.Id:D}")">Link e QR para o cliente</a> }
+                    @if (Model.HasSecurityReportDelivery && row.Kind == SecurityReportDeliveries.Kind)
+                    { <a asp-page="/SecurityReportDispatch" asp-route-id="@Model.Order" asp-route-documento="@row.Id">Entrega do relatório</a> }
+                </td></tr>
+        }
+        </tbody></table></div>
+    }
+</section>

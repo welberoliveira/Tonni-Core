@@ -1,0 +1,37 @@
+@page
+@model WaterLoanFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Novo comodato" : "Editar comodato"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Informe o cliente, os vasilhames emprestados e a previsão de retorno.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.Form()" asp-antiforgery="true" class="form-grid">
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Cliente<select asp-for="Input.Client" required><option value="">Selecione</option>
+            @foreach (var client in Model.Clients) { <option value="@client.Id">@client.Name</option> }
+        </select></label>
+        <label>Vasilhame<select asp-for="Input.Type" required><option value="">Selecione</option>
+            @foreach (var type in Model.Types) { <option value="@type.Id">@type.Name</option> }
+        </select></label>
+        <label>Quantidade<input asp-for="Input.Quantity" type="number" min="1" step="1" required></label>
+        <label>Responsável<input asp-for="Input.Responsible" maxlength="150" required></label>
+        <label>Entrega<input asp-for="Input.DeliveryDay" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+        <label>Previsão de retorno<input asp-for="Input.Due" type="date" asp-format="{0:yyyy-MM-dd}" required></label>
+        <label>Valor total de reposição<input asp-for="Input.ReplacementValue" inputmode="decimal" maxlength="16"></label>
+        <label class="wide">Condições do comodato<textarea asp-for="Input.Terms" rows="4" maxlength="1500"></textarea></label>
+        @if (Model.Preview is { } item)
+        {
+            <div class="wide" role="status"><h2>Prévia da ficha</h2>
+                <dl class="info"><dt>Cliente</dt><dd>@item.ClientName</dd><dt>Vasilhame</dt><dd>@item.TypeName</dd>
+                    <dt>Quantidade</dt><dd>@item.Quantity un.</dd><dt>Entrega</dt><dd>@item.DeliveryDay.ToString("dd/MM/yyyy")</dd>
+                    <dt>Previsão de retorno</dt><dd>@item.Due.ToString("dd/MM/yyyy")</dd><dt>Responsável</dt><dd>@item.Responsible</dd>
+                    <dt>Valor total de reposição</dt><dd>@(item.ReplacementValue.HasValue ? Ui.Money(item.ReplacementValue) : "Não informado")</dd>
+                    <dt>Condições</dt><dd>@item.Terms</dd></dl>
+            </div>
+        }
+        <div class="record-form-actions wide">
+            <button class="button primary">Salvar</button>
+            <button class="button secondary" type="submit" formaction="@Model.Form("Previa")">Prévia da ficha</button>
+            <a class="button secondary" href="@Model.Back">Cancelar</a>
+        </div>
+    </form>
+</section>

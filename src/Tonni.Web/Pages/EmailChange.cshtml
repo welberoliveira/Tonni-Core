@@ -1,0 +1,25 @@
+@page "/conta/email"
+@model EmailChangeModel
+@{ Layout = "_IdentityLayout"; ViewData["Title"] = Model.Confirm ? "Confirmar e-mail" : Model.VerifyCurrent ? "Verificar e-mail de acesso" : "Alterar e-mail"; }
+<h1>@ViewData["Title"]</h1>
+@if (Model.Message is not null) { <p class="identity-message" role="status">@Model.Message</p> }
+@if (Model.Confirm && Model.Code is not null)
+{
+    <p>Após confirmar, entre novamente com o e-mail verificado ou o nome de usuário.</p>
+    <form method="post" action="@Request.PathBase/confirmar-email?handler=Confirmar" asp-antiforgery="true" class="stack">
+        <input type="hidden" name="codigo" value="@Model.Code">
+        <button class="button primary">Confirmar e-mail</button>
+    </form>
+}
+else if (Model.Confirm && Model.Message is null) { <p>Abra o link enviado ao seu e-mail.</p> }
+else if (!Model.Confirm && !Model.Sent)
+{
+    <p>@(Model.VerifyCurrent ? "Solicite um novo link para o e-mail de acesso cadastrado." : "Seu e-mail atual permanece válido até a confirmação do novo endereço.")</p>
+    <form method="post" action="@Request.PathBase/conta/email?handler=Solicitar" asp-antiforgery="true" class="stack">
+        @if (Model.VerifyCurrent) { <input type="hidden" name="verificar" value="true"> }
+        else { <label>Novo e-mail<input type="email" name="email" maxlength="254" autocomplete="email" required></label> }
+        <label>Senha atual<input type="password" name="senhaAtual" maxlength="128" autocomplete="current-password" required></label>
+        <button class="button primary">Enviar link de confirmação</button>
+    </form>
+}
+<p><a href="@Request.PathBase/conta/perfil">Voltar ao perfil</a></p>

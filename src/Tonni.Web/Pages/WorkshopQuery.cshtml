@@ -1,0 +1,77 @@
+@page
+@model WorkshopQueryModel
+@{ ViewData["Title"] = WorkshopQueryModel.Title; }
+<div class="page-heading">
+    <div><h1>@WorkshopQueryModel.Title</h1><p>Consulte os registros da filial @Model.Branch.</p></div>
+</div>
+<section class="panel">
+    <form method="post" id="consulta-assistida" class="form-grid" asp-antiforgery="true">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label class="wide">Pergunta<textarea asp-for="Input.Question" maxlength="300" rows="2" aria-describedby="consulta-ajuda" required></textarea>
+            <small id="consulta-ajuda">Use uma das perguntas abaixo como modelo. Indique o período na pergunta ou selecione as datas.</small></label>
+        <label>Data inicial<input asp-for="Input.From" type="date" asp-format="{0:yyyy-MM-dd}"></label>
+        <label>Data final<input asp-for="Input.To" type="date" asp-format="{0:yyyy-MM-dd}"></label>
+        <label class="wide">Cliente, série ou código<input asp-for="Input.Search" type="search" maxlength="150"></label>
+        <div class="row-actions wide">
+            <button class="button primary">Consultar</button>
+            @if (Model.Answer is not null || Model.Error is not null)
+            { <a class="button secondary" href="@Request.PathBase/consulta">Nova consulta</a> }
+        </div>
+    </form>
+    <div class="row-actions" aria-label="Perguntas de exemplo">
+        @foreach (var example in Model.Examples)
+        { <button type="submit" form="consulta-assistida" name="exemplo" value="@example.Key" formnovalidate class="button secondary">@example.Question</button> }
+    </div>
+</section>
+@if (Model.Answer is { } answer)
+{
+    @foreach (var result in answer.Sections)
+    {
+        var financialColumns = result.Total.HasValue || result.Rows.Any(row => row.Amount.HasValue);
+        <section class="panel">
+            <div class="section-title"><h2>@result.Title</h2><a class="button secondary" href="@Model.SourceLink(result)">Abrir tela de origem</a></div>
+            <dl class="info">
+                <dt>Total de @result.ItemLabel</dt><dd>@result.Count</dd>
+                @if (result.From.HasValue || result.To.HasValue)
+                {
+                    <dt>@result.DateLabel</dt><dd>
+                        @if (result.From is DateOnly from) { <span>A partir de @ExtinguisherValidityModel.Day(from)</span> }
+                        @if (result.To is DateOnly to) { <span>até @ExtinguisherValidityModel.Day(to)</span> }
+                    </dd>
+                }
+                @if (result.Total is decimal total) { <dt>Valor nominal</dt><dd>@Ui.Money(total)</dd> }
+                @if (result.Balance is decimal balance) { <dt>Saldo em aberto</dt><dd>@Ui.Money(balance)</dd> }
+            </dl>
+            @if (result.Rows.Count == 0)
+            { <p class="empty-state">@(result.Count == 0 ? "Nenhum registro encontrado neste recorte." : "Os registros desta consulta estão nas páginas anteriores.")</p> }
+            else
+            {
+                <div class="table-scroll"><table>
+                    <thead><tr><th scope="col">Referência</th><th scope="col">Descrição</th><th scope="col">Cliente</th>
+                        <th scope="col">@result.DateLabel</th><th scope="col">Situação</th>
+                        @if (financialColumns) { <th scope="col">Valor</th> }
+                        @if (result.Balance.HasValue) { <th scope="col">Saldo</th> }
+                    </tr></thead>
+                    <tbody>@foreach (var row in result.Rows)
+                    {
+                        <tr>
+                            <th scope="row">@if (row.Path is { } path)
+                                { <a href="@($"{Request.PathBase}{path}")">@row.Code</a> }
+                                else { @row.Code }
+                            </th>
+                            <td>@row.Description</td><td>@row.Client</td><td>@ExtinguisherValidityModel.Day(row.Date)</td><td>@row.Status</td>
+                            @if (financialColumns) { <td>@(row.Amount.HasValue ? Ui.Money(row.Amount) : "—")</td> }
+                            @if (result.Balance.HasValue) { <td>@Ui.Money(row.Balance)</td> }
+                        </tr>
+                    }</tbody>
+                </table></div>
+            }
+        </section>
+    }
+    <div class="row-actions" aria-label="Paginação da consulta">
+        @if (answer.Page > 1)
+        { <button type="submit" name="pagina" value="@(answer.Page - 1)" form="consulta-assistida" class="button secondary">Página anterior</button> }
+        @if (answer.More)
+        { <button type="submit" name="pagina" value="@(answer.Page + 1)" form="consulta-assistida" class="button secondary">Próxima página</button> }
+    </div>
+}

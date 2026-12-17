@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { verifyDriver } from "./local-browser-driver.mjs";
+import { verifyDepositor } from "./local-browser-depositor.mjs";
+import { randomUUID } from "node:crypto";
+import { openExpansionPage } from "./local-browser-expansion.mjs";
+
+export async function verifyWarehouseFlow(browser) {
+    const {js,until,screenshot}=browser;
+    const {session,root,create,click,inspect,send,navigate,id,size,fits,q,action,set}=await openExpansionPage(browser,"logistica");
+    const code=randomUUID().slice(0,8).toUpperCase();
+    const day=n=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
+    await size(1366,900);
+    const depositante=id(await create("depositantes",{nome:"Loja Horizonte "+code}));
+    const produto=id(await create("produtos",{nome:"Caixa de café "+code,sku:code,unidade:"CX",ordem:"FEFO"}));
+    const armazem=id(await create("armazens",{nome:"Galpão Norte "+code,codigo:code,capacidade:"90"}));
+    const enderecoEstoque=id(await create("enderecos",{nome:"A-01-03",armazem,zona:"Expedição",capacidade:"4"}));
+    const receipt={produto,depositante,quantidade:"3",enderecoEstoque};
+    const first=id(await create("recebimento",{...receipt,lote:code+"A",data:day(-5),validade:day(40)},"Alocado"));
+    const second=id(await create("recebimento",{...receipt,lote:code+"B",data:day(-2),validade:day(10)},"Alocado"));
+    const prefix="Expedição "+code;
+    const orders=async()=>(await inspect(root+"/pedidos?q="+encodeURIComponent(prefix))).items;
+    const stock=async(lot,reserved)=>{
+        const f=(await inspect(root+"/estoque/"+lot)).fields;
+        assert.deepEqual([f.fisico,f.reservado,f.saldo],["3",String(reserved),String(3-reserved)]);
+    };
+    const preview=async(rows)=>{
+        await navigate(root+"/importar-planilha?tipo=pedidos");
+        await set("select[name=depositante]",depositante);
+        const csv="nome;sku;quantidade;data\n"+rows.map(n=>[prefix+" "+n,code,4,day(0)].join(";")).join("\n");
+        await js("(()=>{const t=new DataTransfer(); t.items.add(new File(["+q(csv)+"],'expedicao.csv',{type:'text/csv'})); document.querySelector('input[name=arquivo]').files=t.files;document.documentElement.dataset.leaving='yes';})()");
+        await click("[data-preview-import]");
+        await until("!document.documentElement.dataset.leaving && !!document.querySelector('[data-confirm-import], [role=alert]')","Conferência da planilha de pedidos");
+        assert.ok(await fits());
+        return js("document.querySelector('main').innerText");
+    };
+    assert.match(await preview([1,2]),/Saldo livre insuficiente/);
+    assert.equal(await js("!!document.querySelector('[data-confirm-import]')"),false);
+    assert.equal((await orders()).length,0);
+    await screenshot("armazem-recusada");
+    const result=await preview([1]);
+    assert.ok(result.includes("3 un. · Lote "+code+"B") && result.includes("1 un. · Lote "+code+"A"),result);
+    await screenshot("armazem-previa");
+    await click("[data-confirm-import]");
+    await until("location.pathname==="+q(root+"/pedidos")+" && !!document.querySelector('.expansion-notice')","Pedidos gravados");
+    const items=await orders();
+    assert.equal(items.length,2);
+    let shortExpiry;
+    for (const item of items) {
+        const fields=(await inspect(root+"/pedidos/"+item.id)).fields;
+        assert.ok([first,second].includes(fields.lote));
+        assert.equal(fields.quantidade,fields.lote===first?"1":"3");
+        if(fields.lote===second) shortExpiry=item.id;
+    }
+    await stock(first,0);
+    await stock(second,0);
+    await navigate(root+"/ondas/novo");
+    await until("!!document.querySelector('[data-wave-status]')?.innerText", "Seletor de pedidos");
+    await set("[data-wave-search]",prefix);
+    await click("[data-wave-find]");
+    await until("!document.querySelector('[data-wave-more]').disabled && document.querySelectorAll('[data-wave-candidates] tr').length===2","Selecionar duas frações");
+    await click("[data-wave-all]");
+    const wave=await send("[data-expansion-form]",{nome:"Onda "+code,data:day(0)},"Rascunho");
+    assert.ok(shortExpiry);
+    async function schedule(days) {
+        await navigate(root+"/pedidos/"+shortExpiry+"/editar");
+        await send("[data-expansion-form]",{data:day(days)},"Aguardando separação");
+        await navigate(wave);
+    }
+    await schedule(15);
+    await action("liberar-onda",{},null,"sem vida útil suficiente");
+    assert.equal((await inspect(wave)).record.state,"Rascunho");
+    await stock(first,0);
+    await stock(second,0);
+    await screenshot("onda-validade");
+    await schedule(0);
+    console.log("Onda · recusa sem reservas quando um pedido foi reagendado para depois da validade. Data corrigida na ficha.");
+    await action("liberar-onda",{},"Liberada");
+    await stock(first,1);
+    await stock(second,3);
+    const map=root+"/mapa-armazem?armazem="+armazem+"&situacao=Ocupado&q="+code;
+    await navigate(map);
+    assert.equal(await js("document.querySelectorAll('.wh-lot').length"),2);
+    assert.ok(await fits());
+    await screenshot("armazem-ocupacao");
+    await size(390,844);
+    assert.ok(await fits());
+    await js("document.querySelector('.wh-slots').scrollIntoView({block:'center',behavior:'instant'})");
+    await screenshot("armazem-celular");
+    const csv=await session.request(map+"&csv=1");
+    assert.equal(csv.status,200);
+    assert.ok(csv.html.includes(code+"A") && csv.html.includes(code+"B"));
+    await navigate(wave);
+    await action("cancelar-onda",{motivo:"Retorno à fila de separação"},"Cancelada");
+    await stock(first,0);
+    await stock(second,0);
+    await size(1366,900);
+    console.log("Armazém no Chrome · prévia recusada sem gravação, FEFO em dois lotes, reserva na onda, mapa, CSV e cancelamento com devolução integral.");
+    await verifyDepositor(browser,{owner:depositante,first,code,day});
+    await verifyDriver(browser,{owner:depositante,code,day});
+}

@@ -1,0 +1,32 @@
+@page
+@model SstPpeDashboardModel
+@{ ViewData["Title"] = "Painel de EPIs"; }
+<div class="page-heading"><div><h1>Painel de EPIs</h1><p>Entregas e trocas previstas da filial em uso.</p></div>
+    <a class="button secondary" href="@Model.Link(page: 1)">Ver entregas do recorte</a>
+</div>
+<section class="panel">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    <form method="get" class="filters">
+        <label>Estabelecimento<select name="pai"><option value="">Todos</option>
+            @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(Model.Site == site.Id)">@site.Label</option> }
+        </select></label>
+        <label>Grupo de exposição<select name="ghe"><option value="">Todos</option>
+            @foreach (var group in Model.Groups) { <option value="@group.Id" selected="@(Model.Group == group.Id)">@group.Label</option> }
+        </select></label>
+        <label>Prestador terceirizado<select name="terceiro"><option value="">Todos</option>
+            @foreach (var party in Model.ThirdParties) { <option value="@party.Id" selected="@(Model.ThirdParty == party.Id)">@party.Label</option> }
+        </select></label>
+        <label>Entregas de<input type="date" name="de" value="@SstPpePage.Iso(Model.From)"></label>
+        <label>Até<input type="date" name="ate" value="@SstPpePage.Iso(Model.To)"></label>
+        <button class="button primary">Consultar</button>
+    </form>
+</section>
+@if (Model.Error is null)
+{
+    <section class="metrics" aria-label="Indicadores de entregas de EPIs">
+        <article><span>Aguardando confirmação</span><strong>@Model.Counts.Pending</strong><a href="@Model.Link(page: 1, state: SstPpe.Pending, due: false)">Ver pendentes</a></article>
+        <article><span>Com o trabalhador</span><strong>@Model.Counts.InUse</strong><a href="@Model.Link(page: 1, state: SstPpe.InUse, due: false)">Ver em uso</a></article>
+        <article><span>Troca prevista até hoje</span><strong>@Model.Counts.Due</strong><a href="@Model.Link(page: 1, state: SstPpe.InUse, due: true)">Ver trocas previstas</a></article>
+        <article><span>Encerradas</span><strong>@Model.Counts.Closed</strong><a href="@Model.Link(page: 1, state: SstPpe.Closed, due: false)">Ver encerradas</a></article>
+    </section>
+}

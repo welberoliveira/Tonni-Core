@@ -1,0 +1,33 @@
+@page
+@model SecurityQuoteFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Novo orçamento técnico" : "Editar orçamento técnico"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Defina o escopo e as condições da proposta para a unidade monitorada.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" class="form-grid" asp-antiforgery="true" data-security-sites>
+        <input type="hidden" asp-for="Input.Operation"><input type="hidden" asp-for="Input.Version">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        @if (Model.Detail is not null || Model.Source is not null)
+        {
+            <input type="hidden" asp-for="Input.ClientUnitId" data-client-filter><input type="hidden" asp-for="Input.SiteId" data-site>
+            <label>Cliente<input value="@(Model.Detail?.Quote.Client ?? Model.Choices.Clients.FirstOrDefault(item => item.Id == Model.Source?.Parent)?.Name)" readonly></label>
+            <label>Unidade monitorada<input value="@(Model.Detail?.Quote.Site ?? Model.Source?.Name)" readonly></label>
+        }
+        else
+        {
+            <label>Cliente<select asp-for="Input.ClientUnitId" data-client-filter required><option value="">Selecione</option>
+                @foreach (var item in Model.Choices.Clients) { <option value="@item.Id">@item.Name</option> }
+            </select></label>
+            <label>Unidade monitorada<select asp-for="Input.SiteId" data-site required><option value="">Selecione</option>
+                @foreach (var item in Model.Choices.Sites) { <option value="@item.Id" data-customer="@item.Parent">@item.Name</option> }
+            </select></label>
+        }
+        <label class="wide">Equipamentos<select asp-for="Input.Equipment" data-system multiple size="4">
+            @foreach (var item in Model.EquipmentOptions) { <option value="@item.Id" data-unit="@item.Parent">@item.Name</option> }
+        </select></label>
+        <label class="wide">Serviços e itens<textarea asp-for="Input.Services" rows="4" maxlength="2400" required></textarea>
+            <small>O técnico designado verá este escopo na ordem.</small></label>
+        <label>Validade<input asp-for="Input.ValidUntil" type="date"></label>
+        <label>Total (R$)<input asp-for="Total" inputmode="decimal" maxlength="15"></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>

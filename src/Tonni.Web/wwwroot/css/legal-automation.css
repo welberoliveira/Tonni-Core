@@ -1,0 +1,25 @@
+.la-desk,.la-guide{display:grid;min-width:0;gap:1rem;margin-bottom:1.2rem;overflow-wrap:anywhere}
+.la-guide{padding:1.1rem 1.25rem;background:#f1f5fa;border:1px solid #dbe4ee;border-radius:.9rem;gap:.65rem}
+.la-desk p,.la-guide p{margin:0;line-height:1.55;color:#465570}
+.la-desk summary,.la-guide summary{cursor:pointer;font-weight:650;color:#233f68}
+.la-desk li{margin:.4rem 0}
+.la-nav{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.la-nav a,.la-nav button{color:#274469;text-decoration:none;padding:.6rem .82rem;border-radius:.6rem;font-weight:650;font-size:.88rem;background:#fff;border:1px solid #d4dfed;cursor:pointer;line-height:1.3}
+.la-nav a:hover,.la-nav button:hover{background:#e8effa}
+.la-nav a[aria-current=page],.la-nav a[data-open-review=aprovar-execucao]{background:#183967;border-color:#183967;color:white}
+.la-split{scroll-margin-top:5rem;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:1.25rem;align-items:start}
+.la-split>*{min-width:0;border-radius:1rem;padding:clamp(.95rem,2vw,1.6rem)}
+.la-paper{background:white;border:1px solid #dce3ed;box-shadow:0 .3rem 1rem #142b5010}
+.la-split h2{font-size:1.22rem;line-height:1.3;margin:.45rem 0}
+.la-by,.la-discussion time{font-size:.83rem;color:#52637e}
+.la-tag{font-size:.76rem;letter-spacing:.04em;text-transform:uppercase;color:#36587d;font-weight:750}
+.la-draft{padding:1.2rem 0;margin:1.1rem 0;border-block:1px solid #dce3ed;font:1.1rem/1.65 Georgia,serif;white-space:pre-wrap}
+.la-sources{margin-top:1.2rem}
+.la-discussion{background:#f1f5fa}
+.la-discussion ol{list-style:none;display:grid;gap:.7rem;margin:1rem 0 0;padding:0;max-height:32rem;overflow:auto}
+.la-discussion ol li{margin:0;background:#fff;padding:1rem;border-radius:.7rem}
+.la-discussion li p,.la-grid span{white-space:pre-wrap}
+.la-discussion li time{display:block;margin:.3rem 0 .6rem}
+.la-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.7rem}
+.la-grid>div{display:grid;padding:.9rem;border-radius:.7rem;background:#f2f6fa;gap:.5rem}
+@media(max-width:860px){.la-split{grid-template-columns:minmax(0,1fr)}.la-nav a,.la-nav button{font-size:.81rem;padding:.56rem .65rem}.la-discussion ol{max-height:none}}

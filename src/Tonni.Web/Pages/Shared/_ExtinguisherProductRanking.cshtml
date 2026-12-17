@@ -1,0 +1,21 @@
+@using System.Globalization
+@model ExtinguisherProductRankingModel
+<details class="extinguisher-chart-data extinguisher-product-ranking" open="@Model.Open">
+    <summary>@Model.Label</summary>
+    @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhum produto nesta classificação.</p> }
+    else
+    {
+        <div class="table-scroll">
+            <table aria-label="Produtos @Model.Label.ToLowerInvariant()">
+                <thead><tr><th scope="col">Produto</th><th scope="col">Quantidade líquida</th><th scope="col">Valor líquido</th></tr></thead>
+                <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr><th scope="row">@row.Code · @row.Name</th><td>@row.Quantity.ToString("0.####", CultureInfo.GetCultureInfo("pt-BR"))</td>
+                        <td>@Ui.Money(row.Net)</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</details>

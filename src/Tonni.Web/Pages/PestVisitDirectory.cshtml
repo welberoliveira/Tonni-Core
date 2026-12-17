@@ -1,0 +1,74 @@
+@page
+@model PestVisitDirectoryModel
+@{ ViewData["Title"] = Model.Detail is not null ? "Ficha da visita" : Model.Returns ? "Retornos, revisitas e histórico" : "Agenda e visitas"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Consulte atendimentos, retornos e visitas de contratos.</p></div>
+    <div class="row-actions">
+        @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Link()">Voltar à lista</a> }
+        else if (Model.MayManage) { <a class="button primary" href="@Model.Link("/novo")">@(Model.Returns ? "Programar retorno" : "Agendar visita")</a> }
+        @if (Model.Returns) { <a class="button secondary" href="@Request.PathBase/visitas">Agenda e visitas</a> }
+        else { <a class="button secondary" href="@Request.PathBase/retornos">Retornos e revisitas</a> }
+        <a class="button secondary" href="@Request.PathBase/rotas">Roteiro de visitas</a>
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is not null) { <partial name="_PestVisitDetail" model="Model" /> }
+else if (Model.Results is { } result)
+{
+    <section class="panel">
+        <form method="get" action="@Model.BasePath" class="filters">
+            @if (Model.Order.HasValue) { <input type="hidden" name="ordem" value="@Model.Order"> }
+            <label>Busca<input type="search" name="q" value="@Model.Search" maxlength="150" placeholder="Cliente, local, contrato ou protocolo"></label>
+            <label>Visualização<select name="modo">
+                @foreach (var mode in PestVisitDirectoryModel.Modes) { <option value="@mode" selected="@(mode == Model.Mode)">@mode</option> }
+            </select></label>
+            <label>Data de referência<input type="date" name="data" value="@PestVisitPageModel.Iso(Model.Anchor)"></label>
+            <label>Técnico<select name="tecnico"><option value="">Todos disponíveis</option>
+                @foreach (var person in Model.Technicians) { <option value="@person.Id" selected="@(Model.Technician == person.Id)">@person.Name</option> }
+            </select></label>
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var state in PestVisits.States) { <option value="@state" selected="@(Model.State == state)">@state</option> }
+            </select></label>
+            <button class="button primary">Consultar</button>
+        </form>
+        @if (Model.First is DateOnly first && Model.Last is DateOnly last)
+        {
+            var previous = Model.Mode == "Mês" ? first.AddMonths(-1) : first.AddDays(first.DayNumber - last.DayNumber - 1);
+            <nav class="row-actions" aria-label="Período da agenda">
+                <strong>@first.ToString("dd/MM/yyyy") a @last.ToString("dd/MM/yyyy")</strong>
+                <a class="button secondary" href="@Model.Link(mode: Model.Mode, day: previous, page: 1)">Período anterior</a>
+                <a class="button secondary" href="@Model.Link(mode: Model.Mode, day: PestMonitoring.Today, page: 1)">Hoje</a>
+                <a class="button secondary" href="@Model.Link(mode: Model.Mode, day: last.AddDays(1), page: 1)">Próximo período</a>
+            </nav>
+        }
+    </section>
+    <section class="panel">
+        @if (result.Rows.Count == 0) { <p class="empty-state">Nenhuma visita neste recorte.</p> }
+        else
+        {
+            var groups = result.Rows.GroupBy(row => Model.Mode == "Por situação" ? row.Status : Model.Mode == "Lista"
+                ? "Visitas da filial" : ClimateAgenda.LocalDay(row.Visit.Starts).ToString("dd/MM/yyyy"));
+            @foreach (var group in groups)
+            {
+                <h2>@group.Key</h2>
+                <div class="table-scroll"><table>
+                    <thead><tr><th scope="col">Visita</th><th scope="col">Cliente e local</th><th scope="col">Data e horário</th>
+                        <th scope="col">Técnico</th><th scope="col">Ordem de origem</th><th scope="col">Situação</th></tr></thead>
+                    <tbody>@foreach (var item in group)
+                    {
+                        var row = item.Visit;
+                        <tr><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@item.Code · @row.Kind</a></th><td>@row.Client · @row.Site</td>
+                            <td>@Ui.Date(row.Starts)</td><td>@item.Technician</td><td>@item.OrderCode</td><td>@item.Status</td></tr>
+                    }</tbody>
+                </table></div>
+            }
+        }
+        @if (Model.Index > 1 || result.HasNext)
+        {
+            <nav class="row-actions" aria-label="Páginas de visitas">
+                @if (Model.Index > 1) { <a class="button secondary" href="@Model.Link(page: Model.Index - 1)">Anterior</a> }
+                @if (result.HasNext) { <a class="button secondary" href="@Model.Link(page: Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}

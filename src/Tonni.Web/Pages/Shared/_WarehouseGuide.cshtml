@@ -1,0 +1,68 @@
+@model ExpansionModel
+@{
+    var root=Context.Request.PathBase+"/gestao";
+    var catalog=ExpansionCatalog.For("logistica")!;
+    var search=Model.Query?.Trim()??"";
+    var chapters=new (string Group,string Title,string Body,string Links)[] {
+        ("Fundamentos","O papel do WMS","O sistema acompanha o que entrou, a quem pertence, onde está e quanto ainda pode sair. Comece pelo saldo de um lote e confira quais movimentos explicam a diferença entre físico e livre.","estoque movimentacoes"),
+        ("Fundamentos","Armazém, zona e posição","Cadastre o armazém e vincule cada endereço à unidade correta. Use o código para distinguir posições e consulte a ocupação para localizar lotes sem endereço.","armazens enderecos mapa-armazem"),
+        ("Fundamentos","Produto, lote e validade","O SKU identifica o produto. O lote identifica uma partida. No cadastro do produto, escolha como separar as partidas e informe o controle de validade. Registre a fabricação e o vencimento no recebimento.","produtos recebimento paletes"),
+        ("Fundamentos","Primeira operação","Confira a filial no cabeçalho. Cadastre o depositante, um produto e um endereço. Receba uma quantidade pequena em ambiente de teste e compare o saldo do lote com o mapa de ocupação.","depositantes produtos enderecos recebimento"),
+        ("Fundamentos","Cadastro e importação","Baixe o modelo do tipo de cadastro, preserve as colunas e informe os códigos sem perder zeros à esquerda. Carregue CSV ou XLSX sem fórmulas, reveja os erros e confirme a prévia apenas uma vez. São aceitas até 200 linhas e 3 MB.","importar-planilha fornecedores transportadoras"),
+        ("Entrada","Agendamento de doca","Registre depositante, data, placa e finalidade. Consulte a agenda antes de confirmar a chegada. A atualização da doca não cria um lote. Para contar a descarga, abra a conferência.","docas conferencia-cega"),
+        ("Entrada","Receber e contar","A entrada manual lança o saldo de imediato. Para uma conferência independente, a administração registra a previsão e libera a contagem. Outro operador informa o observado. Revise diferenças, solicite nova contagem e aprove a entrada uma única vez.","conferencia-cega recebimento"),
+        ("Entrada","Endereçar o lote","Se faltar a posição durante a entrada, escolha definir depois. Na ficha de estoque, use a ação de alocação. Confirme o local no mapa antes de separar ou transferir a mercadoria.","estoque transferencias mapa-armazem"),
+        ("Entrada","Devolução após a entrega","Selecione o romaneio entregue e informe as unidades devolvidas. O motivo da confirmação ficará no histórico. Confira o lançamento de retorno e o total já devolvido antes de registrar outra devolução.","entregas devolucoes movimentacoes"),
+        ("Estoque","Físico, reserva e saldo livre","O saldo livre é o físico menos a reserva. Ao importar pedidos com SKU, FIFO prioriza a entrada mais antiga e FEFO prioriza o vencimento. Confira a data solicitada e a vida útil mínima. Na inclusão manual selecione o lote.","estoque pedidos importar-planilha"),
+        ("Estoque","Paletes","Associe o palete ao lote durante a entrada conferida ou no cadastro correspondente. Identifique o endereço e compare o uso das posições com a capacidade registrada. Use o mapa para investigar duplicidades de localização.","paletes mapa-armazem"),
+        ("Estoque","Quarentena e bloqueios","Se houver divergência na descarga, mantenha a previsão em revisão e solicite a recontagem. A conferência recusada não libera saldo. Para mercadoria já lançada, a validade e a vida útil podem impedir a separação. Uma posição física isolada não bloqueia sozinha o saldo. O Tonni ainda não oferece quarentena manual independente.","conferencia-cega estoque"),
+        ("Estoque","Contagem de inventário","Escolha o lote, informe a quantidade contada e confira os pedidos que já reservaram unidades. Feche o inventário, veja o ajuste no histórico e valide o saldo livre. A contagem não pode consumir a quantidade reservada.","inventarios movimentacoes"),
+        ("Saída","Pedidos internos e do portal","Escolha o lote, a quantidade e a data. Para receber pedidos por planilha, selecione o depositante e confira os lotes da prévia. A solicitação enviada pelo portal aguarda aprovação antes de entrar na fila.","pedidos importar-planilha solicitacoes-portal"),
+        ("Saída","Como a reserva muda","Separar o pedido ou liberar a onda reduz o saldo livre. O saldo físico só baixa com a entrega. No cancelamento da onda, compare as reservas dos demais pedidos antes de tentar separar de novo.","pedidos ondas estoque"),
+        ("Saída","Separação por ondas","Pesquise pedidos, marque até 50 e confira a lista de selecionados. Os filtros mantêm as escolhas. Se a busca falhar, repita com Enter. Libere a onda e separe conforme o endereço. Em conflito, consulte os pedidos antes de repetir.","ondas pedidos"),
+        ("Saída","Conferência de saída","Para saída independente, use outra conta com o perfil de conferência. Leia o lote e a quantidade. Justifique divergências, repita a contagem e confirme a conclusão antes de gerar o romaneio.","conferencia-saida ondas pedidos"),
+        ("Saída","Embarque e entrega","No pedido separado, gere o romaneio com um veículo disponível e destino. Após o recebimento, registre quem recebeu. Confira a baixa física e a liberação do veículo.","pedidos entregas frota"),
+        ("Saída","NF-e de saída e cancelamentos","Compare a referência da expedição com o documento emitido no sistema fiscal. A emissão e o cancelamento de NF-e ainda são externos ao módulo. Cancelar uma onda desfaz a reserva quando permitido. Isso não altera a situação de uma nota fiscal. Em entrega concluída, examine o fluxo de devolução.","entregas ondas devolucoes"),
+        ("Gestão","Serviços de armazenagem","Cadastre a regra por depositante, modo e vigência. Confira franquia, preço e mínimo. Registre a quantidade por competência, revise a prévia e aprove o serviço. Inclua o serviço na fatura e confira o saldo recebido.","regras-armazenagem faturamento faturas-transporte"),
+        ("Gestão","Painéis e relatórios","Consulte a ocupação atual e abra o lote para identificar a posição e a quantidade. O relatório por lote mostra o saldo atual. Para reconstituir uma mudança, compare as movimentações com o histórico da ficha.","painel-transporte mapa-armazem relatorio"),
+        ("Gestão","Auditoria, equipe e preferências","Na auditoria de registros, filtre a alteração pelo autor, período ou nome da ficha. Abra o evento para ver cada mudança. Confira os perfis da filial antes de compartilhar dados. Em Unidades e lembretes, a configuração ativa define a conversão de consumo e a antecedência das revisões.","auditoria-logistica arquivos-logistica preferencias-frota cadastro-fiscal"),
+        ("Gestão","Portal do cliente","Cadastre o vínculo e a validade, escolha se o cliente pode consultar valores e copie o link individual. A edição e a substituição invalidam o link anterior. Desative o acesso quando necessário. As solicitações ficam separadas dos pedidos em operação até a aprovação.","portal-depositante solicitacoes-portal"),
+        ("Referência","Glossário","Depositante é o titular do estoque. SKU identifica o produto. Lote agrupa unidades de uma partida. Doca é o ponto de entrada ou saída. Onda reúne pedidos para separar. Romaneio identifica a expedição. Franquia é a quantidade incluída no serviço antes do cálculo das unidades excedentes.","depositantes produtos docas ondas"),
+        ("Referência","Da entrada à cobrança","Use um único depositante para conferir a sequência. Receba, enderece e registre um pedido. Libere a onda, confira a separação e gere o romaneio. Após entregar, compare movimentos e reservas. Revise os serviços aprovados e verifique o resultado no portal do cliente.","recebimento ondas entregas faturamento portal-depositante")
+    };
+    var index=int.TryParse(Context.Request.Query["capitulo"],out var number) && number>=1 && number<=chapters.Length?number:0;
+    var matches=chapters.Select((c,i)=>(Chapter:c,Id:i+1)).Where(x=>search=="" || (x.Chapter.Title+" "+x.Chapter.Body+" "+x.Chapter.Group)
+        .Contains(search,StringComparison.OrdinalIgnoreCase)).ToArray();
+}
+<section class="panel dp-card" data-dp-guide>
+    <form method="get" class="dp-tools">
+        <label>Pesquisar no guia<input type="search" name="q" value="@search" maxlength="120"></label>
+        <button class="button primary">Buscar</button><a class="button secondary" href="@root/guia-armazem">Início do guia</a>
+    </form>
+    @if(index>0)
+    {
+        var chapter=chapters[index-1];
+        <article>
+            <p>@chapter.Group · @index de @chapters.Length</p>
+            <h2>@chapter.Title</h2><p>@chapter.Body</p>
+            <div class="dp-links">
+                @foreach(var link in chapter.Links.Split(' ').Where(Model.CanOpenLogistics))
+                { <a class="button secondary" href="@root/@link">@(catalog.Resource(link)!.Label)</a> }
+            </div>
+            <div class="dp-links">
+                @if(index>1){<a href="?capitulo=@(index-1)" rel="prev">Anterior</a>}
+                @if(index<chapters.Length){<a href="?capitulo=@(index+1)" rel="next">Próximo</a>}
+            </div>
+        </article>
+    }
+    else
+    {
+        @if(matches.Length==0){<p>Nenhum capítulo encontrado. Pesquise por outra palavra.</p>}
+        @foreach(var group in matches.GroupBy(x=>x.Chapter.Group))
+        {
+            <h2>@group.Key</h2>
+            <ol>@foreach(var row in group)
+            { <li value="@row.Id"><a href="?capitulo=@row.Id">@row.Chapter.Title</a></li> }</ol>
+        }
+    }
+</section>

@@ -1,0 +1,234 @@
+@page
+@model FiscalDirectoryModel
+@{ ViewData["Title"] = Model.IsClimate ? FiscalDocuments.ClimateTitle : FiscalDocuments.Title; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@(Model.IsClimate ? "Prepare a NFS-e a partir da cobrança de uma ordem concluída ou de uma mensalidade."
+    : Model.IsWorkshop
+    ? "Prepare documentos de vendas confirmadas e cobranças por ordem."
+    : "Prepare documentos de pedidos, vendas de balcão e cobranças contratuais.")</p></div>
+    <div class="row-actions">
+        @if (Model.IsWorkshop)
+        {
+            <a class="button secondary" href="@(Request.PathBase + WorkshopInboundInvoices.Path)">@WorkshopInboundInvoices.Title</a>
+            @if (Model.Detail is null)
+            {
+                <a class="button secondary" href="@(Request.PathBase + FiscalDocuments.WorkshopNfePath)">@FiscalDocuments.WorkshopNfeTitle</a>
+                <a class="button secondary" href="@(Request.PathBase + FiscalDocuments.WorkshopNfsePath)">@FiscalDocuments.WorkshopNfseTitle</a>
+            }
+        }
+        <a class="button secondary" href="@Request.PathBase/fiscal/emitente">@(Model.MayConfigure ? "Configurar filial emissora" : "Consultar filial emissora")</a>
+        @if (Model.IsClimate)
+        {
+            <a class="button secondary" href="@(Request.PathBase + FiscalDocuments.ClimateFiscalPath)">Configuração da NFS-e</a>
+            @if (Model.Detail is null) { <a class="button secondary" href="@(Request.PathBase + FiscalDocuments.ClimateInvoicesPath)">Notas fiscais emitidas</a> }
+        }
+        @if (Model.Detail is not null)
+        {
+            @if (Model.NotesBack is string notes) { <a class="button secondary" href="@notes">Voltar às notas fiscais</a> }
+            else { <a class="button secondary" href="@Model.Link()">Voltar aos documentos</a> }
+        }
+        else
+        {
+            @if (Model.MaySendToAccountant) { <a class="button secondary" href="@($"{Request.PathBase}{WaterFiscalAccountant.Path}")">Enviar ao contador</a> }
+            @if (Model.MayIssue) { <a class="button primary" href="@Model.Link("/novo")">Novo documento</a> }
+        }
+    </div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var row = detail.Header;
+    var suffix = $"/{row.Id:D}";
+    var transmission = !row.Archived && (Model.IsClimate || Model.IsWorkshop)
+        ? row.Kind == FiscalDocuments.Goods
+            ? (Model.NfeRows.FirstOrDefault(item => item.Status == Nfe.Authorized) ?? Model.NfeRows.FirstOrDefault())?.Status
+            : (Model.NfseRows.FirstOrDefault(item => item.Status == Nfse.Authorized) ?? Model.NfseRows.FirstOrDefault())?.Status
+        : null;
+    <section class="panel">
+        <div class="section-title"><h2>@row.Code · @(transmission ?? row.Status)</h2>
+            <div class="row-actions">
+                @if (!row.Archived && Model.MayEdit) { <a class="button secondary" href="@Model.Link(suffix + "/editar")">Editar documento</a> }
+                <a class="button secondary" href="@Model.Link(suffix, handler: "Previa")">Baixar prévia em PDF</a>
+                @if (Model.MaySendToAccountant && !row.Archived)
+                { <a class="button secondary" href="@($"{Request.PathBase}{WaterFiscalAccountant.Path}?documento={row.Id:D}")">Enviar ao contador</a> }
+            </div>
+        </div>
+        @if (row.Kind == FiscalDocuments.Services && transmission == Nfse.Authorized)
+        {
+            <p>Nota autorizada em Produção Restrita. O XML está disponível no retorno da SEFIN.</p>
+        }
+        else if (row.Kind == FiscalDocuments.Goods && transmission == Nfe.Authorized)
+        {
+            <p>Nota autorizada em Homologação. O XML está disponível no retorno da SEFAZ.</p>
+        }
+        else
+        {
+            <p><strong>Sem valor fiscal.</strong> A transmissão oficial depende do emissor configurado para a filial.</p>
+        }
+        @if (Model.IsWorkshop) { <p><a href="@Request.PathBase/integracoes">Consultar integração fiscal</a></p> }
+        <partial name="_FiscalPreview" model="detail.Snapshot" />
+        @if (Model.SourceLink(detail.Snapshot.Item.Source) is { } origin)
+        { <p><a href="@origin">Abrir operação de origem</a></p> }
+        @if (row.Archived)
+        {
+            <p>Motivo do arquivamento: @detail.ArchiveReason</p>
+            @if (Model.MayIssue)
+            {
+                <form method="post" action="@Model.Link(suffix, handler: "Restaurar")" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@row.Version"><button class="button secondary">Restaurar rascunho</button>
+                </form>
+            }
+        }
+        else if (Model.MayEdit)
+        {
+            <details><summary>Arquivar rascunho</summary>
+                <form method="post" action="@Model.Link(suffix, handler: "Arquivar")" asp-antiforgery="true" class="form-grid">
+                    <input type="hidden" name="version" value="@row.Version">
+                    <label class="wide">Motivo<textarea name="reason" maxlength="350" required></textarea></label>
+                    <div class="wide"><button class="button secondary">Confirmar arquivamento</button></div>
+                </form>
+            </details>
+        }
+    </section>
+    <section class="panel" id="retornos-fiscais">
+        <h2>Retornos de teste</h2>
+        @if (row.Environment == FiscalDocuments.Sandbox && !row.Archived && Model.MayEdit)
+        {
+            <form method="post" action="@Model.Link(suffix, handler: "Simular")" asp-antiforgery="true">
+                <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="operation" value="@Model.AttemptOperation">
+                <button class="button primary">@(detail.Attempts.Count > 0 ? "Simular novamente"
+                    : Model.IsWorkshop || Model.IsClimate ? "Simular retorno local" : "Simular homologação")</button>
+            </form>
+            <p>A simulação local confere a origem e os valores salvos.</p>
+            @if (Model.IsWorkshop && detail.Attempts.Count > 0)
+            { <p><a href="@Model.Link(suffix + "/editar")">Revisar prévia para nova tentativa</a></p> }
+        }
+        @if (detail.Attempts.Count == 0) { <p>Nenhuma tentativa registrada nesta página.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Tentativa</th><th>Data e hora</th><th>Responsável</th><th>Resultado</th><th>Detalhe</th><th>Arquivo</th></tr></thead><tbody>
+            @foreach (var attempt in detail.Attempts)
+            {
+                <tr><th scope="row">@attempt.Number</th><td>@Ui.Date(attempt.Created)</td><td>@attempt.Author</td><td>@attempt.Status</td><td>@attempt.Message</td>
+                    <td><a href="@Model.Link(suffix, handler: "Previa", attempt: attempt.Number)">Prévia desta tentativa</a></td></tr>
+            }
+            </tbody></table></div>
+        }
+        <div class="row-actions">
+            @if (Model.ReturnsIndex > 1) { <a href="@(Model.ReturnsLink(row.Id, Model.ReturnsIndex - 1))#retornos-fiscais">Tentativas anteriores na lista</a> }
+            @if (detail.More) { <a href="@(Model.ReturnsLink(row.Id, Model.ReturnsIndex + 1))#retornos-fiscais">Mais tentativas</a> }
+        </div>
+    </section>
+    @if (row.Kind == FiscalDocuments.Services && row.Environment == FiscalDocuments.Sandbox)
+    {
+        <section class="panel" id="sefin"><h2>SEFIN Nacional · Produção Restrita</h2>
+            @if (!Model.NfseConfigured) { <p>Aguardando certificado A1 e XSD da DPS configurados no servidor para esta filial.</p> }
+            @if (Model.NfseNumbering is { } sequence && Model.MayEdit)
+            {
+                <dl class="info">
+                    <dt>Série da DPS</dt><dd>@sequence.Series.ToString("D5")</dd>
+                    <dt>Próximo número sugerido</dt><dd>@(sequence.Next?.ToString() ?? "Série esgotada")</dd>
+                </dl>
+                <p>Confira a numeração com seu emissor antes de assinar.</p>
+            }
+            @if (Model.MayEdit && detail.Snapshot.ClimateService is null && !row.Archived)
+            { <p>Abra a edição do documento para registrar o código e a discriminação do serviço e conferir o emitente.</p> }
+            @if (detail.Snapshot.ClimateService is not null && Model.NfseConfigured && Model.MayEdit && !row.Archived)
+            {
+                <form method="post" enctype="multipart/form-data" action="@Model.Link(suffix, handler: "EnviarDps")" asp-antiforgery="true" class="form-grid">
+                    <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="operation" value="@Model.AttemptOperation">
+                    <label>XML da DPS assinada<input type="file" name="dps" accept=".xml,application/xml,text/xml" required></label>
+                    <button class="button primary">Enviar DPS em homologação</button>
+                </form>
+            }
+            @if (Model.NfseRows.Count == 0) { <p>Nenhum envio registrado neste documento.</p> }
+            @foreach (var item in Model.NfseRows)
+            {
+                <article class="compact-card"><h3>@item.Status</h3><p>@item.Message</p>
+                    <dl class="info"><dt>Identificador da DPS</dt><dd style="overflow-wrap: anywhere">@item.DpsId</dd><dt>Atualizado em</dt><dd>@Ui.Date(item.Updated)</dd>
+                        @if (item.Key is string accessKey) { <dt>Chave de acesso</dt><dd style="overflow-wrap: anywhere">@accessKey</dd> }
+                    </dl>
+                    @if (item.Status == Nfse.Authorized)
+                    { <a class="button secondary" href="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.Link(suffix, handler: "Xml"), "envio", item.Id.ToString("D"))">Baixar XML autorizado</a> }
+                    @if (Model.MayIssue && Model.NfseConfigured && Nfse.CanConsult(item.Status, item.Updated))
+                    {
+                        <form method="post" action="@Model.Link(suffix, handler: "ConsultarDps")" asp-antiforgery="true">
+                            <input type="hidden" name="envio" value="@item.Id"><input type="hidden" name="version" value="@item.Version">
+                            <button class="button secondary">Consultar resultado na SEFIN</button>
+                        </form>
+                    }
+                </article>
+            }
+        </section>
+    }
+    @if (row.Kind == FiscalDocuments.Goods && row.Environment == FiscalDocuments.Sandbox)
+    {
+        <section class="panel" id="sefaz"><h2>SEFAZ de Minas Gerais · Homologação</h2>
+            @if (!Model.NfeConfigured) { <p>Aguardando inscrição estadual, certificado e XSD da NF-e configurados para esta filial.</p> }
+            @if (Model.NfeConfigured && Model.MayEdit && !row.Archived)
+            {
+                <form method="post" enctype="multipart/form-data" action="@Model.Link(suffix, handler: "EnviarNfe")" asp-antiforgery="true" class="form-grid">
+                    <input type="hidden" name="version" value="@row.Version"><input type="hidden" name="operation" value="@Model.AttemptOperation">
+                    <label>XML da NF-e assinada<input type="file" name="xml" accept=".xml,application/xml,text/xml" required></label>
+                    <button class="button primary">Enviar NF-e em homologação</button>
+                </form>
+            }
+            @if (Model.NfeRows.Count == 0) { <p>Nenhum envio registrado neste documento.</p> }
+            @foreach (var item in Model.NfeRows)
+            {
+                <article class="compact-card"><h3>@item.Status</h3><p>@item.Message</p>
+                    <dl class="info"><dt>Chave de acesso</dt><dd style="overflow-wrap: anywhere">@item.Key</dd><dt>Atualizado em</dt><dd>@Ui.Date(item.Updated)</dd>
+                        @if (item.Protocol is string protocol) { <dt>Protocolo</dt><dd>@protocol</dd> }
+                    </dl>
+                    @if (item.Status == Nfe.Authorized)
+                    { <a class="button secondary" href="@Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Model.Link(suffix, handler: "XmlNfe"), "envio", item.Id.ToString("D"))">Baixar NF-e autorizada</a> }
+                    @if (Model.NfeConfigured && Nfe.CanConsult(item.Status, item.Updated))
+                    {
+                        <form method="post" action="@Model.Link(suffix, handler: "ConsultarNfe")" asp-antiforgery="true">
+                            <input type="hidden" name="envio" value="@item.Id"><input type="hidden" name="version" value="@item.Version">
+                            <button class="button secondary">Consultar chave na SEFAZ</button>
+                        </form>
+                    }
+                </article>
+            }
+        </section>
+    }
+}
+else if (Model.Results is { } result)
+{
+    <section class="panel">
+        <form method="get" action="@Model.Root" class="toolbar">
+            <label>Buscar<input type="search" name="q" value="@Model.Search" maxlength="100" placeholder="Documento, origem ou cliente"></label>
+            <label>Ambiente<select name="ambiente"><option value="">Todos</option>
+                @foreach (var environment in FiscalDocuments.Environments) { <option selected="@(environment == Model.EnvironmentFilter)">@environment</option> }
+            </select></label>
+            <label>@(Model.IsClimate ? "Situação da preparação" : "Situação")<select name="situacao"><option value="">Todas</option>
+                @foreach (var status in FiscalDocuments.Statuses) { <option selected="@(status == Model.Status)">@status</option> }
+            </select></label>
+            <button type="submit" class="button secondary">Consultar</button>
+        </form>
+        @if (result.Items.Count == 0) { <p class="empty-state">Nenhum documento encontrado.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Documento</th><th>Origem</th><th>Cliente</th>
+                @if (Model.IsWorkshop) { <th>Filial emissora</th> }
+                <th>Tipo</th><th>Ambiente</th><th>@(Model.IsClimate ? "Preparado em" : "Data")</th><th>Valor</th>
+                <th>@(Model.IsClimate ? "Situação da preparação" : "Situação")</th>
+                @if (Model.IsClimate) { <th>Envio à SEFIN</th> }
+                </tr></thead><tbody>
+            @foreach (var row in result.Items)
+            {
+                <tr><th scope="row"><a href="@Model.Link($"/{row.Id:D}")">@row.Code</a></th><td>@row.SourceCode</td><td>@row.Client</td>
+                    @if (Model.IsWorkshop) { <td>@Model.IssuingBranch</td> }
+                    <td>@row.Kind</td><td>@row.Environment</td><td>@Ui.Date(row.Created)</td><td>@Ui.Money(row.Total)</td><td>@row.Status</td>
+                    @if (Model.IsClimate) { <td>@(row.SubmissionStatus ?? "Sem envio")</td> }
+                </tr>
+            }
+            </tbody></table></div>
+        }
+        <div class="row-actions">
+            @if (Model.Index > 1) { <a href="@Model.Link(page: Model.Index - 1)">Página anterior</a> }
+            @if (result.More) { <a href="@Model.Link(page: Model.Index + 1)">Próxima página</a> }
+        </div>
+    </section>
+}

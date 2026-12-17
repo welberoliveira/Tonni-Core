@@ -1,0 +1,34 @@
+@page
+@model SstAgendaFormModel
+@{ ViewData["Title"] = Model.Detail is null ? "Agendar atividade" : "Editar atividade de SST"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Programação da filial em uso.</p></div></div>
+<section class="panel">
+    <form method="post" action="@Model.FormAddress" asp-antiforgery="true" class="form-grid" data-sst-structure>
+        <input type="hidden" asp-for="Input.Version"><input type="hidden" asp-for="Input.Operation">
+        @if (Model.Error is not null) { <p class="record-form-error wide" role="alert">@Model.Error</p> }
+        <label>Empregador e estabelecimento<select asp-for="Input.Site" data-sst-parent required disabled="@Model.FixedSite.HasValue"><option value="">Selecione</option>
+            @foreach (var site in Model.Sites) { <option value="@site.Id">@site.Employer · @site.Establishment</option> }
+        </select></label>
+        @if (Model.FixedSite.HasValue) { <input type="hidden" name="Input.Site" value="@Model.FixedSite"> }
+        <label>Tipo de atividade<select asp-for="Input.Kind" required disabled="@Model.FromWorker.HasValue"><option value="">Selecione</option>
+            @foreach (var kind in SstAgenda.ManualKinds) { <option>@kind</option> }
+        </select></label>
+        @if (Model.FromWorker.HasValue) { <input type="hidden" name="Input.Kind" value="Convocação"> }
+        <label>Atividade<input asp-for="Input.Title" required maxlength="150"></label>
+        <label>Data da atividade<input asp-for="Input.Day" type="date" required></label>
+        <label>Prazo<input asp-for="Input.DueOn" type="date"></label>
+        <label>Responsável<select asp-for="Input.Responsible" required><option value="">Selecione</option>
+            @foreach (var person in Model.People) { <option value="@person.Id">@person.Label</option> }
+        </select></label>
+        <label>Grupo de exposição<select asp-for="Input.Group" data-sst-choices><option value="">Sem grupo de exposição</option>
+            @foreach (var group in Model.Groups) { <option value="@group.Id" data-establishment="@group.Establishment">@group.Label</option> }
+        </select></label>
+        <label>Trabalhador, para convocação<select asp-for="Input.Worker" data-sst-choices disabled="@Model.FromWorker.HasValue"><option value="">Sem trabalhador vinculado</option>
+            @foreach (var worker in Model.Workers) { <option value="@worker.Id" data-establishment="@worker.Establishment">@worker.Label</option> }
+        </select></label>
+        @if (Model.FromWorker.HasValue) { <input type="hidden" name="Input.Worker" value="@Model.FromWorker"> }
+        <label class="wide">Anotações<textarea asp-for="Input.Note" maxlength="1200" rows="4"></textarea></label>
+        <partial name="_FormActions" model="Model.Back" />
+    </form>
+</section>
+@section Scripts { <script defer src="@Request.PathBase/js/sst-structure.js"></script> }

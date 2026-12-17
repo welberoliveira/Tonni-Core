@@ -1,0 +1,28 @@
+@model SolarLayoutSnapshot
+<dl class="info">
+    <dt>Unidade consumidora</dt><dd>@Model.UnitCode</dd>
+    <dt>Dimensionamento</dt><dd><a href="@Context.Request.PathBase/dimensionamento/@Model.Sizing">@Model.SizingCode · revisão @Model.SizingRevision</a></dd>
+    <dt>Módulos</dt><dd>@Model.ModuleCount · @Model.Module</dd>
+    <dt>Inversor</dt><dd>@Model.InverterCount × @Model.InverterCode · @Model.InverterName · @SolarNumber.Format(Model.InverterWatts) W por inversor · revisão @Model.InverterRevision</dd>
+    <dt>Área aproveitável e ocupada</dt><dd>@SolarNumber.Format(Model.Area) m² · @SolarNumber.Format(Model.UsedArea) m²</dd>
+    <dt>Orientação a partir do norte e inclinação</dt><dd>@SolarNumber.Format(Model.Azimuth)° · @SolarNumber.Format(Model.Tilt)°</dd>
+    <dt>Potência dos módulos e dos inversores</dt><dd>@SolarNumber.Format(Model.DcKwp) kWp · @SolarNumber.Format(Model.AcKw) kW</dd>
+    <dt>Relação CC/CA</dt><dd>@SolarNumber.Format(Model.DcAc)</dd>
+    <dt>Sombreamento</dt><dd>@Model.Shade</dd>
+    @if (Model.Arrangement.Length > 0) { <dt>Observações do desenho</dt><dd>@Model.Arrangement</dd> }
+</dl>
+<figure class="solar-layout-diagram">
+    <figcaption><strong>Arranjo visual</strong> · @Model.Rows fileira(s). @SolarEngineering.RowDistribution(Model).</figcaption>
+    @if (Model.Rows <= 12 && Model.ModulesPerRow <= 20)
+    {
+        <div class="solar-layout-rows" aria-hidden="true">
+            @for (var row = 0; row < Model.Rows; row++)
+            {
+                var modules = Model.ModulesPerRow + (row < Model.ExtraRows ? 1 : 0);
+                <div class="solar-layout-row">
+                    @for (var module = 0; module < modules; module++) { <span></span> }
+                </div>
+            }
+        </div>
+    }
+</figure>

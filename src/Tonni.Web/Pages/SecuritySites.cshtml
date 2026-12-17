@@ -1,0 +1,58 @@
+@page "/unidades"
+@model SecuritySitesModel
+@{ ViewData["Title"] = "Unidades monitoradas"; }
+<div class="page-heading"><div><h1>Unidades monitoradas</h1><p>Locais atendidos e sistemas da filial em uso.</p></div>
+    <a class="button primary" href="@RecordForm.Address(Request, "unidades", null, Model.Search, Model.PageNumber, Model.Archived)">Cadastrar unidade</a></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Detail is { } detail)
+{
+    var unit = detail.Site;
+    <section class="panel">
+        <div class="section-title"><h2>@unit.Name</h2><a class="button secondary" asp-page="/SecuritySites" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber" asp-route-arquivados="@Model.Archived">Voltar à lista</a></div>
+        <dl class="info"><dt>Cliente</dt><dd>@detail.Client</dd><dt>Endereço</dt><dd>@unit.Address</dd><dt>Referência de acesso</dt><dd>@unit.Reference</dd>
+            <dt>Contato</dt><dd>@unit.Contact</dd><dt>Horário de atendimento</dt><dd>@unit.BusinessHours</dd><dt>Situação</dt><dd>@(unit.Active ? "Ativa" : "Arquivada")</dd></dl>
+        <div class="row-actions">
+            @if (unit.Active) { <a class="button secondary" href="@RecordForm.Address(Request, "unidades", unit.Id, Model.Search, Model.PageNumber, Model.Archived)">Editar</a> }
+            <a class="button secondary" asp-page="/SecuritySystems" asp-route-unidade="@unit.Id">Sistemas instalados (@detail.Systems)</a>
+            <a class="button secondary" asp-page="/SecurityAssetDirectory" asp-route-unidade="@unit.Id">Equipamentos da unidade</a>
+            @if (unit.Active && detail.Systems > 0)
+            { <a class="button secondary" href="@Request.PathBase/equipamentos/novo?unidade=@unit.Id">Cadastrar equipamento</a> }
+            <a class="button secondary" asp-page="/SecurityOccurrences" asp-route-unidade="@unit.Id">Ocorrências</a>
+            <a class="button secondary" asp-page="/SecurityHistory" asp-route-unidade="@unit.Id">Histórico da unidade</a>
+            @if (Model.MayPrepareQuote)
+            {
+                <a class="button secondary" href="@Request.PathBase/orcamentos?unidade=@unit.Id">Orçamentos da unidade</a>
+                <a class="button secondary" href="@Request.PathBase/contratos?unidade=@unit.Id">Contratos da unidade</a>
+                @if (unit.Active) { <a class="button secondary" href="@Request.PathBase/orcamentos/novo?origem=@unit.Id">Novo orçamento técnico</a> }
+                @if (unit.Active) { <a class="button secondary" href="@Request.PathBase/contratos/novo?origem=@unit.Id">Novo contrato de manutenção</a> }
+            }
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel">
+        <form method="get" class="filters"><label>Nome, endereço ou cliente<input type="search" name="q" value="@Model.Search"></label>
+            <label>Situação<select name="arquivados"><option value="false" selected="@(!Model.Archived)">Ativas</option><option value="true" selected="@Model.Archived">Arquivadas</option></select></label>
+            <button class="button secondary">Buscar</button></form>
+        <div class="table-scroll"><table><thead><tr><th>Unidade</th><th>Cliente</th><th>Endereço</th><th>Sistemas ativos</th><th>Ações</th></tr></thead><tbody>
+        @foreach (var row in Model.Rows)
+        {
+            <tr><th scope="row"><a asp-page="/SecuritySites" asp-route-id="@row.Site.Id" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber" asp-route-arquivados="@Model.Archived">@row.Site.Name</a></th>
+                <td>@row.Client</td><td>@row.Site.Address</td><td>@row.Systems</td>
+                <td><div class="row-actions">
+                    @if (row.Site.Active) { <a class="button secondary" href="@RecordForm.Address(Request, "unidades", row.Site.Id, Model.Search, Model.PageNumber, Model.Archived)">Editar</a> }
+                    <form method="post" asp-page-handler="Situacao" asp-route-q="@Model.Search" asp-route-p="@Model.PageNumber">
+                        <input type="hidden" name="id" value="@row.Site.Id"><input type="hidden" name="version" value="@row.Site.Version">
+                        <input type="hidden" name="active" value="@(!row.Site.Active ? "true" : "false")"><button class="button secondary">@(row.Site.Active ? "Arquivar" : "Restaurar")</button>
+                    </form></div></td>
+            </tr>
+        }
+        </tbody></table></div>
+        @if (Model.Rows.Count == 0) { <p class="empty-state">Nenhuma unidade neste recorte.</p> }
+        <div class="pagination">
+            @if (Model.PageNumber > 1) { <a asp-page="/SecuritySites" asp-route-q="@Model.Search" asp-route-arquivados="@Model.Archived" asp-route-p="@(Model.PageNumber - 1)">Anterior</a> }
+            @if (Model.Rows.Count == SecuritySitesModel.PageSize) { <a asp-page="/SecuritySites" asp-route-q="@Model.Search" asp-route-arquivados="@Model.Archived" asp-route-p="@(Model.PageNumber + 1)">Próxima</a> }
+        </div>
+    </section>
+}

@@ -1,0 +1,28 @@
+@model IReadOnlyList<LawCashLine>
+@using System.Globalization
+@{
+    var culture = CultureInfo.GetCultureInfo("pt-BR");
+}
+<section class="panel expansion-panel">
+    <div class="law-heading">
+        <h2>Saldo do caixa</h2>
+        <strong data-balance>@((Model.LastOrDefault()?.Balance ?? 0m).ToString("C2",culture))</strong>
+    </div>
+    <div class="expansion-actions">
+        <a class="button primary" href="@Context.Request.PathBase/gestao/caixa/novo">Novo movimento</a>
+        <a class="button secondary" href="@Context.Request.PathBase/gestao/caixa">Controle de caixa</a>
+        <button type="button" class="button secondary" data-print-law>Imprimir extrato</button>
+    </div>
+    <p>Os estornos aparecem em uma segunda linha que compensa o valor original. Os rascunhos ficam fora do saldo.</p>
+    <div class="table-scroll"><table class="law-ledger"><thead><tr><th>Data</th><th>Descrição</th><th>Tipo</th><th>Situação</th><th>Movimento</th><th>Saldo</th></tr></thead>
+        <tbody>
+        @foreach (var item in Model)
+        {
+            <tr><td>@ExpansionModel.LawValue("data",item.Date)</td><td><a href="@Context.Request.PathBase/gestao/caixa/@item.Id">@item.Name</a></td>
+                <td>@item.Type</td><td>@item.State</td><td class="@(item.Amount < 0 ? "law-out" : "law-in")">@item.Amount.ToString("C2",culture)</td>
+                <td>@item.Balance.ToString("C2",culture)</td></tr>
+        }
+        @if (Model.Count == 0) { <tr><td colspan="6">Nenhum movimento confirmado nesta filial.</td></tr> }
+        </tbody>
+    </table></div>
+</section>

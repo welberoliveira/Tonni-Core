@@ -1,0 +1,111 @@
+@page "/pcmso/conferencia"
+@model SstPcmsoConferenceModel
+@{
+    ViewData["Title"] = "Conferência de exames periódicos";
+    var units = Model.Data.Units;
+    var cards = new (string Label, string Filter, int Count)[] {
+        ("Vencidos", SstPcmso.ConferenceOverdue, units.Sum(row => row.Overdue)), ("Sem registro", SstPcmso.ConferenceMissing, units.Sum(row => row.Missing)),
+        ("Vencem em até 30 dias", SstPcmso.ConferenceSoon, units.Sum(row => row.Soon)), ("Vencem em 31 a 60 dias", SstPcmso.ConferenceNext, units.Sum(row => row.Next)),
+        ("Sem regra", SstPcmso.ConferenceNoRule, units.Sum(row => row.NoRule)) };
+}
+<div class="page-heading"><div><h1>Conferência de exames periódicos</h1><p>Posição de @SstAgendaPage.Display(Model.Data.Date) · filial em uso</p></div>
+    <a class="button secondary" href="@Request.PathBase/exames">Carteira de exames</a></div>
+@if (TempData["RegistroSalvo"] is string notice) { <p role="status" class="record-form-notice">@notice</p> }
+<nav class="row-actions" aria-label="Visões dos exames periódicos">
+    <a class="button @(Model.Workers ? "secondary" : "primary")" href="@Model.Link(false, Model.Site)" aria-current="@(!Model.Workers ? "page" : null)">Por unidade e convocação</a>
+    <a class="button @(Model.Workers ? "primary" : "secondary")" href="@Model.Link(true, Model.Site)" aria-current="@(Model.Workers ? "page" : null)">Por trabalhador</a>
+    <a class="button secondary" href="@($"{Request.PathBase}{SstExams.ActivityPath}?situacao={SstExams.ActivityAll}{(Model.Site is Guid site ? $"&pai={site:D}" : "")}")">Exames realizados</a>
+</nav>
+<section class="panel">
+    <form class="filters" method="get" action="@Model.Root">
+        <input type="hidden" name="trabalhadores" value="@(Model.Workers ? "true" : "false")">
+        <label>Unidade<select name="unidade"><option value="">Todas</option>
+            @foreach (var item in Model.Sites) { <option value="@item.Id" selected="@(item.Id == Model.Site)">@item.Employer · @item.Establishment</option> }
+        </select></label>
+        @if (Model.Workers)
+        {
+            <label>Situação<select name="situacao"><option value="">Todas</option>
+                @foreach (var state in SstPcmso.ConferenceStates) { <option selected="@(state == Model.Status)">@state</option> }
+            </select></label>
+        }
+        <button class="button primary">Consultar</button>
+    </form>
+</section>
+@if (Model.Workers)
+{
+    <section class="panel"><h2>Trabalhadores</h2>
+        @if (Model.Data.Workers.Count == 0) { <p>Nenhum trabalhador neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Trabalhador</th><th>Unidade</th><th>Situação</th><th>Exame de referência</th><th>Último realizado</th><th>Vencimento</th><th>Ação</th></tr></thead>
+                <tbody>@foreach (var row in Model.Data.Workers)
+                {
+                    <tr><th scope="row">@row.Name · @row.Registration</th><td>@row.Site</td><td>@row.Status</td><td>@(row.Obligation?.Procedure ?? "—")</td>
+                        <td>@SstAgendaPage.Display(row.Obligation?.Last)</td><td>@SstAgendaPage.Display(row.Obligation?.Due)</td><td>
+                        @if (row.Obligation is { } rule)
+                        { <a href="@($"{Request.PathBase}/pcmso/{rule.Program:D}/agendar?protocolo={rule.Protocol}&revisao={rule.Revision:D}&trabalhador-foco={row.Id:D}")">Planejar exame</a> }
+                        else { <a href="@($"{Request.PathBase}/pcmso?pai={row.SiteId:D}")">Consultar PCMSO</a> }
+                    </td></tr>
+                }</tbody></table></div>
+        }
+        @if (Model.Index > 1 || Model.Data.HasNext)
+        {
+            <nav class="pagination" aria-label="Páginas de trabalhadores">
+                @if (Model.Index > 1) { <a href="@Model.Link(true, Model.Site, Model.Status, Model.Index - 1)">Anterior</a> }
+                <span>Página @Model.Index</span>
+                @if (Model.Data.HasNext) { <a href="@Model.Link(true, Model.Site, Model.Status, Model.Index + 1)">Próxima</a> }
+            </nav>
+        }
+    </section>
+}
+else
+{
+    <div class="metrics" aria-label="Resumo de exames periódicos">
+        @foreach (var item in cards)
+        { <article><span><a href="@Model.Link(true, Model.Site, item.Filter)">@item.Label</a></span><strong>@item.Count</strong></article> }
+        <article><span>Unidades com pendências e sem convocação automática</span><strong>@units.Count(unit => !unit.Automatic && unit.Active > unit.Current)</strong></article>
+    </div>
+    <section class="panel"><div class="section-title"><h2>Por unidade</h2>
+        <a class="button secondary" href="@($"{Model.Root}?handler=Planilha{(Model.Site is Guid selected ? $"&unidade={selected:D}" : "")}")">Baixar planilha CSV</a></div>
+        @if (units.Count == 0) { <p>Nenhuma unidade neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Unidade</th><th>Ativos</th><th>Vencidos</th><th>Sem registro</th><th>Até 30 dias</th><th>31 a 60 dias</th><th>Sem regra</th><th>Em dia</th><th>Convocação e aviso</th></tr></thead>
+                <tbody>@foreach (var row in units)
+                {
+                    <tr><th scope="row"><a href="@Model.Link(true, row.Id)">@row.Employer · @row.Site</a></th><td>@row.Active</td><td>@row.Overdue</td><td>@row.Missing</td><td>@row.Soon</td>
+                        <td>@row.Next</td><td>@row.NoRule</td><td>@row.Current</td><td><a href="@($"{Model.Root}/{row.Id:D}/convocacao{(Model.Site.HasValue ? $"?unidade={row.Id:D}" : "")}")" aria-label="Configurar convocação de @row.Site">Trabalhador: @(row.Automatic ? "Ativada" : "Desativada")</a>
+                            <small>Empregador: @(row.EmployerAutomatic ? "Ativado" : "Desativado")</small></td></tr>
+                }</tbody></table></div>
+        }
+    </section>
+    <section class="panel" id="avisos"><div class="section-title"><h2>Convocações e avisos dos últimos 30 dias</h2><div class="row-actions">
+        <a class="button @(!Model.Failed ? "primary" : "secondary")" href="@(Model.Link(false, Model.Site) + "#avisos")">Todos (@Model.Data.NoticeCount)</a>
+        <a class="button @(Model.Failed ? "primary" : "secondary")" href="@(Model.Link(false, Model.Site, failed: true) + "#avisos")">Falharam (@Model.Data.FailedCount)</a></div></div>
+        @if (Model.Data.Notices.Count == 0) { <p>Nenhuma convocação neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table><thead><tr><th>Exame</th><th>Destinatário</th><th>Unidade</th><th>Comparecimento</th><th>Solicitada em</th><th>Enviada em</th><th>Situação</th></tr></thead>
+                <tbody>@foreach (var row in Model.Data.Notices)
+                {
+                    <tr><th scope="row">
+                        @if (row.Exam is Guid exam && row.Number is ushort number) { <a href="@Request.PathBase/exames/@exam">@RecordCode.Format(number, SstExams.Prefix)</a> }
+                        else { <span>Aviso do lote</span> }
+                    </th><td>@row.Worker</td><td>@row.Site</td>
+                        <td>@SstAgendaPage.Display(row.ExamDay)</td><td>@Ui.Date(row.Created)</td><td>@(row.Sent is { } sent ? Ui.Date(sent) : "—")</td><td>@row.Status</td></tr>
+                }</tbody></table></div>
+        }
+        @if (Model.NoticeIndex > 1 || Model.Data.HasMoreNotices)
+        {
+            <nav class="pagination" aria-label="Páginas de convocações">
+                @if (Model.NoticeIndex > 1) { <a href="@(Model.Link(false, Model.Site, failed: Model.Failed, noticePage: Model.NoticeIndex - 1) + "#avisos")">Anterior</a> }
+                <span>Página @Model.NoticeIndex</span>
+                @if (Model.Data.HasMoreNotices) { <a href="@(Model.Link(false, Model.Site, failed: Model.Failed, noticePage: Model.NoticeIndex + 1) + "#avisos")">Próxima</a> }
+            </nav>
+        }
+    </section>
+}
+<details class="panel"><summary>Como o sistema calcula o vencimento</summary>
+    <p>O Tonni soma o intervalo do protocolo periódico da revisão vigente do PCMSO à data do último exame realizado para o mesmo procedimento. Agendamentos e convocações ficam no histórico e o vencimento só é recalculado após registrar a realização.</p>
+    <p>Quando há mais de um protocolo, a conferência prioriza o vencido mais antigo, depois protocolos sem exame realizado e, por fim, a próxima data. Trabalhadores sem protocolo periódico com intervalo ficam em Sem regra.</p>
+</details>

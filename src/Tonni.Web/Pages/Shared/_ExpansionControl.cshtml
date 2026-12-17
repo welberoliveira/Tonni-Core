@@ -1,0 +1,46 @@
+@model Tonni.Web.Pages.ExpansionControl
+@using System.Globalization
+@{
+    var field = Model.Field;
+    var required = field.Required && !Model.InGrid && !Model.HasAttachment && field.Key != "senha" && field.HideIf is null;
+    var type = field.Kind is "text" or "date" or "number" or "tel" or "email" or "time" or "month" or "datetime-local" or "url" or "password"
+        ? field.Kind : "text";
+}
+@if (field.Kind == "checkbox")
+{
+    <label><input type="checkbox" name="@Model.Name" value="true" checked="@(Model.Value == "true")"> @field.Label</label>
+}
+else
+{
+    <label class="expansion-control" data-hide-if="@field.HideIf">
+        <span>@field.Label @if (required) { <span aria-hidden="true">*</span> }</span>
+        @if (field.Kind is "select" or "reference" or "multiple" or "cash-destination" or "branch-destination")
+        {
+            <select name="@Model.Name" required="@required">
+                <option value="">Selecione</option>
+                @foreach (var item in Model.Options)
+                {
+                    <option value="@item.Value" selected="@(item.Value == Model.Value)">@item.Label</option>
+                }
+            </select>
+        }
+        else if (field.Kind == "textarea")
+        {
+            <textarea name="@Model.Name" maxlength="12000" rows="3" required="@required">@Model.Value</textarea>
+        }
+        else if (field.Kind == "file" && !Model.InGrid)
+        {
+            <input type="file" name="@Model.Name" accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.txt" required="@required">
+            @if (Model.HasAttachment) { <small>Arquivo já vinculado.</small> }
+        }
+        else if (field.Kind == "number")
+        {
+            <input type="number" name="@Model.Name" value="@Model.Value" min="@field.Min?.ToString(CultureInfo.InvariantCulture)"
+                   max="@field.Max?.ToString(CultureInfo.InvariantCulture)" step="@(field.Step?.ToString(CultureInfo.InvariantCulture) ?? "any")" required="@required">
+        }
+        else if (field.Kind != "file")
+        {
+            <input type="@type" name="@Model.Name" value="@(field.Key == "senha" ? null : Model.Value)" maxlength="500" required="@required">
+        }
+    </label>
+}

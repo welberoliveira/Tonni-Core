@@ -1,0 +1,19 @@
+@model SstPeopleNavigation
+@{
+    var links = new[]
+    {
+        (SstPeopleNavigation.Workers, "Trabalhadores"),
+        (SstPeopleNavigation.Instructors, "Instrutores"),
+        (SstPeopleNavigation.Health, "Profissionais de saúde"),
+        (SstPeopleNavigation.Supervisors, "Encarregados"),
+        (SstPeopleNavigation.Candidates, "Candidaturas da CIPA")
+    };
+}
+<nav class="row-actions" aria-label="Categorias de pessoas">
+    @foreach (var (category, label) in links)
+    {
+        var current = Model.Current == category;
+        <a class="button @(current ? "primary" : "secondary")" href="@Model.Address(Context.Request.PathBase.Value, category)"
+           aria-current="@(current ? "page" : null)">@label</a>
+    }
+</nav>

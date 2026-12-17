@@ -1,0 +1,203 @@
+@page "/administracao/assinatura"
+@model SolarPlanModel
+@{
+    ViewData["Title"] = Model.Title;
+    var plans = Model.Directory.Offers;
+    var features = plans.SelectMany(row => row.Features).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase);
+    var planModules = SolarPlanModules.Catalog.Where(module => plans.Any(offer => offer.Modules.Contains(module.Code))).ToArray();
+}
+
+<div class="page-heading">
+    <div><h1>@Model.Title</h1><p>@Model.Directory.Company · @Model.Segment</p></div>
+    <div class="row-actions">@if (Model.HasSolarModules) { <a class="button secondary" href="#modulos">Módulos</a> }<a class="button secondary" href="#faturas">Faturas</a>
+        @if (Model.HasSolarModules) { <a class="button secondary" asp-page="/Admin">Voltar à administração</a> }
+        else { <a class="button secondary" href="@Request.PathBase/">Voltar ao início</a> }</div>
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+
+<section class="panel">
+    <h2>Plano atual</h2>
+    @if (Model.Directory.Active is { } active)
+    {
+        <p><strong>@active.Name</strong> · @active.Status</p>
+        <p>Vigência até @active.Through?.ToString("dd/MM/yyyy") · <a asp-page="/SolarPlanInvoice" asp-route-id="@active.Id">Fatura @active.Number</a></p>
+        @if (Model.SchedulesCancellation)
+        {
+            <dl class="info">
+                <dt>Mensalidade</dt><dd>@Ui.Money(active.MonthlyAmount)</dd>
+                <dt>Pagamento</dt><dd>@active.PaymentMethod</dd>
+            </dl>
+            @if (active.MayCancelSubscription)
+            {
+                <a class="button secondary" asp-page="/SolarPlanInvoice" asp-page-handler="ConfirmarCancelamento" asp-route-id="@active.Id">Cancelar assinatura</a>
+            }
+            @if (active.MayWithdrawCancellation)
+            {
+                <p>O cancelamento está agendado para o fim dos períodos pagos, até @Model.Directory.PaidThrough?.ToString("dd/MM/yyyy").</p>
+                <form method="post" asp-page="/SolarPlanInvoice" asp-page-handler="RetirarCancelamento" asp-route-id="@active.Id" class="row-actions">
+                    <input type="hidden" name="version" value="@active.Version">
+                    <button type="submit" class="button secondary">Retirar cancelamento</button>
+                </form>
+            }
+        }
+    }
+    else if (Model.HasSolarModules) { <p><strong>@SolarPlanPortal.Free</strong> · Acesso de base à empresa</p> }
+    else if (Model.SchedulesCancellation && Model.Directory.PaidThrough is DateOnly paidThrough && Model.Directory.Next is null)
+    {
+        <p>Vigência encerrada em @paidThrough.ToString("dd/MM/yyyy").
+        @(Model.RestrictsOperationsAfterExpiry ? "Confirme um novo período para voltar à operação." : "Confira as ofertas para iniciar um novo período.")</p>
+        <a asp-page="/Support">Acessar Suporte Técnico</a>
+    }
+    else { <p>Sem assinatura ativa.</p> }
+    @if (Model.Directory.Next is { } next)
+    {
+        <p>Próximo plano <strong>@next.Name</strong> a partir de @next.StartsOn?.ToString("dd/MM/yyyy") ·
+            <a asp-page="/SolarPlanInvoice" asp-route-id="@next.Id">Fatura @next.Number</a></p>
+    }
+</section>
+
+@if (Model.Quote is { } quote)
+{
+    <section class="panel">
+        <h2>Confira sua escolha</h2>
+        <p><strong>@quote.Offer.Name · @Ui.Money(quote.Offer.Amount)</strong> por mês.</p>
+        @if (quote.Upgrade is { } upgrade)
+        {
+            <article class="subpanel">
+                <h3>Trocar neste ciclo</h3>
+                <p>Plano atual @upgrade.PreviousPlan · @Ui.Money(upgrade.PreviousMonthly) por mês.</p>
+                <p>@upgrade.DaysRemaining de @upgrade.CycleDays dias restantes, com vigência até @upgrade.Through.ToString("dd/MM/yyyy").</p>
+                <p>Diferença proporcional <strong>@Ui.Money(upgrade.Amount)</strong>. Pague em @upgrade.PayOn.ToString("dd/MM/yyyy"). O novo plano entra em vigor após a confirmação.</p>
+                <form method="post" asp-page-handler="Solicitar" class="row-actions">
+                    <input name="Input.OperationId" type="hidden" value="@Model.Input.OperationId">
+                    <input name="Input.Code" type="hidden" value="@quote.Offer.Code">
+                    <input name="Input.Version" type="hidden" value="@quote.Offer.Version">
+                    <input name="Input.UpgradeFrom" type="hidden" value="@upgrade.FromInvoice">
+                    <input name="Input.UpgradeVersion" type="hidden" value="@upgrade.FromVersion">
+                    <input name="Input.UpgradeOn" type="hidden" value="@upgrade.PayOn.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)">
+                    <button class="button primary" type="submit">Emitir fatura da diferença</button>
+                </form>
+            </article>
+            <h3>Começar após os períodos já pagos</h3>
+        }
+        <p>Vencimento em @quote.DueOn.ToString("dd/MM/yyyy"). A vigência começa após a confirmação do pagamento e depois de eventuais períodos já pagos.</p>
+        <p>Início previsto a partir de @quote.EstimatedStart.ToString("dd/MM/yyyy").</p>
+        <form method="post" asp-page-handler="Solicitar" class="row-actions">
+            <input asp-for="Input.OperationId" type="hidden">
+            <input asp-for="Input.Code" type="hidden">
+            <input asp-for="Input.Version" type="hidden">
+            <button class="button @(quote.Upgrade is null ? "primary" : "secondary")" type="submit">@(quote.Upgrade is null ? "Emitir fatura" : "Emitir fatura do próximo ciclo")</button>
+            <a class="button secondary" href="@Model.PlanAddress">Voltar aos planos</a>
+        </form>
+    </section>
+}
+else
+{
+    @if (Model.HasSolarModules)
+    {
+    <section class="panel" id="modulos">
+        <h2>Módulos da empresa</h2>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Módulo</th><th scope="col">Acesso</th></tr></thead>
+            <tbody>@foreach (var module in Model.ModuleAccess.Modules)
+            {
+                <tr><th scope="row">@module.Name</th><td>
+                    @if (module.IncludedBeforeMigration) { <span>Acesso preservado</span> }
+                    else if (module.IncludedByPlan) { <span>Incluído no plano</span> }
+                    else if (module.CouponThrough is DateOnly through) { <span>Liberado por cupom até @through.ToString("dd/MM/yyyy")</span> }
+                    else { <span>Disponível por plano ou cupom</span> }
+                </td></tr>
+            }</tbody>
+        </table></div>
+        <h3>Tem um cupom?</h3>
+        <p>O cupom libera os módulos da campanha sem alterar o plano ou gerar uma cobrança.</p>
+        <form method="post" asp-page-handler="AplicarCupom" class="form-grid">
+            <label>Código do cupom<input name="codigoCupom" required maxlength="36" autocomplete="off" spellcheck="false"></label>
+            <div class="record-form-actions wide"><button class="button secondary" type="submit">Aplicar cupom</button></div>
+        </form>
+        @if (Model.ModuleAccess.Coupons.Count > 0)
+        {
+            <details>
+                <summary>Histórico de cupons</summary>
+                <ul>@foreach (var coupon in Model.ModuleAccess.Coupons)
+                {
+                    <li>@coupon.Campaign · @string.Join(", ", coupon.Modules.Select(SolarPlanModules.Name)) · @coupon.Status · até @coupon.Through.ToString("dd/MM/yyyy")</li>
+                }</ul>
+            </details>
+        }
+    </section>
+    }
+    <section class="panel">
+        <h2>Planos publicados</h2>
+        @if (plans.Count == 0) { <p>A Tonni ainda não publicou ofertas para @Model.Segment.</p> }
+        @foreach (var offer in plans)
+        {
+            <article class="subpanel">
+                <div class="section-title"><h3>@offer.Name</h3><strong>@Ui.Money(offer.Amount) por mês</strong></div>
+                <p>@offer.Description</p>
+                @if(offer.Features.Length > 0)
+                {
+                    <ul>@foreach (var feature in offer.Features) { <li>@feature</li> }</ul>
+                }
+                @if (offer.Modules.Length > 0)
+                { <p>Módulos incluídos · @string.Join(", ", offer.Modules.Select(SolarPlanModules.Name))</p> }
+                @if (Model.MayManage)
+                {
+                <form method="post" asp-page-handler="Conferir">
+                    <input type="hidden" name="Input.Code" value="@offer.Code">
+                    <input type="hidden" name="Input.Version" value="@offer.Version">
+                    <button class="button secondary" type="submit">Conferir @offer.Name</button>
+                </form>
+                }
+            </article>
+        }
+    </section>
+    @if (plans.Count > 1 && (features.Any() || planModules.Length > 0))
+    {
+        <section class="panel">
+            <h2>Compare as ofertas</h2>
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Recurso anunciado</th>
+                    @foreach (var offer in plans) { <th scope="col">@offer.Name</th> }</tr></thead>
+                <tbody>
+                @foreach (var module in planModules)
+                {
+                    <tr><th scope="row">@module.Name</th>
+                        @foreach (var offer in plans)
+                        { <td>@(offer.Modules.Contains(module.Code) ? "Módulo incluído" : "—")</td> }</tr>
+                }
+                @foreach (var feature in features)
+                {
+                    <tr><th scope="row">@feature</th>
+                        @foreach(var offer in plans)
+                        { <td>@(offer.Features.Contains(feature, StringComparer.OrdinalIgnoreCase) ? "Incluído na oferta" : "—")</td> }</tr>
+                }</tbody>
+            </table></div>
+        </section>
+    }
+}
+
+<section class="panel" id="faturas">
+    <h2>Faturas</h2>
+    @if (Model.Directory.Invoices.Count == 0) { <p>Nenhuma fatura emitida.</p> }
+    else
+    {
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Fatura</th><th scope="col">Plano</th><th scope="col">Valor</th>
+                <th scope="col">Vencimento</th><th scope="col">Situação</th></tr></thead>
+            <tbody>@foreach (var item in Model.Directory.Invoices)
+            {
+                <tr><th scope="row"><a asp-page="/SolarPlanInvoice" asp-route-id="@item.Id">@item.Number</a></th>
+                    <td>@item.Name</td><td>@Ui.Money(item.Amount)</td><td>@item.DueOn.ToString("dd/MM/yyyy")</td><td>@item.Status</td></tr>
+            }</tbody>
+        </table></div>
+        @if (Model.Directory.Page > 1 || Model.Directory.More)
+        {
+            <div class="pagination">
+                @if (Model.Directory.Page > 1) { <a class="button secondary" href="@(Model.PlanAddress + $"?p={Model.Directory.Page - 1}#faturas")">Página anterior</a> }
+                @if (Model.Directory.More) { <a class="button secondary" href="@(Model.PlanAddress + $"?p={Model.Directory.Page + 1}#faturas")">Próxima página</a> }
+            </div>
+        }
+    }
+</section>

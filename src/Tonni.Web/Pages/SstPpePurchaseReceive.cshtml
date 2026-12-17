@@ -1,0 +1,38 @@
+@page "/epis/compras/{id:guid}/receber"
+@model SstPpePurchaseReceiveModel
+@{ ViewData["Title"] = "Receber compra de EPIs"; var purchase = Model.View.Purchase; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@SstPpePurchasePage.Code(purchase.Header.Number) · @purchase.Header.Supplier</p></div>
+    <a class="button secondary" href="@Model.Back">Voltar à compra</a>
+</div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.CanReceive)
+{
+    var items = purchase.Items.Where(row => row.Received < row.Quantity).ToArray();
+    <section class="panel">
+        <form class="form-grid" method="post" action="@Model.FormPath" asp-antiforgery="true">
+            <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Version" type="hidden">
+            <label>Data de recebimento<input asp-for="Input.Day" type="date" asp-format="{0:yyyy-MM-dd}"
+                min="@SstPpePage.Iso(purchase.Header.OrderedOn)" max="@SstPpePage.Iso(SstPpe.Today)" required></label>
+            <label>Documento de recebimento<input asp-for="Input.Reference" maxlength="100" required></label>
+            <p class="wide">Preencha somente os itens recebidos. O saldo dos demais fica em aberto.</p>
+            @for (var i = 0; i < items.Length; i++)
+            {
+                var item = items[i];
+                <fieldset class="stage-field-group wide">
+                    <legend>@item.Equipment · @SstPpe.ApprovalLabel(item.Approval)</legend>
+                    <div class="form-grid">
+                        <p class="wide">@item.Received recebidas de @item.Quantity · @(item.Quantity - item.Received) pendentes</p>
+                        <input asp-for="Input.Items[i].Item" type="hidden">
+                        <label>Lote recebido<select asp-for="Input.Items[i].Lot"><option value="">Selecione um lote</option>
+                            @foreach (var option in Model.View.Choices[item.Id]) { <option value="@option.Id">@option.Label</option> }
+                        </select></label>
+                        <label>Quantidade recebida<input asp-for="Input.Items[i].Quantity" type="number" min="1" max="@(item.Quantity - item.Received)"></label>
+                        <div class="wide"><button class="button secondary" type="submit" formnovalidate formaction="@Model.NewLot(item.Id)">Cadastrar lote para este item</button></div>
+                    </div>
+                </fieldset>
+            }
+            <div class="record-form-actions wide"><a class="button secondary" href="@Model.Back">Cancelar</a>
+                <button class="button primary" type="submit">Confirmar recebimento</button></div>
+        </form>
+    </section>
+}

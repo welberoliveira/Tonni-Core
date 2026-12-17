@@ -1,0 +1,127 @@
+@page
+@model SstDeviationDashboardModel
+@{
+    var culture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    ViewData["Title"] = SstDeviationConfiguration.Title;
+    var report = Model.Report;
+}
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div><div class="row-actions">
+    @if (Model.MayManage)
+    {
+        <a class="button secondary" href="@Request.PathBase@SstDeviationConfiguration.CategoriesPath">Categorias de desvios</a>
+        <a class="button secondary" href="@Request.PathBase@SstDeviationConfiguration.GoalsPath">Metas de auditoria</a>
+    }
+    <a class="button secondary" asp-page="/SstInspectionList">Inspeções</a>
+    @if (report is not null) { <a class="button primary" href="@Model.Address(section: "tudo")">Exportar todos os dados</a> }
+</div></div>
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+<section class="panel">
+    <form class="filters" method="get" action="@Model.BasePath" aria-label="Filtros de desvios">
+        <label>De<input type="date" name="de" value="@((report?.From ?? Model.From)?.ToString("yyyy-MM-dd"))"></label>
+        <label>Até<input type="date" name="ate" value="@((report?.Through ?? Model.Through)?.ToString("yyyy-MM-dd"))"></label>
+        <label>Estabelecimento<select name="estabelecimento"><option value="">Todos</option>
+            @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(Model.Site == site.Id)">@site.Label</option> }
+        </select></label>
+        <label>Estabelecimento principal do auditor<select name="estabelecimentoPrincipal"><option value="">Todos</option>
+            @foreach (var site in Model.Sites) { <option value="@site.Id" selected="@(Model.PrincipalSite == site.Id)">@site.Label</option> }
+        </select></label>
+        <label>Auditor<select name="auditor"><option value="">Todos os autorizados</option>
+            @foreach (var person in Model.Options.Auditors) { <option value="@person.Id" selected="@(Model.Auditor == person.Id)">@person.Label</option> }
+        </select></label>
+        <label>Líder<select name="lider"><option value="">Todos</option>
+            @foreach (var person in Model.Options.Leaders) { <option value="@person.Id" selected="@(Model.Leader == person.Id)">@person.Label</option> }
+        </select></label>
+        <label>Rota<select name="rota"><option value="">Todas</option>
+            @foreach (var route in Model.Options.Routes) { <option selected="@(string.Equals(Model.Route, route, StringComparison.OrdinalIgnoreCase))">@route</option> }
+        </select></label>
+        <label>Vínculo observado<select name="vinculo"><option value="">Todos</option>
+            @foreach (var kind in SstStructure.EmploymentKinds) { <option selected="@(Model.Employment == kind)">@kind</option> }
+        </select></label>
+        <label>Empresa terceirizada<select name="terceira"><option value="">Todas</option>
+            @foreach (var contractor in Model.Contractors) { <option value="@contractor.Id" selected="@(Model.Contractor == contractor.Id)">@contractor.Name</option> }
+        </select></label>
+        <label>Categoria<select name="categoria"><option value="">Todas</option><option value="sem-categoria" selected="@(Model.Category == "sem-categoria")">Sem categoria</option>
+            @foreach (var category in Model.Categories)
+            {
+                <option value="@category.Record.Id" selected="@(Model.Category == category.Record.Id.ToString("D"))">@category.Label</option>
+            }
+        </select></label>
+        <button class="button primary">Consultar</button>
+    </form>
+</section>
+@if (report is not null)
+{
+    <section class="panel" aria-labelledby="desvios-meses">
+        <div class="section-title"><h2 id="desvios-meses">Inspeções e desvios por mês</h2>
+            <a class="button secondary" href="@Model.Address(section: "meses")">Exportar por mês</a>
+        </div>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Competência</th><th scope="col">Inspeções concluídas</th><th scope="col">Desvios</th><th scope="col">Inspeções com desvio</th></tr></thead>
+            <tbody>@foreach (var row in report.Months)
+            {
+                <tr><th scope="row">@row.Month.ToString("MM/yyyy", culture)</th><td>@row.Count.Inspections</td><td>@row.Count.Deviations</td>
+                    <td><progress max="100" value="@row.Count.Rate.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                        aria-label="@($"Proporção de inspeções com desvio em {row.Month:MM/yyyy}")"></progress> @row.Count.Rate.ToString("0.0", culture)%</td></tr>
+            }</tbody>
+            <tfoot><tr><th scope="row">Total</th><td>@report.Total.Inspections</td><td>@report.Total.Deviations</td><td>@report.Total.Rate.ToString("0.0", culture)%</td></tr></tfoot>
+        </table></div>
+    </section>
+    <section class="panel" aria-labelledby="desvios-categorias">
+        <div class="section-title"><h2 id="desvios-categorias">Categorias e subcategorias</h2>
+            <a class="button secondary" href="@Model.Address(section: "categorias")">Exportar categorias</a>
+        </div>
+        @if (report.Categories.Length == 0) { <p class="empty-state">Nenhum desvio neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Categoria</th><th scope="col">Subcategoria</th>
+                    @foreach (var month in report.Months) { <th scope="col">@month.Month.ToString("MM/yyyy", culture)</th> }
+                    <th scope="col">Total</th></tr></thead>
+                <tbody>@foreach (var row in report.Categories)
+                {
+                    <tr><th scope="row">@row.Category</th><td>@(row.Subcategory ?? "—")</td>
+                        @foreach (var count in row.Monthly) { <td>@count</td> }
+                        <td><a href="@(Model.Address(category: row.Id?.ToString("D") ?? "sem-categoria") + "#desvios-registros")"
+                            aria-label="@($"Consultar desvios de {row.Subcategory ?? row.Category}: {row.Count}")">@row.Count</a></td></tr>
+                }</tbody>
+            </table></div>
+        }
+    </section>
+    <section class="panel" aria-labelledby="desvios-auditores">
+        <div class="section-title"><h2 id="desvios-auditores">Cumprimento das metas por auditor</h2>
+            <a class="button secondary" href="@Model.Address(section: "auditores")">Exportar por auditor</a>
+        </div>
+        <p>Os resultados seguem o período e os filtros. As metas são as cadastradas para o mês completo.</p>
+        <partial name="_SstDeviationPerformance" model="report.Auditors" />
+    </section>
+    <section class="panel" aria-labelledby="desvios-lideres">
+        <div class="section-title"><h2 id="desvios-lideres">Cumprimento das metas por líder</h2>
+            <a class="button secondary" href="@Model.Address(section: "lideres")">Exportar por líder</a>
+        </div>
+        <partial name="_SstDeviationPerformance" model="report.Leaders" />
+    </section>
+    <section class="panel" aria-labelledby="desvios-registros">
+        <div class="section-title"><h2 id="desvios-registros">Desvios registrados</h2>
+            <a class="button secondary" href="@Model.Address(section: "registros")">Exportar desvios</a>
+        </div>
+        @if (report.Entries.Length == 0) { <p class="empty-state">Nenhum desvio registrado neste recorte.</p> }
+        else
+        {
+            <div class="table-scroll"><table>
+                <thead><tr><th scope="col">Inspeção</th><th scope="col">Data</th><th scope="col">Auditor</th><th scope="col">Vínculo</th><th scope="col">Classificação</th>
+                    <th scope="col">Não conformidade</th></tr></thead>
+                <tbody>@foreach (var row in report.Entries)
+                {
+                    <tr><th scope="row"><a asp-page="/SstInspectionList" asp-route-id="@row.Id">@row.Code · @row.Location</a><div>@row.Site</div></th>
+                        <td>@row.Day.ToString("dd/MM/yyyy", culture)</td><td>@row.Auditor</td>
+                        <td>@(row.Contractor is null ? row.Employment ?? "Não informado" : $"{row.Employment} · {row.Contractor}")</td>
+                        <td>@(row.Parent is null ? row.Category ?? "Sem categoria" : $"{row.Parent} · {row.Category}")</td><td>@row.Deviation</td></tr>
+                }</tbody>
+            </table></div>
+        }
+        <nav class="pagination" aria-label="Páginas de desvios">
+            @if (Model.Index > 1) { <a href="@(Model.Address(page: Model.Index - 1) + "#desvios-registros")">Anterior</a> }
+            @if (report.HasNext) { <a href="@(Model.Address(page: Model.Index + 1) + "#desvios-registros")">Próxima</a> }
+        </nav>
+    </section>
+}

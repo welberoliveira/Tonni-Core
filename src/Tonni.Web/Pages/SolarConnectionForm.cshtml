@@ -1,0 +1,49 @@
+@page
+@model SolarConnectionFormModel
+@{ ViewData["Title"] = Model.Title; }
+<div class="page-heading"><div><h1>@Model.Title</h1></div></div>
+<section class="panel">
+    @if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+    @if (Model.Project is { } project)
+    {
+        <section class="compact-card"><h2>@project.Code · @project.Title</h2><p>@project.Unit</p>
+            @if (Model.Action == "reapresentar" && Model.Existing is { } existing) { <p class="document-text">Pendência recebida · @existing.Notes</p> }
+        </section>
+        <form method="post" action="@Model.FormAddress" enctype="multipart/form-data" asp-antiforgery="true" class="form-grid">
+            <input asp-for="Input.Operation" type="hidden"><input asp-for="Input.Project" type="hidden"><input asp-for="Input.Version" type="hidden">
+            <label class="wide">Distribuidora<input asp-for="Input.Distributor" maxlength="150" readonly="@(Model.Action is not null)" required></label>
+            <label>Protocolo externo<input asp-for="Input.Protocol" maxlength="100" readonly="@Model.ProtocolReadOnly" required="@(Model.Action is not null)"></label>
+            <label>@(Model.ProtocolReadOnly ? "Data do retorno" : "Data do protocolo")<input asp-for="Input.Day" type="date" asp-format="{0:yyyy-MM-dd}" required="@(Model.Action is not null)"></label>
+            <label class="wide">Pendência ou retorno<textarea asp-for="Input.Notes" rows="4" maxlength="1500" required="@Model.RequiresReport"></textarea></label>
+            <label class="wide">Comprovante<input asp-for="Attachment" type="file" accept="application/pdf,image/png,image/jpeg,image/webp"><small>PDF, PNG, JPEG ou WebP até 3 MB.</small></label>
+            @if (Model.Existing?.DraftFileName is { } proof) { <p class="wide">Comprovante no rascunho · @proof</p> }
+            @if (Model.Action is not null) { <p class="wide">Registre aqui os dados recebidos da distribuidora. O Tonni guarda o histórico da conferência.</p> }
+            @if (Model.Preview is { } preview)
+            {
+                <section class="compact-card wide" role="status"><h2>@(Model.Action == "reapresentar" ? "Prévia de reapresentação" : "Prévia do registro")</h2>
+                    <p>@preview.Distributor · @preview.Status @if (preview.Day.HasValue) { <span>· @preview.Day.Value.ToString("dd/MM/yyyy")</span> }</p>
+                    @if (preview.Protocol.Length > 0) { <p>Protocolo externo · @preview.Protocol</p> }
+                    @if (preview.Notes.Length > 0) { <p class="document-text">@preview.Notes</p> }
+                    @if (preview.FileName is { } file) { <p>Comprovante · @file</p> }
+                    @if (preview.Documents.Count > 0)
+                    { <h3>Revisões da tentativa</h3><ul>@foreach (var doc in preview.Documents) { <li>@doc.Code · revisão @doc.Revision · @doc.Title</li> }</ul> }
+                    @if (Model.Attachment is not null) { <p>Selecione novamente o arquivo ao salvar.</p> }
+                </section>
+            }
+            <div class="record-form-actions wide"><button class="button primary">@(Model.Action is null ? "Salvar" : "Registrar evento")</button>
+                <button class="button secondary" formaction="@Model.PreviewAddress">@(Model.Action == "reapresentar" ? "Prévia de reapresentação" : "Conferir prévia")</button>
+                <a class="button secondary" href="@Model.Cancel">Cancelar</a></div>
+        </form>
+    }
+    else if (Model.Choices.Count > 0)
+    {
+        <form method="get" action="@Model.Base/novo" class="form-grid">
+            <input type="hidden" name="voltar" value="@Model.ListReturn">
+            <label class="wide">Projeto<select name="projeto" required><option value="">Selecione</option>
+                @foreach (var item in Model.Choices) { <option value="@item.Id">@item.Label</option> }
+            </select></label>
+            <div class="record-form-actions wide"><button class="button primary">Carregar projeto</button><a class="button secondary" href="@Model.Cancel">Cancelar</a></div>
+        </form>
+    }
+    else { <p>Nenhum projeto disponível para uma nova homologação. <a href="@Request.PathBase/projetos">Consultar projetos fotovoltaicos</a></p> }
+</section>

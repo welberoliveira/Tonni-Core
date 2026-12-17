@@ -1,0 +1,94 @@
+@page "/homologacao/{id:guid?}"
+@model SolarConnectionsModel
+@{ ViewData["Title"] = "Homologação de conexão"; }
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1></div>
+    @if (Model.Detail is not null) { <a class="button secondary" href="@Model.Back">Voltar</a> }
+    else if (Model.Project is null or { Available: true, Connection: null })
+    { <a class="button primary" href="@Model.New">Nova homologação</a> }
+</div>
+@if (TempData["RegistroSalvo"] is string notice) { <p class="record-form-notice" role="status">@notice</p> }
+@if (Model.Error is not null) { <p class="record-form-error" role="alert">@Model.Error</p> }
+@if (Model.Detail is { } detail)
+{
+    var row = detail.Summary;
+    <section class="panel"><div class="section-title"><div><h2>@row.Code · @row.ProjectTitle</h2>
+        <p>@row.Status @if (row.Registered) { <span>· Registrada na operação</span> }</p></div>
+        @if (detail.CanChange && row.Status == SolarEngineering.ConnectionDraft)
+        { <a class="button secondary" href="@Model.Edit(row.Id)">Editar homologação</a> }
+    </div>
+    <dl class="info">
+        <dt>Projeto</dt><dd><a href="@Request.PathBase/projetos/@row.Project">@row.ProjectCode</a></dd>
+        <dt>Distribuidora</dt><dd>@row.Distributor</dd>
+        <dt>Protocolo externo</dt><dd>@(row.Protocol.Length > 0 ? row.Protocol : "A preencher")</dd>
+        @if (row.Day.HasValue) { <dt>Data do último registro</dt><dd>@row.Day?.ToString("dd/MM/yyyy")</dd> }
+        @if (detail.Notes.Length > 0) { <dt>Pendência ou retorno</dt><dd class="document-text">@detail.Notes</dd> }
+    </dl>
+    @if (detail.DraftFileName is { } original)
+    { <p><a href="@Model.Proof(row.Id)">Baixar comprovante do rascunho · @original</a></p> }
+    <div class="row-actions">
+        @if (detail.CanChange && row.Status == SolarEngineering.ConnectionDraft)
+        { <a class="button primary" href="@Model.Edit(row.Id, "protocolar")">Revisar protocolo</a> }
+        @if (detail.CanChange && row.Status == SolarEngineering.ConnectionSubmitted)
+        {
+            <a class="button secondary" href="@Model.Edit(row.Id, "pendencia")">Registrar pendência</a>
+            <a class="button primary" href="@Model.Edit(row.Id, "aprovar")">Registrar aprovação da distribuidora</a>
+        }
+        @if (detail.CanChange && row.Status == SolarEngineering.ConnectionPending)
+        { <a class="button primary" href="@Model.Edit(row.Id, "reapresentar")">Preparar reapresentação</a> }
+        <a class="button secondary" href="@Request.PathBase/documentos?projeto=@row.Project">Documentação técnica</a>
+        @if (detail.CanChange)
+        {
+            <a class="button secondary" href="@Request.PathBase/documentos/novo?projeto=@row.Project&amp;tipo=Procura%C3%A7%C3%A3o">Preparar procuração</a>
+        }
+        <a class="button @(row.Status == SolarEngineering.ConnectionApproved && !row.Registered ? "primary" : "secondary")" href="@Request.PathBase/operacao/homologacao/@row.Order">
+            @(row.Status == SolarEngineering.ConnectionApproved && !row.Registered ? "Conferir registro na operação" : "Abrir etapa de homologação")</a>
+        @if (row.Registered) { <a class="button secondary" href="@Request.PathBase/operacao/entrega/@row.Order">Entrega técnica</a> }
+    </div></section>
+    <section class="panel"><h2>Histórico de protocolos e retornos</h2>
+        @if (detail.History.Count == 0) { <p>O primeiro protocolo ainda está em preparação.</p> }
+        <ol class="messages">
+        @foreach (var entry in detail.History)
+        {
+            <li class="message"><header><strong>@SolarEngineering.ConnectionActionLabel(entry.Action) · Tentativa @entry.Attempt</strong>
+                <time datetime="@entry.Recorded.ToString("O")">@Ui.Date(entry.Recorded)</time></header>
+                <p>@entry.Protocol · @entry.Day.ToString("dd/MM/yyyy") · Registro de @entry.Author</p>
+                @if (entry.Notes.Length > 0) { <p class="document-text">@entry.Notes</p> }
+                @if (entry.FileName is { } file) { <p><a href="@Model.Proof(row.Id, entry.Id)">Baixar comprovante · @file</a></p> }
+                @if (entry.Action is "protocolar" or "reapresentar")
+                { <ul>@foreach (var document in entry.Documents)
+                    { <li><a href="@Request.PathBase/documentos/@document.Id">@document.Code · revisão @document.Revision · @document.Title</a></li> }
+                </ul> }
+            </li>
+        }
+        </ol>
+    </section>
+}
+else
+{
+    @if (Model.Project is { } project)
+    { <section class="panel"><h2><a href="@Request.PathBase/projetos/@project.Id">@project.Code · @project.Title</a></h2><p>@project.Unit</p></section> }
+    <section class="panel"><form class="filters" method="get" action="@Model.Base">
+        @if (Model.ProjectId.HasValue) { <input type="hidden" name="projeto" value="@Model.ProjectId"> }
+        <label>Buscar código, distribuidora ou protocolo<input type="search" name="q" value="@Model.Search" maxlength="150"></label>
+        <label>Situação<select name="situacao"><option value="">Todas</option>
+        @foreach (var status in SolarEngineering.ConnectionStatuses)
+        { <option value="@status" selected="@(status == Model.Status)">@status</option> }
+        </select></label><button class="button secondary">Consultar</button>
+        @if (Model.ProjectId.HasValue) { <a class="button secondary" href="@Model.Base">Todos os projetos</a> }
+    </form></section>
+    @if (Model.Records.Rows.Count == 0) { <p>Nenhuma homologação neste recorte.</p> }
+    else
+    {
+        <section class="panel"><div class="table-scroll"><table><thead><tr><th>Homologação</th><th>Projeto</th><th>Distribuidora</th><th>Protocolo</th><th>Data</th><th>Situação</th></tr></thead><tbody>
+            @foreach (var row in Model.Records.Rows)
+            {
+                <tr><th scope="row"><a href="@Model.Open(row.Id)">@row.Code</a></th><td>@row.ProjectCode · @row.ProjectTitle</td><td>@row.Distributor</td>
+                    <td>@row.Protocol</td><td>@row.Day?.ToString("dd/MM/yyyy")</td><td>@row.Status</td></tr>
+            }
+        </tbody></table></div></section>
+    }
+    <div class="row-actions">
+        @if (Model.Index > 1) { <a href="@Model.List(Model.Index - 1)">Página anterior</a> }
+        @if (Model.Records.More) { <a href="@Model.List(Model.Index + 1)">Próxima página</a> }
+    </div>
+}
